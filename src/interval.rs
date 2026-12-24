@@ -174,8 +174,7 @@ impl Interval {
             return Self::bottom();
         }
 
-        let (Some(a), Some(b), Some(c), Some(d)) =
-            (self.lower, self.upper, rhs.lower, rhs.upper)
+        let (Some(a), Some(b), Some(c), Some(d)) = (self.lower, self.upper, rhs.lower, rhs.upper)
         else {
             if self.is_singleton() == Some(0) || rhs.is_singleton() == Some(0) {
                 return Self::constant(0);
@@ -190,8 +189,7 @@ impl Interval {
             b.checked_mul(d),
         ]
         .into_iter()
-        .collect::<Option<Vec<_>>>()
-        else {
+        .collect::<Option<Vec<_>>>() else {
             return Self::top();
         };
 
@@ -294,10 +292,7 @@ pub fn evaluate(expr: &Expr, environment: &Environment) -> Interval {
             .parse::<i128>()
             .map(Interval::constant)
             .unwrap_or_else(|_| Interval::top()),
-        Expr::Name(name, _) => environment
-            .get(name)
-            .copied()
-            .unwrap_or_else(Interval::top),
+        Expr::Name(name, _) => environment.get(name).copied().unwrap_or_else(Interval::top),
         Expr::Unary {
             operator, operand, ..
         } if operator == "-" => {
