@@ -199,3 +199,21 @@ fn parses_while_loop_and_absolute_condition_span() {
     );
     assert_eq!(body.statements.len(), 1);
 }
+
+#[test]
+fn parses_explicit_local_type_annotations() {
+    let source = "principal:\n    let total: Entero64 = 42\n    var activo: Booleano = verdadero\n";
+    let (program, errors) = parse_program(source);
+    assert!(errors.is_empty(), "{errors:#?}");
+    let Item::Principal(block) = &program.items[0] else { panic!("Falta principal") };
+    assert!(matches!(
+        &block.statements[0],
+        Statement::Let { name, type_name: Some(ty), mutable: false, .. }
+            if name == "total" && ty == "Entero64"
+    ));
+    assert!(matches!(
+        &block.statements[1],
+        Statement::Let { name, type_name: Some(ty), mutable: true, .. }
+            if name == "activo" && ty == "Booleano"
+    ));
+}
