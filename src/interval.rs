@@ -216,8 +216,7 @@ impl Interval {
             b.checked_div(d),
         ]
         .into_iter()
-        .collect::<Option<Vec<_>>>()
-        else {
+        .collect::<Option<Vec<_>>>() else {
             return Self::top();
         };
 
