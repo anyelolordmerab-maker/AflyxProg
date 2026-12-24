@@ -2,6 +2,7 @@ use std::collections::VecDeque;
 
 use crate::parser::Expr;
 use crate::program::{Block, Item, Program, Statement};
+use crate::resolver::{resolve, span_key, Resolution, SymbolId};
 
 pub type BlockId = usize;
 
@@ -11,6 +12,8 @@ pub struct ControlFlowGraph {
     pub name: String,
     /// Function parameters are initialized at entry; principal has none.
     pub parameters: Vec<String>,
+    pub parameter_symbols: Vec<SymbolId>,
+    pub resolution: Resolution,
     pub entry: BlockId,
     pub exit: BlockId,
     pub blocks: Vec<BasicBlock>,
@@ -198,11 +201,13 @@ struct Builder {
 }
 
 impl Builder {
-    fn new(name: String, parameters: Vec<String>) -> Self {
+    fn new(name: String, parameters: Vec<String>, parameter_symbols: Vec<SymbolId>, resolution: Resolution) -> Self {
         let mut builder = Self {
             graph: ControlFlowGraph {
                 name,
                 parameters,
+                parameter_symbols,
+                resolution,
                 entry: 0,
                 exit: 0,
                 blocks: Vec::new(),
@@ -402,20 +407,12 @@ impl Builder {
 
 /// Lower every top-level callable/body into a separate control-flow graph.
 pub fn build_program(program: &Program) -> Vec<ControlFlowGraph> {
-    program
-        .items
-        .iter()
-        .map(|item| match item {
-            Item::Function(function) => Builder::new(
-                function.name.clone(),
-                function
-                    .parameters
-                    .iter()
-                    .map(|parameter| parameter.name.clone())
-                    .collect(),
-            )
-            .lower(&function.body),
-            Item::Principal(body) => Builder::new("principal".to_owned(), Vec::new()).lower(body),
-        })
-        .collect()
+    let resolution = resolve(program);
+    program.items.iter().map(|item| match item {
+        Item::Function(f) => {
+            let parameter_symbols = f.parameters.iter().filter_map(|p| resolution.parameters.get(&span_key(p.span)).copied()).collect();
+            Builder::new(f.name.clone(), f.parameters.iter().map(|p| p.name.clone()).collect(), parameter_symbols, resolution.clone()).lower(&f.body)
+        }
+        Item::Principal(b) => Builder::new("principal".to_owned(), Vec::new(), Vec::new(), resolution.clone()).lower(b),
+    }).collect()
 }

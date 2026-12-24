@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::cfg::{BlockId, ControlFlowGraph, Terminator};
 use crate::parser::Expr;
 use crate::program::Statement;
+use crate::resolver::{span_key, SymbolId};
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Definition {
@@ -12,39 +13,30 @@ pub enum Definition {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DataFlowAnalysis {
-    pub live_in: Vec<BTreeSet<String>>,
-    pub live_out: Vec<BTreeSet<String>>,
-    pub reaching_in: Vec<BTreeMap<String, BTreeSet<Definition>>>,
-    pub reaching_out: Vec<BTreeMap<String, BTreeSet<Definition>>>,
-    pub initialized_in: Vec<BTreeSet<String>>,
-    pub initialized_out: Vec<BTreeSet<String>>,
+    pub live_in: Vec<BTreeSet<SymbolId>>,
+    pub live_out: Vec<BTreeSet<SymbolId>>,
+    pub reaching_in: Vec<BTreeMap<SymbolId, BTreeSet<Definition>>>,
+    pub reaching_out: Vec<BTreeMap<SymbolId, BTreeSet<Definition>>>,
+    pub initialized_in: Vec<BTreeSet<SymbolId>>,
+    pub initialized_out: Vec<BTreeSet<SymbolId>>,
     pub reachable: Vec<bool>,
 }
 
 #[derive(Default)]
 struct BlockFacts {
-    uses: BTreeSet<String>,
-    definitions: BTreeMap<String, BTreeSet<Definition>>,
+    uses: BTreeSet<SymbolId>,
+    definitions: BTreeMap<SymbolId, BTreeSet<Definition>>,
 }
 
-fn collect_uses(expr: &Expr, uses: &mut BTreeSet<String>) {
+fn collect_uses(expr: &Expr, resolution: &crate::resolver::Resolution, uses: &mut BTreeSet<SymbolId>) {
     match expr {
-        Expr::Name(name, _) => {
-            uses.insert(name.clone());
+        Expr::Name(_, span) => { if let Some(id) = resolution.references.get(&span_key(*span)) { uses.insert(*id); } }
+        Expr::Call { callee, arguments, .. } => {
+            if !matches!(callee.as_ref(), Expr::Name(..)) { collect_uses(callee, resolution, uses); }
+            for arg in arguments { collect_uses(arg, resolution, uses); }
         }
-        Expr::Call {
-            callee, arguments, ..
-        } => {
-            collect_uses(callee, uses);
-            for argument in arguments {
-                collect_uses(argument, uses);
-            }
-        }
-        Expr::Unary { operand, .. } => collect_uses(operand, uses),
-        Expr::Binary { left, right, .. } => {
-            collect_uses(left, uses);
-            collect_uses(right, uses);
-        }
+        Expr::Unary { operand, .. } => collect_uses(operand, resolution, uses),
+        Expr::Binary { left, right, .. } => { collect_uses(left, resolution, uses); collect_uses(right, resolution, uses); }
         Expr::Number(..) | Expr::String(..) | Expr::Bool(..) => {}
     }
 }
@@ -58,44 +50,48 @@ fn block_facts(cfg: &ControlFlowGraph) -> Vec<BlockFacts> {
 
             for (index, statement) in block.statements.iter().enumerate() {
                 match statement {
-                    Statement::Let { name, value, .. } => {
+                    Statement::Let { value, span, .. } => {
                         let mut statement_uses = BTreeSet::new();
-                        collect_uses(value, &mut statement_uses);
+                        collect_uses(value, &cfg.resolution, &mut statement_uses);
                         facts.uses.extend(
                             statement_uses
                                 .into_iter()
                                 .filter(|name| !defined_before.contains(name)),
                         );
-                        defined_before.insert(name.clone());
-                        facts.definitions.insert(
-                            name.clone(),
+                        if let Some(id) = cfg.resolution.declarations.get(&span_key(*span)) {
+                            defined_before.insert(*id);
+                            facts.definitions.insert(
+                                *id,
                             BTreeSet::from([Definition::Statement {
                                 block: block.id,
                                 index,
                             }]),
                         );
+                        }
                     }
-                    Statement::Assign { name, value, .. } => {
+                    Statement::Assign { name, value, span } => {
                         let mut statement_uses = BTreeSet::new();
-                        collect_uses(value, &mut statement_uses);
+                        collect_uses(value, &cfg.resolution, &mut statement_uses);
                         facts.uses.extend(
                             statement_uses
                                 .into_iter()
                                 .filter(|used| !defined_before.contains(used)),
                         );
-                        defined_before.insert(name.clone());
-                        facts.definitions.insert(
-                            name.clone(),
+                        if let Some(id) = cfg.resolution.assignments.get(&span_key(*span)) {
+                            defined_before.insert(*id);
+                            facts.definitions.insert(
+                                *id,
                             BTreeSet::from([Definition::Statement {
                                 block: block.id,
                                 index,
                             }]),
                         );
+                        }
                     }
                     Statement::Return { value, .. } => {
                         if let Some(value) = value {
                             let mut statement_uses = BTreeSet::new();
-                            collect_uses(value, &mut statement_uses);
+                            collect_uses(value, &cfg.resolution, &mut statement_uses);
                             facts.uses.extend(
                                 statement_uses
                                     .into_iter()
@@ -105,7 +101,7 @@ fn block_facts(cfg: &ControlFlowGraph) -> Vec<BlockFacts> {
                     }
                     Statement::If { condition, .. } | Statement::While { condition, .. } => {
                         let mut statement_uses = BTreeSet::new();
-                        collect_uses(condition, &mut statement_uses);
+                        collect_uses(condition, &cfg.resolution, &mut statement_uses);
                         facts.uses.extend(
                             statement_uses
                                 .into_iter()
@@ -119,7 +115,7 @@ fn block_facts(cfg: &ControlFlowGraph) -> Vec<BlockFacts> {
             match &block.terminator {
                 Terminator::Branch { condition, .. } => {
                     let mut terminator_uses = BTreeSet::new();
-                    collect_uses(condition, &mut terminator_uses);
+                    collect_uses(condition, &cfg.resolution, &mut terminator_uses);
                     facts.uses.extend(
                         terminator_uses
                             .into_iter()
@@ -128,7 +124,7 @@ fn block_facts(cfg: &ControlFlowGraph) -> Vec<BlockFacts> {
                 }
                 Terminator::Return(Some(value)) => {
                     let mut terminator_uses = BTreeSet::new();
-                    collect_uses(value, &mut terminator_uses);
+                    collect_uses(value, &cfg.resolution, &mut terminator_uses);
                     facts.uses.extend(
                         terminator_uses
                             .into_iter()
@@ -143,8 +139,8 @@ fn block_facts(cfg: &ControlFlowGraph) -> Vec<BlockFacts> {
 }
 
 fn merge_definition_maps(
-    target: &mut BTreeMap<String, BTreeSet<Definition>>,
-    source: &BTreeMap<String, BTreeSet<Definition>>,
+    target: &mut BTreeMap<SymbolId, BTreeSet<Definition>>,
+    source: &BTreeMap<SymbolId, BTreeSet<Definition>>,
 ) {
     for (name, definitions) in source {
         target
@@ -202,13 +198,9 @@ pub fn analyze(cfg: &ControlFlowGraph) -> DataFlowAnalysis {
     let mut initialized_in = vec![BTreeSet::new(); count];
     let mut initialized_out = vec![BTreeSet::new(); count];
 
-    let parameter_definitions: BTreeMap<_, _> = cfg
-        .parameters
-        .iter()
-        .enumerate()
-        .map(|(index, name)| (name.clone(), BTreeSet::from([Definition::Parameter(index)])))
-        .collect();
-    let parameters: BTreeSet<_> = cfg.parameters.iter().cloned().collect();
+    let parameter_definitions: BTreeMap<_, _> = cfg.parameter_symbols.iter()
+        .enumerate().map(|(index, id)| (*id, BTreeSet::from([Definition::Parameter(index)]))).collect();
+    let parameters: BTreeSet<_> = cfg.parameter_symbols.iter().copied().collect();
 
     let universe: BTreeSet<_> = facts
         .iter()

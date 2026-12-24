@@ -90,6 +90,11 @@ struct Binding {
     mutable: bool,
 }
 
+type ScopeStack = Vec<HashMap<String, Binding>>;
+fn lookup_binding<'a>(scope: &'a ScopeStack, name: &str) -> Option<&'a Binding> {
+    scope.iter().rev().find_map(|frame| frame.get(name))
+}
+
 #[derive(Debug, Clone)]
 struct FunctionInfo {
     parameters: Vec<Type>,
@@ -196,18 +201,18 @@ fn analyze_function(
     functions: &HashMap<String, FunctionInfo>,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
-    let mut scope = HashMap::new();
+    let mut scope: ScopeStack = vec![HashMap::new()];
 
     for parameter in &function.parameters {
         let ty = Type::from_name(&parameter.type_name).unwrap_or(Type::Unknown);
-        if scope.contains_key(&parameter.name) {
+        if scope.last().is_some_and(|frame| frame.contains_key(&parameter.name)) {
             diagnostic(
                 diagnostics,
                 format!("Parámetro duplicado '{}'", parameter.name),
                 parameter.span,
             );
         } else {
-            scope.insert(parameter.name.clone(), Binding { ty, mutable: false });
+            scope.last_mut().unwrap().insert(parameter.name.clone(), Binding { ty, mutable: false });
         }
     }
 
@@ -241,7 +246,7 @@ fn analyze_block(
     functions: &HashMap<String, FunctionInfo>,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
-    let mut scope = HashMap::new();
+    let mut scope: ScopeStack = vec![HashMap::new()];
     let _ = analyze_statements(block, functions, &mut scope, None, false, 0, diagnostics);
 }
 
@@ -260,7 +265,7 @@ fn statement_span(statement: &Statement) -> Span {
 fn analyze_statements(
     block: &Block,
     functions: &HashMap<String, FunctionInfo>,
-    scope: &mut HashMap<String, Binding>,
+    scope: &mut ScopeStack,
     expected_return: Option<Type>,
     allow_return: bool,
     loop_depth: usize,
@@ -268,7 +273,7 @@ fn analyze_statements(
 ) -> Flow {
     let mut outcomes = Flow(0);
     let mut reachable = true;
-    let mut unreachable_scope: Option<HashMap<String, Binding>> = None;
+    let mut unreachable_scope: Option<ScopeStack> = None;
 
     for statement in &block.statements {
         if !reachable {
@@ -312,24 +317,19 @@ fn analyze_statements(
                         value.span(),
                     );
                 }
-                if active_scope.contains_key(name) {
+                let current_scope = active_scope.last_mut().expect("scope stack is never empty");
+                if current_scope.contains_key(name) {
                     diagnostic(diagnostics, format!("Variable duplicada '{name}'"), *span);
                 } else {
-                    active_scope.insert(
-                        name.clone(),
-                        Binding {
-                            ty,
-                            mutable: *mutable,
-                        },
-                    );
+                    current_scope.insert(name.clone(), Binding { ty, mutable: *mutable });
                 }
                 Flow::FALLS
             }
             Statement::Assign { name, value, span } => {
-                let expected = active_scope.get(name).map(|binding| binding.ty);
+                let expected = lookup_binding(active_scope, name).map(|binding| binding.ty);
                 let actual =
                     analyze_expr_expected(value, functions, active_scope, diagnostics, expected);
-                match active_scope.get(name) {
+                match lookup_binding(active_scope, name) {
                     None => diagnostic(
                         diagnostics,
                         format!("Asignación a variable no definida '{name}'"),
@@ -455,6 +455,7 @@ fn analyze_statements(
 
                     let constant = eval_constant(branch_condition);
                     let mut branch_scope = active_scope.clone();
+                    branch_scope.push(HashMap::new());
                     let flow = analyze_statements(
                         branch,
                         functions,
@@ -476,6 +477,7 @@ fn analyze_statements(
 
                 if let Some(branch) = else_branch {
                     let mut branch_scope = active_scope.clone();
+                    branch_scope.push(HashMap::new());
                     let flow = analyze_statements(
                         branch,
                         functions,
@@ -509,6 +511,7 @@ fn analyze_statements(
                 }
 
                 let mut loop_scope = active_scope.clone();
+                loop_scope.push(HashMap::new());
                 let body_flow = analyze_statements(
                     body,
                     functions,
@@ -974,7 +977,7 @@ fn validate_constant_integer_arithmetic(
 fn analyze_expr(
     expr: &Expr,
     functions: &HashMap<String, FunctionInfo>,
-    scope: &HashMap<String, Binding>,
+    scope: &ScopeStack,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Type {
     analyze_expr_expected(expr, functions, scope, diagnostics, None)
@@ -983,7 +986,7 @@ fn analyze_expr(
 fn analyze_expr_expected(
     expr: &Expr,
     functions: &HashMap<String, FunctionInfo>,
-    scope: &HashMap<String, Binding>,
+    scope: &ScopeStack,
     diagnostics: &mut Vec<Diagnostic>,
     expected: Option<Type>,
 ) -> Type {
@@ -1013,7 +1016,7 @@ fn analyze_expr_expected(
         Expr::String(..) => Type::String,
         Expr::Bool(..) => Type::Bool,
 
-        Expr::Name(name, span) => match scope.get(name) {
+        Expr::Name(name, span) => match lookup_binding(scope, name) {
             Some(binding) => binding.ty,
             None => {
                 diagnostic(diagnostics, format!("Nombre no definido '{name}'"), *span);

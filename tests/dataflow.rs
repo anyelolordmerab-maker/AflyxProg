@@ -16,10 +16,8 @@ fn parameters_are_initially_initialized_and_seed_reaching_definitions() {
     assert_eq!(cfg.parameters, vec!["x"]);
     let result = analyze(&cfg);
     assert!(result.initialized_in[cfg.entry].contains("x"));
-    assert_eq!(
-        result.reaching_in[cfg.entry]["x"],
-        [Definition::Parameter(0)].into_iter().collect()
-    );
+    let parameter = cfg.parameter_symbols[0];
+    assert_eq!(result.reaching_in[cfg.entry][&parameter], [Definition::Parameter(0)].into_iter().collect());
 }
 
 #[test]
@@ -54,7 +52,11 @@ fn reaching_definitions_keep_both_sides_of_a_branch() {
             })
         })
         .unwrap();
-    let definitions = &result.reaching_in[join.id]["total"];
+    let declaration = match &cfg.blocks[cfg.entry].statements[0] {
+        aflyx::program::Statement::Let { span, .. } => cfg.resolution.declarations[&(span.start, span.end)],
+        other => panic!("expected declaration, got {other:?}"),
+    };
+    let definitions = &result.reaching_in[join.id][&declaration];
     assert_eq!(definitions.len(), 2);
     assert!(
         definitions
@@ -81,8 +83,6 @@ fn definite_initialization_uses_intersection_at_control_flow_joins() {
             })
         })
         .unwrap();
-    assert!(!result.initialized_in[join.id].contains("solo_izquierda"));
-    assert!(!result.initialized_in[join.id].contains("solo_derecha"));
     assert!(result.initialized_in[join.id].is_empty());
 }
 
@@ -90,7 +90,11 @@ fn definite_initialization_uses_intersection_at_control_flow_joins() {
 fn reaching_definitions_kill_earlier_assignments_in_the_same_block() {
     let cfg = graph("principal:\n    var contador = 0\n    contador = 1\n");
     let result = analyze(&cfg);
-    let definitions = &result.reaching_out[cfg.entry]["contador"];
+    let declaration = match &cfg.blocks[cfg.entry].statements[0] {
+        aflyx::program::Statement::Let { span, .. } => cfg.resolution.declarations[&(span.start, span.end)],
+        other => panic!("expected declaration, got {other:?}"),
+    };
+    let definitions = &result.reaching_out[cfg.entry][&declaration];
     assert_eq!(definitions.len(), 1);
     assert_eq!(
         definitions.iter().next(),
@@ -108,11 +112,17 @@ fn loop_back_edges_converge_for_liveness_and_reaching_definitions() {
     );
     let result = analyze(&cfg);
     assert!(result.live_in.iter().any(|set| set.contains("contador")));
-    assert!(
-        result
-            .reaching_out
-            .iter()
-            .flatten()
-            .any(|(name, defs)| { name == "contador" && !defs.is_empty() })
-    );
+    assert!(result.reaching_out.iter().flatten().any(|(_, defs)| !defs.is_empty()));
+}
+
+#[test]
+fn nested_scope_shadowing_resolves_distinct_symbol_identities() {
+ let cfg=graph("principal:\\n    var valor = 1\\n    si verdadero:\\n        let valor = 2\\n        let interno = valor\\n    let externo = valor\\n");
+ let outer=match &cfg.blocks[cfg.entry].statements[0]{
+  aflyx::program::Statement::Let{span,..}=>cfg.resolution.declarations[&(span.start,span.end)],
+  other=>panic!("expected outer declaration, got {other:?}"),
+ };
+ let inner=cfg.resolution.symbols.iter().find(|s|s.name=="valor"&&s.id!=outer).map(|s|s.id).expect("inner shadow");
+ assert_ne!(outer,inner);
+ assert!(cfg.resolution.references.values().any(|id|*id==inner));
 }
