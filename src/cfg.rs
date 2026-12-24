@@ -101,7 +101,9 @@ impl ControlFlowGraph {
         let reachable = self.reachable_blocks();
         let predecessors = self.predecessors();
         let mut dom = vec![vec![false; count]; count];
-        if self.entry >= count { return dom; }
+        if self.entry >= count {
+            return dom;
+        }
 
         for block in 0..count {
             if reachable[block] {
@@ -139,7 +141,9 @@ impl ControlFlowGraph {
                     changed = true;
                 }
             }
-            if !changed { break; }
+            if !changed {
+                break;
+            }
         }
         dom
     }

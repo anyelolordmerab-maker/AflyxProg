@@ -232,7 +232,6 @@ fn nested_loops_use_the_innermost_break_and_continue_targets() {
     );
 }
 
-
 #[test]
 fn computes_predecessors_and_successors_for_a_diamond() {
     let cfg = graph(
@@ -275,7 +274,9 @@ fn computes_reachability_and_excludes_exit_after_full_return() {
 
 #[test]
 fn computes_dominators_for_a_diamond() {
-    let cfg = graph("principal:\n    si verdadero:\n        let a = 1\n    sino:\n        let b = 2\n    let c = 3\n");
+    let cfg = graph(
+        "principal:\n    si verdadero:\n        let a = 1\n    sino:\n        let b = 2\n    let c = 3\n",
+    );
     let dom = cfg.dominators();
     let Terminator::Branch {
         then_block,
