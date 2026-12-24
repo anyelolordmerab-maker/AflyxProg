@@ -83,6 +83,7 @@ impl HirType {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct HirProgram {
+    pub module: Option<String>,
     pub symbols: Vec<Symbol>,
     pub functions: Vec<HirFunction>,
     pub principal: Option<HirBlock>,
@@ -94,7 +95,15 @@ pub struct HirFunction {
     pub name: String,
     pub parameters: Vec<HirParameter>,
     pub return_type: Option<HirType>,
+    pub required_capabilities: Vec<HirEffect>,
+    pub possible_failures: Vec<HirEffect>,
     pub body: HirBlock,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HirEffect {
+    pub name: String,
     pub span: Span,
 }
 
@@ -851,6 +860,14 @@ impl HirLowerer<'_> {
             name: function.name.clone(),
             parameters,
             return_type,
+            required_capabilities: function.required_capabilities.iter().map(|effect| HirEffect {
+                name: effect.name.clone(),
+                span: effect.span,
+            }).collect(),
+            possible_failures: function.possible_failures.iter().map(|effect| HirEffect {
+                name: effect.name.clone(),
+                span: effect.span,
+            }).collect(),
             body,
             span: function.span,
         })
@@ -913,6 +930,7 @@ pub fn lower_program(
     }
 
     let hir = HirProgram {
+        module: program.module.clone(),
         symbols: resolution.symbols.clone(),
         functions,
         principal,

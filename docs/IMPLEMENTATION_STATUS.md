@@ -101,7 +101,7 @@ El run #232 ejecutó la suite completa, build release, smoke CLI y target Androi
 
 ## Bloque 1.7 — HIR estructural tipada
 
-**Estado: implementada en `main`; pendiente de validación CI del commit integrado.**
+**Estado: implementada en `main`; CI #240 validó la base anterior. La extensión de metadatos y pipeline está pendiente de CI en el nuevo SHA.**
 
 - Introduce una HIR independiente del AST superficial y del backend C.
 - Convierte expresiones y sentencias a nodos HIR con spans y `SymbolId` resueltos.
@@ -328,3 +328,14 @@ Límite: el análisis es conservador respecto a condiciones del CFG y no realiza
 ## Próximo bloque — Contratos verificables (dirección Rattle)
 
 Diseñar e integrar `requiere` y `garantiza` en firmas de funciones, representar las condiciones en AST/HIR y generar obligaciones de verificación. La aceptación de sintaxis no contará como prueba: se exigirán diagnósticos para contratos incumplidos, pruebas de casos demostrables y checks runtime cuando el verificador no pueda demostrar una propiedad.
+
+
+## Auditoría de integración — pipeline de validación
+
+Se detectó una brecha en la CLI: antes `aflyx check` ejecutaba únicamente parser y checker semántico, por lo que no ejercitaba resolver, efectos, lowering HIR ni validación CFG.
+
+Ahora `aflyx check` ejecuta en orden: análisis semántico, resolución de símbolos, verificación de capacidades/fallos, lowering HIR y validación estructural CFG. Los diagnósticos de semántica, resolución y efectos se acumulan antes del lowering.
+
+La HIR conserva el nombre del módulo y las cláusulas `necesita`/`falla` con sus spans originales. Se agregan regresiones para preservación de metadatos y rechazo CLI de una capacidad no propagada.
+
+Esto no equivale a MIR, ownership/borrowing, verificación formal ni ejecución del programa. Los análisis de intervalos y flujo de datos siguen siendo APIs independientes, no una prueba completa de contratos.

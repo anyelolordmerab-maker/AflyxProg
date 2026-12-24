@@ -1,6 +1,15 @@
 use std::{env, fs, path::Path, process};
 
-use aflyx::{Diagnostic, parser::parse_expression, program::parse_program, semantic::analyze};
+use aflyx::{
+    Diagnostic,
+    cfg::build_program,
+    effects,
+    hir::lower_program,
+    parser::parse_expression,
+    program::parse_program,
+    semantic::analyze,
+    symbols::resolve,
+};
 
 const USAGE: &str = "Aflyx compiler
 
@@ -103,13 +112,34 @@ fn main() {
                 process::exit(1);
             }
 
-            let semantic_diagnostics = analyze(&program);
-            if !semantic_diagnostics.is_empty() {
-                print_diagnostics(&source, &semantic_diagnostics);
+            let mut diagnostics = analyze(&program);
+            let resolution = resolve(&program);
+            diagnostics.extend(resolution.diagnostics.iter().cloned());
+            diagnostics.extend(effects::analyze(&program));
+
+            if diagnostics.is_empty() {
+                if let Err(hir_diagnostics) = lower_program(&program, &resolution) {
+                    diagnostics.extend(hir_diagnostics);
+                }
+            }
+
+            if diagnostics.is_empty() {
+                for graph in build_program(&program) {
+                    if let Err(errors) = graph.validate() {
+                        diagnostics.extend(errors.into_iter().map(|error| Diagnostic {
+                            message: format!("CFG inválido: {error:?}"),
+                            span: aflyx::Span::new(0, 0),
+                        }));
+                    }
+                }
+            }
+
+            if !diagnostics.is_empty() {
+                print_diagnostics(&source, &diagnostics);
                 process::exit(1);
             }
 
-            println!("Aflyx: sintaxis y semántica válidas");
+            println!("Aflyx: sintaxis, semántica, efectos, HIR y CFG válidos");
         }
         _ => unreachable!("el comando se valida antes de leer el archivo"),
     }

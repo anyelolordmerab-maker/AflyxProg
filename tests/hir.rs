@@ -77,6 +77,25 @@ fn reports_type_mismatches_during_lowering() {
 }
 
 #[test]
+fn preserves_module_and_effect_contracts_in_hir() {
+    let (program, errors) = parse_program(concat!(
+        "modulo almacenamiento\n",
+        "funcion leer(ruta: Texto) -> Texto necesita Fs falla IoError:\n",
+        "    retornar ruta\n",
+        "principal:\n",
+        "    let ruta = \"config\"\n",
+    ));
+    assert!(errors.is_empty(), "parser: {errors:#?}");
+    let resolution = resolve(&program);
+    assert!(resolution.is_valid(), "resolver: {:#?}", resolution.diagnostics);
+    let hir = lower_program(&program, &resolution).unwrap();
+    assert_eq!(hir.module.as_deref(), Some("almacenamiento"));
+    assert_eq!(hir.functions[0].required_capabilities[0].name, "Fs");
+    assert_eq!(hir.functions[0].possible_failures[0].name, "IoError");
+    hir.validate().unwrap();
+}
+
+#[test]
 fn unknown_types_are_not_treated_as_compatible_wildcards() {
     let errors = lower(concat!(
         "funcion desconocido(x: TipoInventado) -> Entero64:\n",

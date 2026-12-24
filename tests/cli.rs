@@ -67,7 +67,7 @@ fn check_accepts_valid_aflyx_source_without_dumping_ast() {
     );
     assert_eq!(
         String::from_utf8_lossy(&output.stdout).trim(),
-        "Aflyx: sintaxis y semántica válidas"
+        "Aflyx: sintaxis, semántica, efectos, HIR y CFG válidos"
     );
 }
 
@@ -80,6 +80,19 @@ fn check_rejects_semantic_errors_with_nonzero_exit() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("Nombre no definido"));
     assert!(stderr.contains("error[2:"));
+}
+
+#[test]
+fn check_rejects_missing_transitive_effect_declaration() {
+    let fixture = Fixture::new(
+        "aflyx",
+        "funcion leer() -> Entero64 necesita Fs:\\n    retornar 1\\n\\nfuncion iniciar() -> Entero64:\\n    retornar leer()\\n\\nprincipal:\\n    let valor = iniciar()\\n",
+    );
+    let path = fixture.path().to_str().expect("UTF-8 temp path");
+    let output = run(&["check", path]);
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("falta la capacidad 'Fs'"), "{stderr}");
 }
 
 #[test]
