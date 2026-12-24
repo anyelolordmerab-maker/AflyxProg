@@ -575,7 +575,19 @@ fn analyze_expr(
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Type {
     match expr {
-        Expr::Number(..) => Type::Int64,
+        Expr::Number(value, span) => {
+            if value.parse::<i64>().is_ok() {
+                Type::Int64
+            } else {
+                let message = if value.contains('.') {
+                    format!("Los literales decimales aún no están soportados: '{value}'")
+                } else {
+                    format!("Literal entero fuera del rango de Entero64: '{value}'")
+                };
+                diagnostic(diagnostics, message, *span);
+                Type::Unknown
+            }
+        },
         Expr::String(..) => Type::String,
         Expr::Bool(..) => Type::Bool,
 
