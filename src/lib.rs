@@ -21,3 +21,4 @@ pub struct Diagnostic {
 pub mod program;
 
 pub mod semantic;
+pub mod cfg;
