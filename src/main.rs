@@ -1,14 +1,8 @@
 use std::{env, fs, path::Path, process};
 
 use aflyx::{
-    Diagnostic,
-    cfg::build_program,
-    effects,
-    hir::lower_program,
-    parser::parse_expression,
-    program::parse_program,
-    semantic::analyze,
-    symbols::resolve,
+    Diagnostic, cfg::build_program, effects, hir::lower_program, parser::parse_expression,
+    program::parse_program, semantic::analyze, symbols::resolve,
 };
 
 const USAGE: &str = "Aflyx compiler

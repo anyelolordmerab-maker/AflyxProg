@@ -87,7 +87,11 @@ fn preserves_module_and_effect_contracts_in_hir() {
     ));
     assert!(errors.is_empty(), "parser: {errors:#?}");
     let resolution = resolve(&program);
-    assert!(resolution.is_valid(), "resolver: {:#?}", resolution.diagnostics);
+    assert!(
+        resolution.is_valid(),
+        "resolver: {:#?}",
+        resolution.diagnostics
+    );
     let hir = lower_program(&program, &resolution).unwrap();
     assert_eq!(hir.module.as_deref(), Some("almacenamiento"));
     assert_eq!(hir.functions[0].required_capabilities[0].name, "Fs");

@@ -860,14 +860,22 @@ impl HirLowerer<'_> {
             name: function.name.clone(),
             parameters,
             return_type,
-            required_capabilities: function.required_capabilities.iter().map(|effect| HirEffect {
-                name: effect.name.clone(),
-                span: effect.span,
-            }).collect(),
-            possible_failures: function.possible_failures.iter().map(|effect| HirEffect {
-                name: effect.name.clone(),
-                span: effect.span,
-            }).collect(),
+            required_capabilities: function
+                .required_capabilities
+                .iter()
+                .map(|effect| HirEffect {
+                    name: effect.name.clone(),
+                    span: effect.span,
+                })
+                .collect(),
+            possible_failures: function
+                .possible_failures
+                .iter()
+                .map(|effect| HirEffect {
+                    name: effect.name.clone(),
+                    span: effect.span,
+                })
+                .collect(),
             body,
             span: function.span,
         })
