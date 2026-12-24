@@ -711,3 +711,20 @@ fn function_arguments_use_declared_integer_parameter_types() {
     );
     assert!(errors.is_empty(), "{errors:?}");
 }
+
+
+#[test]
+fn wrong_argument_count_still_analyzes_every_argument() {
+    let errors = check(
+        "funcion doble(x: Entero64):\n    retornar x\n\nprincipal:\n    let x = doble(variable_ausente, 2)\n",
+    );
+    assert!(errors.iter().any(|e| e.contains("espera 1 argumento")));
+    assert!(errors.iter().any(|e| e.contains("Nombre no definido 'variable_ausente'")));
+}
+
+#[test]
+fn unknown_function_call_still_analyzes_arguments() {
+    let errors = check("principal:\n    let x = fantasma(variable_ausente)\n");
+    assert!(errors.iter().any(|e| e.contains("Función no definida 'fantasma'")));
+    assert!(errors.iter().any(|e| e.contains("Nombre no definido 'variable_ausente'")));
+}
