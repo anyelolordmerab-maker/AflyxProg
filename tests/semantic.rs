@@ -798,9 +798,8 @@ fn accepts_nested_negation_inside_signed_integer_range() {
 
 #[test]
 fn rejects_negation_of_signed_128_bit_minimum() {
-    let errors = check(
-        "principal:\n    let x: Entero128 = -(-170141183460469231731687303715884105728)\n",
-    );
+    let errors =
+        check("principal:\n    let x: Entero128 = -(-170141183460469231731687303715884105728)\n");
     assert!(
         errors
             .iter()
