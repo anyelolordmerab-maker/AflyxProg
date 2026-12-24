@@ -752,12 +752,12 @@ fn rejects_constant_arithmetic_outside_declared_integer_range() {
 }
 
 #[test]
-fn rejects_constant_unsigned_underflow() {
+fn rejects_constant_natural_underflow() {
     let errors = check("principal:\n    let x: Natural = 0 - 1\n");
     assert!(
         errors
             .iter()
-            .any(|e| e.contains("Desbordamiento o división por cero")),
+            .any(|e| e.contains("fuera del rango de Natural")),
         "{errors:?}"
     );
 }
