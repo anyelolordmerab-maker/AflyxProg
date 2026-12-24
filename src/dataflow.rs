@@ -1,9 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::Diagnostic;
 use crate::cfg::{BlockId, ControlFlowGraph, Terminator};
 use crate::parser::Expr;
 use crate::program::{Program, Statement};
-use crate::Diagnostic;
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Definition {
@@ -609,9 +609,7 @@ fn check_expression_reads(
             };
             if symbol.kind != SymbolKind::Function && !initialized.contains(&id) {
                 diagnostics.push(Diagnostic {
-                    message: format!(
-                        "La variable '{name}' se utiliza antes de estar inicializada"
-                    ),
+                    message: format!("La variable '{name}' se utiliza antes de estar inicializada"),
                     span: *span,
                 });
             }
@@ -656,45 +654,25 @@ pub fn check_definite_initialization(program: &Program) -> Vec<Diagnostic> {
             for statement in &block.statements {
                 match statement {
                     Statement::Let { value, span, .. } => {
-                        check_expression_reads(
-                            value,
-                            &resolution,
-                            &initialized,
-                            &mut diagnostics,
-                        );
+                        check_expression_reads(value, &resolution, &initialized, &mut diagnostics);
                         if let Some(id) = resolution.declaration_at(span.start) {
                             initialized.insert(id);
                         }
                     }
                     Statement::Declare { .. } => {}
                     Statement::Assign { value, span, .. } => {
-                        check_expression_reads(
-                            value,
-                            &resolution,
-                            &initialized,
-                            &mut diagnostics,
-                        );
+                        check_expression_reads(value, &resolution, &initialized, &mut diagnostics);
                         if let Some(id) = resolution.reference_at(span.start) {
                             initialized.insert(id);
                         }
                     }
                     Statement::Return { value, .. } => {
                         if let Some(value) = value {
-                            check_expression_reads(
-                                value,
-                                &resolution,
-                                &initialized,
-                                &mut diagnostics,
-                            );
+                            check_expression_reads(value, &resolution, &initialized, &mut diagnostics);
                         }
                     }
                     Statement::If { condition, .. } | Statement::While { condition, .. } => {
-                        check_expression_reads(
-                            condition,
-                            &resolution,
-                            &initialized,
-                            &mut diagnostics,
-                        );
+                        check_expression_reads(condition, &resolution, &initialized, &mut diagnostics);
                     }
                     Statement::Break { .. } | Statement::Continue { .. } => {}
                 }
@@ -702,20 +680,10 @@ pub fn check_definite_initialization(program: &Program) -> Vec<Diagnostic> {
 
             match &block.terminator {
                 Terminator::Branch { condition, .. } => {
-                    check_expression_reads(
-                        condition,
-                        &resolution,
-                        &initialized,
-                        &mut diagnostics,
-                    );
+                    check_expression_reads(condition, &resolution, &initialized, &mut diagnostics);
                 }
                 Terminator::Return(Some(value)) => {
-                    check_expression_reads(
-                        value,
-                        &resolution,
-                        &initialized,
-                        &mut diagnostics,
-                    );
+                    check_expression_reads(value, &resolution, &initialized, &mut diagnostics);
                 }
                 Terminator::Open
                 | Terminator::Jump(_)
@@ -728,4 +696,3 @@ pub fn check_definite_initialization(program: &Program) -> Vec<Diagnostic> {
 
     diagnostics
 }
-

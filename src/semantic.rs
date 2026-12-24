@@ -337,13 +337,7 @@ fn analyze_statements(
                 if active_scope.contains_key(name) {
                     diagnostic(diagnostics, format!("Variable duplicada '{name}'"), *span);
                 } else {
-                    active_scope.insert(
-                        name.clone(),
-                        Binding {
-                            ty,
-                            mutable: true,
-                        },
-                    );
+                    active_scope.insert(name.clone(), Binding { ty, mutable: true });
                 }
                 Flow::FALLS
             }

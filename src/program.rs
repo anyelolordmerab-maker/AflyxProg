@@ -320,10 +320,7 @@ impl<'a> ProgramParser<'a> {
                         return None;
                     };
                     let Some(type_name) = Self::identifier(&line[3]) else {
-                        self.error(
-                            "Se esperaba un nombre de tipo después de ':'",
-                            line[3].span,
-                        );
+                        self.error("Se esperaba un nombre de tipo después de ':'", line[3].span);
                         return None;
                     };
                     if keyword == "let" {

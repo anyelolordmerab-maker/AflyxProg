@@ -196,11 +196,7 @@ impl Resolver {
                     self.resolve_expression(value);
                     self.declare(name, SymbolKind::Local, *span, *mutable);
                 }
-                Statement::Declare {
-                    name,
-                    span,
-                    ..
-                } => {
+                Statement::Declare { name, span, .. } => {
                     self.declare(name, SymbolKind::Local, *span, true);
                 }
                 Statement::Assign { name, value, span } => {

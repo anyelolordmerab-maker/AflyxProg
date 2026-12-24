@@ -123,14 +123,8 @@ fn shadowed_declarations_have_independent_initialization_states() {
 
 #[test]
 fn uninitialized_let_is_rejected_and_var_requires_a_type() {
-    let (_, immutable_errors) = parse_program(concat!(
-        "principal:\n",
-        "    let dato: Entero64\n",
-    ));
-    let (_, untyped_errors) = parse_program(concat!(
-        "principal:\n",
-        "    var dato\n",
-    ));
+    let (_, immutable_errors) = parse_program(concat!("principal:\n", "    let dato: Entero64\n",));
+    let (_, untyped_errors) = parse_program(concat!("principal:\n", "    var dato\n",));
     assert!(!immutable_errors.is_empty());
     assert!(!untyped_errors.is_empty());
 }
