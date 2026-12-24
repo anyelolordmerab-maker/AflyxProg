@@ -108,7 +108,7 @@ jobs:
               exit 1
             fi
             adb devices > "$RUNNER_TEMP/adb-devices.txt" || true
-            if grep -F "emulator-5554	device" "$RUNNER_TEMP/adb-devices.txt" > /dev/null; then
+            if awk '$1 == "emulator-5554" && $2 == "device" { found=1 } END { exit !found }' "$RUNNER_TEMP/adb-devices.txt"; then
               boot_property="$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
               if [ "$boot_property" = "1" ]; then
                 booted=true
