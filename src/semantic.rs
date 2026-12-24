@@ -257,10 +257,28 @@ fn analyze_statements(
             Statement::Let {
                 name,
                 value,
+                type_name,
                 mutable,
                 span,
             } => {
-                let ty = analyze_expr(value, functions, active_scope, diagnostics);
+                let inferred = analyze_expr(value, functions, active_scope, diagnostics);
+                let ty = if let Some(type_name) = type_name {
+                    let declared = declared_type(type_name, *span, "variable local", diagnostics);
+                    if inferred != Type::Unknown && declared != Type::Unknown && inferred != declared {
+                        diagnostic(
+                            diagnostics,
+                            format!(
+                                "Tipo incompatible en declaración de '{name}': se declaró {}, se recibió {}",
+                                declared.name(),
+                                inferred.name()
+                            ),
+                            value.span(),
+                        );
+                    }
+                    declared
+                } else {
+                    inferred
+                };
                 if active_scope.contains_key(name) {
                     diagnostic(diagnostics, format!("Variable duplicada '{name}'"), *span);
                 } else {
