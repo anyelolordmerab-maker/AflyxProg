@@ -32,9 +32,9 @@ jobs:
       - name: Format
         run: cargo fmt --all -- --check
       - name: Tests
-        run: cargo test --offline
+        run: cargo test --locked --offline
       - name: Build
-        run: cargo build --release --offline
+        run: cargo build --release --locked --offline
       - name: Diff whitespace
         run: git diff --check
 
@@ -46,9 +46,18 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android
-      - uses: android-actions/setup-android@v3
       - name: Install pinned Android NDK
-        run: sdkmanager "ndk;27.2.12479018"
+        shell: bash
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager -perm -u+x | sort -V | tail -n 1)"
+          fi
+          test -x "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          "$SDKMANAGER" --install "ndk;27.2.12479018"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
       - name: Configure Android linker
         shell: bash
         run: |
