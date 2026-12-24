@@ -739,3 +739,37 @@ fn unknown_function_call_still_analyzes_arguments() {
             .any(|e| e.contains("Nombre no definido 'variable_ausente'"))
     );
 }
+
+
+#[test]
+fn rejects_constant_arithmetic_outside_declared_integer_range() {
+    let errors = check("principal:\n    let x: Entero8 = 100 + 100\n");
+    assert!(
+        errors.iter().any(|e| e.contains("Resultado constante fuera del rango de Entero8")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn rejects_constant_unsigned_underflow() {
+    let errors = check("principal:\n    let x: Natural = 0 - 1\n");
+    assert!(
+        errors.iter().any(|e| e.contains("Desbordamiento o división por cero")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn rejects_constant_division_by_zero_in_typed_expression() {
+    let errors = check("principal:\n    let x: Entero16 = 10 / 0\n");
+    assert!(
+        errors.iter().any(|e| e.contains("Desbordamiento o división por cero")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn accepts_constant_arithmetic_inside_declared_integer_range() {
+    let errors = check("principal:\n    let x: Entero8 = 100 + 20\n");
+    assert!(errors.is_empty(), "{errors:?}");
+}
