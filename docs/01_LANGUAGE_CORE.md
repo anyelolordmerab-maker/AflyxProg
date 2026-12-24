@@ -44,7 +44,7 @@ funcion saludar(nombre: Texto) -> Texto:
 - No permitir shadowing accidental silencioso.
 - Parámetros tipados.
 - Retorno inferido solo en funciones privadas/locales cuando no comprometa interfaces públicas.
-- Los contratos `requiere` y `garantiza` serán parte del modelo de funciones y obligatorios en las funciones definidas por el usuario; la forma de expresar contratos triviales/defaults se fijará en gramática antes de estabilizarla.
+- **Toda función definida por el usuario debe declarar `requiere` y `garantiza`.** Cuando no exista condición adicional, se escribirá `verdadero`; no se omiten silenciosamente. Funciones externas/intrínsecas requieren contratos en declaración o manifiesto confiable. El parser/checker actual todavía no aplica esta regla.
 
 ## Tipos objetivo
 
