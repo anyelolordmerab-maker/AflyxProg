@@ -137,3 +137,133 @@ fn cli_rejects_unknown_command_and_missing_arguments() {
     let missing = run(&["check"]);
     assert_eq!(missing.status.code(), Some(2));
 }
+
+#[test]
+fn cli_reports_each_effect_violation_once() {
+    let fixture = Fixture::new(
+        "aflyx",
+        "funcion leer() -> Entero64 necesita Fs:\n    retornar 1\n\nfuncion iniciar() -> Entero64:\n    retornar leer()\n",
+    );
+    let path = fixture.path().to_str().expect("UTF-8 temp path");
+    let output = run(&["check", path]);
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(
+        stderr.matches("falta la capacidad 'Fs'").count(),
+        1,
+        "{stderr}"
+    );
+}
+
+#[test]
+fn cli_reports_each_initialization_violation_once() {
+    let fixture = Fixture::new(
+        "aflyx",
+        "principal:\n    var valor: Entero64\n    let copia = valor\n",
+    );
+    let path = fixture.path().to_str().expect("UTF-8 temp path");
+    let output = run(&["check", path]);
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(
+        stderr
+            .matches("se utiliza antes de estar inicializada")
+            .count(),
+        1,
+        "{stderr}"
+    );
+}
+
+#[test]
+fn cli_reports_each_undefined_name_once() {
+    let fixture = Fixture::new("aflyx", "principal:\n    let total = nombre_inexistente\n");
+    let path = fixture.path().to_str().expect("UTF-8 temp path");
+    let output = run(&["check", path]);
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(stderr.matches("Nombre no definido").count(), 1, "{stderr}");
+}
+
+#[test]
+fn cli_reports_each_undefined_function_once() {
+    let fixture = Fixture::new("aflyx", "principal:\n    let total = inexistente()\n");
+    let path = fixture.path().to_str().expect("UTF-8 temp path");
+    let output = run(&["check", path]);
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(
+        stderr.matches("Función no definida 'inexistente'").count(),
+        1,
+        "{stderr}"
+    );
+}
+
+#[test]
+fn cli_check_accepts_inferred_function_return_types() {
+    let fixture = Fixture::new(
+        "aflyx",
+        "funcion obtener():\n    retornar 41\nprincipal:\n    let total = obtener() + 1\n",
+    );
+    let path = fixture.path().to_str().expect("UTF-8 temp path");
+    let output = run(&["check", path]);
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[test]
+fn cli_diagnostics_include_source_excerpt_and_precise_caret() {
+    let fixture = Fixture::new("aflyx", "principal:\n    let valor = desconocido\n");
+    let path = fixture.path().to_str().expect("UTF-8 temp path");
+    let output = run(&["check", path]);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("error[2:17]"), "{stderr}");
+    assert!(stderr.contains("let valor = desconocido"), "{stderr}");
+    assert!(stderr.contains("^~~~~~~~~~~"), "{stderr}");
+}
+
+#[test]
+fn cli_diagnostic_columns_count_unicode_characters_not_utf8_bytes() {
+    let fixture = Fixture::new("aflyx", "principal:\n    let ñ = desconocido\n");
+    let path = fixture.path().to_str().expect("UTF-8 temp path");
+    let output = run(&["check", path]);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("error[2:13]"), "{stderr}");
+    assert!(stderr.contains("let ñ = desconocido"), "{stderr}");
+    assert!(stderr.contains("^~~~~~~~~~~"), "{stderr}");
+}
+
+#[test]
+fn cli_rejects_unresolved_recursive_return_inference() {
+    let fixture = Fixture::new(
+        "aflyx",
+        "funcion primero():\n    retornar segundo()\nfuncion segundo():\n    retornar primero()\n",
+    );
+    let path = fixture.path().to_str().expect("UTF-8 temp path");
+    let output = run(&["check", path]);
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("No se pudo inferir el tipo de retorno"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn cli_rejects_proven_variable_division_by_zero() {
+    let fixture = Fixture::new(
+        "aflyx",
+        "principal:\n    var divisor: Entero32\n    divisor = 0\n    let resultado = 10 / divisor\n",
+    );
+    let path = fixture.path().to_str().expect("UTF-8 temp path");
+    let output = run(&["check", path]);
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("División por cero demostrada por análisis de intervalos"),
+        "{stderr}"
+    );
+}

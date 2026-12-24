@@ -28,14 +28,14 @@
 
 ### Semantic analysis
 - Function signatures collected before body analysis; calls validate names, arity and argument types.
-- Integer types Entero8/16/32/64/128 and Natural (unsigned 128-bit), with contextual literal range checking and same-type integer arithmetic/comparisons; Cadena/Texto and Booleano.
+- Integer types Entero8/16/32/64/128 and Natural (unsigned 128-bit), with contextual literal range checking and same-type integer arithmetic/comparisons; Cadena/Texto and Booleano. `Texto + Texto` concatenates; mixed text/numeric addition is rejected.
 - Name resolution, duplicate declarations, unknown types and unknown names.
 - Arithmetic, comparison and unary operand validation.
 - let immutability and var reassignment type checks.
 - Return validation inside and outside functions, including missing-return paths for typed functions.
 - Structured flow outcomes for fallthrough, return, break and continue.
 - Branch-sensitive flow for si/sino si/sino and loop flow for mientras.
-- Conservative constant evaluation for signed and unsigned 128-bit integers, booleans and strings; arithmetic uses checked operations, including mixed internal `i128`/`u128` representations for nonnegative integer literals, mixed signed/unsigned comparisons avoid lossy casts, and logical `y`/`o` short-circuit.
+- Conservative constant evaluation for signed and unsigned 128-bit integers, booleans and strings, including bounded text concatenation (1 MiB maximum fold); arithmetic uses checked operations, mixed signed/unsigned comparisons avoid lossy casts, and logical `y`/`o` short-circuit.
 - Invalid function calls still analyze every supplied argument, preserving diagnostics for undefined names and nested errors even when the callee or arity is invalid.
 - Numeric literal range validation for Entero8/16/32/64/128 and Natural, including signed minimum values and rejection of out-of-range magnitudes.
 - Explicit diagnostics for decimal literals until decimal types and operations are implemented.
@@ -45,12 +45,15 @@
 
 ## Verification
 
-The branch adds regression coverage for explicit local type annotations and seven end-to-end CLI cases (help, version, valid input, semantic failure, extension validation, missing files and invalid arguments). GitHub Actions #236 validó el SHA `ec7807a9b0e95d9765bd4835197ba779cf04db63`: formato, suite completa, build release, smoke CLI, artefacto Linux, diff whitespace y compilación cruzada Android ARM64/Bionic.
+GitHub Actions #348 validó el SHA exacto `d573a595d63ffc01688c6305e18842ad8905df7f`: 294 pruebas, `cargo fmt --all -- --check`, Clippy con `-D warnings`, build release, smoke CLI, artefacto Linux, `git diff --check` y compilación cruzada Android ARM64/Bionic. Esto no demuestra ejecución nativa dentro de Termux.
 
-Required checks:
+Required CI checks:
 - `cargo fmt --all -- --check`
-- `cargo test --locked --offline`
-- `cargo build --release --locked --offline`
+- `cargo clippy --all-targets --locked -- -D warnings`
+- `cargo test --locked --no-fail-fast`
+- `cargo build --release --locked`
+- Linux CLI smoke: `aflyx --version` y `aflyx check examples/hello.aflyx`
+- Android ARM64/Bionic cross-check: `cargo check --target aarch64-linux-android --locked`
 - `git diff --check`
 
 ## Bloque 1.1 — Análisis de flujo de datos
@@ -87,7 +90,7 @@ Ocho pruebas nuevas cubren identidad de parámetros/locales, shadowing, aislamie
 
 ## Bloque 1.6 — Refinamiento de predicados por intervalos
 
-**Estado: implementación inicial en la rama de trabajo; validación del SHA final pendiente.**
+**Estado: implementado y validado en GitHub Actions #348, SHA `d573a595d63ffc01688c6305e18842ad8905df7f`.**
 
 - Añade demostración conservadora de comparaciones enteras usando cotas de intervalos.
 - Distingue probado, refutado y desconocido mediante `Option<bool>`; desconocido no se trata como verdadero.
@@ -97,19 +100,20 @@ Ocho pruebas nuevas cubren identidad de parámetros/locales, shadowing, aislamie
 - No se conecta todavía con contratos de funciones, refinamientos de tipos ni eliminación de checks runtime.
 - No se modelan todavía negación de predicados, disyunciones para refinamiento, rangos simbólicos generales ni relaciones entre dos variables.
 
-El run #232 ejecutó la suite completa, build release, smoke CLI y target Android correctamente en el commit anterior a la corrección de formato; falló únicamente el paso de formato. Los commits posteriores corrigen ese formato y endurecen el tratamiento de estados inalcanzables. No declarar el bloque validado hasta un run verde sobre el HEAD exacto.
+El análisis opera sobre CFG, usa widening para converger en ciclos, expone aristas factibles y alimenta la inicialización definida. Sus resultados y límites están cubiertos por pruebas positivas, negativas y de bucles; no se usa como prueba formal ni como optimizador.
 
 ## Bloque 1.7 — HIR estructural tipada
 
-**Estado: implementada y validada en `main`; run #245 verde sobre `9211951459464989d5a49731d6609ef592fedc59`.**
+**Estado: implementada y endurecida; validada en GitHub Actions #348 sobre `d573a595d63ffc01688c6305e18842ad8905df7f`.**
 
 - Introduce una HIR independiente del AST superficial y del backend C.
 - Convierte expresiones y sentencias a nodos HIR con spans y `SymbolId` resueltos.
 - Conserva funciones, parámetros, locales, asignaciones, retornos, ramas, bucles y controles de bucle.
-- Introduce tipos HIR explícitos para unidad, booleano, enteros con ancho/signo, texto y desconocido.
+- Introduce tipos HIR explícitos para unidad, booleano, enteros con ancho/signo y texto. Unknown es solo un centinela de error y no puede aparecer en una HIR validada.
 - Comprueba tipos de argumentos, operadores, asignaciones y retornos durante el lowering.
 - Incluye un verificador estructural que comprueba identidad/clase de símbolos, mutabilidad y referencias.
 - `Unknown` se conserva como desconocido; nunca se interpreta como prueba de compatibilidad.
+- El verificador también valida nombres de efectos y propagación de capacidades/fallos por llamadas anidadas y ramas.
 
 Límites: la HIR todavía conserva expresiones estructuradas; no es MIR, no introduce temporales SSA ni bloques de parámetros, y no genera C. Los tipos decimales, genéricos, colecciones y tipos algebraicos siguen pendientes.
 
@@ -275,6 +279,7 @@ El bloque 1.1 añade análisis de flujo de datos; sus diagnósticos semánticos 
 - Añade una pasada paralela cuyos conjuntos live-in/live-out, reaching definitions e inicialización se indexan por SymbolId.
 - Vincula parámetros al nombre de su función propietaria para evitar colisiones entre funciones con parámetros homónimos.
 - Conserva identidades distintas para variables sombreadas incluso cuando sus nombres coinciden.
+- Los estados de inicialización expuestos se restringen a los símbolos vivos en live-in/live-out; una variable local ya fuera de alcance no contamina bloques posteriores.
 - La prueba de vivacidad coloca el uso en un bloque CFG posterior a la declaración: una variable definida antes del uso dentro del mismo bloque no pertenece a live-in de ese bloque.
 - El bloque 1.5 añade declaraciones mutables tipadas sin inicializador y diagnósticos de lectura antes de inicialización.
 
@@ -316,7 +321,7 @@ funcion iniciar(ruta: Texto) -> Texto necesita Fs falla IoError:
 - No se presupone que un bucle se ejecute; una asignación exclusiva dentro de él no garantiza inicialización al salir.
 - Se añaden pruebas positivas y negativas para ramas, bucles, autolectura y shadowing.
 
-Límite: el análisis es conservador respecto a condiciones del CFG y no realiza todavía narrowing de estados por predicados. No equivale a ownership/borrow checking.
+El narrowing conservador por condiciones del CFG se incorporó en el bloque 1.8 mediante aristas factibles e intervalos. Sigue sin equivaler a ownership/borrow checking ni a una prueba formal.
 
 ## Validación integrada — GitHub Actions #227
 
@@ -334,11 +339,11 @@ Diseñar e integrar `requiere` y `garantiza` en firmas de funciones, representar
 
 Se detectó una brecha en la CLI: antes `aflyx check` ejecutaba únicamente parser y checker semántico, por lo que no ejercitaba resolver, efectos, lowering HIR ni validación CFG.
 
-Ahora `aflyx check` ejecuta en orden: análisis semántico, resolución de símbolos, verificación de capacidades/fallos, lowering HIR y validación estructural CFG. Los diagnósticos de semántica, resolución y efectos se acumulan antes del lowering.
+Ahora `aflyx check` ejecuta análisis semántico, resolución de símbolos, efectos, inicialización definida, intervalos, lowering HIR y validación estructural CFG. Los diagnósticos se acumulan antes del lowering.
 
 La HIR conserva el nombre del módulo y las cláusulas `necesita`/`falla` con sus spans originales. Se agregan regresiones para preservación de metadatos y rechazo CLI de una capacidad no propagada.
 
-Esto no equivale a MIR, ownership/borrowing, verificación formal ni ejecución del programa. Los análisis de intervalos y flujo de datos siguen siendo APIs independientes, no una prueba completa de contratos.
+Esto no equivale a MIR, ownership/borrowing, verificación formal ni ejecución del programa. La actualización del bloque 1.8 integra intervalos y flujo de datos en el checker; siguen siendo análisis estáticos conservadores, no una prueba completa de contratos.
 
 
 La auditoría también conectó `check_definite_initialization` al comando CLI. `aflyx check` ya no se limita a tener la pasada disponible en biblioteca: rechaza una lectura de `var` sin inicializar en cualquier ruta de control. La regresión CLI cubre expresamente este caso.
@@ -354,3 +359,29 @@ Commit de código validado: `9211951459464989d5a49731d6609ef592fedc59`.
 - La suite incluye regresiones CLI para propagación de efectos y lectura antes de inicialización.
 
 La comprobación Android es compilación cruzada para el target Bionic; no demuestra ejecución nativa dentro de Termux/Android.
+
+
+## Bloque 1.8 — Cierre de brechas en frontend, HIR y análisis estático
+
+Este bloque completa y conecta capacidades que ya existían parcialmente; no introduce MIR ni declara terminado el compilador.
+
+- El carácter # funciona como comentario de línea sin alterar cadenas.
+- Las declaraciones de módulo aceptan rutas segmentadas y rechazan segmentos vacíos o separadores finales.
+- Unidad es un tipo semántico real. Las funciones sin anotación infieren retorno mediante punto fijo entre llamadas; sin retornos de valor infieren Unidad. Los ciclos recursivos sin tipo resoluble requieren anotación explícita.
+- La negación unaria solo acepta enteros con signo, conserva el ancho del operando y propaga el contexto en expresiones anidadas.
+- La inferencia contextual de literales enteros se aplica de forma consistente en semántica y HIR.
+- Los literales/tipos decimales se rechazan con diagnóstico específico hasta aprobar el ADR obligatorio de representación, precisión y overflow; no se simula una semántica incompleta.
+- El análisis de intervalos se ejecuta en CFG: propaga estados, refina ramas, converge en ciclos mediante widening y expone aristas factibles.
+- El checker diagnostica divisiones/módulos por cero demostrables y código inalcanzable demostrado por intervalos. La inicialización definida reutiliza esas aristas para evitar falsos positivos en ramas imposibles.
+- HIR exige tipos concretos, valida completitud de retornos por ramas/bucles, rutas de módulo, nombres de función únicos, ámbito léxico de SymbolId, mutabilidad, firmas, argumentos, operadores y control de bucles.
+- El verificador HIR comprueba además identificadores de efectos y propagación de capacidades/fallos por llamadas anidadas y ramas; valida nombres de símbolos, parámetros inmutables y unicidad de nombres por ámbito, preservando shadowing en bloques anidados.
+- `Texto + Texto` está implementado en semántica y HIR; la evaluación constante pliega concatenaciones hasta 1 MiB para demostrar condiciones sin crecimiento de memoria ilimitado.
+- El parser limita expresiones anidadas a 256 niveles y bloques a 128; las entradas excesivas reciben diagnósticos y recuperación, no recursión ilimitada.
+- El corpus adversarial incluye 512 fuentes deterministas generadas, además de casos explícitos de profundidad extrema.
+- El código del compilador y la CLI prohíbe `unsafe` mediante `#![forbid(unsafe_code)]`.
+- aflyx check muestra fragmento de código y subrayado preciso; la suite incorpora corpus adversarial de parser y regresiones positivas/negativas.
+- CI valida también cambios de documentación, ejecuta Clippy con warnings como errores y comprueba el diff real del PR.
+
+**Validado:** GitHub Actions #348 sobre el SHA exacto `d573a595d63ffc01688c6305e18842ad8905df7f`. Linux: 294 pruebas, formato, Clippy estricto, build release, smoke CLI, artefacto y diff whitespace correctos. Android: `cargo check` ARM64/Bionic correcto. La compilación cruzada no demuestra ejecución nativa dentro de Termux.
+
+**Fuera del alcance de este bloque:** contratos requiere/garantiza, MIR/SSA, ownership/borrowing/lifetimes, backend C/runtime, módulos/imports ejecutables, concurrencia, optimizador y UI-IR/IDE. No se declaran completos.

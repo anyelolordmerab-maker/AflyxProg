@@ -4,7 +4,7 @@
 //! and assigns an explicit type to every expression. It is intentionally not MIR:
 //! control-flow blocks, SSA values and machine/runtime operations come later.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use crate::parser::Expr;
 use crate::program::{Block, Function, Item, Program, Statement};
@@ -58,10 +58,17 @@ impl HirType {
         matches!(self, Self::Integer { .. })
     }
 
+    pub const fn is_signed_integer(self) -> bool {
+        matches!(self, Self::Integer { signed: true, .. })
+    }
+
     fn accepts_integer(self, literal: &str) -> bool {
         let Self::Integer { bits, signed } = self else {
             return false;
         };
+        if !matches!(bits, 8 | 16 | 32 | 64 | 128) {
+            return false;
+        }
         if signed {
             let Ok(value) = literal.parse::<i128>() else {
                 return false;
@@ -78,6 +85,20 @@ impl HirType {
             };
             bits == 128 || value < (1_u128 << bits)
         }
+    }
+
+    fn accepts_negative_integer(self, magnitude: &str) -> bool {
+        let Self::Integer { bits, signed: true } = self else {
+            return false;
+        };
+        if !matches!(bits, 8 | 16 | 32 | 64 | 128) {
+            return false;
+        }
+        let Ok(value) = magnitude.parse::<u128>() else {
+            return false;
+        };
+        let minimum_magnitude = 1_u128 << (bits - 1);
+        value <= minimum_magnitude
     }
 }
 
@@ -200,12 +221,60 @@ pub struct HirValidationError {
 }
 
 impl HirProgram {
-    /// Check symbol identity, symbol class and mutability invariants.
+    /// Verify the complete typed, symbol-resolved HIR invariants.
     pub fn validate(&self) -> Result<(), Vec<HirValidationError>> {
         let mut errors = Vec::new();
+        if self
+            .module
+            .as_deref()
+            .is_some_and(|module| !valid_module_path(module))
+        {
+            errors.push(HirValidationError {
+                message: "Ruta de módulo HIR inválida".into(),
+                span: Span::new(0, 0),
+            });
+        }
         let mut function_ids = HashSet::new();
+        let mut function_names = HashSet::new();
+        let mut signatures = HashMap::new();
+        let mut effect_signatures = HashMap::new();
+        let mut symbol_types = HashMap::new();
+
+        for (index, symbol) in self.symbols.iter().enumerate() {
+            if symbol.id.0 != index {
+                errors.push(HirValidationError {
+                    message: format!(
+                        "SymbolId {} no coincide con su posición {}",
+                        symbol.id.0, index
+                    ),
+                    span: symbol.declaration,
+                });
+            }
+            if !valid_identifier(&symbol.name) {
+                errors.push(HirValidationError {
+                    message: format!("Nombre de símbolo HIR inválido '{}'", symbol.name),
+                    span: symbol.declaration,
+                });
+            }
+            if symbol
+                .owner
+                .as_deref()
+                .is_some_and(|owner| !valid_identifier(owner))
+            {
+                errors.push(HirValidationError {
+                    message: format!("Propietario de símbolo HIR inválido para '{}'", symbol.name),
+                    span: symbol.declaration,
+                });
+            }
+        }
 
         for function in &self.functions {
+            if !function_names.insert(function.name.as_str()) {
+                errors.push(HirValidationError {
+                    message: "Nombre de función duplicado en HIR".into(),
+                    span: function.span,
+                });
+            }
             if !function_ids.insert(function.symbol) {
                 errors.push(HirValidationError {
                     message: "Identidad de función duplicada en HIR".into(),
@@ -219,7 +288,51 @@ impl HirProgram {
                 function.span,
                 &mut errors,
             );
+            if let Some(symbol) = self.symbols.get(function.symbol.0)
+                && (symbol.name != function.name || symbol.owner.is_some() || symbol.mutable)
+            {
+                errors.push(HirValidationError {
+                    message: "La identidad/nombre de función no coincide con la tabla de símbolos"
+                        .into(),
+                    span: function.span,
+                });
+            }
+
+            let parameter_types = function.parameters.iter().map(|p| p.ty).collect::<Vec<_>>();
+            signatures.insert(function.symbol, (parameter_types, function.return_type));
+            effect_signatures.insert(
+                function.symbol,
+                (
+                    function
+                        .required_capabilities
+                        .iter()
+                        .map(|effect| effect.name.clone())
+                        .collect::<BTreeSet<_>>(),
+                    function
+                        .possible_failures
+                        .iter()
+                        .map(|effect| effect.name.clone())
+                        .collect::<BTreeSet<_>>(),
+                ),
+            );
+
+            if function.return_type.is_none()
+                || function.return_type.is_some_and(|ty| !valid_type(ty))
+            {
+                errors.push(HirValidationError {
+                    message: "La función HIR requiere un tipo de retorno concreto y válido".into(),
+                    span: function.span,
+                });
+            }
+
+            let mut parameter_names = HashSet::new();
             for parameter in &function.parameters {
+                if !parameter_names.insert(parameter.name.as_str()) {
+                    errors.push(HirValidationError {
+                        message: format!("Nombre de parámetro duplicado en '{}'", function.name),
+                        span: parameter.span,
+                    });
+                }
                 check_symbol(
                     &self.symbols,
                     parameter.symbol,
@@ -227,18 +340,561 @@ impl HirProgram {
                     parameter.span,
                     &mut errors,
                 );
+                if let Some(symbol) = self.symbols.get(parameter.symbol.0)
+                    && (symbol.name != parameter.name
+                        || symbol.owner.as_deref() != Some(function.name.as_str())
+                        || symbol.mutable)
+                {
+                    errors.push(HirValidationError {
+                        message: "Parámetro HIR asociado a una función o nombre incorrecto".into(),
+                        span: parameter.span,
+                    });
+                }
+                if !valid_type(parameter.ty) {
+                    errors.push(HirValidationError {
+                        message: "Tipo de parámetro HIR inválido".into(),
+                        span: parameter.span,
+                    });
+                }
+                if symbol_types
+                    .insert(parameter.symbol, parameter.ty)
+                    .is_some()
+                {
+                    errors.push(HirValidationError {
+                        message: "SymbolId de parámetro/local duplicado en HIR".into(),
+                        span: parameter.span,
+                    });
+                }
             }
-            validate_block(&self.symbols, &function.body, &mut errors);
+
+            collect_block_types(&function.body, &mut symbol_types, &mut errors);
         }
 
         if let Some(principal) = &self.principal {
-            validate_block(&self.symbols, principal, &mut errors);
+            collect_block_types(principal, &mut symbol_types, &mut errors);
+        }
+
+        for symbol in &self.symbols {
+            match symbol.kind {
+                SymbolKind::Function if !function_ids.contains(&symbol.id) => {
+                    errors.push(HirValidationError {
+                        message: format!(
+                            "La función '{}' no está representada en HIR",
+                            symbol.name
+                        ),
+                        span: symbol.declaration,
+                    });
+                }
+                SymbolKind::Parameter | SymbolKind::Local
+                    if !symbol_types.contains_key(&symbol.id) =>
+                {
+                    errors.push(HirValidationError {
+                        message: format!(
+                            "El símbolo local '{}' no está representado en HIR",
+                            symbol.name
+                        ),
+                        span: symbol.declaration,
+                    });
+                }
+                _ => {}
+            }
+        }
+
+        for function in &self.functions {
+            let mut visible = function
+                .parameters
+                .iter()
+                .map(|parameter| parameter.symbol)
+                .collect::<HashSet<_>>();
+            let mut visible_names = function
+                .parameters
+                .iter()
+                .map(|parameter| parameter.name.clone())
+                .collect::<HashSet<_>>();
+            validate_block(
+                &self.symbols,
+                &symbol_types,
+                &signatures,
+                Some(&function.name),
+                function.return_type,
+                true,
+                &mut visible,
+                &mut visible_names,
+                0,
+                &function.body,
+                &mut errors,
+            );
+            if function.return_type.is_some_and(|ty| ty != HirType::Unit)
+                && block_flow(&function.body) & FLOW_FALLS != 0
+            {
+                errors.push(HirValidationError {
+                    message: "La función HIR puede finalizar sin retornar un valor".into(),
+                    span: function.span,
+                });
+            }
+            let mut capabilities = HashSet::new();
+            for effect in &function.required_capabilities {
+                if !valid_identifier(&effect.name) {
+                    errors.push(HirValidationError {
+                        message: format!("Nombre de capacidad HIR inválido '{}'", effect.name),
+                        span: effect.span,
+                    });
+                }
+                if !capabilities.insert(effect.name.as_str()) {
+                    errors.push(HirValidationError {
+                        message: format!("Capacidad HIR duplicada '{}'", effect.name),
+                        span: effect.span,
+                    });
+                }
+            }
+            let mut failures = HashSet::new();
+            for effect in &function.possible_failures {
+                if !valid_identifier(&effect.name) {
+                    errors.push(HirValidationError {
+                        message: format!("Nombre de error HIR inválido '{}'", effect.name),
+                        span: effect.span,
+                    });
+                }
+                if !failures.insert(effect.name.as_str()) {
+                    errors.push(HirValidationError {
+                        message: format!("Error HIR duplicado '{}'", effect.name),
+                        span: effect.span,
+                    });
+                }
+            }
+        }
+
+        for function in &self.functions {
+            let Some((caller_capabilities, caller_failures)) =
+                effect_signatures.get(&function.symbol)
+            else {
+                continue;
+            };
+            let mut calls = Vec::new();
+            collect_hir_block_calls(&function.body, &mut calls);
+            for (callee_id, call_span) in calls {
+                let Some((callee_capabilities, callee_failures)) =
+                    effect_signatures.get(&callee_id)
+                else {
+                    continue;
+                };
+                let callee_name = self
+                    .symbols
+                    .get(callee_id.0)
+                    .map_or("<desconocida>", |symbol| symbol.name.as_str());
+                for capability in callee_capabilities.difference(caller_capabilities) {
+                    errors.push(HirValidationError {
+                        message: format!(
+                            "La función HIR '{}' llama a '{}': falta la capacidad '{}'",
+                            function.name, callee_name, capability
+                        ),
+                        span: call_span,
+                    });
+                }
+                for failure in callee_failures.difference(caller_failures) {
+                    errors.push(HirValidationError {
+                        message: format!(
+                            "La función HIR '{}' llama a '{}': falta declarar el error '{}'",
+                            function.name, callee_name, failure
+                        ),
+                        span: call_span,
+                    });
+                }
+            }
+        }
+
+        if let Some(principal) = &self.principal {
+            validate_block(
+                &self.symbols,
+                &symbol_types,
+                &signatures,
+                None,
+                None,
+                false,
+                &mut HashSet::new(),
+                &mut HashSet::new(),
+                0,
+                principal,
+                &mut errors,
+            );
         }
 
         if errors.is_empty() {
             Ok(())
         } else {
             Err(errors)
+        }
+    }
+}
+
+const FLOW_FALLS: u8 = 1;
+const FLOW_RETURNS: u8 = 2;
+const FLOW_BREAKS: u8 = 4;
+const FLOW_CONTINUES: u8 = 8;
+
+fn constant_integer(expression: &HirExpr) -> Option<i128> {
+    match &expression.kind {
+        HirExprKind::Integer(value) => value.parse().ok(),
+        HirExprKind::Unary { operator, operand } if operator == "-" => {
+            constant_integer(operand)?.checked_neg()
+        }
+        HirExprKind::Binary {
+            left,
+            operator,
+            right,
+        } => {
+            let left = constant_integer(left)?;
+            let right = constant_integer(right)?;
+            match operator.as_str() {
+                "+" => left.checked_add(right),
+                "-" => left.checked_sub(right),
+                "*" => left.checked_mul(right),
+                "/" => left.checked_div(right),
+                "%" => left.checked_rem(right),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
+fn constant_unsigned(expression: &HirExpr) -> Option<u128> {
+    match &expression.kind {
+        HirExprKind::Integer(value) => value.parse().ok(),
+        HirExprKind::Binary {
+            left,
+            operator,
+            right,
+        } => {
+            let left = constant_unsigned(left)?;
+            let right = constant_unsigned(right)?;
+            match operator.as_str() {
+                "+" => left.checked_add(right),
+                "-" => left.checked_sub(right),
+                "*" => left.checked_mul(right),
+                "/" => left.checked_div(right),
+                "%" => left.checked_rem(right),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
+fn constant_text(expression: &HirExpr) -> Option<String> {
+    match &expression.kind {
+        HirExprKind::Text(value) => Some(value.clone()),
+        HirExprKind::Binary {
+            left,
+            operator,
+            right,
+        } if operator == "+" && left.ty == HirType::Text && right.ty == HirType::Text => {
+            let left = constant_text(left)?;
+            let right = constant_text(right)?;
+            let length = left.len().checked_add(right.len())?;
+            if length > 1_048_576 {
+                return None;
+            }
+            let mut value = String::with_capacity(length);
+            value.push_str(&left);
+            value.push_str(&right);
+            Some(value)
+        }
+        _ => None,
+    }
+}
+
+fn constant_boolean(expression: &HirExpr) -> Option<bool> {
+    match &expression.kind {
+        HirExprKind::Bool(value) => Some(*value),
+        HirExprKind::Unary { operator, operand } if operator == "!" => {
+            constant_boolean(operand).map(|value| !value)
+        }
+        HirExprKind::Binary {
+            left,
+            operator,
+            right,
+        } => {
+            if let (HirExprKind::Local(left), HirExprKind::Local(right)) = (&left.kind, &right.kind)
+                && left == right
+            {
+                return match operator.as_str() {
+                    "==" | "<=" | ">=" => Some(true),
+                    "!=" | "<" | ">" => Some(false),
+                    _ => None,
+                };
+            }
+            match operator.as_str() {
+                "y" => match (constant_boolean(left), constant_boolean(right)) {
+                    (Some(false), _) | (_, Some(false)) => Some(false),
+                    (Some(true), Some(true)) => Some(true),
+                    _ => None,
+                },
+                "o" => match (constant_boolean(left), constant_boolean(right)) {
+                    (Some(true), _) | (_, Some(true)) => Some(true),
+                    (Some(false), Some(false)) => Some(false),
+                    _ => None,
+                },
+                "==" | "!=" if left.ty == HirType::Bool && right.ty == HirType::Bool => {
+                    let (Some(left), Some(right)) =
+                        (constant_boolean(left), constant_boolean(right))
+                    else {
+                        return None;
+                    };
+                    Some(if operator == "==" {
+                        left == right
+                    } else {
+                        left != right
+                    })
+                }
+                "==" | "!=" if left.ty == HirType::Text && right.ty == HirType::Text => {
+                    let (Some(left), Some(right)) = (constant_text(left), constant_text(right))
+                    else {
+                        return None;
+                    };
+                    Some(if operator == "==" {
+                        left == right
+                    } else {
+                        left != right
+                    })
+                }
+                "==" | "!=" | "<" | "<=" | ">" | ">=" => {
+                    if matches!(
+                        (left.ty, right.ty),
+                        (
+                            HirType::Integer { signed: false, .. },
+                            HirType::Integer { signed: false, .. }
+                        )
+                    ) {
+                        let (Some(left), Some(right)) =
+                            (constant_unsigned(left), constant_unsigned(right))
+                        else {
+                            return None;
+                        };
+                        Some(match operator.as_str() {
+                            "==" => left == right,
+                            "!=" => left != right,
+                            "<" => left < right,
+                            "<=" => left <= right,
+                            ">" => left > right,
+                            ">=" => left >= right,
+                            _ => return None,
+                        })
+                    } else {
+                        let (Some(left), Some(right)) =
+                            (constant_integer(left), constant_integer(right))
+                        else {
+                            return None;
+                        };
+                        Some(match operator.as_str() {
+                            "==" => left == right,
+                            "!=" => left != right,
+                            "<" => left < right,
+                            "<=" => left <= right,
+                            ">" => left > right,
+                            ">=" => left >= right,
+                            _ => return None,
+                        })
+                    }
+                }
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
+fn conditional_flow(condition: &HirExpr, branch: &HirBlock, remaining: u8) -> u8 {
+    match constant_boolean(condition) {
+        Some(true) => block_flow(branch),
+        Some(false) => remaining,
+        None => block_flow(branch) | remaining,
+    }
+}
+
+fn block_flow(block: &HirBlock) -> u8 {
+    let mut flow = FLOW_FALLS;
+    for statement in &block.statements {
+        if flow & FLOW_FALLS == 0 {
+            break;
+        }
+        let next = match statement {
+            HirStatement::Let { .. }
+            | HirStatement::Declare { .. }
+            | HirStatement::Assign { .. } => FLOW_FALLS,
+            HirStatement::Return { .. } => FLOW_RETURNS,
+            HirStatement::Break { .. } => FLOW_BREAKS,
+            HirStatement::Continue { .. } => FLOW_CONTINUES,
+            HirStatement::If {
+                condition,
+                then_branch,
+                else_if_branches,
+                else_branch,
+                ..
+            } => {
+                let mut remaining = else_branch.as_ref().map(block_flow).unwrap_or(FLOW_FALLS);
+                for (branch_condition, branch) in else_if_branches.iter().rev() {
+                    remaining = conditional_flow(branch_condition, branch, remaining);
+                }
+                conditional_flow(condition, then_branch, remaining)
+            }
+            HirStatement::While {
+                condition, body, ..
+            } => {
+                let body_flow = block_flow(body);
+                match constant_boolean(condition) {
+                    Some(false) => FLOW_FALLS,
+                    Some(true) => {
+                        let mut loop_flow = body_flow & FLOW_RETURNS;
+                        if body_flow & FLOW_BREAKS != 0 {
+                            loop_flow |= FLOW_FALLS;
+                        }
+                        loop_flow
+                    }
+                    None => FLOW_FALLS | (body_flow & FLOW_RETURNS),
+                }
+            }
+        };
+        flow = (flow & !FLOW_FALLS) | next;
+    }
+    flow
+}
+
+fn collect_hir_expr_calls(expression: &HirExpr, calls: &mut Vec<(SymbolId, Span)>) {
+    match &expression.kind {
+        HirExprKind::Call {
+            function,
+            arguments,
+        } => {
+            calls.push((*function, expression.span));
+            for argument in arguments {
+                collect_hir_expr_calls(argument, calls);
+            }
+        }
+        HirExprKind::Unary { operand, .. } => collect_hir_expr_calls(operand, calls),
+        HirExprKind::Binary { left, right, .. } => {
+            collect_hir_expr_calls(left, calls);
+            collect_hir_expr_calls(right, calls);
+        }
+        HirExprKind::Integer(_)
+        | HirExprKind::Text(_)
+        | HirExprKind::Bool(_)
+        | HirExprKind::Local(_)
+        | HirExprKind::Error => {}
+    }
+}
+
+fn collect_hir_block_calls(block: &HirBlock, calls: &mut Vec<(SymbolId, Span)>) {
+    for statement in &block.statements {
+        match statement {
+            HirStatement::Let { value, .. } | HirStatement::Assign { value, .. } => {
+                collect_hir_expr_calls(value, calls);
+            }
+            HirStatement::Return {
+                value: Some(value), ..
+            } => {
+                collect_hir_expr_calls(value, calls);
+            }
+            HirStatement::If {
+                condition,
+                then_branch,
+                else_if_branches,
+                else_branch,
+                ..
+            } => {
+                collect_hir_expr_calls(condition, calls);
+                collect_hir_block_calls(then_branch, calls);
+                for (condition, branch) in else_if_branches {
+                    collect_hir_expr_calls(condition, calls);
+                    collect_hir_block_calls(branch, calls);
+                }
+                if let Some(branch) = else_branch {
+                    collect_hir_block_calls(branch, calls);
+                }
+            }
+            HirStatement::While {
+                condition, body, ..
+            } => {
+                collect_hir_expr_calls(condition, calls);
+                collect_hir_block_calls(body, calls);
+            }
+            HirStatement::Declare { .. }
+            | HirStatement::Return { value: None, .. }
+            | HirStatement::Break { .. }
+            | HirStatement::Continue { .. } => {}
+        }
+    }
+}
+
+fn valid_type(ty: HirType) -> bool {
+    match ty {
+        HirType::Integer { bits, .. } => matches!(bits, 8 | 16 | 32 | 64 | 128),
+        HirType::Unit | HirType::Bool | HirType::Text => true,
+        HirType::Unknown => false,
+    }
+}
+
+fn valid_identifier(name: &str) -> bool {
+    const RESERVED: &[&str] = &["verdadero", "falso", "y", "o"];
+    let mut characters = name.chars();
+    !name.is_empty()
+        && !RESERVED.contains(&name)
+        && characters
+            .next()
+            .is_some_and(|first| first == '_' || first.is_alphabetic())
+        && characters.all(|character| character == '_' || character.is_alphanumeric())
+}
+
+fn valid_module_path(path: &str) -> bool {
+    !path.is_empty() && path.split('.').all(valid_identifier)
+}
+
+fn collect_block_types(
+    block: &HirBlock,
+    types: &mut HashMap<SymbolId, HirType>,
+    errors: &mut Vec<HirValidationError>,
+) {
+    for statement in &block.statements {
+        match statement {
+            HirStatement::Let {
+                symbol, ty, span, ..
+            }
+            | HirStatement::Declare { symbol, ty, span } => {
+                if !valid_type(*ty) {
+                    errors.push(HirValidationError {
+                        message: "Tipo local HIR inválido".into(),
+                        span: *span,
+                    });
+                }
+                if types.insert(*symbol, *ty).is_some() {
+                    errors.push(HirValidationError {
+                        message: format!(
+                            "SymbolId local {} definido más de una vez en HIR",
+                            symbol.0
+                        ),
+                        span: *span,
+                    });
+                }
+            }
+            HirStatement::If {
+                then_branch,
+                else_if_branches,
+                else_branch,
+                ..
+            } => {
+                collect_block_types(then_branch, types, errors);
+                for (_, branch) in else_if_branches {
+                    collect_block_types(branch, types, errors);
+                }
+                if let Some(branch) = else_branch {
+                    collect_block_types(branch, types, errors);
+                }
+            }
+            HirStatement::While { body, .. } => collect_block_types(body, types, errors),
+            HirStatement::Assign { .. }
+            | HirStatement::Return { .. }
+            | HirStatement::Break { .. }
+            | HirStatement::Continue { .. } => {}
         }
     }
 }
@@ -263,17 +919,69 @@ fn check_symbol(
     }
 }
 
-fn validate_expr(symbols: &[Symbol], expression: &HirExpr, errors: &mut Vec<HirValidationError>) {
+#[allow(clippy::too_many_arguments)] // explicit verifier context keeps validation pure
+fn validate_expr(
+    symbols: &[Symbol],
+    symbol_types: &HashMap<SymbolId, HirType>,
+    visible: &HashSet<SymbolId>,
+    signatures: &HashMap<SymbolId, (Vec<HirType>, Option<HirType>)>,
+    owner: Option<&str>,
+    expression: &HirExpr,
+    negative_literal: bool,
+    errors: &mut Vec<HirValidationError>,
+) {
+    if !valid_type(expression.ty) {
+        errors.push(HirValidationError {
+            message: "Tipo de expresión HIR inválido".into(),
+            span: expression.span,
+        });
+    }
+
     match &expression.kind {
-        HirExprKind::Local(id) => match symbols.get(id.0) {
-            Some(symbol)
-                if symbol.id == *id
-                    && matches!(symbol.kind, SymbolKind::Parameter | SymbolKind::Local) => {}
-            _ => errors.push(HirValidationError {
-                message: format!("Referencia local inválida a SymbolId {}", id.0),
+        HirExprKind::Integer(value) => {
+            let valid = if negative_literal {
+                expression.ty.accepts_negative_integer(value)
+            } else {
+                expression.ty.accepts_integer(value)
+            };
+            if !valid {
+                errors.push(HirValidationError {
+                    message: "Literal entero HIR fuera del rango de su tipo".into(),
+                    span: expression.span,
+                });
+            }
+        }
+        HirExprKind::Text(_) if expression.ty != HirType::Text => {
+            errors.push(HirValidationError {
+                message: "Literal de texto HIR con tipo incompatible".into(),
                 span: expression.span,
-            }),
-        },
+            });
+        }
+        HirExprKind::Bool(_) if expression.ty != HirType::Bool => {
+            errors.push(HirValidationError {
+                message: "Literal booleano HIR con tipo incompatible".into(),
+                span: expression.span,
+            });
+        }
+        HirExprKind::Local(id) => {
+            match symbols.get(id.0) {
+                Some(symbol)
+                    if symbol.id == *id
+                        && matches!(symbol.kind, SymbolKind::Parameter | SymbolKind::Local)
+                        && symbol.owner.as_deref() == owner
+                        && visible.contains(id) => {}
+                _ => errors.push(HirValidationError {
+                    message: format!("Referencia local inválida a SymbolId {}", id.0),
+                    span: expression.span,
+                }),
+            }
+            if symbol_types.get(id) != Some(&expression.ty) {
+                errors.push(HirValidationError {
+                    message: format!("Tipo HIR incorrecto para SymbolId {}", id.0),
+                    span: expression.span,
+                });
+            }
+        }
         HirExprKind::Call {
             function,
             arguments,
@@ -286,35 +994,224 @@ fn validate_expr(symbols: &[Symbol], expression: &HirExpr, errors: &mut Vec<HirV
                 errors,
             );
             for argument in arguments {
-                validate_expr(symbols, argument, errors);
+                validate_expr(
+                    symbols,
+                    symbol_types,
+                    visible,
+                    signatures,
+                    owner,
+                    argument,
+                    false,
+                    errors,
+                );
+            }
+            match signatures.get(function) {
+                Some((parameters, result)) => {
+                    if arguments.len() != parameters.len() {
+                        errors.push(HirValidationError {
+                            message: format!(
+                                "Aridad de llamada HIR incorrecta: se esperaban {} argumentos y llegaron {}",
+                                parameters.len(),
+                                arguments.len()
+                            ),
+                            span: expression.span,
+                        });
+                    }
+                    for (argument, expected) in arguments.iter().zip(parameters) {
+                        if argument.ty != *expected {
+                            errors.push(HirValidationError {
+                                message: "Tipo de argumento HIR incompatible con la firma".into(),
+                                span: argument.span,
+                            });
+                        }
+                    }
+                    if expression.ty != result.unwrap_or(HirType::Unknown) {
+                        errors.push(HirValidationError {
+                            message: "Tipo de resultado HIR incompatible con la firma".into(),
+                            span: expression.span,
+                        });
+                    }
+                }
+                None => errors.push(HirValidationError {
+                    message: "Llamada HIR sin firma de función".into(),
+                    span: expression.span,
+                }),
             }
         }
-        HirExprKind::Unary { operand, .. } => validate_expr(symbols, operand, errors),
-        HirExprKind::Binary { left, right, .. } => {
-            validate_expr(symbols, left, errors);
-            validate_expr(symbols, right, errors);
+        HirExprKind::Unary { operator, operand } => {
+            validate_expr(
+                symbols,
+                symbol_types,
+                visible,
+                signatures,
+                owner,
+                operand,
+                operator == "-" && matches!(&operand.kind, HirExprKind::Integer(_)),
+                errors,
+            );
+            let valid = match operator.as_str() {
+                "-" => operand.ty.is_signed_integer() && expression.ty == operand.ty,
+                "!" => operand.ty == HirType::Bool && expression.ty == HirType::Bool,
+                _ => false,
+            };
+            if !valid {
+                errors.push(HirValidationError {
+                    message: "Operación unaria HIR con tipos incompatibles".into(),
+                    span: expression.span,
+                });
+            }
         }
-        HirExprKind::Integer(_)
-        | HirExprKind::Text(_)
-        | HirExprKind::Bool(_)
-        | HirExprKind::Error => {}
+        HirExprKind::Binary {
+            left,
+            operator,
+            right,
+        } => {
+            validate_expr(
+                symbols,
+                symbol_types,
+                visible,
+                signatures,
+                owner,
+                left,
+                false,
+                errors,
+            );
+            validate_expr(
+                symbols,
+                symbol_types,
+                visible,
+                signatures,
+                owner,
+                right,
+                false,
+                errors,
+            );
+            let valid = match operator.as_str() {
+                "+" if left.ty == HirType::Text && right.ty == HirType::Text => {
+                    expression.ty == HirType::Text
+                }
+                "+" | "-" | "*" | "/" | "%" => {
+                    left.ty.is_integer() && left.ty == right.ty && expression.ty == left.ty
+                }
+                "<" | "<=" | ">" | ">=" => {
+                    left.ty.is_integer() && left.ty == right.ty && expression.ty == HirType::Bool
+                }
+                "==" | "!=" => {
+                    left.ty == right.ty
+                        && left.ty != HirType::Unknown
+                        && expression.ty == HirType::Bool
+                }
+                "y" | "o" => {
+                    left.ty == HirType::Bool
+                        && right.ty == HirType::Bool
+                        && expression.ty == HirType::Bool
+                }
+                _ => false,
+            };
+            if !valid {
+                errors.push(HirValidationError {
+                    message: "Operación binaria HIR con tipos incompatibles".into(),
+                    span: expression.span,
+                });
+            }
+        }
+        HirExprKind::Error => errors.push(HirValidationError {
+            message: "La HIR contiene una expresión de error".into(),
+            span: expression.span,
+        }),
+        HirExprKind::Text(_) | HirExprKind::Bool(_) => {}
     }
 }
 
-fn validate_block(symbols: &[Symbol], block: &HirBlock, errors: &mut Vec<HirValidationError>) {
+#[allow(clippy::too_many_arguments)] // explicit verifier context keeps validation pure
+fn validate_block(
+    symbols: &[Symbol],
+    symbol_types: &HashMap<SymbolId, HirType>,
+    signatures: &HashMap<SymbolId, (Vec<HirType>, Option<HirType>)>,
+    owner: Option<&str>,
+    return_type: Option<HirType>,
+    allow_return: bool,
+    visible: &mut HashSet<SymbolId>,
+    scope_names: &mut HashSet<String>,
+    loop_depth: usize,
+    block: &HirBlock,
+    errors: &mut Vec<HirValidationError>,
+) {
     for statement in &block.statements {
         match statement {
             HirStatement::Let {
                 symbol,
+                ty,
+                mutable,
                 value,
                 span,
-                ..
             } => {
                 check_symbol(symbols, *symbol, SymbolKind::Local, *span, errors);
-                validate_expr(symbols, value, errors);
+                if let Some(declaration) = symbols.get(symbol.0)
+                    && (declaration.owner.as_deref() != owner || declaration.mutable != *mutable)
+                {
+                    errors.push(HirValidationError {
+                        message: "Metadatos de declaración HIR incompatibles con el símbolo".into(),
+                        span: *span,
+                    });
+                }
+                if symbol_types.get(symbol) != Some(ty) || value.ty != *ty {
+                    errors.push(HirValidationError {
+                        message: "Tipo de declaración HIR incompatible con su inicializador".into(),
+                        span: *span,
+                    });
+                }
+                validate_expr(
+                    symbols,
+                    symbol_types,
+                    visible,
+                    signatures,
+                    owner,
+                    value,
+                    false,
+                    errors,
+                );
+                if let Some(declaration) = symbols.get(symbol.0)
+                    && !scope_names.insert(declaration.name.clone())
+                {
+                    errors.push(HirValidationError {
+                        message: format!(
+                            "Nombre local duplicado en el mismo ámbito HIR: '{}'",
+                            declaration.name
+                        ),
+                        span: *span,
+                    });
+                }
+                visible.insert(*symbol);
             }
-            HirStatement::Declare { symbol, span, .. } => {
+            HirStatement::Declare { symbol, ty, span } => {
                 check_symbol(symbols, *symbol, SymbolKind::Local, *span, errors);
+                if let Some(declaration) = symbols.get(symbol.0)
+                    && (declaration.owner.as_deref() != owner || !declaration.mutable)
+                {
+                    errors.push(HirValidationError {
+                            message: "Una declaración sin inicializador debe ser mutable y pertenecer al ámbito correcto".into(),
+                            span: *span,
+                        });
+                }
+                if symbol_types.get(symbol) != Some(ty) {
+                    errors.push(HirValidationError {
+                        message: "Tipo de declaración HIR inconsistente".into(),
+                        span: *span,
+                    });
+                }
+                if let Some(declaration) = symbols.get(symbol.0)
+                    && !scope_names.insert(declaration.name.clone())
+                {
+                    errors.push(HirValidationError {
+                        message: format!(
+                            "Nombre local duplicado en el mismo ámbito HIR: '{}'",
+                            declaration.name
+                        ),
+                        span: *span,
+                    });
+                }
+                visible.insert(*symbol);
             }
             HirStatement::Assign {
                 target,
@@ -325,9 +1222,12 @@ fn validate_block(symbols: &[Symbol], block: &HirBlock, errors: &mut Vec<HirVali
                     Some(symbol)
                         if symbol.id == *target
                             && symbol.kind == SymbolKind::Local
-                            && symbol.mutable => {}
+                            && symbol.mutable
+                            && symbol.owner.as_deref() == owner
+                            && visible.contains(target) => {}
                     Some(_) => errors.push(HirValidationError {
-                        message: "La asignación HIR requiere un local mutable".into(),
+                        message: "La asignación HIR requiere un local mutable del ámbito actual"
+                            .into(),
                         span: *span,
                     }),
                     None => errors.push(HirValidationError {
@@ -335,11 +1235,52 @@ fn validate_block(symbols: &[Symbol], block: &HirBlock, errors: &mut Vec<HirVali
                         span: *span,
                     }),
                 }
-                validate_expr(symbols, value, errors);
+                if symbol_types.get(target) != Some(&value.ty) {
+                    errors.push(HirValidationError {
+                        message: "Tipo de asignación HIR incompatible".into(),
+                        span: *span,
+                    });
+                }
+                validate_expr(
+                    symbols,
+                    symbol_types,
+                    visible,
+                    signatures,
+                    owner,
+                    value,
+                    false,
+                    errors,
+                );
             }
-            HirStatement::Return { value, .. } => {
+            HirStatement::Return { value, span } => {
+                if !allow_return {
+                    errors.push(HirValidationError {
+                        message: "Retorno HIR fuera de una función".into(),
+                        span: *span,
+                    });
+                }
                 if let Some(value) = value {
-                    validate_expr(symbols, value, errors);
+                    validate_expr(
+                        symbols,
+                        symbol_types,
+                        visible,
+                        signatures,
+                        owner,
+                        value,
+                        false,
+                        errors,
+                    );
+                    if return_type.is_some_and(|expected| expected != value.ty) {
+                        errors.push(HirValidationError {
+                            message: "Tipo de retorno HIR incompatible con la firma".into(),
+                            span: *span,
+                        });
+                    }
+                } else if return_type.is_some_and(|expected| expected != HirType::Unit) {
+                    errors.push(HirValidationError {
+                        message: "Falta el valor de retorno requerido por la firma HIR".into(),
+                        span: *span,
+                    });
                 }
             }
             HirStatement::If {
@@ -349,24 +1290,149 @@ fn validate_block(symbols: &[Symbol], block: &HirBlock, errors: &mut Vec<HirVali
                 else_branch,
                 ..
             } => {
-                validate_expr(symbols, condition, errors);
-                validate_block(symbols, then_branch, errors);
+                validate_expr(
+                    symbols,
+                    symbol_types,
+                    visible,
+                    signatures,
+                    owner,
+                    condition,
+                    false,
+                    errors,
+                );
+                if condition.ty != HirType::Bool {
+                    errors.push(HirValidationError {
+                        message: "La condición HIR debe ser Booleano".into(),
+                        span: condition.span,
+                    });
+                }
+                let mut then_visible = (*visible).clone();
+                let mut then_names = HashSet::new();
+                validate_block(
+                    symbols,
+                    symbol_types,
+                    signatures,
+                    owner,
+                    return_type,
+                    allow_return,
+                    &mut then_visible,
+                    &mut then_names,
+                    loop_depth,
+                    then_branch,
+                    errors,
+                );
                 for (condition, branch) in else_if_branches {
-                    validate_expr(symbols, condition, errors);
-                    validate_block(symbols, branch, errors);
+                    validate_expr(
+                        symbols,
+                        symbol_types,
+                        visible,
+                        signatures,
+                        owner,
+                        condition,
+                        false,
+                        errors,
+                    );
+                    if condition.ty != HirType::Bool {
+                        errors.push(HirValidationError {
+                            message: "La condición sino-si HIR debe ser Booleano".into(),
+                            span: condition.span,
+                        });
+                    }
+                    let mut branch_visible = (*visible).clone();
+                    let mut branch_names = HashSet::new();
+                    validate_block(
+                        symbols,
+                        symbol_types,
+                        signatures,
+                        owner,
+                        return_type,
+                        allow_return,
+                        &mut branch_visible,
+                        &mut branch_names,
+                        loop_depth,
+                        branch,
+                        errors,
+                    );
                 }
                 if let Some(branch) = else_branch {
-                    validate_block(symbols, branch, errors);
+                    let mut branch_visible = (*visible).clone();
+                    let mut branch_names = HashSet::new();
+                    validate_block(
+                        symbols,
+                        symbol_types,
+                        signatures,
+                        owner,
+                        return_type,
+                        allow_return,
+                        &mut branch_visible,
+                        &mut branch_names,
+                        loop_depth,
+                        branch,
+                        errors,
+                    );
                 }
             }
             HirStatement::While {
                 condition, body, ..
             } => {
-                validate_expr(symbols, condition, errors);
-                validate_block(symbols, body, errors);
+                validate_expr(
+                    symbols,
+                    symbol_types,
+                    visible,
+                    signatures,
+                    owner,
+                    condition,
+                    false,
+                    errors,
+                );
+                if condition.ty != HirType::Bool {
+                    errors.push(HirValidationError {
+                        message: "La condición de bucle HIR debe ser Booleano".into(),
+                        span: condition.span,
+                    });
+                }
+                let mut body_visible = (*visible).clone();
+                let mut body_names = HashSet::new();
+                validate_block(
+                    symbols,
+                    symbol_types,
+                    signatures,
+                    owner,
+                    return_type,
+                    allow_return,
+                    &mut body_visible,
+                    &mut body_names,
+                    loop_depth + 1,
+                    body,
+                    errors,
+                );
+            }
+            HirStatement::Break { span } | HirStatement::Continue { span } if loop_depth == 0 => {
+                errors.push(HirValidationError {
+                    message: "Control de bucle HIR fuera de un bucle".into(),
+                    span: *span,
+                });
             }
             HirStatement::Break { .. } | HirStatement::Continue { .. } => {}
         }
+    }
+}
+
+fn is_contextual_integer_expr(expression: &Expr) -> bool {
+    match expression {
+        Expr::Number(..) => true,
+        Expr::Unary {
+            operator, operand, ..
+        } if operator == "-" => is_contextual_integer_expr(operand),
+        Expr::Binary {
+            left,
+            operator,
+            right,
+            ..
+        } if matches!(operator.as_str(), "+" | "-" | "*" | "/" | "%") => {
+            is_contextual_integer_expr(left) && is_contextual_integer_expr(right)
+        }
+        _ => false,
     }
 }
 
@@ -394,7 +1460,16 @@ impl HirLowerer<'_> {
         match HirType::from_name(name) {
             Some(ty) => ty,
             None => {
-                self.error(format!("Tipo HIR no reconocido '{name}'"), span);
+                if matches!(name, "Decimal" | "Decimal32" | "Decimal64") {
+                    self.error(
+                        format!(
+                            "El tipo decimal '{name}' requiere un ADR de representación y precisión"
+                        ),
+                        span,
+                    );
+                } else {
+                    self.error(format!("Tipo HIR no reconocido '{name}'"), span);
+                }
                 HirType::Unknown
             }
         }
@@ -552,26 +1627,89 @@ impl HirLowerer<'_> {
             Expr::Unary {
                 operator, operand, ..
             } => {
-                let value = self.lower_expr(operand, environment, expected);
-                let ty = match operator.as_str() {
-                    "-" if value.ty.is_integer() => value.ty,
-                    "!" if value.ty == HirType::Bool => HirType::Bool,
+                let (value, ty) = match operator.as_str() {
                     "-" => {
-                        self.error("El operador unario '-' requiere un entero", span);
-                        HirType::Unknown
+                        if let Expr::Number(magnitude, _) = operand.as_ref() {
+                            let required = expected.filter(|ty| ty.is_signed_integer()).unwrap_or(
+                                HirType::Integer {
+                                    bits: 64,
+                                    signed: true,
+                                },
+                            );
+                            if required.accepts_negative_integer(magnitude) {
+                                (
+                                    HirExpr {
+                                        kind: HirExprKind::Integer(magnitude.clone()),
+                                        ty: required,
+                                        span: operand.span(),
+                                    },
+                                    required,
+                                )
+                            } else {
+                                self.error(
+                                    format!("Literal negativo fuera del rango de {required:?}"),
+                                    span,
+                                );
+                                (
+                                    HirExpr {
+                                        kind: HirExprKind::Error,
+                                        ty: HirType::Unknown,
+                                        span: operand.span(),
+                                    },
+                                    HirType::Unknown,
+                                )
+                            }
+                        } else {
+                            let expected_signed = expected.filter(|ty| ty.is_signed_integer());
+                            let value = self.lower_expr(operand, environment, expected_signed);
+                            let required = expected_signed
+                                .or_else(|| value.ty.is_signed_integer().then_some(value.ty));
+                            match required {
+                                Some(required) if value.ty == required => (value, required),
+                                Some(_) => {
+                                    self.error(
+                                        "El operando de '-' no coincide con el tipo entero con signo esperado",
+                                        span,
+                                    );
+                                    (value, HirType::Unknown)
+                                }
+                                None => {
+                                    self.error(
+                                        "El operador '-' requiere un entero con signo",
+                                        span,
+                                    );
+                                    (value, HirType::Unknown)
+                                }
+                            }
+                        }
                     }
                     "!" => {
-                        self.error("El operador '!' requiere Booleano", span);
-                        HirType::Unknown
+                        let value = self.lower_expr(operand, environment, Some(HirType::Bool));
+                        if value.ty == HirType::Bool {
+                            (value, HirType::Bool)
+                        } else {
+                            self.error("El operador '!' requiere Booleano", span);
+                            (value, HirType::Unknown)
+                        }
                     }
                     _ => {
                         self.error(
                             format!("Operador unario HIR no soportado '{operator}'"),
                             span,
                         );
-                        HirType::Unknown
+                        (
+                            HirExpr {
+                                kind: HirExprKind::Error,
+                                ty: HirType::Unknown,
+                                span: operand.span(),
+                            },
+                            HirType::Unknown,
+                        )
                     }
                 };
+                if let Some(expected) = expected {
+                    self.compatible(ty, expected, span, "expresión unaria");
+                }
                 HirExpr {
                     kind: HirExprKind::Unary {
                         operator: operator.clone(),
@@ -587,15 +1725,27 @@ impl HirLowerer<'_> {
                 right,
                 ..
             } => {
-                let lhs = self.lower_expr(left, environment, None);
-                let rhs_expected = (lhs.ty != HirType::Unknown).then_some(lhs.ty);
-                let rhs = self.lower_expr(right, environment, rhs_expected);
-                let lhs = if lhs.ty == HirType::Unknown && rhs.ty != HirType::Unknown {
-                    self.lower_expr(left, environment, Some(rhs.ty))
+                let contextual_integer = expected.filter(|ty| {
+                    ty.is_integer() && matches!(operator.as_str(), "+" | "-" | "*" | "/" | "%")
+                });
+                let (lhs, rhs) = if contextual_integer.is_none()
+                    && is_contextual_integer_expr(left)
+                    && !is_contextual_integer_expr(right)
+                {
+                    let rhs = self.lower_expr(right, environment, None);
+                    let lhs_expected = rhs.ty.is_integer().then_some(rhs.ty);
+                    let lhs = self.lower_expr(left, environment, lhs_expected);
+                    (lhs, rhs)
                 } else {
-                    lhs
+                    let lhs = self.lower_expr(left, environment, contextual_integer);
+                    let rhs_expected = (lhs.ty != HirType::Unknown)
+                        .then_some(lhs.ty)
+                        .or(contextual_integer);
+                    let rhs = self.lower_expr(right, environment, rhs_expected);
+                    (lhs, rhs)
                 };
                 let ty = match operator.as_str() {
+                    "+" if lhs.ty == HirType::Text && rhs.ty == HirType::Text => HirType::Text,
                     "+" | "-" | "*" | "/" | "%" => {
                         if lhs.ty.is_integer() && lhs.ty == rhs.ty {
                             lhs.ty
@@ -763,7 +1913,7 @@ impl HirLowerer<'_> {
                     let condition = self.lower_expr(condition, environment, Some(HirType::Bool));
                     self.compatible(condition.ty, HirType::Bool, condition.span, "condición");
                     let mut then_env = environment.clone();
-                    let then_branch = self.lower_block(&then_branch, &mut then_env, return_type);
+                    let then_branch = self.lower_block(then_branch, &mut then_env, return_type);
                     let mut lowered_else_if = Vec::with_capacity(else_if_branches.len());
                     for (condition, branch) in else_if_branches {
                         let condition =
@@ -826,10 +1976,10 @@ impl HirLowerer<'_> {
 
     fn lower_function(&mut self, function: &Function) -> Option<HirFunction> {
         let symbol = self.resolution.declaration_at(function.span.start)?;
-        let return_type = function
-            .return_type
-            .as_deref()
-            .map(|name| self.named_type(name, function.span));
+        let return_type = self
+            .signatures
+            .get(&symbol)
+            .and_then(|signature| signature.result);
         let mut environment = HashMap::new();
         let mut parameters = Vec::with_capacity(function.parameters.len());
 
@@ -891,6 +2041,7 @@ pub fn lower_program(
         return Err(resolution.diagnostics.clone());
     }
 
+    let inferred_return_types = crate::semantic::inferred_return_type_names(program);
     let mut lowerer = HirLowerer {
         resolution,
         signatures: HashMap::new(),
@@ -910,7 +2061,27 @@ pub fn lower_program(
                     HirType::from_name(&parameter.type_name).unwrap_or(HirType::Unknown)
                 })
                 .collect();
-            let result = function.return_type.as_deref().and_then(HirType::from_name);
+            let result = if let Some(name) = function.return_type.as_deref() {
+                Some(lowerer.named_type(name, function.span))
+            } else {
+                match inferred_return_types
+                    .get(&function.name)
+                    .and_then(|name| name.as_deref())
+                    .and_then(HirType::from_name)
+                {
+                    Some(ty) => Some(ty),
+                    None => {
+                        lowerer.error(
+                            format!(
+                                "No se pudo inferir el tipo de retorno de '{}'; declara un tipo explícito",
+                                function.name
+                            ),
+                            function.span,
+                        );
+                        Some(HirType::Unknown)
+                    }
+                }
+            };
             lowerer
                 .signatures
                 .insert(id, FunctionSignature { parameters, result });
@@ -927,8 +2098,12 @@ pub fn lower_program(
                 }
             }
             Item::Principal(block) => {
-                let mut environment = HashMap::new();
-                principal = Some(lowerer.lower_block(block, &mut environment, None));
+                if principal.is_some() {
+                    lowerer.error("Bloque principal duplicado", block.span);
+                } else {
+                    let mut environment = HashMap::new();
+                    principal = Some(lowerer.lower_block(block, &mut environment, None));
+                }
             }
         }
     }

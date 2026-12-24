@@ -200,13 +200,13 @@ impl Resolver {
                     self.declare(name, SymbolKind::Local, *span, true);
                 }
                 Statement::Assign { name, value, span } => {
-                    if let Some(id) = self.resolve_variable(name, *span) {
-                        if self.result.symbol(id).is_some_and(|symbol| !symbol.mutable) {
-                            self.error(
-                                format!("No se puede reasignar la variable inmutable '{name}'"),
-                                *span,
-                            );
-                        }
+                    if let Some(id) = self.resolve_variable(name, *span)
+                        && self.result.symbol(id).is_some_and(|symbol| !symbol.mutable)
+                    {
+                        self.error(
+                            format!("No se puede reasignar la variable inmutable '{name}'"),
+                            *span,
+                        );
                     }
                     self.resolve_expression(value);
                 }

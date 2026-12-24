@@ -124,7 +124,9 @@ impl<'a> Lexer<'a> {
             self.advance();
         }
 
-        if self.peek() == Some('.') && self.peek_next().is_some_and(|c| c.is_ascii_digit()) {
+        let decimal_literal =
+            self.peek() == Some('.') && self.peek_next().is_some_and(|c| c.is_ascii_digit());
+        if decimal_literal {
             self.advance();
             while self.peek().is_some_and(|c| c.is_ascii_digit()) {
                 self.advance();
@@ -186,6 +188,11 @@ impl<'a> Lexer<'a> {
                 '\n' => {
                     self.advance();
                     self.emit(TokenKind::Newline, start);
+                }
+                '#' => {
+                    while self.peek().is_some_and(|c| c != '\n') {
+                        self.advance();
+                    }
                 }
                 '/' if self.peek_next() == Some('/') => {
                     while self.peek().is_some_and(|c| c != '\n') {

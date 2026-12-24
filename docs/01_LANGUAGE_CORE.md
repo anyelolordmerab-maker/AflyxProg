@@ -39,18 +39,20 @@ funcion saludar(nombre: Texto) -> Texto:
     retornar "Hola, " + nombre
 ```
 
+La concatenación `Texto + Texto` está implementada y comprobada por semántica/HIR; no se permite mezclar texto y números con `+`. Las cláusulas `requiere`/`garantiza` del ejemplo siguen siendo parte del diseño objetivo y no deben confundirse con las cláusulas de efectos `necesita`/`falla` que sí están implementadas.
+
 - `let` inmutable; `var` mutable explícito.
 - Reasignar un `let` es error.
 - No permitir shadowing accidental silencioso.
 - Parámetros tipados.
-- Retorno inferido solo en funciones privadas/locales cuando no comprometa interfaces públicas.
+- Retorno inferido solo en funciones privadas/locales cuando no comprometa interfaces públicas. En el modelo actual, las funciones sin modificador de exportación son privadas al módulo: el tipo se infiere entre retornos y llamadas; sin retornos de valor se infiere Unidad; una dependencia recursiva sin tipo resoluble exige anotación explícita.
 - **Toda función definida por el usuario debe declarar `requiere` y `garantiza`.** Cuando no exista condición adicional, se escribirá `verdadero`; no se omiten silenciosamente. Funciones externas/intrínsecas requieren contratos en declaración o manifiesto confiable. El parser/checker actual todavía no aplica esta regla.
 
 ## Tipos objetivo
 
 - `Unidad`, `Booleano`, `Caracter`, `Texto`, `Bytes`.
 - `Entero8/16/32/64/128`, `Natural`.
-- `Decimal32/64` y `Decimal` con semántica definida.
+- `Decimal32/64` y `Decimal` son tipos objetivo; no se aceptan hasta fijar representación, precisión y overflow mediante ADR. Los literales decimales se rechazan explícitamente mientras tanto.
 - `Lista<T>`, `Vector<T>`, `Mapa<K,V>`, `Conjunto<T>`, `Tupla<...>`.
 - `Opcion<T>`, `Resultado<T,E>`.
 - `Struct`, `Enum`, `Trait`, genéricos y tipos refinados.

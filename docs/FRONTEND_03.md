@@ -1,58 +1,46 @@
 # Aflyx Program Frontend 0.3
 
-## Implemented
+## Implementado
 
-### Lexical and expression frontend
-- Lexer with UTF-8 byte spans and recoverable diagnostics.
-- Identifiers, decimal numbers, strings and escape sequences.
-- Operators, punctuation, comments and newline tokens.
-- Layout processing with Indent and Dedent tokens.
-- Space-based indentation; tabs and inconsistent indentation are diagnosed.
-- Pratt expression parser with arithmetic, comparison, logical `y`/`o` and unary operators.
-- Boolean literals `verdadero` and `falso`.
-- Function calls, nested calls, arguments and parenthesized expressions.
-- Expression spans adjusted to their absolute source positions.
+### Lexer y parser
+- Lexer UTF-8 con spans en bytes y diagnósticos recuperables.
+- Identificadores, enteros, literales de texto, escapes, operadores, puntuación, comentarios y tokens de layout.
+- Literales decimales tokenizados pero rechazados por semántica hasta definir su ADR de representación, precisión y overflow.
+- Parser Pratt con precedencia aritmética, comparativa, lógica `y/o`, operadores unarios y llamadas anidadas.
+- Profundidad máxima de expresiones: 256; profundidad máxima de bloques: 128. Los excesos producen diagnósticos y recuperación en vez de recursión ilimitada.
+- Corpus determinista de 512 fuentes malformadas, más pruebas de profundidad extrema, spans UTF-8 y recuperación.
+- Declaraciones de módulo, funciones, parámetros tipados, retorno opcional y efectos `necesita`/`falla`.
+- Bloques indentados, `principal`, `let`, `var`, asignación, retorno, condicionales, bucles y control de bucles.
 
-### Program syntax
-- Module declaration syntax.
-- Function declarations with typed parameters.
-- Optional declared return type.
-- Function effect clauses: necesita capabilities and falla possible errors.
-- Principal block.
-- Indented blocks.
-- let and var declarations with expression initializers.
-- Typed mutable declarations without an initializer: `var name: Type`.
-- Variable assignment.
-- retornar with optional expression.
-- CLI commands: check and expr.
+### Semántica y análisis
+- Resolución léxica con SymbolId estable, ámbitos de función/principal/ramas/bucles, shadowing y diagnósticos de referencias inválidas.
+- Tipos Unidad, Booleano, enteros con signo, Natural sin signo y Texto/Cadena; inferencia de retorno privado por punto fijo.
+- Aritmética entera del mismo tipo, concatenación `Texto + Texto`, comparaciones compatibles y validación de rangos de literales.
+- Evaluación constante comprobada para enteros, booleanos y texto; la concatenación constante se limita a 1 MiB para mantener el análisis acotado.
+- Checker de efectos entre funciones: capacidades requeridas y fallos posibles se propagan por llamadas, argumentos, condiciones, ramas y bucles.
+- CFG con validación estructural, reachability y dominadores.
+- Dataflow por SymbolId: liveness, reaching definitions e inicialización definida sensible a ramas, bucles y alcance.
+- Análisis de intervalos por CFG con refinamiento de condiciones, widening, aristas factibles y diagnósticos de división/módulo por cero demostrables.
+- HIR tipada y estructural con verificador independiente de tipos, firmas, identidad/nombres de símbolos, unicidad por ámbito, shadowing anidado, parámetros inmutables, retornos, control de bucles, nombres de efectos y propagación de capacidades/fallos.
+- `aflyx check` integra resolución, semántica, efectos, inicialización definida, intervalos, lowering/verificación HIR y CFG.
+- CLI con comandos `check` y `expr`, diagnósticos con fragmentos de fuente y dispatch exhaustivo sin ramas inalcanzables.
+- El compilador y la CLI prohíben código Rust `unsafe`.
 
-### Semantic analysis
-- Function signatures registered before body analysis.
-- Function calls, name resolution and argument-count validation.
-- Parameter and variable bindings.
-- Duplicate declaration diagnostics.
-- Basic type inference and compatibility checks.
-- Validation of arithmetic and comparison operands.
-- Immutable let and mutable var assignment rules.
-- Return validation inside and outside functions.
-- Missing-return checks for typed functions.
-- Sequential unreachable-statement diagnostics.
-- Semantic analysis of unreachable statements without allowing their declarations to affect reachable scope.
+## Límites actuales
 
-## Current limitations
+- `para` y `coincidir` no están implementados.
+- Los contratos `requiere`/`garantiza` verificables siguen pendientes; no deben confundirse con los efectos `necesita`/`falla`.
+- No hay MIR/SSA, backend C, runtime ni generación de ejecutables Aflyx.
+- No hay ownership/borrowing/lifetimes, genéricos, tipos algebraicos, structs, enums ni traits.
+- La declaración de módulo existe, pero no hay carga de módulos, imports ni sistema de paquetes ejecutable.
+- No hay concurrencia/async, optimizador, UI-IR ni IDE/debugger.
+- Los tipos decimales siguen bloqueados hasta aprobar su ADR.
+- Android CI valida compilación cruzada ARM64/Bionic; no demuestra ejecución nativa dentro de Termux.
+- No se afirma conformidad completa con Aflyx v6.
 
-- `si`, `sino si`, `sino`, `mientras`, `romper` and `continuar` are implemented; `para` and `coincidir` are not.
-- CFG lowering, predecessors, reachability and dominators are implemented. Name-based and SymbolId-keyed data-flow passes are implemented. Definite-initialization diagnostics cover reads, assignments, branch intersections, loop exits and shadowed locals.
-- Branch and loop bodies use isolated scopes, but arbitrary nested lexical blocks and complete scope-resolution rules are not implemented.
-- Decimal literals are tokenized but rejected by semantic analysis until decimal types and operations are defined.
-- Current semantic types include Entero8/16/32/64/128, Natural (unsigned 128-bit), Cadena/Texto and Booleano; Unknown remains an internal recovery type, not a final language feature.
-- Function-to-function capability and failure-effect checking is implemented; explicit grants on principal, intrinsic effects and runtime enforcement remain pending.
-- No structs, enums, traits, generics or ownership/borrow checking.
-- Module declaration syntax exists, but module loading and import resolution are not implemented.
-- No HIR, MIR, code generation or runtime.
-- No claim of complete Aflyx language conformance.
+## Validación de la implementación actual
 
-This frontend is an evolving implementation slice, not the complete Aflyx v6 specification.
+GitHub Actions #348 validó el código en SHA `d573a595d63ffc01688c6305e18842ad8905df7f`: 294 pruebas, formato, Clippy con warnings como errores, build release, smoke CLI, artefacto Linux, diff whitespace y compilación cruzada Android ARM64/Bionic correctos. Las actualizaciones posteriores de documentación se vuelven a validar en su SHA correspondiente.
 
 ## Bloque 0.4 — Condicionales `si/sino`
 

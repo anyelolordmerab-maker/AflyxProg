@@ -142,10 +142,12 @@ impl Interval {
         Self::new(lower, upper)
     }
 
+    #[allow(clippy::should_implement_trait)] // checked interval transfer function
     pub fn add(self, rhs: Self) -> Self {
         self.binary_bounds(rhs, i128::checked_add)
     }
 
+    #[allow(clippy::should_implement_trait)] // checked interval transfer function
     pub fn sub(self, rhs: Self) -> Self {
         if self.bottom || rhs.bottom {
             return Self::bottom();
@@ -169,6 +171,7 @@ impl Interval {
         Self::new(lower, upper)
     }
 
+    #[allow(clippy::should_implement_trait)] // checked interval transfer function
     pub fn mul(self, rhs: Self) -> Self {
         if self.bottom || rhs.bottom {
             return Self::bottom();
@@ -196,6 +199,7 @@ impl Interval {
         Self::new(values.iter().min().copied(), values.iter().max().copied())
     }
 
+    #[allow(clippy::should_implement_trait)] // checked interval transfer function
     pub fn div(self, rhs: Self) -> Self {
         if self.bottom || rhs.bottom {
             return Self::bottom();
@@ -223,6 +227,7 @@ impl Interval {
         Self::new(values.iter().min().copied(), values.iter().max().copied())
     }
 
+    #[allow(clippy::should_implement_trait)] // checked interval transfer function
     pub fn rem(self, rhs: Self) -> Self {
         if self.bottom || rhs.bottom {
             return Self::bottom();
@@ -281,20 +286,29 @@ impl Interval {
 }
 
 pub type Environment = BTreeMap<String, Interval>;
+pub type SymbolEnvironment = BTreeMap<crate::symbols::SymbolId, Interval>;
 
-/// Evaluate the integer portion of an expression abstractly.
-/// Unsupported expressions conservatively produce TOP.
-pub fn evaluate(expr: &Expr, environment: &Environment) -> Interval {
+fn evaluate_with<K, F>(
+    expr: &Expr,
+    environment: &BTreeMap<K, Interval>,
+    resolve_name: F,
+) -> Interval
+where
+    K: Ord + Clone,
+    F: Fn(&str, crate::Span) -> Option<K> + Copy,
+{
     match expr {
         Expr::Number(value, _) => value
             .parse::<i128>()
             .map(Interval::constant)
             .unwrap_or_else(|_| Interval::top()),
-        Expr::Name(name, _) => environment.get(name).copied().unwrap_or_else(Interval::top),
+        Expr::Name(name, span) => resolve_name(name, *span)
+            .and_then(|key| environment.get(&key).copied())
+            .unwrap_or_else(Interval::top),
         Expr::Unary {
             operator, operand, ..
         } if operator == "-" => {
-            let value = evaluate(operand, environment);
+            let value = evaluate_with(operand, environment, resolve_name);
             if value.is_bottom() {
                 return value;
             }
@@ -315,8 +329,16 @@ pub fn evaluate(expr: &Expr, environment: &Environment) -> Interval {
             right,
             ..
         } => {
-            let lhs = evaluate(left, environment);
-            let rhs = evaluate(right, environment);
+            if operator == "-"
+                && let (Expr::Name(left_name, left_span), Expr::Name(right_name, right_span)) =
+                    (&**left, &**right)
+                && let Some(left_id) = resolve_name(left_name, *left_span)
+                && Some(left_id) == resolve_name(right_name, *right_span)
+            {
+                return Interval::constant(0);
+            }
+            let lhs = evaluate_with(left, environment, resolve_name);
+            let rhs = evaluate_with(right, environment, resolve_name);
             match operator.as_str() {
                 "+" => lhs.add(rhs),
                 "-" => lhs.sub(rhs),
@@ -332,14 +354,39 @@ pub fn evaluate(expr: &Expr, environment: &Environment) -> Interval {
     }
 }
 
-/// Returns a truth value only when interval bounds prove or refute a condition.
-/// `None` means UNKNOWN; callers must preserve runtime checks in that case.
-pub fn prove_condition(expr: &Expr, environment: &Environment) -> Option<bool> {
+/// Evaluate the integer portion of an expression abstractly.
+/// Unsupported expressions conservatively produce TOP.
+pub fn evaluate(expr: &Expr, environment: &Environment) -> Interval {
+    evaluate_with(expr, environment, |name, _| Some(name.to_owned()))
+}
+
+/// Evaluate expressions using lexical SymbolId identity, preserving shadowed locals.
+pub fn evaluate_with_symbols(
+    expr: &Expr,
+    resolution: &crate::symbols::Resolution,
+    environment: &SymbolEnvironment,
+) -> Interval {
+    evaluate_with(expr, environment, |_, span| {
+        resolution.reference_at(span.start)
+    })
+}
+
+fn prove_condition_with<K, F>(
+    expr: &Expr,
+    environment: &BTreeMap<K, Interval>,
+    resolve_name: F,
+) -> Option<bool>
+where
+    K: Ord + Clone,
+    F: Fn(&str, crate::Span) -> Option<K> + Copy,
+{
     match expr {
         Expr::Bool(value, _) => Some(*value),
         Expr::Unary {
             operator, operand, ..
-        } if operator == "!" => prove_condition(operand, environment).map(|value| !value),
+        } if operator == "!" => {
+            prove_condition_with(operand, environment, resolve_name).map(|value| !value)
+        }
         Expr::Binary {
             left,
             operator,
@@ -347,8 +394,8 @@ pub fn prove_condition(expr: &Expr, environment: &Environment) -> Option<bool> {
             ..
         } if operator == "y" => {
             match (
-                prove_condition(left, environment),
-                prove_condition(right, environment),
+                prove_condition_with(left, environment, resolve_name),
+                prove_condition_with(right, environment, resolve_name),
             ) {
                 (Some(false), _) | (_, Some(false)) => Some(false),
                 (Some(true), Some(true)) => Some(true),
@@ -362,8 +409,8 @@ pub fn prove_condition(expr: &Expr, environment: &Environment) -> Option<bool> {
             ..
         } if operator == "o" => {
             match (
-                prove_condition(left, environment),
-                prove_condition(right, environment),
+                prove_condition_with(left, environment, resolve_name),
+                prove_condition_with(right, environment, resolve_name),
             ) {
                 (Some(true), _) | (_, Some(true)) => Some(true),
                 (Some(false), Some(false)) => Some(false),
@@ -376,10 +423,17 @@ pub fn prove_condition(expr: &Expr, environment: &Environment) -> Option<bool> {
             right,
             ..
         } if matches!(operator.as_str(), "==" | "!=" | "<" | "<=" | ">" | ">=") => {
-            let lhs = evaluate(left, environment);
-            let rhs = evaluate(right, environment);
-            // An empty abstract state represents an unreachable path; every
-            // predicate is then vacuously true on that path.
+            if let (Expr::Name(left_name, left_span), Expr::Name(right_name, right_span)) =
+                (&**left, &**right)
+            {
+                let left_id = resolve_name(left_name, *left_span);
+                let right_id = resolve_name(right_name, *right_span);
+                if left_id.is_some() && left_id == right_id {
+                    return Some(matches!(operator.as_str(), "==" | "<=" | ">="));
+                }
+            }
+            let lhs = evaluate_with(left, environment, resolve_name);
+            let rhs = evaluate_with(right, environment, resolve_name);
             if lhs.is_bottom() || rhs.is_bottom() {
                 return Some(true);
             }
@@ -420,54 +474,113 @@ pub fn prove_condition(expr: &Expr, environment: &Environment) -> Option<bool> {
     }
 }
 
-/// Refines a variable's interval under a supported true comparison.
-/// Unsupported predicates leave the environment unchanged (sound but less precise).
-pub fn assume_condition(expr: &Expr, environment: &mut Environment) {
+/// Returns true/false only when interval bounds establish the condition.
+/// Unknown means callers must preserve runtime checks.
+pub fn prove_condition(expr: &Expr, environment: &Environment) -> Option<bool> {
+    prove_condition_with(expr, environment, |name, _| Some(name.to_owned()))
+}
+
+/// Prove a condition using resolved symbol identities rather than source names.
+pub fn prove_condition_with_symbols(
+    expr: &Expr,
+    resolution: &crate::symbols::Resolution,
+    environment: &SymbolEnvironment,
+) -> Option<bool> {
+    prove_condition_with(expr, environment, |_, span| {
+        resolution.reference_at(span.start)
+    })
+}
+
+fn invert_comparison(operator: &str) -> Option<&'static str> {
+    Some(match operator {
+        "==" => "!=",
+        "!=" => "==",
+        "<" => ">=",
+        "<=" => ">",
+        ">" => "<=",
+        ">=" => "<",
+        _ => return None,
+    })
+}
+
+fn reverse_comparison(operator: &str) -> Option<&'static str> {
+    Some(match operator {
+        "==" => "==",
+        "!=" => "!=",
+        "<" => ">",
+        "<=" => ">=",
+        ">" => "<",
+        ">=" => "<=",
+        _ => return None,
+    })
+}
+
+fn assume_condition_with<K, F>(
+    expr: &Expr,
+    truth: bool,
+    environment: &mut BTreeMap<K, Interval>,
+    resolve_name: F,
+) where
+    K: Ord + Clone,
+    F: Fn(&str, crate::Span) -> Option<K> + Copy,
+{
     match expr {
-        Expr::Bool(false, _) => {
-            // The current environment does not carry an explicit reachability bit.
-            // Keep existing facts rather than erasing them and pretending to model bottom.
-        }
+        Expr::Bool(..) => {}
         Expr::Unary {
             operator, operand, ..
         } if operator == "!" => {
-            // Negated predicates are deliberately not narrowed yet.
-            let _ = operand;
+            assume_condition_with(operand, !truth, environment, resolve_name);
         }
         Expr::Binary {
             left,
             operator,
             right,
             ..
-        } if operator == "y" => {
-            assume_condition(left, environment);
-            assume_condition(right, environment);
+        } if (operator == "y" && truth) || (operator == "o" && !truth) => {
+            assume_condition_with(left, truth, environment, resolve_name);
+            assume_condition_with(right, truth, environment, resolve_name);
         }
         Expr::Binary {
             left,
             operator,
             right,
             ..
-        } => {
-            let (name, value, reversed) = match (&**left, &**right) {
-                (Expr::Name(name, _), Expr::Number(value, _)) => (name, value, false),
-                (Expr::Number(value, _), Expr::Name(name, _)) => (name, value, true),
+        } if matches!(operator.as_str(), "==" | "!=" | "<" | "<=" | ">" | ">=") => {
+            let (name, name_span, value, reversed) = match (&**left, &**right) {
+                (Expr::Name(name, span), other) => (
+                    name,
+                    *span,
+                    evaluate_with(other, environment, resolve_name).is_singleton(),
+                    false,
+                ),
+                (other, Expr::Name(name, span)) => (
+                    name,
+                    *span,
+                    evaluate_with(other, environment, resolve_name).is_singleton(),
+                    true,
+                ),
                 _ => return,
             };
-            let Ok(value) = value.parse::<i128>() else {
+            let Some(value) = value else {
                 return;
             };
-            let op = if reversed {
-                match operator.as_str() {
-                    "<" => ">",
-                    "<=" => ">=",
-                    ">" => "<",
-                    ">=" => "<=",
-                    other => other,
-                }
+            let Some(mut op) = (if truth {
+                Some(operator.as_str())
             } else {
-                operator.as_str()
+                invert_comparison(operator)
+            }) else {
+                return;
             };
+            if reversed {
+                let Some(reversed_op) = reverse_comparison(op) else {
+                    return;
+                };
+                op = reversed_op;
+            }
+            let Some(key) = resolve_name(name, name_span) else {
+                return;
+            };
+            let current = environment.get(&key).copied().unwrap_or_else(Interval::top);
             let constraint = match op {
                 ">" => value
                     .checked_add(1)
@@ -478,15 +591,556 @@ pub fn assume_condition(expr: &Expr, environment: &mut Environment) {
                     .map(|high| Interval::new(None, Some(high))),
                 "<=" => Some(Interval::new(None, Some(value))),
                 "==" => Some(Interval::constant(value)),
+                "!=" if current.is_singleton() == Some(value) => Some(Interval::bottom()),
+                "!=" if current.lower() == Some(value) => value
+                    .checked_add(1)
+                    .map(|lower| Interval::new(Some(lower), current.upper())),
+                "!=" if current.upper() == Some(value) => value
+                    .checked_sub(1)
+                    .map(|upper| Interval::new(current.lower(), Some(upper))),
+                "!=" => None,
                 _ => None,
             };
             if let Some(constraint) = constraint {
-                let current = environment.get(name).copied().unwrap_or_else(Interval::top);
-                environment.insert(name.clone(), current.meet(constraint));
+                environment.insert(key, current.meet(constraint));
+            }
+        }
+        _ => {
+            // A true disjunction or false conjunction is a union of states.
+            // A single-interval environment cannot represent that union soundly.
+        }
+    }
+}
+
+/// Refine the environment under the assumption that expr is true.
+pub fn assume_condition(expr: &Expr, environment: &mut Environment) {
+    assume_condition_result(expr, true, environment);
+}
+
+/// Refine the environment under a known true or false branch condition.
+/// Unsupported/disjunctive cases are left unchanged, never narrowed unsafely.
+pub fn assume_condition_result(expr: &Expr, truth: bool, environment: &mut Environment) {
+    assume_condition_with(expr, truth, environment, |name, _| Some(name.to_owned()));
+}
+
+/// Symbol-aware refinement; shadowed variables retain independent intervals.
+pub fn assume_condition_with_symbols(
+    expr: &Expr,
+    resolution: &crate::symbols::Resolution,
+    environment: &mut SymbolEnvironment,
+) {
+    assume_condition_result_with_symbols(expr, true, resolution, environment);
+}
+
+/// Refine a true or false branch using lexical SymbolId references.
+pub fn assume_condition_result_with_symbols(
+    expr: &Expr,
+    truth: bool,
+    resolution: &crate::symbols::Resolution,
+    environment: &mut SymbolEnvironment,
+) {
+    assume_condition_with(expr, truth, environment, |_, span| {
+        resolution.reference_at(span.start)
+    });
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IntervalAnalysis {
+    pub name: String,
+    /// None means the CFG block is unreachable.
+    pub in_states: Vec<Option<SymbolEnvironment>>,
+    pub out_states: Vec<Option<SymbolEnvironment>>,
+    pub reachable: Vec<bool>,
+    /// Feasible predecessor edges after constant and interval refinement.
+    pub predecessors: Vec<Vec<usize>>,
+}
+
+fn type_interval(name: &str) -> Interval {
+    match name {
+        "Entero8" => Interval::new(Some(i8::MIN as i128), Some(i8::MAX as i128)),
+        "Entero16" => Interval::new(Some(i16::MIN as i128), Some(i16::MAX as i128)),
+        "Entero32" => Interval::new(Some(i32::MIN as i128), Some(i32::MAX as i128)),
+        "Entero64" => Interval::new(Some(i64::MIN as i128), Some(i64::MAX as i128)),
+        "Entero128" => Interval::new(Some(i128::MIN), Some(i128::MAX)),
+        "Natural" => Interval::new(Some(0), None),
+        _ => Interval::top(),
+    }
+}
+
+fn collect_block_ranges(
+    block: &crate::program::Block,
+    resolution: &crate::symbols::Resolution,
+    ranges: &mut SymbolEnvironment,
+) {
+    for statement in &block.statements {
+        match statement {
+            crate::program::Statement::Let {
+                type_name: Some(name),
+                span,
+                ..
+            }
+            | crate::program::Statement::Declare {
+                type_name: name,
+                span,
+                ..
+            } => {
+                if let Some(id) = resolution.declaration_at(span.start) {
+                    ranges.insert(id, type_interval(name));
+                }
+            }
+            crate::program::Statement::If {
+                then_branch,
+                else_if_branches,
+                else_branch,
+                ..
+            } => {
+                collect_block_ranges(then_branch, resolution, ranges);
+                for (_, branch) in else_if_branches {
+                    collect_block_ranges(branch, resolution, ranges);
+                }
+                if let Some(branch) = else_branch {
+                    collect_block_ranges(branch, resolution, ranges);
+                }
+            }
+            crate::program::Statement::While { body, .. } => {
+                collect_block_ranges(body, resolution, ranges);
+            }
+            _ => {}
+        }
+    }
+}
+
+fn declared_ranges(
+    program: &crate::program::Program,
+    resolution: &crate::symbols::Resolution,
+) -> SymbolEnvironment {
+    let mut ranges = SymbolEnvironment::new();
+    for item in &program.items {
+        match item {
+            crate::program::Item::Function(function) => {
+                for parameter in &function.parameters {
+                    if let Some(id) = resolution.declaration_at(parameter.span.start) {
+                        ranges.insert(id, type_interval(&parameter.type_name));
+                    }
+                }
+                collect_block_ranges(&function.body, resolution, &mut ranges);
+            }
+            crate::program::Item::Principal(block) => {
+                collect_block_ranges(block, resolution, &mut ranges);
+            }
+        }
+    }
+    ranges
+}
+
+fn environment_reachable(environment: &SymbolEnvironment) -> bool {
+    !environment.values().any(|interval| interval.is_bottom())
+}
+
+fn merge_environments(
+    current: &SymbolEnvironment,
+    incoming: &SymbolEnvironment,
+    widen: bool,
+) -> SymbolEnvironment {
+    let keys = current
+        .keys()
+        .chain(incoming.keys())
+        .copied()
+        .collect::<std::collections::BTreeSet<_>>();
+    keys.into_iter()
+        .map(|id| {
+            let left = current.get(&id).copied().unwrap_or_else(Interval::top);
+            let right = incoming.get(&id).copied().unwrap_or_else(Interval::top);
+            (
+                id,
+                if widen {
+                    left.widen(right)
+                } else {
+                    left.join(right)
+                },
+            )
+        })
+        .collect()
+}
+
+fn transfer_statement(
+    statement: &crate::program::Statement,
+    resolution: &crate::symbols::Resolution,
+    ranges: &SymbolEnvironment,
+    environment: &mut SymbolEnvironment,
+) {
+    match statement {
+        crate::program::Statement::Let { value, span, .. } => {
+            if let Some(id) = resolution.declaration_at(span.start) {
+                let value = evaluate_with_symbols(value, resolution, environment);
+                let value = ranges.get(&id).map_or(value, |range| value.meet(*range));
+                environment.insert(id, value);
+            }
+        }
+        crate::program::Statement::Declare { span, .. } => {
+            if let Some(id) = resolution.declaration_at(span.start) {
+                environment.insert(id, ranges.get(&id).copied().unwrap_or_else(Interval::top));
+            }
+        }
+        crate::program::Statement::Assign { value, span, .. } => {
+            if let Some(id) = resolution.reference_at(span.start) {
+                let value = evaluate_with_symbols(value, resolution, environment);
+                let value = ranges.get(&id).map_or(value, |range| value.meet(*range));
+                environment.insert(id, value);
             }
         }
         _ => {}
     }
+}
+
+#[allow(clippy::too_many_arguments)] // explicit fixed-point propagation state
+fn propagate_state(
+    source: usize,
+    target: usize,
+    incoming: SymbolEnvironment,
+    states: &mut [Option<SymbolEnvironment>],
+    updates: &mut [usize],
+    queue: &mut std::collections::VecDeque<usize>,
+    queued: &mut [bool],
+    predecessors: &mut [Vec<usize>],
+) {
+    if !environment_reachable(&incoming) || target >= states.len() {
+        return;
+    }
+    if !predecessors[target].contains(&source) {
+        predecessors[target].push(source);
+    }
+    let next = match states[target].as_ref() {
+        Some(current) => merge_environments(current, &incoming, updates[target] >= 3),
+        None => incoming,
+    };
+    if states[target].as_ref() != Some(&next) {
+        states[target] = Some(next);
+        updates[target] += 1;
+        if !queued[target] {
+            queue.push_back(target);
+            queued[target] = true;
+        }
+    }
+}
+
+fn analyze_cfg(
+    cfg: &crate::cfg::ControlFlowGraph,
+    resolution: &crate::symbols::Resolution,
+    ranges: &SymbolEnvironment,
+    initial: SymbolEnvironment,
+) -> IntervalAnalysis {
+    let count = cfg.blocks.len();
+    let mut in_states = vec![None; count];
+    let mut out_states = vec![None; count];
+    let mut updates = vec![0; count];
+    let mut queue = std::collections::VecDeque::new();
+    let mut queued = vec![false; count];
+    let mut predecessors = vec![Vec::new(); count];
+
+    if cfg.entry < count {
+        in_states[cfg.entry] = Some(initial);
+        queue.push_back(cfg.entry);
+        queued[cfg.entry] = true;
+    }
+
+    while let Some(block_id) = queue.pop_front() {
+        queued[block_id] = false;
+        let Some(mut output) = in_states[block_id].clone() else {
+            continue;
+        };
+        if !environment_reachable(&output) {
+            continue;
+        }
+
+        let block = &cfg.blocks[block_id];
+        for statement in &block.statements {
+            transfer_statement(statement, resolution, ranges, &mut output);
+        }
+        out_states[block_id] = Some(output.clone());
+
+        match &block.terminator {
+            crate::cfg::Terminator::Branch {
+                condition,
+                then_block,
+                else_block,
+            } => {
+                let proven = prove_condition_with_symbols(condition, resolution, &output);
+                if proven != Some(false) {
+                    let mut then_state = output.clone();
+                    assume_condition_result_with_symbols(
+                        condition,
+                        true,
+                        resolution,
+                        &mut then_state,
+                    );
+                    propagate_state(
+                        block_id,
+                        *then_block,
+                        then_state,
+                        &mut in_states,
+                        &mut updates,
+                        &mut queue,
+                        &mut queued,
+                        &mut predecessors,
+                    );
+                }
+                if proven != Some(true) {
+                    let mut else_state = output.clone();
+                    assume_condition_result_with_symbols(
+                        condition,
+                        false,
+                        resolution,
+                        &mut else_state,
+                    );
+                    propagate_state(
+                        block_id,
+                        *else_block,
+                        else_state,
+                        &mut in_states,
+                        &mut updates,
+                        &mut queue,
+                        &mut queued,
+                        &mut predecessors,
+                    );
+                }
+            }
+            terminator => {
+                for target in terminator.successors() {
+                    propagate_state(
+                        block_id,
+                        target,
+                        output.clone(),
+                        &mut in_states,
+                        &mut updates,
+                        &mut queue,
+                        &mut queued,
+                        &mut predecessors,
+                    );
+                }
+            }
+        }
+    }
+
+    let reachable = in_states.iter().map(Option::is_some).collect();
+    IntervalAnalysis {
+        name: cfg.name.clone(),
+        in_states,
+        out_states,
+        reachable,
+        predecessors,
+    }
+}
+
+/// Run interval abstract interpretation for every function and the principal block.
+pub fn analyze_program(
+    program: &crate::program::Program,
+    resolution: &crate::symbols::Resolution,
+) -> Vec<IntervalAnalysis> {
+    let ranges = declared_ranges(program, resolution);
+    crate::cfg::build_program(program)
+        .into_iter()
+        .map(|cfg| {
+            let initial = if cfg.parameters.is_empty() {
+                SymbolEnvironment::new()
+            } else {
+                resolution
+                    .parameter_symbols(&cfg.name)
+                    .into_iter()
+                    .map(|id| (id, ranges.get(&id).copied().unwrap_or_else(Interval::top)))
+                    .collect()
+            };
+            analyze_cfg(&cfg, resolution, &ranges, initial)
+        })
+        .collect()
+}
+
+fn check_expression_divisions(
+    expression: &Expr,
+    resolution: &crate::symbols::Resolution,
+    environment: &SymbolEnvironment,
+    diagnostics: &mut Vec<crate::Diagnostic>,
+) {
+    match expression {
+        Expr::Binary {
+            left,
+            operator,
+            right,
+            span,
+        } => {
+            check_expression_divisions(left, resolution, environment, diagnostics);
+            check_expression_divisions(right, resolution, environment, diagnostics);
+            if matches!(operator.as_str(), "/" | "%")
+                && evaluate_with_symbols(right, resolution, environment).is_singleton() == Some(0)
+            {
+                diagnostics.push(crate::Diagnostic {
+                    message: if operator == "/" {
+                        "División por cero demostrada por análisis de intervalos".into()
+                    } else {
+                        "Módulo por cero demostrado por análisis de intervalos".into()
+                    },
+                    span: *span,
+                });
+            }
+        }
+        Expr::Call {
+            callee, arguments, ..
+        } => {
+            check_expression_divisions(callee, resolution, environment, diagnostics);
+            for argument in arguments {
+                check_expression_divisions(argument, resolution, environment, diagnostics);
+            }
+        }
+        Expr::Unary { operand, .. } => {
+            check_expression_divisions(operand, resolution, environment, diagnostics);
+        }
+        Expr::Number(..) | Expr::String(..) | Expr::Bool(..) | Expr::Name(..) => {}
+    }
+}
+
+/// Diagnose divisions/moduli by zero only when interval facts prove the divisor is zero.
+pub fn check_division_by_zero(
+    program: &crate::program::Program,
+    resolution: &crate::symbols::Resolution,
+) -> Vec<crate::Diagnostic> {
+    let analyses = analyze_program(program, resolution);
+    check_division_by_zero_with_analyses(program, resolution, &analyses)
+}
+
+fn statement_source_span(statement: &crate::program::Statement) -> crate::Span {
+    match statement {
+        crate::program::Statement::Let { span, .. }
+        | crate::program::Statement::Declare { span, .. }
+        | crate::program::Statement::Return { span, .. }
+        | crate::program::Statement::Break { span }
+        | crate::program::Statement::Continue { span }
+        | crate::program::Statement::Assign { span, .. }
+        | crate::program::Statement::If { span, .. }
+        | crate::program::Statement::While { span, .. } => *span,
+    }
+}
+
+/// Report source statements made unreachable by proven interval constraints.
+pub fn check_unreachable_blocks(
+    program: &crate::program::Program,
+    resolution: &crate::symbols::Resolution,
+) -> Vec<crate::Diagnostic> {
+    let analyses = analyze_program(program, resolution);
+    check_unreachable_blocks_with_analyses(program, &analyses)
+}
+
+pub(crate) fn check_unreachable_blocks_with_analyses(
+    program: &crate::program::Program,
+    analyses: &[IntervalAnalysis],
+) -> Vec<crate::Diagnostic> {
+    let graphs = crate::cfg::build_program(program);
+    let mut diagnostics = Vec::new();
+    for (cfg, analysis) in graphs.iter().zip(analyses) {
+        for (index, block) in cfg.blocks.iter().enumerate() {
+            if analysis.reachable.get(index) == Some(&false) {
+                let interval_proven = cfg.blocks.iter().enumerate().any(|(source, predecessor)| {
+                    if analysis.reachable.get(source) != Some(&true)
+                        || !analysis
+                            .out_states
+                            .get(source)
+                            .and_then(Option::as_ref)
+                            .is_some_and(environment_reachable)
+                    {
+                        return false;
+                    }
+                    match &predecessor.terminator {
+                        crate::cfg::Terminator::Branch {
+                            condition,
+                            then_block,
+                            else_block,
+                        } if *then_block == index || *else_block == index => {
+                            crate::semantic::constant_boolean(condition).is_none()
+                        }
+                        _ => false,
+                    }
+                });
+                if interval_proven && let Some(statement) = block.statements.first() {
+                    diagnostics.push(crate::Diagnostic {
+                        message: "Código inalcanzable demostrado por análisis de intervalos".into(),
+                        span: statement_source_span(statement),
+                    });
+                }
+            }
+        }
+    }
+    diagnostics
+}
+
+/// Check division operations using an already computed interval fixed point.
+pub(crate) fn check_division_by_zero_with_analyses(
+    program: &crate::program::Program,
+    resolution: &crate::symbols::Resolution,
+    analyses: &[IntervalAnalysis],
+) -> Vec<crate::Diagnostic> {
+    let ranges = declared_ranges(program, resolution);
+    let graphs = crate::cfg::build_program(program);
+    let mut diagnostics = Vec::new();
+
+    for (cfg, analysis) in graphs.iter().zip(analyses) {
+        for (block_id, block) in cfg.blocks.iter().enumerate() {
+            let Some(mut environment) = analysis.in_states[block_id].clone() else {
+                continue;
+            };
+            if !environment_reachable(&environment) {
+                continue;
+            }
+            for statement in &block.statements {
+                match statement {
+                    crate::program::Statement::Let { value, .. }
+                    | crate::program::Statement::Assign { value, .. }
+                    | crate::program::Statement::Return {
+                        value: Some(value), ..
+                    } => {
+                        check_expression_divisions(
+                            value,
+                            resolution,
+                            &environment,
+                            &mut diagnostics,
+                        );
+                    }
+                    crate::program::Statement::If { condition, .. }
+                    | crate::program::Statement::While { condition, .. } => {
+                        check_expression_divisions(
+                            condition,
+                            resolution,
+                            &environment,
+                            &mut diagnostics,
+                        );
+                    }
+                    _ => {}
+                }
+                transfer_statement(statement, resolution, &ranges, &mut environment);
+                if !environment_reachable(&environment) {
+                    break;
+                }
+            }
+
+            if !environment_reachable(&environment) {
+                continue;
+            }
+            match &block.terminator {
+                crate::cfg::Terminator::Branch { condition, .. } => {
+                    check_expression_divisions(
+                        condition,
+                        resolution,
+                        &environment,
+                        &mut diagnostics,
+                    );
+                }
+                crate::cfg::Terminator::Return(Some(value)) => {
+                    check_expression_divisions(value, resolution, &environment, &mut diagnostics);
+                }
+                _ => {}
+            }
+        }
+    }
+
+    diagnostics
 }
 
 #[cfg(test)]
@@ -589,6 +1243,195 @@ mod tests {
             Interval::constant(0).mul(Interval::top()),
             Interval::constant(0)
         );
+    }
+
+    #[test]
+    fn false_branch_refines_the_complement_of_a_comparison() {
+        let mut env = Environment::new();
+        assume_condition_result(&condition("edad < 18"), false, &mut env);
+        assert_eq!(env.get("edad"), Some(&Interval::new(Some(18), None)));
+    }
+
+    #[test]
+    fn negated_comparisons_refine_the_correct_interval() {
+        let mut env = Environment::new();
+        assume_condition(&condition("!(edad >= 18)"), &mut env);
+        assert_eq!(env.get("edad"), Some(&Interval::new(None, Some(17))));
+    }
+
+    #[test]
+    fn false_disjunction_refines_both_conjunctive_complements() {
+        let mut env = Environment::new();
+        assume_condition_result(&condition("x > 0 o x < -5"), false, &mut env);
+        assert_eq!(env.get("x"), Some(&Interval::new(Some(-5), Some(0))));
+    }
+
+    #[test]
+    fn true_disjunction_is_not_unsoundly_narrowed_to_one_branch() {
+        let mut env = Environment::new();
+        assume_condition(&condition("x > 10 o x < -10"), &mut env);
+        assert_eq!(env.get("x"), None);
+    }
+
+    #[test]
+    fn assumptions_accept_negative_and_computed_integer_bounds() {
+        let mut env = Environment::new();
+        assume_condition(&condition("-1 < x y x < 2 + 3"), &mut env);
+        assert_eq!(env.get("x"), Some(&Interval::new(Some(0), Some(4))));
+    }
+
+    #[test]
+    fn not_equal_assumption_detects_a_contradictory_singleton() {
+        let mut env = Environment::from([("x".to_owned(), Interval::constant(7))]);
+        assume_condition(&condition("x != 7"), &mut env);
+        assert!(env["x"].is_bottom());
+    }
+
+    #[test]
+    fn not_equal_assumption_refines_a_boundary_without_losing_soundness() {
+        let mut env = Environment::from([("x".to_owned(), Interval::new(Some(0), None))]);
+        assume_condition(&condition("x != 0"), &mut env);
+        assert_eq!(env["x"], Interval::new(Some(1), None));
+    }
+
+    #[test]
+    fn symbol_aware_refinement_keeps_shadowed_variables_independent() {
+        use crate::program::{Item, Statement, parse_program};
+        use crate::symbols::resolve;
+
+        let source = concat!(
+            "principal:\n",
+            "    var dato: Entero64\n",
+            "    si dato > 25:\n",
+            "        var dato: Entero64\n",
+            "        si dato > 5:\n",
+            "            let copia = dato\n",
+        );
+        let (program, errors) = parse_program(source);
+        assert!(errors.is_empty(), "{errors:#?}");
+        let resolution = resolve(&program);
+        assert!(resolution.is_valid(), "{:#?}", resolution.diagnostics);
+
+        let Item::Principal(block) = &program.items[0] else {
+            panic!("expected principal");
+        };
+        let Statement::If {
+            condition: outer,
+            then_branch,
+            ..
+        } = &block.statements[1]
+        else {
+            panic!("expected outer if");
+        };
+        let Statement::If {
+            condition: inner, ..
+        } = &then_branch.statements[1]
+        else {
+            panic!("expected inner if");
+        };
+        let outer_id = resolution.reference_at(outer.span().start).unwrap();
+        let inner_id = resolution.reference_at(inner.span().start).unwrap();
+        assert_ne!(outer_id, inner_id);
+
+        let mut env = SymbolEnvironment::from([
+            (outer_id, Interval::new(Some(0), Some(100))),
+            (inner_id, Interval::new(Some(0), Some(10))),
+        ]);
+        assume_condition_with_symbols(inner, &resolution, &mut env);
+        assert_eq!(env.get(&inner_id), Some(&Interval::new(Some(6), Some(10))));
+        assert_eq!(env.get(&outer_id), Some(&Interval::new(Some(0), Some(100))));
+    }
+
+    #[test]
+    fn identical_symbol_subtraction_is_exactly_zero() {
+        let expression = condition("x - x");
+        let environment = Environment::from([("x".to_owned(), Interval::top())]);
+        assert_eq!(evaluate(&expression, &environment), Interval::constant(0));
+    }
+
+    #[test]
+    fn identical_symbol_comparisons_are_proven() {
+        let expression = condition("x == x");
+        let environment = Environment::from([("x".to_owned(), Interval::top())]);
+        assert_eq!(prove_condition(&expression, &environment), Some(true));
+    }
+
+    #[test]
+    fn interval_cfg_analysis_refines_zero_divisor_branches() {
+        use crate::program::parse_program;
+        use crate::symbols::resolve;
+
+        let source = concat!(
+            "funcion dividir(divisor: Entero32) -> Entero32:\n",
+            "    si divisor == 0:\n",
+            "        retornar 10 / divisor\n",
+            "    retornar 0\n",
+        );
+        let (program, errors) = parse_program(source);
+        assert!(errors.is_empty(), "{errors:#?}");
+        let resolution = resolve(&program);
+        assert!(resolution.is_valid(), "{:#?}", resolution.diagnostics);
+
+        let analysis = analyze_program(&program, &resolution);
+        assert_eq!(analysis.len(), 1);
+        assert!(analysis[0].reachable.iter().any(|reachable| *reachable));
+        let diagnostics = check_division_by_zero(&program, &resolution);
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:#?}");
+        assert!(
+            diagnostics[0]
+                .message
+                .contains("demostrada por análisis de intervalos")
+        );
+    }
+
+    #[test]
+    fn interval_cfg_analysis_proves_positive_branch_divisors_nonzero() {
+        use crate::program::parse_program;
+        use crate::symbols::resolve;
+
+        let source = concat!(
+            "funcion dividir(divisor: Entero32) -> Entero32:\n",
+            "    si divisor > 0:\n",
+            "        retornar 10 / divisor\n",
+            "    retornar 0\n",
+        );
+        let (program, errors) = parse_program(source);
+        assert!(errors.is_empty(), "{errors:#?}");
+        let resolution = resolve(&program);
+        assert!(resolution.is_valid(), "{:#?}", resolution.diagnostics);
+        assert!(check_division_by_zero(&program, &resolution).is_empty());
+    }
+
+    #[test]
+    fn interval_cfg_analysis_converges_on_loop_back_edges() {
+        use crate::program::parse_program;
+        use crate::symbols::resolve;
+
+        let source = concat!(
+            "funcion contar() -> Entero32:\n",
+            "    var valor: Entero32\n",
+            "    valor = 0\n",
+            "    mientras valor < 10:\n",
+            "        valor = valor + 1\n",
+            "    retornar valor\n",
+        );
+        let (program, errors) = parse_program(source);
+        assert!(errors.is_empty(), "{errors:#?}");
+        let resolution = resolve(&program);
+        assert!(resolution.is_valid(), "{:#?}", resolution.diagnostics);
+        let analysis = analyze_program(&program, &resolution);
+        assert_eq!(analysis.len(), 1);
+        let graphs = crate::cfg::build_program(&program);
+        assert_eq!(graphs.len(), 1);
+        let exit = graphs[0].exit;
+        assert_eq!(analysis[0].reachable.len(), graphs[0].blocks.len());
+        for (block, reachable) in analysis[0].reachable.iter().enumerate() {
+            assert_eq!(
+                *reachable,
+                block != exit,
+                "unexpected reachability for block {block}: {analysis:#?}"
+            );
+        }
     }
 
     #[test]

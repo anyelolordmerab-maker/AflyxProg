@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use crate::lexer::{Lexer, Token, TokenKind};
 use crate::parser::{Expr, parse_expression};
 use crate::{Diagnostic, Span};
@@ -195,10 +197,13 @@ fn apply_layout(source: &str, tokens: Vec<Token>) -> (Vec<Token>, Vec<Diagnostic
     (output, diagnostics)
 }
 
+const MAX_BLOCK_DEPTH: usize = 128;
+
 struct ProgramParser<'a> {
     source: &'a str,
     tokens: Vec<Token>,
     current: usize,
+    block_depth: usize,
     diagnostics: Vec<Diagnostic>,
 }
 
@@ -208,6 +213,7 @@ impl<'a> ProgramParser<'a> {
             source,
             tokens,
             current: 0,
+            block_depth: 0,
             diagnostics,
         }
     }
@@ -510,6 +516,53 @@ impl<'a> ProgramParser<'a> {
 
     fn parse_block(&mut self, header_span: Span) -> Block {
         self.skip_newlines();
+        if self.block_depth >= MAX_BLOCK_DEPTH {
+            self.error(
+                "Se excedió la profundidad máxima de anidamiento de bloques",
+                header_span,
+            );
+            self.skip_indented_block();
+            return Block {
+                statements: Vec::new(),
+                span: header_span,
+            };
+        }
+
+        self.block_depth += 1;
+        let block = self.parse_block_inner(header_span);
+        self.block_depth -= 1;
+        block
+    }
+
+    fn skip_indented_block(&mut self) {
+        self.skip_newlines();
+        if !matches!(self.peek().kind, TokenKind::Indent) {
+            return;
+        }
+        let mut depth = 0usize;
+        loop {
+            match self.peek().kind {
+                TokenKind::Indent => {
+                    depth += 1;
+                    self.advance();
+                }
+                TokenKind::Dedent => {
+                    depth = depth.saturating_sub(1);
+                    self.advance();
+                    if depth == 0 {
+                        break;
+                    }
+                }
+                TokenKind::Eof => break,
+                _ => {
+                    self.advance();
+                }
+            }
+        }
+    }
+
+    fn parse_block_inner(&mut self, header_span: Span) -> Block {
+        self.skip_newlines();
 
         if !matches!(self.peek().kind, TokenKind::Indent) {
             self.error(
@@ -740,9 +793,40 @@ impl<'a> ProgramParser<'a> {
         if Self::identifier(self.peek()) == Some("modulo") {
             let line = self.take_line();
 
-            if line.len() == 2 {
-                module = Self::identifier(&line[1]).map(str::to_owned);
-            } else {
+            let mut segments = Vec::new();
+            let mut expect_identifier = true;
+            let mut valid = line.len() > 1;
+
+            for token in &line[1..] {
+                if expect_identifier {
+                    if let Some(segment) = Self::identifier(token) {
+                        segments.push(segment);
+                    } else {
+                        self.error(
+                            "Se esperaba un segmento identificador en el nombre del módulo",
+                            token.span,
+                        );
+                        valid = false;
+                        break;
+                    }
+                } else if !matches!(token.kind, TokenKind::Dot) {
+                    self.error("Se esperaba '.' entre los segmentos del módulo", token.span);
+                    valid = false;
+                    break;
+                }
+
+                expect_identifier = !expect_identifier;
+            }
+
+            if valid && line.len() > 1 && expect_identifier {
+                let span = line.last().map_or(line[0].span, |token| token.span);
+                self.error("El nombre del módulo no puede terminar en '.'", span);
+                valid = false;
+            }
+
+            if valid && !segments.is_empty() {
+                module = Some(segments.join("."));
+            } else if line.len() == 1 {
                 self.error(
                     "La declaración de módulo debe tener un nombre",
                     line[0].span,
@@ -810,5 +894,14 @@ pub fn parse_program(source: &str) -> (Program, Vec<Diagnostic>) {
 
     diagnostics.extend(layout_diagnostics);
 
-    ProgramParser::new(source, tokens, diagnostics).parse()
+    let (program, mut diagnostics) = ProgramParser::new(source, tokens, diagnostics).parse();
+    let mut seen = HashSet::with_capacity(diagnostics.len());
+    diagnostics.retain(|diagnostic| {
+        seen.insert((
+            diagnostic.message.clone(),
+            diagnostic.span.start,
+            diagnostic.span.end,
+        ))
+    });
+    (program, diagnostics)
 }
