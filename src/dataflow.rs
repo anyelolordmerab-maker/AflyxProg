@@ -197,8 +197,10 @@ pub fn analyze(cfg: &ControlFlowGraph) -> DataFlowAnalysis {
         }
     }
 
-    let mut reaching_in = vec![BTreeMap::new(); count];
-    let mut reaching_out = vec![BTreeMap::new(); count];
+    let mut reaching_in: Vec<BTreeMap<SymbolId, BTreeSet<Definition>>> =
+        vec![BTreeMap::new(); count];
+    let mut reaching_out: Vec<BTreeMap<SymbolId, BTreeSet<Definition>>> =
+        vec![BTreeMap::new(); count];
     let mut initialized_in = vec![BTreeSet::new(); count];
     let mut initialized_out = vec![BTreeSet::new(); count];
 
@@ -296,7 +298,6 @@ pub fn analyze(cfg: &ControlFlowGraph) -> DataFlowAnalysis {
     }
 }
 
-
 /// Data-flow facts keyed by resolved symbol identity rather than identifier text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SymbolDataFlowAnalysis {
@@ -333,7 +334,9 @@ fn collect_symbol_uses(
                 }
             }
         }
-        Expr::Call { callee, arguments, .. } => {
+        Expr::Call {
+            callee, arguments, ..
+        } => {
             collect_symbol_uses(callee, resolution, uses);
             for argument in arguments {
                 collect_symbol_uses(argument, resolution, uses);

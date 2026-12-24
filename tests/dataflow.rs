@@ -118,7 +118,6 @@ fn loop_back_edges_converge_for_liveness_and_reaching_definitions() {
     );
 }
 
-
 #[test]
 fn symbol_aware_dataflow_keeps_shadowed_bindings_independent() {
     let source = concat!(

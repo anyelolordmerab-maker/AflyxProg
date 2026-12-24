@@ -62,8 +62,7 @@ impl Resolution {
         self.symbols
             .iter()
             .filter(|symbol| {
-                symbol.kind == SymbolKind::Parameter
-                    && symbol.owner.as_deref() == Some(function)
+                symbol.kind == SymbolKind::Parameter && symbol.owner.as_deref() == Some(function)
             })
             .map(|symbol| symbol.id)
             .collect()
