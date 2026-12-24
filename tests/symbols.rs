@@ -23,7 +23,7 @@ fn parameters_and_locals_receive_distinct_stable_ids() {
     let local = result
         .symbols
         .iter()
-        .find(|symbol| symbol.name == "y")
+        .find(|symbol| symbol.name == "resultado")
         .unwrap();
 
     assert_eq!(parameter.kind, SymbolKind::Parameter);
