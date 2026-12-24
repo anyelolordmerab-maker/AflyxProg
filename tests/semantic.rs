@@ -1,3 +1,22 @@
+#[test]
+fn natural_constant_arithmetic_accepts_mixed_u128_representation() {
+    let errors = check(
+        "principal:\n    let x: Natural = 0 + 340282366920938463463374607431768211455\n    let y: Natural = 340282366920938463463374607431768211455 - 0\n",
+    );
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
+fn natural_constant_arithmetic_rejects_mixed_u128_overflow() {
+    let errors = check(
+        "principal:\n    let x: Natural = 340282366920938463463374607431768211455 + 1\n",
+    );
+    assert!(
+        errors.iter().any(|e| e.contains("Desbordamiento o división por cero")),
+        "{errors:?}"
+    );
+}
+
 use aflyx::program::parse_program;
 use aflyx::semantic::analyze;
 
