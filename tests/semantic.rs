@@ -728,7 +728,11 @@ fn wrong_argument_count_still_analyzes_every_argument() {
 #[test]
 fn unknown_function_call_still_analyzes_arguments() {
     let errors = check("principal:\n    let x = fantasma(variable_ausente)\n");
-    assert!(errors.iter().any(|e| e.contains("Función no definida 'fantasma'")));
+    assert!(
+        errors
+            .iter()
+            .any(|e| e.contains("Función no definida 'fantasma'"))
+    );
     assert!(
         errors
             .iter()
