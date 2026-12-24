@@ -751,9 +751,9 @@ mod constant_evaluation_tests {
     }
 
     #[test]
-    fn unsigned_128_bit_underflow_is_conservative() {
+    fn unsuffixed_integer_subtraction_keeps_signed_constant_value() {
         let expr = binary(number("0"), "-", number("1"));
-        assert_eq!(eval_constant(&expr), None);
+        assert_eq!(eval_constant(&expr), Some(ConstValue::Int(-1)));
     }
 
     #[test]
