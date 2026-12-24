@@ -1,0 +1,14 @@
+[package]
+name = "aflyx"
+version = "0.1.0"
+edition = "2024"
+description = "Aflyx programming language compiler"
+license = "MIT"
+
+[lib]
+name = "aflyx"
+path = "src/lib.rs"
+
+[[bin]]
+name = "aflyx"
+path = "src/main.rs"

@@ -1,0 +1,487 @@
+use aflyx::program::parse_program;
+use aflyx::semantic::analyze;
+
+fn check(source: &str) -> Vec<String> {
+    let (program, parse_errors) = parse_program(source);
+    assert!(
+        parse_errors.is_empty(),
+        "Errores sintácticos: {parse_errors:?}"
+    );
+    analyze(&program).into_iter().map(|d| d.message).collect()
+}
+
+#[test]
+fn accepts_valid_function_call() {
+    let errors = check(
+        "funcion doble(x: Entero64) -> Entero64:\n    retornar x * 2\n\nprincipal:\n    let n = doble(21)\n",
+    );
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
+fn detects_undefined_variable() {
+    let errors = check("principal:\n    let x = desconocida\n");
+    assert!(errors.iter().any(|e| e.contains("Nombre no definido")));
+}
+
+#[test]
+fn detects_unknown_function() {
+    let errors = check("principal:\n    let x = fantasma(1)\n");
+    assert!(errors.iter().any(|e| e.contains("Función no definida")));
+}
+
+#[test]
+fn detects_wrong_argument_count() {
+    let errors = check(
+        "funcion doble(x: Entero64):\n    retornar x\n\nprincipal:\n    let x = doble(1, 2)\n",
+    );
+    assert!(errors.iter().any(|e| e.contains("espera 1 argumento")));
+}
+
+#[test]
+fn detects_duplicate_variables() {
+    let errors = check("principal:\n    let x = 1\n    let x = 2\n");
+    assert!(errors.iter().any(|e| e.contains("Variable duplicada")));
+}
+
+#[test]
+fn detects_duplicate_functions() {
+    let errors = check("funcion uno():\n    retornar 1\n\nfuncion uno():\n    retornar 2\n");
+    assert!(errors.iter().any(|e| e.contains("Función duplicada")));
+}
+
+#[test]
+fn function_scopes_are_independent() {
+    let errors = check(
+        "funcion uno(x: Entero64):\n    retornar x\n\nfuncion dos(x: Entero64):\n    retornar x\n",
+    );
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
+fn detects_arithmetic_type_mismatch() {
+    let errors = check("principal:\n    let x = 1 + \"dos\"\n");
+    assert!(errors.iter().any(|e| e.contains("requiere Entero64")));
+}
+
+#[test]
+fn detects_unary_type_mismatch() {
+    let errors = check("principal:\n    let x = -\"texto\"\n");
+    assert!(errors.iter().any(|e| e.contains("Operador '-'")));
+}
+
+#[test]
+fn detects_function_argument_type_mismatch() {
+    let errors = check(
+        "funcion doble(x: Entero64) -> Entero64:\n    retornar x * 2\n\nprincipal:\n    let n = doble(\"texto\")\n",
+    );
+    assert!(errors.iter().any(|e| e.contains("Argumento 1")));
+}
+
+#[test]
+fn detects_return_type_mismatch() {
+    let errors = check("funcion obtener() -> Entero64:\n    retornar \"texto\"\n");
+    assert!(
+        errors
+            .iter()
+            .any(|e| e.contains("Tipo de retorno incompatible"))
+    );
+}
+
+#[test]
+fn infers_boolean_comparison_and_unary_type() {
+    let errors = check("principal:\n    let valido = 1 < 2\n    let invertido = !valido\n");
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
+fn unknown_function_return_type_does_not_cascade() {
+    let errors =
+        check("funcion obtener():\n    retornar 1\n\nprincipal:\n    let x = obtener() + 2\n");
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
+fn rejects_unknown_declared_type() {
+    let errors = check("funcion calcular(x: Flotante) -> Entero64:\n    retornar 1\n");
+    assert!(errors.iter().any(|e| e.contains("Tipo no reconocido")));
+}
+
+#[test]
+fn rejects_assignment_to_immutable_let() {
+    let errors = check("principal:\n    let x = 1\n    x = 2\n");
+    assert!(errors.iter().any(|e| e.contains("inmutable")), "{errors:?}");
+}
+
+#[test]
+fn accepts_assignment_to_mutable_var() {
+    let errors = check("principal:\n    var x = 1\n    x = 2\n");
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
+fn rejects_assignment_to_undefined_variable() {
+    let errors = check("principal:\n    x = 2\n");
+    assert!(
+        errors.iter().any(|e| e.contains("no definida")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn rejects_assignment_with_incompatible_type() {
+    let errors = check("principal:\n    var x = 1\n    x = \"texto\"\n");
+    assert!(
+        errors.iter().any(|e| e.contains("Asignación incompatible")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn accepts_assignment_with_inferred_boolean_type() {
+    let errors = check("principal:\n    var valido = 1 < 2\n    valido = 2 > 1\n");
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
+fn rejects_typed_function_that_falls_through() {
+    let errors = check("funcion calcular() -> Entero64:\n    let x = 1\n");
+    assert!(
+        errors.iter().any(|e| e.contains("ruta sin retornar")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn accepts_typed_function_returning_at_end() {
+    let errors = check("funcion calcular() -> Entero64:\n    let x = 1\n    retornar x\n");
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
+fn detects_unreachable_statement_after_return() {
+    let errors = check("funcion calcular() -> Entero64:\n    retornar 1\n    let x = 2\n");
+    assert!(
+        errors.iter().any(|e| e.contains("Código inalcanzable")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn empty_return_does_not_duplicate_missing_return_error() {
+    let errors = check("funcion calcular() -> Entero64:\n    retornar\n");
+    assert!(
+        errors.iter().any(|e| e.contains("Se requiere un valor")),
+        "{errors:?}"
+    );
+    assert!(
+        !errors.iter().any(|e| e.contains("ruta sin retornar")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn untyped_function_can_fall_through() {
+    let errors = check("funcion calcular():\n    let x = 1\n");
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
+fn rejects_return_outside_function() {
+    let errors = check("principal:\n    retornar 1\n");
+    assert!(
+        errors
+            .iter()
+            .any(|e| e.contains("solo puede utilizarse dentro de una función")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn invalid_return_in_principal_does_not_end_flow() {
+    let errors = check("principal:\n    retornar 1\n    let x = 2\n");
+    assert!(
+        errors
+            .iter()
+            .any(|e| e.contains("solo puede utilizarse dentro de una función")),
+        "{errors:?}"
+    );
+    assert!(
+        !errors.iter().any(|e| e.contains("Código inalcanzable")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn analyzes_errors_inside_unreachable_code() {
+    let errors =
+        check("funcion calcular() -> Entero64:\n    retornar 1\n    let x = nombre_inexistente\n");
+    assert!(
+        errors.iter().any(|e| e.contains("Código inalcanzable")),
+        "{errors:?}"
+    );
+    assert!(
+        errors
+            .iter()
+            .any(|e| e.contains("Nombre no definido 'nombre_inexistente'")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn accepts_if_else_with_both_branches_returning() {
+    let errors = check(
+        "funcion signo(x: Entero64) -> Entero64:\n    si x > 0:\n        retornar 1\n    sino:\n        retornar 0\n",
+    );
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
+fn rejects_if_without_else_as_complete_return() {
+    let errors =
+        check("funcion signo(x: Entero64) -> Entero64:\n    si x > 0:\n        retornar 1\n");
+    assert!(errors.iter().any(|e| e.contains("ruta sin retornar")));
+}
+
+#[test]
+fn rejects_if_else_when_one_branch_falls_through() {
+    let errors = check(
+        "funcion signo(x: Entero64) -> Entero64:\n    si x > 0:\n        retornar 1\n    sino:\n        let y = 0\n",
+    );
+    assert!(errors.iter().any(|e| e.contains("ruta sin retornar")));
+}
+
+#[test]
+fn rejects_non_boolean_if_condition() {
+    let errors = check("principal:\n    si 42:\n        let x = 1\n");
+    assert!(
+        errors
+            .iter()
+            .any(|e| e.contains("debe ser de tipo Booleano"))
+    );
+}
+
+#[test]
+fn if_branch_variables_do_not_escape() {
+    let errors =
+        check("principal:\n    si 1 < 2:\n        let interno = 1\n    let externo = interno\n");
+    assert!(
+        errors
+            .iter()
+            .any(|e| e.contains("Nombre no definido 'interno'"))
+    );
+}
+
+#[test]
+fn supports_nested_if_else() {
+    let errors = check(
+        "funcion valor(x: Entero64) -> Entero64:\n    si x > 0:\n        si x > 10:\n            retornar 2\n        sino:\n            retornar 1\n    sino:\n        retornar 0\n",
+    );
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
+fn accepts_assignments_to_outer_mutable_variables_in_branches() {
+    let errors = check(
+        "principal:\n    var resultado = 0\n    si 1 < 2:\n        resultado = 1\n    sino:\n        resultado = 2\n",
+    );
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
+fn allows_independent_variables_with_same_name_in_branches() {
+    let errors = check(
+        "principal:\n    si 1 < 2:\n        let temporal = 1\n    sino:\n        let temporal = 2\n",
+    );
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
+fn detects_unreachable_code_after_both_branches_return() {
+    let errors = check(
+        "funcion valor(x: Entero64) -> Entero64:\n    si x > 0:\n        retornar 1\n    sino:\n        retornar 0\n    let despues = 3\n",
+    );
+    assert!(errors.iter().any(|e| e.contains("inalcanzable")));
+}
+
+#[test]
+fn analyzes_errors_inside_unreachable_if_branch() {
+    let errors = check(
+        "funcion valor(x: Entero64) -> Entero64:\n    si x > 0:\n        retornar 1\n        let roto = desconocido\n    sino:\n        retornar 0\n",
+    );
+    assert!(errors.iter().any(|e| e.contains("inalcanzable")));
+    assert!(errors.iter().any(|e| e.contains("desconocido")));
+}
+
+#[test]
+fn accepts_boolean_while_condition() {
+    let errors = check("principal:\n    mientras 1 < 2:\n        var x = 1\n");
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
+fn rejects_non_boolean_while_condition() {
+    let errors = check("principal:\n    mientras 42:\n        let x = 1\n");
+    assert!(errors.iter().any(|e| e.contains("condición de 'mientras'")));
+}
+
+#[test]
+fn while_body_variables_do_not_escape() {
+    let errors = check(
+        "principal:\n    mientras 1 < 2:\n        let interno = 1\n    let externo = interno\n",
+    );
+    assert!(
+        errors
+            .iter()
+            .any(|e| e.contains("Nombre no definido 'interno'"))
+    );
+}
+
+#[test]
+fn accepts_assignment_to_outer_mutable_variable_in_while() {
+    let errors = check(
+        "principal:\n    var contador = 0\n    mientras contador < 10:\n        contador = contador + 1\n",
+    );
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
+fn supports_nested_while_loops() {
+    let errors =
+        check("principal:\n    mientras 1 < 2:\n        mientras 2 < 3:\n            let x = 1\n");
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
+fn while_does_not_guarantee_function_return() {
+    let errors =
+        check("funcion calcular() -> Entero64:\n    mientras 1 < 2:\n        retornar 1\n");
+    assert!(errors.iter().any(|e| e.contains("ruta sin retornar")));
+}
+
+#[test]
+fn rejects_break_outside_loop() {
+    let errors = check("principal:\n    romper\n");
+    assert!(errors.iter().any(|e| e.contains("romper")));
+}
+
+#[test]
+fn rejects_continue_outside_loop() {
+    let errors = check("principal:\n    continuar\n");
+    assert!(errors.iter().any(|e| e.contains("continuar")));
+}
+
+#[test]
+fn accepts_break_inside_loop() {
+    let errors = check("principal:\n    var x = 1\n    mientras x == 1:\n        romper\n");
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
+fn accepts_continue_inside_loop() {
+    let errors = check("principal:\n    var x = 1\n    mientras x == 1:\n        continuar\n");
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
+fn detects_unreachable_after_break() {
+    let errors =
+        check("principal:\n    var x = 1\n    mientras x == 1:\n        romper\n        x = 2\n");
+    assert!(errors.iter().any(|e| e.contains("inalcanzable")));
+}
+
+#[test]
+fn detects_unreachable_after_continue() {
+    let errors = check(
+        "principal:\n    var x = 1\n    mientras x == 1:\n        continuar\n        x = 2\n",
+    );
+    assert!(errors.iter().any(|e| e.contains("inalcanzable")));
+}
+
+#[test]
+fn nested_loop_consumes_its_own_break() {
+    let errors = check(
+        "principal:\n    var x = 1\n    mientras x == 1:\n        mientras x == 1:\n            romper\n        x = 2\n",
+    );
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
+fn if_branches_propagate_break_and_continue() {
+    let errors = check(
+        "principal:\n    var x = 1\n    mientras x == 1:\n        si x == 1:\n            romper\n        sino:\n            continuar\n        x = 2\n",
+    );
+    assert!(errors.iter().any(|e| e.contains("inalcanzable")));
+}
+
+#[test]
+fn accepts_else_if_chain_with_all_paths_returning() {
+    let errors = check(
+        r#"
+funcion signo(x: Entero64) -> Entero64:
+    si x > 0:
+        retornar 1
+    sino si x == 0:
+        retornar 0
+    sino:
+        retornar -1
+        "#,
+    );
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
+fn rejects_else_if_chain_with_missing_return_path() {
+    let errors = check(
+        r#"
+funcion signo(x: Entero64) -> Entero64:
+    si x > 0:
+        retornar 1
+    sino si x == 0:
+        let y = 0
+    sino:
+        retornar -1
+        "#,
+    );
+    assert!(
+        errors.iter().any(|e| e.contains("ruta sin retornar")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn rejects_non_boolean_else_if_condition() {
+    let errors = check(
+        r#"
+principal:
+    si 1 < 2:
+        let x = 1
+    sino si 42:
+        let y = 2
+        "#,
+    );
+    assert!(
+        errors.iter().any(|e| e.contains("condición de 'sino si'")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn else_if_branch_variables_do_not_escape() {
+    let errors = check(
+        r#"
+principal:
+    si 1 < 2:
+        let x = 1
+    sino si 2 < 3:
+        let interno = 2
+    let externo = interno
+        "#,
+    );
+    assert!(
+        errors
+            .iter()
+            .any(|e| e.contains("Nombre no definido 'interno'")),
+        "{errors:?}"
+    );
+}

@@ -1,0 +1,278 @@
+use crate::lexer::{Lexer, Token, TokenKind};
+use crate::{Diagnostic, Span};
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Expr {
+    Number(String, Span),
+    String(String, Span),
+    Name(String, Span),
+    Call {
+        callee: Box<Expr>,
+        arguments: Vec<Expr>,
+        span: Span,
+    },
+    Unary {
+        operator: String,
+        operand: Box<Expr>,
+        span: Span,
+    },
+    Binary {
+        left: Box<Expr>,
+        operator: String,
+        right: Box<Expr>,
+        span: Span,
+    },
+}
+
+impl Expr {
+    pub fn span(&self) -> Span {
+        match self {
+            Self::Number(_, s) | Self::String(_, s) | Self::Name(_, s) => *s,
+            Self::Call { span, .. } | Self::Unary { span, .. } | Self::Binary { span, .. } => *span,
+        }
+    }
+    pub(crate) fn shift_spans(&mut self, offset: usize) {
+        fn shift(span: &mut Span, offset: usize) {
+            *span = Span::new(span.start + offset, span.end + offset);
+        }
+
+        match self {
+            Self::Number(_, span) | Self::String(_, span) | Self::Name(_, span) => {
+                shift(span, offset);
+            }
+            Self::Call {
+                callee,
+                arguments,
+                span,
+            } => {
+                callee.shift_spans(offset);
+                for argument in arguments {
+                    argument.shift_spans(offset);
+                }
+                shift(span, offset);
+            }
+            Self::Unary { operand, span, .. } => {
+                operand.shift_spans(offset);
+                shift(span, offset);
+            }
+            Self::Binary {
+                left, right, span, ..
+            } => {
+                left.shift_spans(offset);
+                right.shift_spans(offset);
+                shift(span, offset);
+            }
+        }
+    }
+}
+
+pub struct Parser {
+    tokens: Vec<Token>,
+    current: usize,
+    diagnostics: Vec<Diagnostic>,
+}
+
+impl Parser {
+    pub fn new(mut tokens: Vec<Token>) -> Self {
+        let has_eof = tokens
+            .last()
+            .is_some_and(|token| matches!(token.kind, TokenKind::Eof));
+
+        if !has_eof {
+            let end = tokens.last().map_or(0, |token| token.span.end);
+            tokens.push(Token {
+                kind: TokenKind::Eof,
+                span: Span::new(end, end),
+            });
+        }
+
+        Self {
+            tokens,
+            current: 0,
+            diagnostics: Vec::new(),
+        }
+    }
+
+    fn peek(&self) -> &Token {
+        &self.tokens[self.current.min(self.tokens.len() - 1)]
+    }
+
+    fn advance(&mut self) -> Token {
+        let token = self.peek().clone();
+        if !matches!(token.kind, TokenKind::Eof) {
+            self.current += 1;
+        }
+        token
+    }
+
+    fn error(&mut self, message: impl Into<String>, span: Span) {
+        self.diagnostics.push(Diagnostic {
+            message: message.into(),
+            span,
+        });
+    }
+
+    fn precedence(kind: &TokenKind) -> Option<u8> {
+        match kind {
+            TokenKind::EqualEqual | TokenKind::BangEqual => Some(1),
+            TokenKind::Less
+            | TokenKind::LessEqual
+            | TokenKind::Greater
+            | TokenKind::GreaterEqual => Some(2),
+            TokenKind::Plus | TokenKind::Minus => Some(3),
+            TokenKind::Star | TokenKind::Slash | TokenKind::Percent => Some(4),
+            _ => None,
+        }
+    }
+
+    fn operator(kind: &TokenKind) -> Option<&'static str> {
+        Some(match kind {
+            TokenKind::EqualEqual => "==",
+            TokenKind::BangEqual => "!=",
+            TokenKind::Less => "<",
+            TokenKind::LessEqual => "<=",
+            TokenKind::Greater => ">",
+            TokenKind::GreaterEqual => ">=",
+            TokenKind::Plus => "+",
+            TokenKind::Minus => "-",
+            TokenKind::Star => "*",
+            TokenKind::Slash => "/",
+            TokenKind::Percent => "%",
+            _ => return None,
+        })
+    }
+
+    fn prefix(&mut self) -> Option<Expr> {
+        let token = self.advance();
+
+        match token.kind {
+            TokenKind::Number(value) => Some(Expr::Number(value, token.span)),
+            TokenKind::String(value) => Some(Expr::String(value, token.span)),
+            TokenKind::Identifier(value) => Some(Expr::Name(value, token.span)),
+            TokenKind::Minus | TokenKind::Bang => {
+                let operator = if matches!(token.kind, TokenKind::Minus) {
+                    "-"
+                } else {
+                    "!"
+                };
+                let operand = self.expression(5)?;
+                let span = Span::new(token.span.start, operand.span().end);
+                Some(Expr::Unary {
+                    operator: operator.to_owned(),
+                    operand: Box::new(operand),
+                    span,
+                })
+            }
+            TokenKind::LeftParen => {
+                let expr = self.expression(0)?;
+                if matches!(self.peek().kind, TokenKind::RightParen) {
+                    self.advance();
+                    Some(expr)
+                } else {
+                    self.error("Se esperaba ')'", self.peek().span);
+                    None
+                }
+            }
+            _ => {
+                self.error("Se esperaba una expresión", token.span);
+                None
+            }
+        }
+    }
+
+    fn expression(&mut self, min_precedence: u8) -> Option<Expr> {
+        let mut left = self.prefix()?;
+
+        loop {
+            if matches!(self.peek().kind, TokenKind::LeftParen) {
+                let opening = self.advance();
+                let mut arguments = Vec::new();
+
+                if !matches!(self.peek().kind, TokenKind::RightParen) {
+                    loop {
+                        let Some(argument) = self.expression(0) else {
+                            return None;
+                        };
+                        arguments.push(argument);
+
+                        if matches!(self.peek().kind, TokenKind::Comma) {
+                            self.advance();
+                            continue;
+                        }
+                        break;
+                    }
+                }
+
+                if !matches!(self.peek().kind, TokenKind::RightParen) {
+                    self.error(
+                        "Se esperaba ')' después de los argumentos",
+                        self.peek().span,
+                    );
+                    return None;
+                }
+
+                let closing = self.advance();
+                let span = Span::new(left.span().start, closing.span.end);
+                let _ = opening;
+
+                left = Expr::Call {
+                    callee: Box::new(left),
+                    arguments,
+                    span,
+                };
+                continue;
+            }
+
+            let Some(precedence) = Self::precedence(&self.peek().kind) else {
+                break;
+            };
+
+            if precedence < min_precedence {
+                break;
+            }
+
+            let operator_token = self.advance();
+            let operator = Self::operator(&operator_token.kind)?.to_owned();
+            let right = self.expression(precedence + 1)?;
+            let span = Span::new(left.span().start, right.span().end);
+
+            left = Expr::Binary {
+                left: Box::new(left),
+                operator,
+                right: Box::new(right),
+                span,
+            };
+        }
+
+        Some(left)
+    }
+
+    pub fn parse_expression(mut self) -> (Option<Expr>, Vec<Diagnostic>) {
+        while matches!(self.peek().kind, TokenKind::Newline) {
+            self.advance();
+        }
+
+        let expression = self.expression(0);
+
+        while matches!(self.peek().kind, TokenKind::Newline) {
+            self.advance();
+        }
+
+        if !matches!(self.peek().kind, TokenKind::Eof) {
+            self.error(
+                "Contenido inesperado después de la expresión",
+                self.peek().span,
+            );
+        }
+
+        (expression, self.diagnostics)
+    }
+}
+
+pub fn parse_expression(source: &str) -> (Option<Expr>, Vec<Diagnostic>) {
+    let (tokens, mut diagnostics) = Lexer::new(source).tokenize();
+    let (expression, mut parser_diagnostics) = Parser::new(tokens).parse_expression();
+
+    diagnostics.append(&mut parser_diagnostics);
+    (expression, diagnostics)
+}

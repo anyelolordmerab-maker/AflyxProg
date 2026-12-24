@@ -1,0 +1,9 @@
+modulo ejemplo
+
+funcion doble(x: Entero64) -> Entero64:
+    retornar x * 2
+
+principal:
+    let resultado = 42
+    var contador = resultado + 1
+    retornar contador

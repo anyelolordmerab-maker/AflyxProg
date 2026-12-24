@@ -1,0 +1,667 @@
+use crate::lexer::{Lexer, Token, TokenKind};
+use crate::parser::{Expr, parse_expression};
+use crate::{Diagnostic, Span};
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Program {
+    pub module: Option<String>,
+    pub items: Vec<Item>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Item {
+    Function(Function),
+    Principal(Block),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Function {
+    pub name: String,
+    pub parameters: Vec<Parameter>,
+    pub return_type: Option<String>,
+    pub body: Block,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Parameter {
+    pub name: String,
+    pub type_name: String,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Block {
+    pub statements: Vec<Statement>,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Statement {
+    Let {
+        name: String,
+        value: Expr,
+        mutable: bool,
+        span: Span,
+    },
+    Return {
+        value: Option<Expr>,
+        span: Span,
+    },
+    Break {
+        span: Span,
+    },
+    Continue {
+        span: Span,
+    },
+    Assign {
+        name: String,
+        value: Expr,
+        span: Span,
+    },
+    If {
+        condition: Expr,
+        then_branch: Block,
+        else_branch: Option<Block>,
+        else_if_branches: Vec<(Expr, Block)>,
+        span: Span,
+    },
+    While {
+        condition: Expr,
+        body: Block,
+        span: Span,
+    },
+}
+
+fn line_number(source: &str, offset: usize) -> usize {
+    source.as_bytes()[..offset.min(source.len())]
+        .iter()
+        .filter(|b| **b == b'\n')
+        .count()
+        + 1
+}
+
+fn indentation(source: &str, offset: usize) -> (usize, bool) {
+    let start = source[..offset.min(source.len())]
+        .rfind('\n')
+        .map_or(0, |p| p + 1);
+
+    let prefix = &source[start..offset.min(source.len())];
+    let mut width = 0;
+    let mut has_tab = false;
+
+    for ch in prefix.chars() {
+        match ch {
+            ' ' => width += 1,
+            '\t' => {
+                has_tab = true;
+                width += 4;
+            }
+            _ => break,
+        }
+    }
+
+    (width, has_tab)
+}
+
+fn apply_layout(source: &str, tokens: Vec<Token>) -> (Vec<Token>, Vec<Diagnostic>) {
+    let mut output = Vec::with_capacity(tokens.len() + 16);
+    let mut diagnostics = Vec::new();
+    let mut levels = vec![0usize];
+    let mut previous_line = 0usize;
+
+    for token in tokens {
+        if matches!(token.kind, TokenKind::Eof) {
+            while levels.len() > 1 {
+                levels.pop();
+                output.push(Token {
+                    kind: TokenKind::Dedent,
+                    span: token.span,
+                });
+            }
+
+            output.push(token);
+            break;
+        }
+
+        if matches!(token.kind, TokenKind::Newline) {
+            output.push(token);
+            continue;
+        }
+
+        let line = line_number(source, token.span.start);
+
+        if line != previous_line {
+            previous_line = line;
+            let (width, has_tab) = indentation(source, token.span.start);
+
+            if has_tab {
+                diagnostics.push(Diagnostic {
+                    message: "La indentación debe utilizar espacios, no tabulaciones".into(),
+                    span: token.span,
+                });
+            }
+
+            let current = *levels.last().unwrap_or(&0);
+
+            if width > current {
+                levels.push(width);
+                output.push(Token {
+                    kind: TokenKind::Indent,
+                    span: token.span,
+                });
+            } else if width < current {
+                while levels.len() > 1 && width < *levels.last().unwrap_or(&0) {
+                    levels.pop();
+                    output.push(Token {
+                        kind: TokenKind::Dedent,
+                        span: token.span,
+                    });
+                }
+
+                if width != *levels.last().unwrap_or(&0) {
+                    diagnostics.push(Diagnostic {
+                        message: "Nivel de indentación inconsistente".into(),
+                        span: token.span,
+                    });
+                }
+            }
+
+            if line == 1 && width != 0 {
+                diagnostics.push(Diagnostic {
+                    message: "El archivo no puede comenzar con indentación".into(),
+                    span: token.span,
+                });
+            }
+        }
+
+        output.push(token);
+    }
+
+    (output, diagnostics)
+}
+
+struct ProgramParser<'a> {
+    source: &'a str,
+    tokens: Vec<Token>,
+    current: usize,
+    diagnostics: Vec<Diagnostic>,
+}
+
+impl<'a> ProgramParser<'a> {
+    fn new(source: &'a str, tokens: Vec<Token>, diagnostics: Vec<Diagnostic>) -> Self {
+        Self {
+            source,
+            tokens,
+            current: 0,
+            diagnostics,
+        }
+    }
+
+    fn peek(&self) -> &Token {
+        &self.tokens[self.current.min(self.tokens.len() - 1)]
+    }
+
+    fn advance(&mut self) -> Token {
+        let token = self.peek().clone();
+
+        if !matches!(token.kind, TokenKind::Eof) {
+            self.current += 1;
+        }
+
+        token
+    }
+
+    fn error(&mut self, message: impl Into<String>, span: Span) {
+        self.diagnostics.push(Diagnostic {
+            message: message.into(),
+            span,
+        });
+    }
+
+    fn skip_newlines(&mut self) {
+        while matches!(self.peek().kind, TokenKind::Newline) {
+            self.advance();
+        }
+    }
+
+    fn take_line(&mut self) -> Vec<Token> {
+        let mut line = Vec::new();
+
+        while !matches!(
+            self.peek().kind,
+            TokenKind::Newline | TokenKind::Eof | TokenKind::Dedent
+        ) {
+            line.push(self.advance());
+        }
+
+        if matches!(self.peek().kind, TokenKind::Newline) {
+            self.advance();
+        }
+
+        line
+    }
+
+    fn identifier(token: &Token) -> Option<&str> {
+        match &token.kind {
+            TokenKind::Identifier(value) => Some(value),
+            _ => None,
+        }
+    }
+
+    fn expression_from(&mut self, start: usize, end: usize) -> Option<Expr> {
+        if start >= end || end > self.source.len() {
+            self.error(
+                "Se esperaba una expresión",
+                Span::new(start.min(self.source.len()), start.min(self.source.len())),
+            );
+            return None;
+        }
+
+        let source = &self.source[start..end];
+        let (mut expr, errors) = parse_expression(source);
+
+        for diagnostic in errors {
+            self.error(
+                diagnostic.message,
+                Span::new(start + diagnostic.span.start, start + diagnostic.span.end),
+            );
+        }
+
+        if let Some(expression) = &mut expr {
+            expression.shift_spans(start);
+        }
+
+        expr
+    }
+
+    fn parse_statement(&mut self, line: &[Token]) -> Option<Statement> {
+        let first = line.first()?;
+        let keyword = Self::identifier(first)?;
+
+        if keyword == "si" {
+            return self.parse_if(line);
+        }
+        if keyword == "mientras" {
+            return self.parse_while(line);
+        }
+
+        match keyword {
+            "romper" | "continuar" => {
+                if line.len() != 1 {
+                    self.error("Esta sentencia no admite argumentos", first.span);
+                    return None;
+                }
+                let span = first.span;
+                if keyword == "romper" {
+                    Some(Statement::Break { span })
+                } else {
+                    Some(Statement::Continue { span })
+                }
+            }
+            "let" | "var" => {
+                if line.len() < 4 {
+                    self.error(
+                        "Declaración incompleta: se esperaba nombre = expresión",
+                        first.span,
+                    );
+                    return None;
+                }
+                let Some(name) = Self::identifier(&line[1]) else {
+                    self.error("Se esperaba un identificador", line[1].span);
+                    return None;
+                };
+                if !matches!(line[2].kind, TokenKind::Equal) {
+                    self.error("Se esperaba '=' en la declaración", line[2].span);
+                    return None;
+                }
+                let start = line[3].span.start;
+                let end = line.last()?.span.end;
+                let value = self.expression_from(start, end)?;
+                Some(Statement::Let {
+                    name: name.to_owned(),
+                    value,
+                    mutable: keyword == "var",
+                    span: Span::new(first.span.start, end),
+                })
+            }
+            "retornar" => {
+                let value = if line.len() > 1 {
+                    self.expression_from(line[1].span.start, line.last()?.span.end)
+                } else {
+                    None
+                };
+                let end = line.last().map_or(first.span.end, |t| t.span.end);
+                Some(Statement::Return {
+                    value,
+                    span: Span::new(first.span.start, end),
+                })
+            }
+            other => {
+                if line.len() >= 3
+                    && matches!(line[0].kind, TokenKind::Identifier(_))
+                    && matches!(line[1].kind, TokenKind::Equal)
+                {
+                    let end = line.last()?.span.end;
+                    let value = self.expression_from(line[2].span.start, end)?;
+                    Some(Statement::Assign {
+                        name: other.to_owned(),
+                        value,
+                        span: Span::new(first.span.start, end),
+                    })
+                } else {
+                    self.error(format!("Sentencia no reconocida: {other}"), first.span);
+                    None
+                }
+            }
+        }
+    }
+
+    fn parse_if(&mut self, line: &[Token]) -> Option<Statement> {
+        let first = line.first()?;
+        let colon = line.last()?;
+
+        if line.len() < 3 || !matches!(colon.kind, TokenKind::Colon) {
+            self.error("Se esperaba 'si condición:'", first.span);
+            return None;
+        }
+
+        let condition = self.expression_from(line[1].span.start, colon.span.start)?;
+        let parent_indent = indentation(self.source, first.span.start).0;
+        let then_branch = self.parse_block(Span::new(first.span.start, colon.span.end));
+
+        let mut else_if_branches = Vec::new();
+        let mut else_branch = None;
+        let mut end = then_branch.span.end;
+
+        loop {
+            self.skip_newlines();
+
+            if Self::identifier(self.peek()) != Some("sino")
+                || indentation(self.source, self.peek().span.start).0 != parent_indent
+            {
+                break;
+            }
+
+            let else_line = self.take_line();
+            if else_line.len() >= 4
+                && Self::identifier(&else_line[1]) == Some("si")
+                && matches!(else_line.last()?.kind, TokenKind::Colon)
+            {
+                let branch_colon = else_line.last()?;
+                let branch_condition =
+                    self.expression_from(else_line[2].span.start, branch_colon.span.start)?;
+                let branch =
+                    self.parse_block(Span::new(else_line[0].span.start, branch_colon.span.end));
+                end = branch.span.end;
+                else_if_branches.push((branch_condition, branch));
+                continue;
+            }
+
+            if else_line.len() == 2 && matches!(else_line[1].kind, TokenKind::Colon) {
+                let branch =
+                    self.parse_block(Span::new(else_line[0].span.start, else_line[1].span.end));
+                end = branch.span.end;
+                else_branch = Some(branch);
+                break;
+            }
+
+            self.error(
+                "Se esperaba 'sino si condición:' o 'sino:'",
+                else_line[0].span,
+            );
+            return None;
+        }
+
+        Some(Statement::If {
+            condition,
+            then_branch,
+            else_branch,
+            else_if_branches,
+            span: Span::new(first.span.start, end),
+        })
+    }
+
+    fn parse_while(&mut self, line: &[Token]) -> Option<Statement> {
+        let first = line.first()?;
+        let colon = line.last()?;
+
+        if line.len() < 3 || !matches!(colon.kind, TokenKind::Colon) {
+            self.error("Se esperaba 'mientras condición:'", first.span);
+            return None;
+        }
+
+        let condition = self.expression_from(line[1].span.start, colon.span.start)?;
+        let body = self.parse_block(Span::new(first.span.start, colon.span.end));
+        let end = body.span.end;
+
+        Some(Statement::While {
+            condition,
+            body,
+            span: Span::new(first.span.start, end),
+        })
+    }
+
+    fn parse_block(&mut self, header_span: Span) -> Block {
+        self.skip_newlines();
+
+        if !matches!(self.peek().kind, TokenKind::Indent) {
+            self.error(
+                "Se esperaba un bloque indentado después de ':'",
+                self.peek().span,
+            );
+
+            return Block {
+                statements: Vec::new(),
+                span: header_span,
+            };
+        }
+
+        let indent = self.advance();
+        let mut statements = Vec::new();
+        let mut end = indent.span.end;
+
+        loop {
+            self.skip_newlines();
+
+            if matches!(self.peek().kind, TokenKind::Dedent) {
+                end = self.advance().span.end;
+                break;
+            }
+
+            if matches!(self.peek().kind, TokenKind::Eof) {
+                break;
+            }
+
+            let line = self.take_line();
+
+            if line.is_empty() {
+                continue;
+            }
+
+            end = line.last().map_or(end, |t| t.span.end);
+
+            if let Some(statement) = self.parse_statement(&line) {
+                statements.push(statement);
+            }
+        }
+
+        Block {
+            statements,
+            span: Span::new(header_span.start, end),
+        }
+    }
+
+    fn parse_function(&mut self, line: &[Token]) -> Option<Function> {
+        if line.len() < 5 {
+            self.error("Cabecera de función incompleta", line[0].span);
+            return None;
+        }
+
+        let name = Self::identifier(&line[1])?.to_owned();
+
+        if !matches!(line[2].kind, TokenKind::LeftParen) {
+            self.error("Se esperaba '(' después del nombre", line[2].span);
+            return None;
+        }
+
+        let mut index = 3;
+        let mut parameters = Vec::new();
+
+        while index < line.len() && !matches!(line[index].kind, TokenKind::RightParen) {
+            if index + 2 >= line.len() {
+                self.error("Parámetro incompleto", line[index].span);
+                return None;
+            }
+
+            let Some(param_name) = Self::identifier(&line[index]) else {
+                self.error("Nombre de parámetro inválido", line[index].span);
+                return None;
+            };
+
+            if !matches!(line[index + 1].kind, TokenKind::Colon) {
+                self.error("Se esperaba ':' en el parámetro", line[index + 1].span);
+                return None;
+            }
+
+            let Some(type_name) = Self::identifier(&line[index + 2]) else {
+                self.error("Se esperaba el tipo del parámetro", line[index + 2].span);
+                return None;
+            };
+
+            parameters.push(Parameter {
+                name: param_name.to_owned(),
+                type_name: type_name.to_owned(),
+                span: Span::new(line[index].span.start, line[index + 2].span.end),
+            });
+
+            index += 3;
+
+            if index < line.len() && matches!(line[index].kind, TokenKind::Comma) {
+                index += 1;
+            } else if index < line.len() && !matches!(line[index].kind, TokenKind::RightParen) {
+                self.error("Se esperaba ',' o ')'", line[index].span);
+                return None;
+            }
+        }
+
+        if index >= line.len() || !matches!(line[index].kind, TokenKind::RightParen) {
+            self.error("Falta ')' en la función", line[0].span);
+            return None;
+        }
+
+        index += 1;
+        let mut return_type = None;
+
+        if index < line.len() && matches!(line[index].kind, TokenKind::Arrow) {
+            index += 1;
+
+            if index >= line.len() {
+                self.error("Falta el tipo de retorno", line[0].span);
+                return None;
+            }
+
+            return_type = Some(Self::identifier(&line[index])?.to_owned());
+            index += 1;
+        }
+
+        if index + 1 != line.len() || !matches!(line[index].kind, TokenKind::Colon) {
+            self.error("Se esperaba ':' al final de la cabecera", line[0].span);
+            return None;
+        }
+
+        let header_span = Span::new(line[0].span.start, line.last()?.span.end);
+
+        let body = self.parse_block(header_span);
+        let span = Span::new(header_span.start, body.span.end);
+
+        Some(Function {
+            name,
+            parameters,
+            return_type,
+            body,
+            span,
+        })
+    }
+
+    fn parse(mut self) -> (Program, Vec<Diagnostic>) {
+        let mut module = None;
+        let mut items = Vec::new();
+
+        self.skip_newlines();
+
+        if Self::identifier(self.peek()) == Some("modulo") {
+            let line = self.take_line();
+
+            if line.len() == 2 {
+                module = Self::identifier(&line[1]).map(str::to_owned);
+            } else {
+                self.error(
+                    "La declaración de módulo debe tener un nombre",
+                    line[0].span,
+                );
+            }
+        }
+
+        loop {
+            self.skip_newlines();
+
+            if matches!(self.peek().kind, TokenKind::Eof) {
+                break;
+            }
+
+            if matches!(self.peek().kind, TokenKind::Dedent) {
+                let token = self.advance();
+                self.error("Dedent inesperado fuera de un bloque", token.span);
+                continue;
+            }
+
+            let line = self.take_line();
+
+            if line.is_empty() {
+                continue;
+            }
+
+            match Self::identifier(&line[0]) {
+                Some("funcion") => {
+                    if let Some(function) = self.parse_function(&line) {
+                        items.push(Item::Function(function));
+                    }
+                }
+                Some("principal") => {
+                    if line.len() != 2 || !matches!(line[1].kind, TokenKind::Colon) {
+                        self.error("Se esperaba 'principal:'", line[0].span);
+                        continue;
+                    }
+
+                    let span = Span::new(line[0].span.start, line[1].span.end);
+                    let body = self.parse_block(span);
+                    items.push(Item::Principal(body));
+                }
+                Some("modulo") => {
+                    self.error(
+                        "La declaración de módulo debe aparecer al principio",
+                        line[0].span,
+                    );
+                }
+                _ => {
+                    self.error(
+                        "Se esperaba una declaración de función o principal",
+                        line[0].span,
+                    );
+                }
+            }
+        }
+
+        (Program { module, items }, self.diagnostics)
+    }
+}
+
+pub fn parse_program(source: &str) -> (Program, Vec<Diagnostic>) {
+    let (tokens, mut diagnostics) = Lexer::new(source).tokenize();
+    let (tokens, layout_diagnostics) = apply_layout(source, tokens);
+
+    diagnostics.extend(layout_diagnostics);
+
+    ProgramParser::new(source, tokens, diagnostics).parse()
+}
