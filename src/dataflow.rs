@@ -197,10 +197,8 @@ pub fn analyze(cfg: &ControlFlowGraph) -> DataFlowAnalysis {
         }
     }
 
-    let mut reaching_in: Vec<BTreeMap<SymbolId, BTreeSet<Definition>>> =
-        vec![BTreeMap::new(); count];
-    let mut reaching_out: Vec<BTreeMap<SymbolId, BTreeSet<Definition>>> =
-        vec![BTreeMap::new(); count];
+    let mut reaching_in = vec![BTreeMap::new(); count];
+    let mut reaching_out = vec![BTreeMap::new(); count];
     let mut initialized_in = vec![BTreeSet::new(); count];
     let mut initialized_out = vec![BTreeSet::new(); count];
 
@@ -491,8 +489,10 @@ pub fn analyze_with_symbols(
         }
     }
 
-    let mut reaching_in = vec![BTreeMap::new(); count];
-    let mut reaching_out = vec![BTreeMap::new(); count];
+    let mut reaching_in: Vec<BTreeMap<SymbolId, BTreeSet<Definition>>> =
+        vec![BTreeMap::new(); count];
+    let mut reaching_out: Vec<BTreeMap<SymbolId, BTreeSet<Definition>>> =
+        vec![BTreeMap::new(); count];
     let mut initialized_in = vec![BTreeSet::new(); count];
     let mut initialized_out = vec![BTreeSet::new(); count];
 
