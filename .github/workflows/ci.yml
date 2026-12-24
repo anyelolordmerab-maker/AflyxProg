@@ -43,23 +43,29 @@ jobs:
             linux-x86_64-cargo-
       - name: Format
         run: cargo fmt --all -- --check
-      - name: Tests
-        run: cargo test --locked --offline
+      - name: Tests (report all failing test binaries)
+        run: cargo test --locked --offline --no-fail-fast
       - name: Build
+        id: build
+        if: always()
         run: cargo build --release --locked --offline
       - name: Smoke test CLI
+        id: smoke
+        if: always() && steps.build.outcome == 'success'
         run: |
           test -x target/release/aflyx
           ./target/release/aflyx --version
           ./target/release/aflyx check examples/hello.aflyx
           sha256sum target/release/aflyx
       - name: Upload Linux executable
+        if: steps.build.outcome == 'success' && steps.smoke.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: aflyx-linux-x86_64
           path: target/release/aflyx
           if-no-files-found: error
       - name: Diff whitespace
+        if: always()
         run: git diff --check
 
   android-target:
