@@ -129,8 +129,12 @@ pub enum HirStatement {
         body: HirBlock,
         span: Span,
     },
-    Break { span: Span },
-    Continue { span: Span },
+    Break {
+        span: Span,
+    },
+    Continue {
+        span: Span,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -232,11 +236,7 @@ fn check_symbol(
     }
 }
 
-fn validate_expr(
-    symbols: &[Symbol],
-    expression: &HirExpr,
-    errors: &mut Vec<HirValidationError>,
-) {
+fn validate_expr(symbols: &[Symbol], expression: &HirExpr, errors: &mut Vec<HirValidationError>) {
     match &expression.kind {
         HirExprKind::Local(id) => match symbols.get(id.0) {
             Some(symbol)
@@ -247,7 +247,10 @@ fn validate_expr(
                 span: expression.span,
             }),
         },
-        HirExprKind::Call { function, arguments } => {
+        HirExprKind::Call {
+            function,
+            arguments,
+        } => {
             check_symbol(
                 symbols,
                 *function,
@@ -271,11 +274,7 @@ fn validate_expr(
     }
 }
 
-fn validate_block(
-    symbols: &[Symbol],
-    block: &HirBlock,
-    errors: &mut Vec<HirValidationError>,
-) {
+fn validate_block(symbols: &[Symbol], block: &HirBlock, errors: &mut Vec<HirValidationError>) {
     for statement in &block.statements {
         match statement {
             HirStatement::Let {
@@ -426,7 +425,12 @@ impl HirLowerer<'_> {
                 }
             }
             Expr::String(value, _) => {
-                self.compatible(HirType::Text, expected.unwrap_or(HirType::Text), span, "texto");
+                self.compatible(
+                    HirType::Text,
+                    expected.unwrap_or(HirType::Text),
+                    span,
+                    "texto",
+                );
                 HirExpr {
                     kind: HirExprKind::Text(value.clone()),
                     ty: HirType::Text,
@@ -434,7 +438,12 @@ impl HirLowerer<'_> {
                 }
             }
             Expr::Bool(value, _) => {
-                self.compatible(HirType::Bool, expected.unwrap_or(HirType::Bool), span, "booleano");
+                self.compatible(
+                    HirType::Bool,
+                    expected.unwrap_or(HirType::Bool),
+                    span,
+                    "booleano",
+                );
                 HirExpr {
                     kind: HirExprKind::Bool(*value),
                     ty: HirType::Bool,
@@ -467,9 +476,7 @@ impl HirLowerer<'_> {
                 }
             },
             Expr::Call {
-                callee,
-                arguments,
-                ..
+                callee, arguments, ..
             } => {
                 let function = self.resolution.reference_at(callee.span().start);
                 let signature = function.and_then(|id| self.signatures.get(&id).cloned());
@@ -567,9 +574,7 @@ impl HirLowerer<'_> {
                             lhs.ty
                         } else {
                             self.error(
-                                format!(
-                                    "El operador '{operator}' requiere enteros del mismo tipo"
-                                ),
+                                format!("El operador '{operator}' requiere enteros del mismo tipo"),
                                 span,
                             );
                             HirType::Unknown
@@ -579,10 +584,7 @@ impl HirLowerer<'_> {
                         if lhs.ty == HirType::Bool && rhs.ty == HirType::Bool {
                             HirType::Bool
                         } else {
-                            self.error(
-                                format!("El operador '{operator}' requiere Booleano"),
-                                span,
-                            );
+                            self.error(format!("El operador '{operator}' requiere Booleano"), span);
                             HirType::Unknown
                         }
                     }
@@ -648,7 +650,9 @@ impl HirLowerer<'_> {
                     mutable,
                     span,
                 } => {
-                    let declared = type_name.as_deref().map(|name| self.named_type(name, *span));
+                    let declared = type_name
+                        .as_deref()
+                        .map(|name| self.named_type(name, *span));
                     let value = self.lower_expr(value, environment, declared);
                     let ty = declared.unwrap_or(value.ty);
                     self.compatible(value.ty, ty, value.span, "inicializador");
@@ -720,10 +724,7 @@ impl HirLowerer<'_> {
                             self.error("La función requiere un valor de retorno", *span);
                         }
                     }
-                    statements.push(HirStatement::Return {
-                        value,
-                        span: *span,
-                    });
+                    statements.push(HirStatement::Return { value, span: *span });
                 }
                 Statement::If {
                     condition,
@@ -732,8 +733,7 @@ impl HirLowerer<'_> {
                     else_branch,
                     span,
                 } => {
-                    let condition =
-                        self.lower_expr(condition, environment, Some(HirType::Bool));
+                    let condition = self.lower_expr(condition, environment, Some(HirType::Bool));
                     self.compatible(condition.ty, HirType::Bool, condition.span, "condición");
                     let mut then_env = environment.clone();
                     let then_branch = self.lower_block(&then_branch, &mut then_env, return_type);
@@ -907,7 +907,7 @@ pub fn lower_program(
                 message: error.message,
                 span: error.span,
             })
-            .collect()
+            .collect::<Vec<_>>()
     })?;
     Ok(hir)
 }
