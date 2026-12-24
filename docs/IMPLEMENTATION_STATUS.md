@@ -84,9 +84,23 @@ Ocho pruebas nuevas cubren identidad de parámetros/locales, shadowing, aislamie
 
 **Límite actual:** el resolver todavía no alimenta el checker semántico ni reemplaza las claves por nombre de `dataflow`. No declarar terminado el bloque hasta integrar SymbolId en los hechos de flujo, probar shadowing a través de CFG y ejecutar CI Linux + Android en el head exacto.
 
+
+## Bloque 1.6 — Refinamiento de predicados por intervalos
+
+**Estado: implementación inicial en la rama de trabajo; validación del SHA final pendiente.**
+
+- Añade demostración conservadora de comparaciones enteras usando cotas de intervalos.
+- Distingue probado, refutado y desconocido mediante `Option<bool>`; desconocido no se trata como verdadero.
+- Refina cotas bajo condiciones verdaderas simples y conjunciones.
+- Admite comparaciones con el literal a la izquierda invirtiendo el operador.
+- Los estados abstractos vacíos representan caminos inalcanzables; las propiedades son verdaderas de forma vacua en esos caminos.
+- No se conecta todavía con contratos de funciones, refinamientos de tipos ni eliminación de checks runtime.
+- No se modelan todavía negación de predicados, disyunciones para refinamiento, rangos simbólicos generales ni relaciones entre dos variables.
+
+El run #232 ejecutó la suite completa, build release, smoke CLI y target Android correctamente en el commit anterior a la corrección de formato; falló únicamente el paso de formato. Los commits posteriores corrigen ese formato y endurecen el tratamiento de estados inalcanzables. No declarar el bloque validado hasta un run verde sobre el HEAD exacto.
+
 ## Not implemented
 
-- Stable SymbolId identities are used by data-flow facts and definite-initialization diagnostics; branch and loop joins are covered by regression tests.
 - for loops and pattern matching.
 - Arbitrary nested lexical scopes and complete scope resolution.
 - Decimal32/64/Decimal literal and arithmetic semantics; decimals remain explicitly rejected. Runtime arithmetic overflow checks await a runtime/code-generation backend.
