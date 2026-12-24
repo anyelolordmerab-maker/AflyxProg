@@ -22,7 +22,7 @@ fn successors(term: &Terminator) -> Vec<usize> {
         } => vec![*then_block, *else_block],
         Terminator::Open | Terminator::Return(_) | Terminator::Stop | Terminator::Unreachable => {
             Vec::new()
-        },
+        }
     }
 }
 
