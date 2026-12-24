@@ -1,7 +1,8 @@
 use std::{env, fs, path::Path, process};
 
 use aflyx::{
-    Diagnostic, cfg::build_program, effects, hir::lower_program, parser::parse_expression,
+    Diagnostic, cfg::build_program, dataflow::check_definite_initialization, effects,
+    hir::lower_program, parser::parse_expression,
     program::parse_program, semantic::analyze, symbols::resolve,
 };
 
@@ -110,6 +111,7 @@ fn main() {
             let resolution = resolve(&program);
             diagnostics.extend(resolution.diagnostics.iter().cloned());
             diagnostics.extend(effects::analyze(&program));
+            diagnostics.extend(check_definite_initialization(&program));
 
             if diagnostics.is_empty() {
                 if let Err(hir_diagnostics) = lower_program(&program, &resolution) {

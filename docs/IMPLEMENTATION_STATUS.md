@@ -339,3 +339,6 @@ Ahora `aflyx check` ejecuta en orden: análisis semántico, resolución de símb
 La HIR conserva el nombre del módulo y las cláusulas `necesita`/`falla` con sus spans originales. Se agregan regresiones para preservación de metadatos y rechazo CLI de una capacidad no propagada.
 
 Esto no equivale a MIR, ownership/borrowing, verificación formal ni ejecución del programa. Los análisis de intervalos y flujo de datos siguen siendo APIs independientes, no una prueba completa de contratos.
+
+
+La auditoría también conectó `check_definite_initialization` al comando CLI. `aflyx check` ya no se limita a tener la pasada disponible en biblioteca: rechaza una lectura de `var` sin inicializar en cualquier ruta de control. La regresión CLI cubre expresamente este caso.
