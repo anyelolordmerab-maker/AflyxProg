@@ -62,12 +62,10 @@ jobs:
         shell: bash
         run: |
           NDK="$ANDROID_SDK_ROOT/ndk/27.2.12479018"
-          HOST_TAG=darwin-arm64
+          # Android NDK r27 packages universal macOS host binaries under
+          # darwin-x86_64; they include Apple Silicon arm64 support.
+          HOST_TAG=darwin-x86_64
           TOOLCHAIN="$NDK/toolchains/llvm/prebuilt/$HOST_TAG/bin"
-          test -x "$TOOLCHAIN/aarch64-linux-android24-clang" || {
-            echo "This job requires an Apple Silicon macOS runner for the ARM64 Android emulator."
-            exit 1
-          }
           test -x "$TOOLCHAIN/aarch64-linux-android24-clang"
           echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$TOOLCHAIN/aarch64-linux-android24-clang" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_BIN=$TOOLCHAIN" >> "$GITHUB_ENV"
