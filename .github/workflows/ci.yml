@@ -96,7 +96,7 @@ jobs:
           "$EMULATOR" -version
           find "$ANDROID_SDK_ROOT/emulator/qemu" -maxdepth 2 -name qemu-system-aarch64 -type f -print
           echo no | avdmanager create avd --force --name aflyx-arm64 --package "system-images;android-35;google_apis;arm64-v8a"
-          "$EMULATOR" -avd aflyx-arm64 -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -accel auto > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          "$EMULATOR" -avd aflyx-arm64 -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -accel off > "$RUNNER_TEMP/emulator.log" 2>&1 &
           emulator_pid=$!
           adb start-server
           booted=false
@@ -117,7 +117,7 @@ jobs:
             sleep 5
           done
           if [ "$booted" != true ]; then
-            echo "Android emulator did not boot within 10 minutes."
+            echo "Android emulator did not boot within 10 minutes (software CPU emulation)."
             cat "$RUNNER_TEMP/emulator.log"
             exit 1
           fi
