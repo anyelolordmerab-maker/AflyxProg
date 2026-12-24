@@ -588,8 +588,10 @@ fn compare_integer_values(left: ConstValue, operator: &str, right: ConstValue) -
 
 fn eval_constant(expr: &Expr) -> Option<ConstValue> {
     match expr {
-        Expr::Number(value, _) => value.parse::<i128>().map(ConstValue::Int)
-            .or_else(|_| value.parse::<u128>().map(ConstValue::UInt).map_err(|_| ())).ok(),
+        Expr::Number(value, _) => match value.parse::<i128>() {
+            Ok(number) => Some(ConstValue::Int(number)),
+            Err(_) => value.parse::<u128>().ok().map(ConstValue::UInt),
+        },
         Expr::String(value, _) => Some(ConstValue::String(value.clone())),
         Expr::Bool(value, _) => Some(ConstValue::Bool(*value)),
         Expr::Name(..) | Expr::Call { .. } => None,
