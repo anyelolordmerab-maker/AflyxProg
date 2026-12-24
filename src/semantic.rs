@@ -524,7 +524,7 @@ fn eval_constant(expr: &Expr) -> Option<ConstValue> {
                 ("!", ConstValue::Bool(value)) => Some(ConstValue::Bool(!value)),
                 _ => None,
             }
-        },
+        }
         Expr::Binary {
             left,
             operator,
