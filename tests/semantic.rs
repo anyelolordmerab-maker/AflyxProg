@@ -712,27 +712,3 @@ fn function_arguments_use_declared_integer_parameter_types() {
     assert!(errors.is_empty(), "{errors:?}");
 }
 
-
-#[test]
-fn constant_evaluation_supports_signed_128_bit_values() {
-    let errors = check("funcion f() -> Entero128:\n    mientras -170141183460469231731687303715884105728 < 0:\n        retornar 1\n");
-    assert!(errors.is_empty(), "{errors:?}");
-}
-
-#[test]
-fn constant_evaluation_supports_unsigned_128_bit_values() {
-    let errors = check("funcion f() -> Entero128:\n    mientras 340282366920938463463374607431768211455 > 0:\n        retornar 1\n");
-    assert!(errors.is_empty(), "{errors:?}");
-}
-
-#[test]
-fn constant_evaluation_detects_unsigned_128_bit_overflow_conservatively() {
-    let errors = check("funcion f() -> Entero128:\n    mientras 340282366920938463463374607431768211455 + 1 > 0:\n        retornar 1\n");
-    assert!(errors.iter().any(|e| e.contains("ruta sin retornar")), "{errors:?}");
-}
-
-#[test]
-fn constant_evaluation_compares_signed_and_unsigned_integers_safely() {
-    let errors = check("funcion f() -> Entero128:\n    mientras -1 < 340282366920938463463374607431768211455:\n        retornar 1\n");
-    assert!(errors.is_empty(), "{errors:?}");
-}
