@@ -27,7 +27,7 @@ GitHub-hosted Linux runners can:
 - preserve the Android binary as a build artifact;
 - run the complete compiler test suite on Linux.
 
-These checks establish that the artifact is built for Android/Bionic rather than GNU/Linux. They do **not** execute it inside the Termux application environment. Without an Android/Termux runtime, GitHub cannot honestly certify Termux shell integration or device execution. No CI badge or cross-build is to be described as a native Termux runtime test.
+GitHub Actions now boots an ARM64 Android API 35 emulator on an Apple-Silicon macOS runner, cross-compiles the Rust test executables for `aarch64-linux-android`, executes those tests on Android/Bionic through `adb`, and runs the Aflyx CLI there. This is real Android/Bionic runtime execution, not just cross-compilation. It still does **not** execute inside the Termux application shell or validate Termux package bootstrap, app UID, `$PREFIX`, or Termux-specific environment integration. No CI badge is to be described as a Termux-app runtime test.
 
 ### Native Termux build contract
 
@@ -49,12 +49,12 @@ The ELF must identify AArch64 and the Android linker `/system/bin/linker64`. The
 
 ## Other terminal platforms
 
-The source is written against Rust's portable standard library and the CLI uses ordinary filesystem and process APIs. The currently verified hosted build platforms are Linux x86_64 GNU and Android ARM64 Bionic. Other targets are not declared supported until CI builds and tests them.
+The source is written against Rust's portable standard library and the CLI uses ordinary filesystem and process APIs. The currently verified hosted build platforms are Linux x86_64 GNU; Android ARM64 Bionic runtime verification is being added in CI. Other targets are not declared supported until CI builds and tests them.
 
 | Environment | Rust target | Status |
 |---|---|---|
 | Linux x86_64 terminal | `x86_64-unknown-linux-gnu` | CI build and tests |
-| Android ARM64 / Termux | `aarch64-linux-android` | Android cross-build and ELF verification; Termux runtime not yet executed |
+| Android ARM64 / Bionic | `aarch64-linux-android` | Android ARM64 emulator tests and CLI runtime; Termux app shell remains distinct and unverified |
 | Linux ARM64 GNU | `aarch64-unknown-linux-gnu` | Planned; not yet CI-verified |
 | Windows x86_64 terminal | `x86_64-pc-windows-msvc` | Planned; not yet CI-verified |
 | macOS ARM64 terminal | `aarch64-apple-darwin` | Planned; not yet CI-verified |
