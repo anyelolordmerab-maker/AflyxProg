@@ -813,7 +813,9 @@ fn transfer_statement(
         crate::program::Statement::Assign { value, span, .. } => {
             if let Some(id) = resolution.reference_at(span.start) {
                 let value = evaluate_with_symbols(value, resolution, environment);
-                let value = ranges.get(&id).map_or(value, |range| value.meet(*range));
+                let value = ranges
+                    .get(&id)
+                    .map_or(value, |range| preserve_typed_range(value, *range));
                 environment.insert(id, value);
             }
         }
@@ -1475,10 +1477,7 @@ mod tests {
             Interval::top()
         );
         assert_eq!(
-            preserve_typed_range(
-                Interval::new(Some(-127), Some(128)),
-                signed_byte
-            ),
+            preserve_typed_range(Interval::new(Some(-127), Some(128)), signed_byte),
             Interval::top()
         );
         assert_eq!(
@@ -1509,7 +1508,9 @@ mod tests {
         let Statement::Declare { span, .. } = &function.body.statements[0] else {
             panic!("expected typed declaration");
         };
-        let result_id = resolution.declaration_at(span.start).expect("resolved local");
+        let result_id = resolution
+            .declaration_at(span.start)
+            .expect("resolved local");
         let analysis = analyze_program(&program, &resolution);
         assert!(
             analysis.iter().flat_map(|function| &function.out_states).any(
