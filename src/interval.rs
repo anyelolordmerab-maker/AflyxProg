@@ -763,6 +763,32 @@ fn merge_environments(
         .collect()
 }
 
+/// Keep a value precise only when its entire abstract range is representable
+/// by the declared type. Intersecting with the type range would discard
+/// overflowing executions and could falsely prove a path unreachable.
+fn preserve_typed_range(value: Interval, range: Interval) -> Interval {
+    if value.is_bottom() {
+        return value;
+    }
+
+    let lower_is_representable = match (value.lower(), range.lower()) {
+        (_, None) => true,
+        (Some(value), Some(minimum)) => value >= minimum,
+        (None, Some(_)) => false,
+    };
+    let upper_is_representable = match (value.upper(), range.upper()) {
+        (_, None) => true,
+        (Some(value), Some(maximum)) => value <= maximum,
+        (None, Some(_)) => false,
+    };
+
+    if lower_is_representable && upper_is_representable {
+        value
+    } else {
+        Interval::top()
+    }
+}
+
 fn transfer_statement(
     statement: &crate::program::Statement,
     resolution: &crate::symbols::Resolution,
@@ -773,7 +799,9 @@ fn transfer_statement(
         crate::program::Statement::Let { value, span, .. } => {
             if let Some(id) = resolution.declaration_at(span.start) {
                 let value = evaluate_with_symbols(value, resolution, environment);
-                let value = ranges.get(&id).map_or(value, |range| value.meet(*range));
+                let value = ranges
+                    .get(&id)
+                    .map_or(value, |range| preserve_typed_range(value, *range));
                 environment.insert(id, value);
             }
         }
@@ -1431,6 +1459,108 @@ mod tests {
                 block != exit,
                 "unexpected reachability for block {block}: {analysis:#?}"
             );
+        }
+    }
+
+    #[test]
+    fn typed_overflow_never_becomes_an_unreachable_state() {
+        let signed_byte = type_interval("Entero8");
+
+        assert_eq!(
+            preserve_typed_range(Interval::constant(127), signed_byte),
+            Interval::constant(127)
+        );
+        assert_eq!(
+            preserve_typed_range(Interval::constant(128), signed_byte),
+            Interval::top()
+        );
+        assert_eq!(
+            preserve_typed_range(
+                Interval::new(Some(-127), Some(128)),
+                signed_byte
+            ),
+            Interval::top()
+        );
+        assert_eq!(
+            preserve_typed_range(Interval::bottom(), signed_byte),
+            Interval::bottom()
+        );
+    }
+
+    #[test]
+    fn cfg_analysis_does_not_prune_paths_on_possible_integer_overflow() {
+        use crate::program::{Item, Statement, parse_program};
+        use crate::symbols::resolve;
+
+        let source = concat!(
+            "funcion puede_desbordar(valor: Entero8) -> Booleano:\n",
+            "    var resultado: Entero8\n",
+            "    resultado = valor + 1\n",
+            "    retornar resultado == -128\n",
+        );
+        let (program, errors) = parse_program(source);
+        assert!(errors.is_empty(), "{errors:#?}");
+        let resolution = resolve(&program);
+        assert!(resolution.is_valid(), "{:#?}", resolution.diagnostics);
+
+        let Item::Function(function) = &program.items[0] else {
+            panic!("expected function");
+        };
+        let Statement::Declare { span, .. } = &function.body.statements[0] else {
+            panic!("expected typed declaration");
+        };
+        let result_id = resolution.declaration_at(span.start).expect("resolved local");
+        let analysis = analyze_program(&program, &resolution);
+        assert!(
+            analysis.iter().flat_map(|function| &function.out_states).any(
+                |state| state
+                    .as_ref()
+                    .and_then(|environment| environment.get(&result_id))
+                    == Some(&Interval::top())
+            ),
+            "possible overflow must become unknown, not bottom: {analysis:#?}"
+        );
+    }
+
+    #[test]
+    fn finite_interval_arithmetic_overapproximates_every_concrete_result() {
+        for left_min in -3..=3 {
+            for left_max in left_min..=3 {
+                let left = Interval::new(Some(left_min), Some(left_max));
+                for right_min in -3..=3 {
+                    for right_max in right_min..=3 {
+                        let right = Interval::new(Some(right_min), Some(right_max));
+                        let abstract_results = [
+                            left.add(right),
+                            left.sub(right),
+                            left.mul(right),
+                            left.div(right),
+                            left.rem(right),
+                        ];
+
+                        for lhs in left_min..=left_max {
+                            for rhs in right_min..=right_max {
+                                let concrete = [
+                                    Some(lhs + rhs),
+                                    Some(lhs - rhs),
+                                    Some(lhs * rhs),
+                                    (rhs != 0).then(|| lhs / rhs),
+                                    (rhs != 0).then(|| lhs % rhs),
+                                ];
+                                for (index, result) in concrete.into_iter().enumerate() {
+                                    if let Some(result) = result {
+                                        assert!(
+                                            abstract_results[index].contains(result),
+                                            "abstract result {:?} omitted {lhs} op {rhs} = {result}",
+                                            abstract_results[index]
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
