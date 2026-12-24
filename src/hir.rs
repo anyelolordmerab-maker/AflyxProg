@@ -26,12 +26,30 @@ impl HirType {
             "Unidad" => Self::Unit,
             "Booleano" => Self::Bool,
             "Cadena" | "Texto" => Self::Text,
-            "Entero8" => Self::Integer { bits: 8, signed: true },
-            "Entero16" => Self::Integer { bits: 16, signed: true },
-            "Entero32" => Self::Integer { bits: 32, signed: true },
-            "Entero64" => Self::Integer { bits: 64, signed: true },
-            "Entero128" => Self::Integer { bits: 128, signed: true },
-            "Natural" => Self::Integer { bits: 128, signed: false },
+            "Entero8" => Self::Integer {
+                bits: 8,
+                signed: true,
+            },
+            "Entero16" => Self::Integer {
+                bits: 16,
+                signed: true,
+            },
+            "Entero32" => Self::Integer {
+                bits: 32,
+                signed: true,
+            },
+            "Entero64" => Self::Integer {
+                bits: 64,
+                signed: true,
+            },
+            "Entero128" => Self::Integer {
+                bits: 128,
+                signed: true,
+            },
+            "Natural" => Self::Integer {
+                bits: 128,
+                signed: false,
+            },
             _ => return None,
         })
     }
@@ -739,8 +757,7 @@ impl HirLowerer<'_> {
                     let then_branch = self.lower_block(&then_branch, &mut then_env, return_type);
                     let mut lowered_else_if = Vec::with_capacity(else_if_branches.len());
                     for (condition, branch) in else_if_branches {
-                        let condition =
-                            self.lower_expr(condition, environment, Some(HirType::Bool));
+                        let condition = self.lower_expr(condition, environment, Some(HirType::Bool));
                         self.compatible(
                             condition.ty,
                             HirType::Bool,
@@ -768,8 +785,7 @@ impl HirLowerer<'_> {
                     body,
                     span,
                 } => {
-                    let condition =
-                        self.lower_expr(condition, environment, Some(HirType::Bool));
+                    let condition = self.lower_expr(condition, environment, Some(HirType::Bool));
                     self.compatible(
                         condition.ty,
                         HirType::Bool,
