@@ -745,7 +745,9 @@ fn unknown_function_call_still_analyzes_arguments() {
 fn rejects_constant_arithmetic_outside_declared_integer_range() {
     let errors = check("principal:\n    let x: Entero8 = 100 + 100\n");
     assert!(
-        errors.iter().any(|e| e.contains("Resultado constante fuera del rango de Entero8")),
+        errors
+            .iter()
+            .any(|e| e.contains("Resultado constante fuera del rango de Entero8")),
         "{errors:?}"
     );
 }
@@ -754,7 +756,9 @@ fn rejects_constant_arithmetic_outside_declared_integer_range() {
 fn rejects_constant_unsigned_underflow() {
     let errors = check("principal:\n    let x: Natural = 0 - 1\n");
     assert!(
-        errors.iter().any(|e| e.contains("Desbordamiento o división por cero")),
+        errors
+            .iter()
+            .any(|e| e.contains("Desbordamiento o división por cero")),
         "{errors:?}"
     );
 }
