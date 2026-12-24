@@ -53,6 +53,11 @@ pub enum Statement {
         mutable: bool,
         span: Span,
     },
+    Declare {
+        name: String,
+        type_name: String,
+        span: Span,
+    },
     Return {
         value: Option<Expr>,
         span: Span,
@@ -309,6 +314,32 @@ impl<'a> ProgramParser<'a> {
                 }
             }
             "let" | "var" => {
+                if line.len() == 4 && matches!(line[2].kind, TokenKind::Colon) {
+                    let Some(name) = Self::identifier(&line[1]) else {
+                        self.error("Se esperaba un identificador", line[1].span);
+                        return None;
+                    };
+                    let Some(type_name) = Self::identifier(&line[3]) else {
+                        self.error(
+                            "Se esperaba un nombre de tipo después de ':'",
+                            line[3].span,
+                        );
+                        return None;
+                    };
+                    if keyword == "let" {
+                        self.error(
+                            "'let' requiere un inicializador; usa 'var' para declarar sin valor",
+                            first.span,
+                        );
+                        return None;
+                    }
+                    return Some(Statement::Declare {
+                        name: name.to_owned(),
+                        type_name: type_name.to_owned(),
+                        span: Span::new(first.span.start, line[3].span.end),
+                    });
+                }
+
                 if line.len() < 4 {
                     self.error(
                         "Declaración incompleta: se esperaba nombre = expresión o nombre: Tipo = expresión",

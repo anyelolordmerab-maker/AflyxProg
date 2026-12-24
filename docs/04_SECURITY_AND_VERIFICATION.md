@@ -64,3 +64,9 @@ No se afirmará ausencia de data races ni seguridad de memoria completa hasta im
 - No tratar una declaración de efecto como enforcement runtime.
 - No eliminar checks dinámicos sin prueba estática.
 - Documentar límites reales y mantener CI verde antes de integrar a main.
+
+## Inicialización definida
+
+La declaración mutable sin inicializador se escribe `var nombre: Tipo`. El checker exige que toda lectura esté precedida por una escritura en todos los caminos que alcanzan ese punto. El análisis se basa en SymbolId y CFG; las ramas se combinan por intersección y los bucles no se consideran ejecutados al menos una vez. `let` siempre requiere inicializador.
+
+Esta comprobación detecta lecturas potencialmente no inicializadas; no sustituye ownership, préstamos, lifetimes ni garantías de concurrencia.

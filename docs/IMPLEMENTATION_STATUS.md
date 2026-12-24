@@ -86,7 +86,7 @@ Ocho pruebas nuevas cubren identidad de parámetros/locales, shadowing, aislamie
 
 ## Not implemented
 
-- Integration of stable symbol identities into data-flow facts and diagnostics is implemented in a parallel SymbolId-keyed pass; CI validation of shadowing across CFG blocks is pending.
+- Stable SymbolId identities are used by data-flow facts and definite-initialization diagnostics; branch and loop joins are covered by regression tests.
 - for loops and pattern matching.
 - Arbitrary nested lexical scopes and complete scope resolution.
 - Decimal32/64/Decimal literal and arithmetic semantics; decimals remain explicitly rejected. Runtime arithmetic overflow checks await a runtime/code-generation backend.
@@ -250,11 +250,11 @@ El bloque 1.1 añade análisis de flujo de datos; sus diagnósticos semánticos 
 - Vincula parámetros al nombre de su función propietaria para evitar colisiones entre funciones con parámetros homónimos.
 - Conserva identidades distintas para variables sombreadas incluso cuando sus nombres coinciden.
 - La prueba de vivacidad coloca el uso en un bloque CFG posterior a la declaración: una variable definida antes del uso dentro del mismo bloque no pertenece a live-in de ese bloque.
-- La sintaxis actual exige inicializador en cada declaración local; por tanto, el análisis no puede aún emitir diagnósticos de lectura de variables declaradas sin inicializar.
+- El bloque 1.5 añade declaraciones mutables tipadas sin inicializador y diagnósticos de lectura antes de inicialización.
 
 ## Bloque 1.4 — Efectos tipados inspirados en Blood
 
-**Estado: primera implementación integrada; pendiente de CI del commit completo.**
+**Implementado y validado en GitHub Actions #223 (Linux y Android ARM64 Bionic).**
 
 - Las firmas admiten cláusulas `necesita Capacidad, ...` y `falla Error, ...`.
 - El checker detecta efectos duplicados en una misma firma.
@@ -275,3 +275,19 @@ funcion iniciar(ruta: Texto) -> Texto necesita Fs falla IoError:
     retornar leer_config(ruta)
 ```
 
+
+## Bloque 1.5 — Declaraciones sin inicializador e inicialización definida
+
+**Estado: implementado en la rama; pendiente de CI del commit integrado.**
+
+- Añade `var nombre: Tipo` para declarar una variable mutable sin valor inicial.
+- `let` continúa exigiendo inicializador; una variable sin valor necesita tipo explícito.
+- El resolver asigna SymbolId independiente a cada declaración, incluido el shadowing.
+- El CFG conserva las declaraciones sin tratarlas como escrituras.
+- La pasada de inicialización definida reutiliza los estados SymbolId y la intersección de predecesores.
+- Los usos se comprueban en el punto exacto de lectura; el lado derecho de una asignación se evalúa antes de inicializar su destino.
+- Se aceptan asignaciones previas a la primera lectura y asignaciones realizadas en todas las ramas.
+- No se presupone que un bucle se ejecute; una asignación exclusiva dentro de él no garantiza inicialización al salir.
+- Se añaden pruebas positivas y negativas para ramas, bucles, autolectura y shadowing.
+
+Límite: el análisis es conservador respecto a condiciones del CFG y no realiza todavía narrowing de estados por predicados. No equivale a ownership/borrow checking.

@@ -2,7 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::cfg::{BlockId, ControlFlowGraph, Terminator};
 use crate::parser::Expr;
-use crate::program::Statement;
+use crate::program::{Program, Statement};
+use crate::Diagnostic;
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Definition {
@@ -92,6 +93,7 @@ fn block_facts(cfg: &ControlFlowGraph) -> Vec<BlockFacts> {
                             }]),
                         );
                     }
+                    Statement::Declare { .. } => {}
                     Statement::Return { value, .. } => {
                         if let Some(value) = value {
                             let mut statement_uses = BTreeSet::new();
@@ -399,6 +401,7 @@ fn symbol_block_facts(
                             );
                         }
                     }
+                    Statement::Declare { .. } => {}
                     Statement::Return { value, .. } => {
                         if let Some(value) = value {
                             let mut statement_uses = BTreeSet::new();
@@ -587,3 +590,142 @@ pub fn analyze_with_symbols(
         reachable,
     }
 }
+
+fn check_expression_reads(
+    expression: &Expr,
+    resolution: &crate::symbols::Resolution,
+    initialized: &BTreeSet<crate::symbols::SymbolId>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    use crate::symbols::SymbolKind;
+
+    match expression {
+        Expr::Name(name, span) => {
+            let Some(id) = resolution.reference_at(span.start) else {
+                return;
+            };
+            let Some(symbol) = resolution.symbol(id) else {
+                return;
+            };
+            if symbol.kind != SymbolKind::Function && !initialized.contains(&id) {
+                diagnostics.push(Diagnostic {
+                    message: format!(
+                        "La variable '{name}' se utiliza antes de estar inicializada"
+                    ),
+                    span: *span,
+                });
+            }
+        }
+        Expr::Call {
+            callee, arguments, ..
+        } => {
+            check_expression_reads(callee, resolution, initialized, diagnostics);
+            for argument in arguments {
+                check_expression_reads(argument, resolution, initialized, diagnostics);
+            }
+        }
+        Expr::Unary { operand, .. } => {
+            check_expression_reads(operand, resolution, initialized, diagnostics);
+        }
+        Expr::Binary { left, right, .. } => {
+            check_expression_reads(left, resolution, initialized, diagnostics);
+            check_expression_reads(right, resolution, initialized, diagnostics);
+        }
+        Expr::Number(..) | Expr::String(..) | Expr::Bool(..) => {}
+    }
+}
+
+/// Reports reads that are not initialized on every path reaching that use.
+///
+/// The pass uses resolved SymbolIds and CFG data-flow intersections, so shadowed
+/// locals remain independent and loop bodies are not assumed to execute.
+pub fn check_definite_initialization(program: &Program) -> Vec<Diagnostic> {
+    let resolution = crate::symbols::resolve(program);
+    let graphs = crate::cfg::build_program(program);
+    let mut diagnostics = Vec::new();
+
+    for graph in &graphs {
+        let analysis = analyze_with_symbols(graph, &resolution);
+
+        for block in &graph.blocks {
+            if !analysis.reachable.get(block.id).copied().unwrap_or(false) {
+                continue;
+            }
+
+            let mut initialized = analysis.initialized_in[block.id].clone();
+            for statement in &block.statements {
+                match statement {
+                    Statement::Let { value, span, .. } => {
+                        check_expression_reads(
+                            value,
+                            &resolution,
+                            &initialized,
+                            &mut diagnostics,
+                        );
+                        if let Some(id) = resolution.declaration_at(span.start) {
+                            initialized.insert(id);
+                        }
+                    }
+                    Statement::Declare { .. } => {}
+                    Statement::Assign { value, span, .. } => {
+                        check_expression_reads(
+                            value,
+                            &resolution,
+                            &initialized,
+                            &mut diagnostics,
+                        );
+                        if let Some(id) = resolution.reference_at(span.start) {
+                            initialized.insert(id);
+                        }
+                    }
+                    Statement::Return { value, .. } => {
+                        if let Some(value) = value {
+                            check_expression_reads(
+                                value,
+                                &resolution,
+                                &initialized,
+                                &mut diagnostics,
+                            );
+                        }
+                    }
+                    Statement::If { condition, .. } | Statement::While { condition, .. } => {
+                        check_expression_reads(
+                            condition,
+                            &resolution,
+                            &initialized,
+                            &mut diagnostics,
+                        );
+                    }
+                    Statement::Break { .. } | Statement::Continue { .. } => {}
+                }
+            }
+
+            match &block.terminator {
+                Terminator::Branch { condition, .. } => {
+                    check_expression_reads(
+                        condition,
+                        &resolution,
+                        &initialized,
+                        &mut diagnostics,
+                    );
+                }
+                Terminator::Return(Some(value)) => {
+                    check_expression_reads(
+                        value,
+                        &resolution,
+                        &initialized,
+                        &mut diagnostics,
+                    );
+                }
+                Terminator::Open
+                | Terminator::Jump(_)
+                | Terminator::Return(None)
+                | Terminator::Stop
+                | Terminator::Unreachable => {}
+            }
+        }
+    }
+
+    diagnostics
+}
+

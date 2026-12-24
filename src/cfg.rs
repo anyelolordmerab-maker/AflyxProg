@@ -260,7 +260,9 @@ impl Builder {
             };
 
             match statement {
-                Statement::Let { .. } | Statement::Assign { .. } => {
+                Statement::Let { .. }
+                | Statement::Declare { .. }
+                | Statement::Assign { .. } => {
                     self.graph.blocks[block].statements.push(statement.clone());
                 }
                 Statement::Return { value, .. } => {

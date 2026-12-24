@@ -189,6 +189,7 @@ pub fn analyze(program: &Program) -> Vec<Diagnostic> {
     }
 
     diagnostics.extend(crate::effects::analyze(program));
+    diagnostics.extend(crate::dataflow::check_definite_initialization(program));
     diagnostics
 }
 
@@ -249,6 +250,7 @@ fn analyze_block(
 fn statement_span(statement: &Statement) -> Span {
     match statement {
         Statement::Let { span, .. }
+        | Statement::Declare { span, .. }
         | Statement::Return { span, .. }
         | Statement::Break { span }
         | Statement::Continue { span }
@@ -321,6 +323,25 @@ fn analyze_statements(
                         Binding {
                             ty,
                             mutable: *mutable,
+                        },
+                    );
+                }
+                Flow::FALLS
+            }
+            Statement::Declare {
+                name,
+                type_name,
+                span,
+            } => {
+                let ty = declared_type(type_name, *span, "variable local", diagnostics);
+                if active_scope.contains_key(name) {
+                    diagnostic(diagnostics, format!("Variable duplicada '{name}'"), *span);
+                } else {
+                    active_scope.insert(
+                        name.clone(),
+                        Binding {
+                            ty,
+                            mutable: true,
                         },
                     );
                 }

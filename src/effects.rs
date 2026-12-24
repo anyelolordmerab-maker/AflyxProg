@@ -72,6 +72,7 @@ fn collect_block_calls(block: &Block, calls: &mut Vec<(String, Span)>) {
             Statement::Let { value, .. } | Statement::Assign { value, .. } => {
                 collect_expression_calls(value, calls);
             }
+            Statement::Declare { .. } => {}
             Statement::Return { value, .. } => {
                 if let Some(value) = value {
                     collect_expression_calls(value, calls);

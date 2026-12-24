@@ -196,6 +196,13 @@ impl Resolver {
                     self.resolve_expression(value);
                     self.declare(name, SymbolKind::Local, *span, *mutable);
                 }
+                Statement::Declare {
+                    name,
+                    span,
+                    ..
+                } => {
+                    self.declare(name, SymbolKind::Local, *span, true);
+                }
                 Statement::Assign { name, value, span } => {
                     if let Some(id) = self.resolve_variable(name, *span) {
                         if self.result.symbol(id).is_some_and(|symbol| !symbol.mutable) {
