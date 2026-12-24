@@ -379,8 +379,10 @@ pub fn prove_condition(expr: &Expr, environment: &Environment) -> Option<bool> {
         } if matches!(operator.as_str(), "==" | "!=" | "<" | "<=" | ">" | ">=") => {
             let lhs = evaluate(left, environment);
             let rhs = evaluate(right, environment);
+            // An empty abstract state represents an unreachable path; every
+            // predicate is then vacuously true on that path.
             if lhs.is_bottom() || rhs.is_bottom() {
-                return Some(false);
+                return Some(true);
             }
             let definitely_true = match operator.as_str() {
                 "==" => lhs
@@ -424,7 +426,8 @@ pub fn prove_condition(expr: &Expr, environment: &Environment) -> Option<bool> {
 pub fn assume_condition(expr: &Expr, environment: &mut Environment) {
     match expr {
         Expr::Bool(false, _) => {
-            environment.clear();
+            // The current environment does not carry an explicit reachability bit.
+            // Keep existing facts rather than erasing them and pretending to model bottom.
         }
         Expr::Unary {
             operator, operand, ..
@@ -504,6 +507,14 @@ mod tests {
         assert_eq!(env.get("edad"), Some(&Interval::new(Some(18), Some(65))));
         assert_eq!(prove_condition(&condition("edad > 0"), &env), Some(true));
         assert_eq!(prove_condition(&condition("edad < 0"), &env), Some(false));
+    }
+
+    #[test]
+    fn contradictory_assumptions_make_the_path_unreachable() {
+        let mut env = Environment::new();
+        assume_condition(&condition("x > 5 y x < 2"), &mut env);
+        assert!(env.get("x").is_some_and(|interval| interval.is_bottom()));
+        assert_eq!(prove_condition(&condition("x == 3"), &env), Some(true));
     }
 
     #[test]
