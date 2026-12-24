@@ -1,5 +1,9 @@
 # Aflyx implementation status
 
+> **Fuente normativa:** [`docs/00_MASTER_SPEC.md`](00_MASTER_SPEC.md) fija los objetivos y decisiones de lenguaje. Este archivo registra exclusivamente el estado observable del código y de sus pruebas. Si una capacidad aparece en la especificación pero no aquí como implementada y validada, sigue pendiente.
+
+> **Nota de CI (snapshot 2026-12-24):** el bloque 1.1 del frontend fue validado en el run #201 para el commit `7c975f608f220f2a8a1b0e13edb1190df94a74a2`. El experimento de dominio de intervalos del PR #5 tuvo un run #207 fallido en el commit `27ad3cf7e54a1765dfd7f36285cc92ca0e533dd7`; ese fallo no cambia el estado de `main` ni valida el código experimental. No integrar ese módulo hasta corregir y validar su rama exacta. La documentación maestra no convierte ese experimento en una feature disponible.
+
 ## Implemented
 
 ### Project and compiler core
