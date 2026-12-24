@@ -54,3 +54,15 @@ jobs:
           if-no-files-found: error
       - name: Diff whitespace
         run: git diff --check
+
+  android-target:
+    name: Android ARM64 Bionic target check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - name: Check Android ARM64 compilation
+        run: cargo check --target aarch64-linux-android --locked --offline
