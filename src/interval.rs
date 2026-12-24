@@ -338,35 +338,58 @@ pub fn evaluate(expr: &Expr, environment: &Environment) -> Interval {
 pub fn prove_condition(expr: &Expr, environment: &Environment) -> Option<bool> {
     match expr {
         Expr::Bool(value, _) => Some(*value),
-        Expr::Unary { operator, operand, .. } if operator == "!" => {
-            prove_condition(operand, environment).map(|value| !value)
-        }
-        Expr::Binary { left, operator, right, .. } if operator == "y" => {
-            match (prove_condition(left, environment), prove_condition(right, environment)) {
+        Expr::Unary {
+            operator, operand, ..
+        } if operator == "!" => prove_condition(operand, environment).map(|value| !value),
+        Expr::Binary {
+            left,
+            operator,
+            right,
+            ..
+        } if operator == "y" => {
+            match (
+                prove_condition(left, environment),
+                prove_condition(right, environment),
+            ) {
                 (Some(false), _) | (_, Some(false)) => Some(false),
                 (Some(true), Some(true)) => Some(true),
                 _ => None,
             }
         }
-        Expr::Binary { left, operator, right, .. } if operator == "o" => {
-            match (prove_condition(left, environment), prove_condition(right, environment)) {
+        Expr::Binary {
+            left,
+            operator,
+            right,
+            ..
+        } if operator == "o" => {
+            match (
+                prove_condition(left, environment),
+                prove_condition(right, environment),
+            ) {
                 (Some(true), _) | (_, Some(true)) => Some(true),
                 (Some(false), Some(false)) => Some(false),
                 _ => None,
             }
         }
-        Expr::Binary { left, operator, right, .. }
-            if matches!(operator.as_str(), "==" | "!=" | "<" | "<=" | ">" | ">=") =>
-        {
+        Expr::Binary {
+            left,
+            operator,
+            right,
+            ..
+        } if matches!(operator.as_str(), "==" | "!=" | "<" | "<=" | ">" | ">=") => {
             let lhs = evaluate(left, environment);
             let rhs = evaluate(right, environment);
             if lhs.is_bottom() || rhs.is_bottom() {
                 return Some(false);
             }
             let definitely_true = match operator.as_str() {
-                "==" => lhs.is_singleton().is_some_and(|v| rhs.is_singleton() == Some(v)),
-                "!=" => lhs.upper().zip(rhs.lower()).is_some_and(|(a, b)| a < b)
-                    || rhs.upper().zip(lhs.lower()).is_some_and(|(a, b)| a < b),
+                "==" => lhs
+                    .is_singleton()
+                    .is_some_and(|v| rhs.is_singleton() == Some(v)),
+                "!=" => {
+                    lhs.upper().zip(rhs.lower()).is_some_and(|(a, b)| a < b)
+                        || rhs.upper().zip(lhs.lower()).is_some_and(|(a, b)| a < b)
+                }
                 "<" => lhs.upper().zip(rhs.lower()).is_some_and(|(a, b)| a < b),
                 "<=" => lhs.upper().zip(rhs.lower()).is_some_and(|(a, b)| a <= b),
                 ">" => lhs.lower().zip(rhs.upper()).is_some_and(|(a, b)| a > b),
@@ -377,9 +400,13 @@ pub fn prove_condition(expr: &Expr, environment: &Environment) -> Option<bool> {
                 return Some(true);
             }
             let definitely_false = match operator.as_str() {
-                "==" => lhs.upper().zip(rhs.lower()).is_some_and(|(a, b)| a < b)
-                    || rhs.upper().zip(lhs.lower()).is_some_and(|(a, b)| a < b),
-                "!=" => lhs.is_singleton().is_some_and(|v| rhs.is_singleton() == Some(v)),
+                "==" => {
+                    lhs.upper().zip(rhs.lower()).is_some_and(|(a, b)| a < b)
+                        || rhs.upper().zip(lhs.lower()).is_some_and(|(a, b)| a < b)
+                }
+                "!=" => lhs
+                    .is_singleton()
+                    .is_some_and(|v| rhs.is_singleton() == Some(v)),
                 "<" => lhs.lower().zip(rhs.upper()).is_some_and(|(a, b)| a >= b),
                 "<=" => lhs.lower().zip(rhs.upper()).is_some_and(|(a, b)| a > b),
                 ">" => lhs.upper().zip(rhs.lower()).is_some_and(|(a, b)| a <= b),
@@ -399,21 +426,35 @@ pub fn assume_condition(expr: &Expr, environment: &mut Environment) {
         Expr::Bool(false, _) => {
             environment.clear();
         }
-        Expr::Unary { operator, operand, .. } if operator == "!" => {
+        Expr::Unary {
+            operator, operand, ..
+        } if operator == "!" => {
             // Negated predicates are deliberately not narrowed yet.
             let _ = operand;
         }
-        Expr::Binary { left, operator, right, .. } if operator == "y" => {
+        Expr::Binary {
+            left,
+            operator,
+            right,
+            ..
+        } if operator == "y" => {
             assume_condition(left, environment);
             assume_condition(right, environment);
         }
-        Expr::Binary { left, operator, right, .. } => {
+        Expr::Binary {
+            left,
+            operator,
+            right,
+            ..
+        } => {
             let (name, value, reversed) = match (&**left, &**right) {
                 (Expr::Name(name, _), Expr::Number(value, _)) => (name, value, false),
                 (Expr::Number(value, _), Expr::Name(name, _)) => (name, value, true),
                 _ => return,
             };
-            let Ok(value) = value.parse::<i128>() else { return };
+            let Ok(value) = value.parse::<i128>() else {
+                return;
+            };
             let op = if reversed {
                 match operator.as_str() {
                     "<" => ">",
@@ -426,9 +467,13 @@ pub fn assume_condition(expr: &Expr, environment: &mut Environment) {
                 operator.as_str()
             };
             let constraint = match op {
-                ">" => value.checked_add(1).map(|low| Interval::new(Some(low), None)),
+                ">" => value
+                    .checked_add(1)
+                    .map(|low| Interval::new(Some(low), None)),
                 ">=" => Some(Interval::new(Some(value), None)),
-                "<" => value.checked_sub(1).map(|high| Interval::new(None, Some(high))),
+                "<" => value
+                    .checked_sub(1)
+                    .map(|high| Interval::new(None, Some(high))),
                 "<=" => Some(Interval::new(None, Some(value))),
                 "==" => Some(Interval::constant(value)),
                 _ => None,
