@@ -6,7 +6,7 @@
 - Rust library and binary package.
 - Offline-compatible dependency baseline with no external crate dependencies currently declared.
 - Lexer with UTF-8 byte spans and recoverable diagnostics.
-- Identifiers, decimal numeric literals, strings and escape sequences.
+- Identifiers, integer and decimal numeric tokenization, strings and escape sequences.
 - Operators, punctuation, comments and newline tokens.
 
 ### Expression frontend
@@ -35,13 +35,15 @@
 - Return validation inside and outside functions, including missing-return paths for typed functions.
 - Structured flow outcomes for fallthrough, return, break and continue.
 - Branch-sensitive flow for si/sino si/sino and loop flow for mientras.
-- Conservative constant evaluation for integer, boolean and string expressions with checked integer arithmetic.
+- Conservative constant evaluation for signed 64-bit integer, boolean and string expressions with checked integer arithmetic.
+- Numeric literal range validation, including support for the minimum signed 64-bit value and rejection of out-of-range positive values.
+- Explicit diagnostics for decimal literals until decimal types and operations are implemented.
 - Constant conditions select reachable flow while all branches are still semantically analyzed.
 - Sequential unreachable-statement diagnostics; unreachable code is analyzed in an isolated scope.
 
 ## Verification
 
-The branch contains 11 compiler-core tests, 11 program-frontend tests and 64 semantic tests (86 total). These are checked-in test counts, not a successful run. GitHub Actions validation is pending; do not report the suite as passing until the workflow completes.
+The branch contains 11 compiler-core tests, 11 program-frontend tests and 68 semantic tests (90 total). Run `51592882953` completed successfully for commit `86b2db65d2bdce3b0b9205f25ff841e111901fe3`: formatting, all tests, Linux release build and CLI smoke test passed; Android ARM64 cross-build and artifact upload passed. Native Termux execution was skipped because no self-hosted Termux ARM64 runner is configured.
 
 Required checks:
 - `cargo fmt --all -- --check`
@@ -54,7 +56,7 @@ Required checks:
 - General control-flow graph and full data-flow analysis.
 - for loops and pattern matching.
 - Arbitrary nested lexical scopes and complete scope resolution.
-- Boolean literals and the expanded numeric/type system.
+- Decimal literal semantic support and the expanded numeric/type system. Decimal tokens are currently rejected explicitly; integer literals are range-checked against signed 64-bit bounds.
 - Complete module loading and import resolution.
 - Rich type system, generics, structs, enums and traits.
 - Ownership, borrowing and lifetime analysis.
