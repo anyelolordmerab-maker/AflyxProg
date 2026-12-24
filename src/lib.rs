@@ -12,19 +12,17 @@ impl Span {
         Self { start, end }
     }
 }
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Diagnostic {
     pub message: String,
     pub span: Span,
 }
 pub mod program;
-
 pub mod cfg;
 pub mod semantic;
-
 pub mod dataflow;
 pub mod effects;
 pub mod hir;
 pub mod interval;
 pub mod symbols;
+pub mod mir;
