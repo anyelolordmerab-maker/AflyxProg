@@ -757,7 +757,8 @@ impl HirLowerer<'_> {
                     let then_branch = self.lower_block(&then_branch, &mut then_env, return_type);
                     let mut lowered_else_if = Vec::with_capacity(else_if_branches.len());
                     for (condition, branch) in else_if_branches {
-                        let condition = self.lower_expr(condition, environment, Some(HirType::Bool));
+                        let condition =
+                            self.lower_expr(condition, environment, Some(HirType::Bool));
                         self.compatible(
                             condition.ty,
                             HirType::Bool,
