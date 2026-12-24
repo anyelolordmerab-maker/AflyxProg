@@ -35,8 +35,8 @@
 - Return validation inside and outside functions, including missing-return paths for typed functions.
 - Structured flow outcomes for fallthrough, return, break and continue.
 - Branch-sensitive flow for si/sino si/sino and loop flow for mientras.
-- Conservative constant evaluation for signed 64-bit integer, boolean and string expressions with checked integer arithmetic.
-- Numeric literal range validation, including support for the minimum signed 64-bit value and rejection of out-of-range positive values.
+- Conservative constant evaluation for signed and unsigned 128-bit integers, booleans and strings; arithmetic uses checked operations and mixed signed/unsigned comparisons avoid lossy casts.
+- Numeric literal range validation for Entero8/16/32/64/128 and Natural, including signed minimum values and rejection of out-of-range magnitudes.
 - Explicit diagnostics for decimal literals until decimal types and operations are implemented.
 - Constant conditions select reachable flow while all branches are still semantically analyzed.
 - Sequential unreachable-statement diagnostics; unreachable code is analyzed in an isolated scope.
