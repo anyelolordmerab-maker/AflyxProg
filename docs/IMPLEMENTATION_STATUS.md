@@ -168,3 +168,14 @@ Estado: implementado; validación automatizada ejecutada en el entorno de desarr
 - Se incluyen pruebas de retorno completo, rutas incompletas, condición inválida y aislamiento de ámbitos.
 
 Límites: el análisis de flujo sigue siendo conservador y no constituye todavía un CFG; no evalúa condiciones constantes ni demuestra terminación de bucles.
+
+## Bloque 0.8 — Evaluación constante y flujo de control
+
+Implementado en el código:
+- Evaluador constante puro y conservador para enteros, booleanos y cadenas.
+- Operaciones aritméticas con `checked_*`; overflow y división/modulo por cero no producen constantes.
+- Flujo sensible a condiciones constantes en `si` y cadenas `sino si`.
+- Flujo de bucles constantes verdaderos/falsos, incluyendo retorno, ruptura y continuación.
+- Las ramas siguen analizándose para detectar errores aunque no sean ejecutables.
+
+Validación pendiente en el entorno local del proyecto.

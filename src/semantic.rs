@@ -375,40 +375,28 @@ fn analyze_statements(
                 else_branch,
                 ..
             } => {
-                let mut outcomes = Flow(0);
+                let mut possible = true;
+                let mut branch_flows = Flow(0);
 
-                let ty = analyze_expr(condition, functions, active_scope, diagnostics);
-                if ty != Type::Unknown && ty != Type::Bool {
-                    diagnostic(
-                        diagnostics,
-                        "La condición de 'si' debe ser de tipo Booleano",
-                        condition.span(),
-                    );
+                let mut conditions = Vec::with_capacity(else_if_branches.len() + 1);
+                conditions.push((condition, then_branch, "si"));
+                for (condition, branch) in else_if_branches {
+                    conditions.push((condition, branch, "sino si"));
                 }
 
-                let mut branch_scope = active_scope.clone();
-                outcomes = outcomes.union(analyze_statements(
-                    then_branch,
-                    functions,
-                    &mut branch_scope,
-                    expected_return,
-                    allow_return,
-                    loop_depth,
-                    diagnostics,
-                ));
-
-                for (branch_condition, branch) in else_if_branches {
+                for (branch_condition, branch, label) in conditions {
                     let ty = analyze_expr(branch_condition, functions, active_scope, diagnostics);
                     if ty != Type::Unknown && ty != Type::Bool {
                         diagnostic(
                             diagnostics,
-                            "La condición de 'sino si' debe ser de tipo Booleano",
+                            format!("La condición de '{label}' debe ser de tipo Booleano"),
                             branch_condition.span(),
                         );
                     }
 
+                    let constant = eval_constant(branch_condition);
                     let mut branch_scope = active_scope.clone();
-                    outcomes = outcomes.union(analyze_statements(
+                    let flow = analyze_statements(
                         branch,
                         functions,
                         &mut branch_scope,
@@ -416,12 +404,20 @@ fn analyze_statements(
                         allow_return,
                         loop_depth,
                         diagnostics,
-                    ));
+                    );
+
+                    if possible && constant != Some(ConstValue::Bool(false)) {
+                        branch_flows = branch_flows.union(flow);
+                    }
+
+                    if constant == Some(ConstValue::Bool(true)) {
+                        possible = false;
+                    }
                 }
 
                 if let Some(branch) = else_branch {
                     let mut branch_scope = active_scope.clone();
-                    outcomes.union(analyze_statements(
+                    let flow = analyze_statements(
                         branch,
                         functions,
                         &mut branch_scope,
@@ -429,9 +425,16 @@ fn analyze_statements(
                         allow_return,
                         loop_depth,
                         diagnostics,
-                    ))
+                    );
+                    if possible {
+                        branch_flows.union(flow)
+                    } else {
+                        branch_flows
+                    }
+                } else if possible {
+                    branch_flows.union(Flow::FALLS)
                 } else {
-                    outcomes.union(Flow::FALLS)
+                    branch_flows
                 }
             }
             Statement::While {
@@ -445,6 +448,7 @@ fn analyze_statements(
                         condition.span(),
                     );
                 }
+
                 let mut loop_scope = active_scope.clone();
                 let body_flow = analyze_statements(
                     body,
@@ -456,11 +460,25 @@ fn analyze_statements(
                     diagnostics,
                 );
 
-                // El bucle puede ejecutarse cero veces. Consume BREAKS y CONTINUES.
-                if body_flow.contains(Flow::RETURNS) {
-                    Flow::FALLS.union(Flow::RETURNS)
-                } else {
-                    Flow::FALLS
+                match eval_constant(condition) {
+                    Some(ConstValue::Bool(false)) => Flow::FALLS,
+                    Some(ConstValue::Bool(true)) => {
+                        let mut result = Flow(0);
+                        if body_flow.contains(Flow::RETURNS) {
+                            result = result.union(Flow::RETURNS);
+                        }
+                        if body_flow.contains(Flow::BREAKS) {
+                            result = result.union(Flow::FALLS);
+                        }
+                        result
+                    }
+                    _ => {
+                        if body_flow.contains(Flow::RETURNS) {
+                            Flow::FALLS.union(Flow::RETURNS)
+                        } else {
+                            Flow::FALLS
+                        }
+                    }
                 }
             }
         };
@@ -475,6 +493,69 @@ fn analyze_statements(
         outcomes.union(Flow::FALLS)
     } else {
         outcomes
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum ConstValue {
+    Int(i64),
+    Bool(bool),
+    String(String),
+}
+
+fn eval_constant(expr: &Expr) -> Option<ConstValue> {
+    match expr {
+        Expr::Number(value, _) => value.parse::<i64>().ok().map(ConstValue::Int),
+        Expr::String(value, _) => Some(ConstValue::String(value.clone())),
+        Expr::Name(..) | Expr::Call { .. } => None,
+        Expr::Unary {
+            operator, operand, ..
+        } => match (operator.as_str(), eval_constant(operand)?) {
+            ("-", ConstValue::Int(value)) => value.checked_neg().map(ConstValue::Int),
+            ("!", ConstValue::Bool(value)) => Some(ConstValue::Bool(!value)),
+            _ => None,
+        },
+        Expr::Binary {
+            left,
+            operator,
+            right,
+            ..
+        } => {
+            let left = eval_constant(left)?;
+            let right = eval_constant(right)?;
+            match (left, operator.as_str(), right) {
+                (ConstValue::Int(a), "+", ConstValue::Int(b)) => {
+                    a.checked_add(b).map(ConstValue::Int)
+                }
+                (ConstValue::Int(a), "-", ConstValue::Int(b)) => {
+                    a.checked_sub(b).map(ConstValue::Int)
+                }
+                (ConstValue::Int(a), "*", ConstValue::Int(b)) => {
+                    a.checked_mul(b).map(ConstValue::Int)
+                }
+                (ConstValue::Int(a), "/", ConstValue::Int(b)) => {
+                    a.checked_div(b).map(ConstValue::Int)
+                }
+                (ConstValue::Int(a), "%", ConstValue::Int(b)) => {
+                    a.checked_rem(b).map(ConstValue::Int)
+                }
+                (ConstValue::Int(a), "==", ConstValue::Int(b)) => Some(ConstValue::Bool(a == b)),
+                (ConstValue::Int(a), "!=", ConstValue::Int(b)) => Some(ConstValue::Bool(a != b)),
+                (ConstValue::Int(a), "<", ConstValue::Int(b)) => Some(ConstValue::Bool(a < b)),
+                (ConstValue::Int(a), "<=", ConstValue::Int(b)) => Some(ConstValue::Bool(a <= b)),
+                (ConstValue::Int(a), ">", ConstValue::Int(b)) => Some(ConstValue::Bool(a > b)),
+                (ConstValue::Int(a), ">=", ConstValue::Int(b)) => Some(ConstValue::Bool(a >= b)),
+                (ConstValue::Bool(a), "==", ConstValue::Bool(b)) => Some(ConstValue::Bool(a == b)),
+                (ConstValue::Bool(a), "!=", ConstValue::Bool(b)) => Some(ConstValue::Bool(a != b)),
+                (ConstValue::String(a), "==", ConstValue::String(b)) => {
+                    Some(ConstValue::Bool(a == b))
+                }
+                (ConstValue::String(a), "!=", ConstValue::String(b)) => {
+                    Some(ConstValue::Bool(a != b))
+                }
+                _ => None,
+            }
+        }
     }
 }
 

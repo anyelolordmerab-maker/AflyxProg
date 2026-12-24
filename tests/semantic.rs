@@ -485,3 +485,79 @@ principal:
         "{errors:?}"
     );
 }
+
+#[test]
+fn constant_true_if_without_else_guarantees_return() {
+    let errors = check("funcion f() -> Entero64:\n    si 1 < 2:\n        retornar 1\n");
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
+fn constant_false_if_requires_fallback_return() {
+    let errors = check("funcion f() -> Entero64:\n    si 1 > 2:\n        retornar 1\n");
+    assert!(
+        errors.iter().any(|e| e.contains("ruta sin retornar")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn constant_true_while_return_guarantees_return() {
+    let errors = check("funcion f() -> Entero64:\n    mientras 1 < 2:\n        retornar 1\n");
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
+fn constant_false_while_does_not_guarantee_return() {
+    let errors = check("funcion f() -> Entero64:\n    mientras 1 > 2:\n        retornar 1\n");
+    assert!(
+        errors.iter().any(|e| e.contains("ruta sin retornar")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn constant_true_while_with_break_can_fall_through() {
+    let errors = check("funcion f() -> Entero64:\n    mientras 1 < 2:\n        romper\n");
+    assert!(
+        errors.iter().any(|e| e.contains("ruta sin retornar")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn constant_true_while_without_exit_is_not_fallthrough() {
+    let errors = check("funcion f() -> Entero64:\n    mientras 1 < 2:\n        continuar\n");
+    assert!(
+        !errors.iter().any(|e| e.contains("ruta sin retornar")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn constant_if_selects_only_reachable_flow() {
+    let errors = check(
+        "funcion f() -> Entero64:\n    si 1 < 2:\n        retornar 1\n    sino:\n        let x = 2\n",
+    );
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
+fn constant_evaluation_overflow_is_conservative() {
+    let errors = check(
+        "funcion f() -> Entero64:\n    mientras 9223372036854775807 + 1 > 0:\n        retornar 1\n",
+    );
+    assert!(
+        errors.iter().any(|e| e.contains("ruta sin retornar")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn constant_evaluation_division_by_zero_is_conservative() {
+    let errors = check("funcion f() -> Entero64:\n    mientras 1 / 0 > 0:\n        retornar 1\n");
+    assert!(
+        errors.iter().any(|e| e.contains("ruta sin retornar")),
+        "{errors:?}"
+    );
+}
