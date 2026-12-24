@@ -204,8 +204,7 @@ impl Interval {
             return Self::top();
         }
 
-        let (Some(a), Some(b), Some(c), Some(d)) =
-            (self.lower, self.upper, rhs.lower, rhs.upper)
+        let (Some(a), Some(b), Some(c), Some(d)) = (self.lower, self.upper, rhs.lower, rhs.upper)
         else {
             return Self::top();
         };
