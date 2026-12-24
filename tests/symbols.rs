@@ -11,11 +11,16 @@ fn resolution(source: &str) -> aflyx::symbols::Resolution {
 
 #[test]
 fn parameters_and_locals_receive_distinct_stable_ids() {
-    let source = "funcion sumar(x: Entero64) -> Entero64:\n    let resultado = x\n    retornar resultado\n";
+    let source =
+        "funcion sumar(x: Entero64) -> Entero64:\n    let resultado = x\n    retornar resultado\n";
     let result = resolution(source);
     assert!(result.is_valid(), "{:#?}", result.diagnostics);
 
-    let parameter = result.symbols.iter().find(|symbol| symbol.name == "x").unwrap();
+    let parameter = result
+        .symbols
+        .iter()
+        .find(|symbol| symbol.name == "x")
+        .unwrap();
     let local = result
         .symbols
         .iter()
@@ -25,7 +30,10 @@ fn parameters_and_locals_receive_distinct_stable_ids() {
     assert_eq!(parameter.kind, SymbolKind::Parameter);
     assert_eq!(local.kind, SymbolKind::Local);
     assert_ne!(parameter.id, local.id);
-    assert_eq!(result.reference_at(source.find("x\n").unwrap()), Some(parameter.id));
+    assert_eq!(
+        result.reference_at(source.find("x\n").unwrap()),
+        Some(parameter.id)
+    );
     assert_eq!(
         result.reference_at(source.find("resultado\n").unwrap()),
         Some(local.id)
@@ -81,8 +89,18 @@ fn undefined_variables_and_functions_are_reported() {
     let source = "principal:\n    let valor = ausente\n    let salida = desconocida(valor)\n";
     let result = resolution(source);
     assert_eq!(result.diagnostics.len(), 2);
-    assert!(result.diagnostics.iter().any(|d| d.message.contains("Variable no definida 'ausente'")));
-    assert!(result.diagnostics.iter().any(|d| d.message.contains("Función no definida 'desconocida'")));
+    assert!(
+        result
+            .diagnostics
+            .iter()
+            .any(|d| d.message.contains("Variable no definida 'ausente'"))
+    );
+    assert!(
+        result
+            .diagnostics
+            .iter()
+            .any(|d| d.message.contains("Función no definida 'desconocida'"))
+    );
 }
 
 #[test]
@@ -107,7 +125,11 @@ fn assignment_target_resolves_to_existing_mutable_symbol() {
     let result = resolution(source);
     assert!(result.is_valid(), "{:#?}", result.diagnostics);
 
-    let symbol = result.symbols.iter().find(|s| s.name == "contador").unwrap();
+    let symbol = result
+        .symbols
+        .iter()
+        .find(|s| s.name == "contador")
+        .unwrap();
     let assignment_offset = source.rfind("contador =").unwrap();
     assert_eq!(result.reference_at(assignment_offset), Some(symbol.id));
 }
