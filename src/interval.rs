@@ -1513,12 +1513,13 @@ mod tests {
             .expect("resolved local");
         let analysis = analyze_program(&program, &resolution);
         assert!(
-            analysis.iter().flat_map(|function| &function.out_states).any(
-                |state| state
+            analysis
+                .iter()
+                .flat_map(|function| &function.out_states)
+                .any(|state| state
                     .as_ref()
                     .and_then(|environment| environment.get(&result_id))
-                    == Some(&Interval::top())
-            ),
+                    == Some(&Interval::top())),
             "possible overflow must become unknown, not bottom: {analysis:#?}"
         );
     }
