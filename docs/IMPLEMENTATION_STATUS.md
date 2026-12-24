@@ -68,10 +68,26 @@ Implementado en el compilador:
 
 Límite explícito: el AST actual no permite declarar variables sin inicializador; por tanto, el análisis de inicialización está preparado y probado sobre el lenguaje actual, pero los diagnósticos de lectura antes de inicialización requieren incorporar primero esa forma sintáctica. Los hechos actuales se identifican por nombre; la identidad léxica completa requiere resolver símbolos y ámbitos antes del HIR. El análisis actual cubre las estructuras AST que ya existen, pero no sustituye un verificador semántico de inicialización para declaraciones sin valor inicial.
 
+## Bloque 1.2 — Resolución léxica de símbolos
+
+**Estado: prototipo implementado en PR; pendiente de CI e integración con dataflow/semántica.**
+
+La rama de trabajo introduce `src/symbols.rs`:
+- IDs estables por declaración para funciones, parámetros y variables locales.
+- Tabla de ámbitos léxicos anidados y búsqueda desde el ámbito más interno.
+- Shadowing permitido entre ámbitos distintos; duplicados rechazados dentro del mismo ámbito.
+- Resolución de llamadas adelantadas y recursivas.
+- Diagnósticos para variables/funciones no definidas y reasignación de bindings inmutables.
+- Referencias y declaraciones indexadas por offsets de bytes.
+
+Ocho pruebas nuevas cubren identidad de parámetros/locales, shadowing, aislamiento de ámbitos, llamadas adelantadas, nombres desconocidos, inmutabilidad y asignación mutable.
+
+**Límite actual:** el resolver todavía no alimenta el checker semántico ni reemplaza las claves por nombre de `dataflow`. No declarar terminado el bloque hasta integrar SymbolId en los hechos de flujo, probar shadowing a través de CFG y ejecutar CI Linux + Android en el head exacto.
+
 ## Not implemented
 
 - Definite-initialization diagnostics (the current parser requires an initializer for every local declaration).
-- Symbol-identity-aware data flow across shadowed lexical scopes; the current analysis keys facts by identifier text.
+- Integration of stable symbol identities into data-flow facts and diagnostics; the current dataflow analysis still keys facts by identifier text.
 - for loops and pattern matching.
 - Arbitrary nested lexical scopes and complete scope resolution.
 - Decimal32/64/Decimal literal and arithmetic semantics; decimals remain explicitly rejected. Runtime arithmetic overflow checks await a runtime/code-generation backend.
