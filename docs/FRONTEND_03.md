@@ -8,7 +8,8 @@
 - Operators, punctuation, comments and newline tokens.
 - Layout processing with Indent and Dedent tokens.
 - Space-based indentation; tabs and inconsistent indentation are diagnosed.
-- Pratt expression parser with arithmetic, comparison and unary operators.
+- Pratt expression parser with arithmetic, comparison, logical `y`/`o` and unary operators.
+- Boolean literals `verdadero` and `falso`.
 - Function calls, nested calls, arguments and parenthesized expressions.
 - Expression spans adjusted to their absolute source positions.
 
@@ -41,8 +42,8 @@
 - `si`, `sino si`, `sino`, `mientras`, `romper` and `continuar` are implemented; `para` and `coincidir` are not.
 - Structured flow analysis covers current statements and constant conditions; there is no general CFG or full data-flow framework yet.
 - Branch and loop bodies use isolated scopes, but arbitrary nested lexical blocks and complete scope-resolution rules are not implemented.
-- Boolean literals are not implemented.
-- Current types are limited to Entero64, Cadena, Booleano and Unknown; Unknown remains an internal recovery type, not a final language feature.
+- Decimal literals are tokenized but rejected by semantic analysis until decimal types and operations are defined.
+- Current semantic types include Entero8/16/32/64/128, Natural (unsigned 128-bit), Cadena/Texto and Booleano; Unknown remains an internal recovery type, not a final language feature.
 - No structs, enums, traits, generics or ownership/borrow checking.
 - Module declaration syntax exists, but module loading and import resolution are not implemented.
 - No HIR, MIR, code generation or runtime.
