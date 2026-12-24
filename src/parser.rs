@@ -5,6 +5,7 @@ use crate::{Diagnostic, Span};
 pub enum Expr {
     Number(String, Span),
     String(String, Span),
+    Bool(bool, Span),
     Name(String, Span),
     Call {
         callee: Box<Expr>,
@@ -27,7 +28,7 @@ pub enum Expr {
 impl Expr {
     pub fn span(&self) -> Span {
         match self {
-            Self::Number(_, s) | Self::String(_, s) | Self::Name(_, s) => *s,
+            Self::Number(_, s) | Self::String(_, s) | Self::Name(_, s) | Self::Bool(_, s) => *s,
             Self::Call { span, .. } | Self::Unary { span, .. } | Self::Binary { span, .. } => *span,
         }
     }
@@ -37,7 +38,7 @@ impl Expr {
         }
 
         match self {
-            Self::Number(_, span) | Self::String(_, span) | Self::Name(_, span) => {
+            Self::Number(_, span) | Self::String(_, span) | Self::Name(_, span) | Self::Bool(_, span) => {
                 shift(span, offset);
             }
             Self::Call {
@@ -114,19 +115,23 @@ impl Parser {
 
     fn precedence(kind: &TokenKind) -> Option<u8> {
         match kind {
-            TokenKind::EqualEqual | TokenKind::BangEqual => Some(1),
+            TokenKind::Or => Some(1),
+            TokenKind::And => Some(2),
+            TokenKind::EqualEqual | TokenKind::BangEqual => Some(3),
             TokenKind::Less
             | TokenKind::LessEqual
             | TokenKind::Greater
-            | TokenKind::GreaterEqual => Some(2),
-            TokenKind::Plus | TokenKind::Minus => Some(3),
-            TokenKind::Star | TokenKind::Slash | TokenKind::Percent => Some(4),
+            | TokenKind::GreaterEqual => Some(4),
+            TokenKind::Plus | TokenKind::Minus => Some(5),
+            TokenKind::Star | TokenKind::Slash | TokenKind::Percent => Some(6),
             _ => None,
         }
     }
 
     fn operator(kind: &TokenKind) -> Option<&'static str> {
         Some(match kind {
+            TokenKind::Or => "o",
+            TokenKind::And => "y",
             TokenKind::EqualEqual => "==",
             TokenKind::BangEqual => "!=",
             TokenKind::Less => "<",
@@ -148,6 +153,8 @@ impl Parser {
         match token.kind {
             TokenKind::Number(value) => Some(Expr::Number(value, token.span)),
             TokenKind::String(value) => Some(Expr::String(value, token.span)),
+            TokenKind::True => Some(Expr::Bool(true, token.span)),
+            TokenKind::False => Some(Expr::Bool(false, token.span)),
             TokenKind::Identifier(value) => Some(Expr::Name(value, token.span)),
             TokenKind::Minus | TokenKind::Bang => {
                 let operator = if matches!(token.kind, TokenKind::Minus) {
@@ -155,7 +162,7 @@ impl Parser {
                 } else {
                     "!"
                 };
-                let operand = self.expression(5)?;
+                let operand = self.expression(7)?;
                 let span = Span::new(token.span.start, operand.span().end);
                 Some(Expr::Unary {
                     operator: operator.to_owned(),
