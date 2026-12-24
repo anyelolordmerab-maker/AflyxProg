@@ -6,17 +6,19 @@ use crate::{Diagnostic, Span};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Type {
-    Int64,
-    String,
-    Bool,
-    Unknown,
+    Int8, Int16, Int32, Int64, Int128, Natural, String, Bool, Unknown,
 }
 
 impl Type {
     fn from_name(name: &str) -> Option<Self> {
         match name {
+            "Entero8" => Some(Self::Int8),
+            "Entero16" => Some(Self::Int16),
+            "Entero32" => Some(Self::Int32),
             "Entero64" => Some(Self::Int64),
-            "Cadena" => Some(Self::String),
+            "Entero128" => Some(Self::Int128),
+            "Natural" => Some(Self::Natural),
+            "Cadena" | "Texto" => Some(Self::String),
             "Booleano" => Some(Self::Bool),
             _ => None,
         }
@@ -24,10 +26,31 @@ impl Type {
 
     fn name(self) -> &'static str {
         match self {
+            Self::Int8 => "Entero8",
+            Self::Int16 => "Entero16",
+            Self::Int32 => "Entero32",
             Self::Int64 => "Entero64",
+            Self::Int128 => "Entero128",
+            Self::Natural => "Natural",
             Self::String => "Cadena",
             Self::Bool => "Booleano",
             Self::Unknown => "desconocido",
+        }
+    }
+
+    fn is_integer(self) -> bool {
+        matches!(self, Self::Int8 | Self::Int16 | Self::Int32 | Self::Int64 | Self::Int128 | Self::Natural)
+    }
+
+    fn integer_range(self) -> Option<(i128, u128)> {
+        match self {
+            Self::Int8 => Some((i8::MIN as i128, i8::MAX as u128)),
+            Self::Int16 => Some((i16::MIN as i128, i16::MAX as u128)),
+            Self::Int32 => Some((i32::MIN as i128, i32::MAX as u128)),
+            Self::Int64 => Some((i64::MIN as i128, i64::MAX as u128)),
+            Self::Int128 => Some((i128::MIN, i128::MAX as u128)),
+            Self::Natural => Some((0, u128::MAX)),
+            _ => None,
         }
     }
 }
@@ -261,27 +284,23 @@ fn analyze_statements(
                 mutable,
                 span,
             } => {
-                let inferred = analyze_expr(value, functions, active_scope, diagnostics);
-                let ty = if let Some(type_name) = type_name {
-                    let declared = declared_type(type_name, *span, "variable local", diagnostics);
-                    if inferred != Type::Unknown
-                        && declared != Type::Unknown
-                        && inferred != declared
-                    {
-                        diagnostic(
-                            diagnostics,
-                            format!(
-                                "Tipo incompatible en declaración de '{name}': se declaró {}, se recibió {}",
-                                declared.name(),
-                                inferred.name()
-                            ),
-                            value.span(),
-                        );
-                    }
-                    declared
-                } else {
-                    inferred
-                };
+                let declared = type_name.as_ref().map(|type_name| {
+                    declared_type(type_name, *span, "variable local", diagnostics)
+                });
+                let inferred = analyze_expr_expected(
+                    value, functions, active_scope, diagnostics, declared,
+                );
+                let ty = declared.unwrap_or(inferred);
+                if inferred != Type::Unknown && ty != Type::Unknown && inferred != ty {
+                    diagnostic(
+                        diagnostics,
+                        format!(
+                            "Tipo incompatible en declaración de '{name}': se declaró {}, se recibió {}",
+                            ty.name(), inferred.name()
+                        ),
+                        value.span(),
+                    );
+                }
                 if active_scope.contains_key(name) {
                     diagnostic(diagnostics, format!("Variable duplicada '{name}'"), *span);
                 } else {
@@ -296,7 +315,10 @@ fn analyze_statements(
                 Flow::FALLS
             }
             Statement::Assign { name, value, span } => {
-                let actual = analyze_expr(value, functions, active_scope, diagnostics);
+                let expected = active_scope.get(name).map(|binding| binding.ty);
+                let actual = analyze_expr_expected(
+                    value, functions, active_scope, diagnostics, expected,
+                );
                 match active_scope.get(name) {
                     None => diagnostic(
                         diagnostics,
@@ -344,7 +366,9 @@ fn analyze_statements(
                         );
                     }
                     if let Some(value) = value {
-                        let actual = analyze_expr(value, functions, active_scope, diagnostics);
+                        let actual = analyze_expr_expected(
+                            value, functions, active_scope, diagnostics, expected_return,
+                        );
                         if let Some(expected) = expected_return {
                             if actual != Type::Unknown
                                 && expected != Type::Unknown
@@ -604,18 +628,37 @@ fn analyze_expr(
     scope: &HashMap<String, Binding>,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Type {
+    analyze_expr_expected(expr, functions, scope, diagnostics, None)
+}
+
+fn analyze_expr_expected(
+    expr: &Expr,
+    functions: &HashMap<String, FunctionInfo>,
+    scope: &HashMap<String, Binding>,
+    diagnostics: &mut Vec<Diagnostic>,
+    expected: Option<Type>,
+) -> Type {
     match expr {
         Expr::Number(value, span) => {
-            if value.parse::<i64>().is_ok() {
-                Type::Int64
-            } else {
-                let message = if value.contains('.') {
-                    format!("Los literales decimales aún no están soportados: '{value}'")
-                } else {
-                    format!("Literal entero fuera del rango de Entero64: '{value}'")
-                };
-                diagnostic(diagnostics, message, *span);
-                Type::Unknown
+            if value.contains('.') {
+                diagnostic(
+                    diagnostics,
+                    format!("Los literales decimales aún no están soportados: '{value}'"),
+                    *span,
+                );
+                return Type::Unknown;
+            }
+            let ty = expected.filter(|ty| ty.is_integer()).unwrap_or(Type::Int64);
+            match value.parse::<u128>() {
+                Ok(magnitude) if magnitude <= ty.integer_range().unwrap().1 => ty,
+                _ => {
+                    diagnostic(
+                        diagnostics,
+                        format!("Literal entero fuera del rango de {}: '{value}'", ty.name()),
+                        *span,
+                    );
+                    Type::Unknown
+                }
             }
         }
         Expr::String(..) => Type::String,
@@ -634,18 +677,34 @@ fn analyze_expr(
             operand,
             span,
         } => {
-            if operator == "-" {
-                if let Expr::Number(value, _) = operand.as_ref() {
-                    if value == "9223372036854775808" {
-                        return Type::Int64;
-                    }
-                }
-            }
-            let actual = analyze_expr(operand, functions, scope, diagnostics);
             let required = match operator.as_str() {
-                "-" => Type::Int64,
+                "-" => expected.filter(|ty| ty.is_integer()).unwrap_or(Type::Int64),
                 "!" => Type::Bool,
                 _ => Type::Unknown,
+            };
+            let actual = if operator == "-" {
+                if let Expr::Number(value, _) = operand.as_ref() {
+                    match value.parse::<u128>() {
+                        Ok(magnitude) => {
+                            let minimum = required.integer_range().map(|range| range.0);
+                            if minimum.is_some_and(|minimum| magnitude <= minimum.unsigned_abs()) {
+                                required
+                            } else {
+                                diagnostic(
+                                    diagnostics,
+                                    format!("Literal entero fuera del rango de {}: '-{value}'", required.name()),
+                                    *span,
+                                );
+                                Type::Unknown
+                            }
+                        }
+                        Err(_) => analyze_expr(operand, functions, scope, diagnostics),
+                    }
+                } else {
+                    analyze_expr_expected(operand, functions, scope, diagnostics, Some(required))
+                }
+            } else {
+                analyze_expr_expected(operand, functions, scope, diagnostics, Some(required))
             };
 
             if actual == Type::Unknown || required == Type::Unknown {
@@ -668,8 +727,8 @@ fn analyze_expr(
             right,
             span,
         } => {
-            let left_type = analyze_expr(left, functions, scope, diagnostics);
-            let right_type = analyze_expr(right, functions, scope, diagnostics);
+            let left_type = analyze_expr_expected(left, functions, scope, diagnostics, expected);
+            let right_type = analyze_expr_expected(right, functions, scope, diagnostics, expected);
 
             if left_type == Type::Unknown || right_type == Type::Unknown {
                 return Type::Unknown;
@@ -677,11 +736,11 @@ fn analyze_expr(
 
             match operator.as_str() {
                 "+" | "-" | "*" | "/" | "%" => {
-                    if left_type != Type::Int64 || right_type != Type::Int64 {
+                    if !left_type.is_integer() || left_type != right_type {
                         diagnostic(
                             diagnostics,
                             format!(
-                                "El operador '{operator}' requiere Entero64 en ambos operandos"
+                                "El operador '{operator}' requiere operandos enteros del mismo tipo"
                             ),
                             *span,
                         );
@@ -721,11 +780,11 @@ fn analyze_expr(
                     }
                 }
                 "<" | "<=" | ">" | ">=" => {
-                    if left_type != Type::Int64 || right_type != Type::Int64 {
+                    if !left_type.is_integer() || left_type != right_type {
                         diagnostic(
                             diagnostics,
                             format!(
-                                "La comparación '{operator}' requiere Entero64 en ambos operandos"
+                                "La comparación '{operator}' requiere operandos enteros del mismo tipo"
                             ),
                             *span,
                         );
@@ -743,11 +802,6 @@ fn analyze_expr(
             arguments,
             span,
         } => {
-            let argument_types: Vec<Type> = arguments
-                .iter()
-                .map(|argument| analyze_expr(argument, functions, scope, diagnostics))
-                .collect();
-
             if let Expr::Name(name, _) = callee.as_ref() {
                 match functions.get(name) {
                     Some(info) => {
@@ -762,24 +816,23 @@ fn analyze_expr(
                                 *span,
                             );
                         } else {
-                            for (index, (actual, expected)) in argument_types
-                                .iter()
-                                .zip(info.parameters.iter())
-                                .enumerate()
+                            for (index, (argument, expected_type)) in
+                                arguments.iter().zip(info.parameters.iter()).enumerate()
                             {
-                                if *actual != Type::Unknown
-                                    && *expected != Type::Unknown
-                                    && actual != expected
+                                let actual = analyze_expr_expected(
+                                    argument, functions, scope, diagnostics, Some(*expected_type),
+                                );
+                                if actual != Type::Unknown
+                                    && *expected_type != Type::Unknown
+                                    && actual != *expected_type
                                 {
                                     diagnostic(
                                         diagnostics,
                                         format!(
                                             "Argumento {} de '{name}': se esperaba {}, se recibió {}",
-                                            index + 1,
-                                            expected.name(),
-                                            actual.name()
+                                            index + 1, expected_type.name(), actual.name()
                                         ),
-                                        arguments[index].span(),
+                                        argument.span(),
                                     );
                                 }
                             }
