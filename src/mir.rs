@@ -444,10 +444,10 @@ mod tests {
         let b = MirType::Integer { bits: 32, signed: true };
         let p = function(vec![
             MirBlock { id: BlockId(0), parameters: vec![], instructions: vec![
-                MirInstruction { result: ValueId(0), ty: MirType::Bool, operation: MirOperation::Boolean(true) },
-                MirInstruction { result: ValueId(1), ty: b, operation: MirOperation::Integer(7) }],
+                MirInstruction { result: ValueId(0), ty: MirType::Bool, operation: MirOperation::Boolean(true) }],
                 terminator: MirTerminator::Branch { condition: ValueId(0), then_target: BlockId(1), then_arguments: vec![], else_target: BlockId(2), else_arguments: vec![] } },
-            MirBlock { id: BlockId(1), parameters: vec![], instructions: vec![], terminator: MirTerminator::Jump { target: BlockId(3), arguments: vec![] } },
+            MirBlock { id: BlockId(1), parameters: vec![], instructions: vec![
+                MirInstruction { result: ValueId(1), ty: b, operation: MirOperation::Integer(7) }], terminator: MirTerminator::Jump { target: BlockId(3), arguments: vec![] } },
             MirBlock { id: BlockId(2), parameters: vec![], instructions: vec![], terminator: MirTerminator::Jump { target: BlockId(3), arguments: vec![] } },
             MirBlock { id: BlockId(3), parameters: vec![], instructions: vec![MirInstruction { result: ValueId(2), ty: b, operation: MirOperation::Copy(ValueId(1)) }],
                 terminator: MirTerminator::Return(Some(ValueId(2))) }
