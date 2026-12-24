@@ -711,4 +711,3 @@ fn function_arguments_use_declared_integer_parameter_types() {
     );
     assert!(errors.is_empty(), "{errors:?}");
 }
-
