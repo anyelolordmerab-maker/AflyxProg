@@ -278,7 +278,7 @@ funcion iniciar(ruta: Texto) -> Texto necesita Fs falla IoError:
 
 ## Bloque 1.5 — Declaraciones sin inicializador e inicialización definida
 
-**Estado: implementado en la rama; pendiente de CI del commit integrado.**
+**Implementado y validado en GitHub Actions #227: Linux x86_64 y Android ARM64 Bionic.**
 
 - Añade `var nombre: Tipo` para declarar una variable mutable sin valor inicial.
 - `let` continúa exigiendo inicializador; una variable sin valor necesita tipo explícito.
@@ -291,3 +291,14 @@ funcion iniciar(ruta: Texto) -> Texto necesita Fs falla IoError:
 - Se añaden pruebas positivas y negativas para ramas, bucles, autolectura y shadowing.
 
 Límite: el análisis es conservador respecto a condiciones del CFG y no realiza todavía narrowing de estados por predicados. No equivale a ownership/borrow checking.
+
+## Validación integrada — GitHub Actions #227
+
+- Commit validado: `ac60f4e906081a67a3ffbf083e28668f5c767597`.
+- Linux x86_64: formato, 185 pruebas, build, smoke test y diff whitespace correctos.
+- Android ARM64: comprobación de compilación para `aarch64-linux-android` correcta.
+- El run valida el head exacto de la rama `feat/symbol-resolution-v2`; no se ha integrado todavía en `main`.
+
+## Próximo bloque — Contratos verificables (dirección Rattle)
+
+Diseñar e integrar `requiere` y `garantiza` en firmas de funciones, representar las condiciones en AST/HIR y generar obligaciones de verificación. La aceptación de sintaxis no contará como prueba: se exigirán diagnósticos para contratos incumplidos, pruebas de casos demostrables y checks runtime cuando el verificador no pueda demostrar una propiedad.
