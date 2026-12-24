@@ -5,7 +5,7 @@ readonly REPO_URL="https://github.com/anyelolordmerab-maker/AflyxProg"
 readonly RUNNER_ROOT="${AFLYX_RUNNER_ROOT:-$HOME/.local/opt/aflyx-github-runner}"
 readonly API_URL="https://api.github.com/repos/actions/runner/releases/latest"
 fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
-for cmd in curl python3 tar sha256sum; do command -v "$cmd" >/dev/null 2>&1 || fail "Falta '$cmd'."; done
+for cmd in curl python3 tar sha256sum ldd grep; do command -v "$cmd" >/dev/null 2>&1 || fail "Falta '$cmd'."; done
 [[ "$(uname -s)" == Linux ]] || fail "Se requiere Linux/Termux."
 [[ "$(uname -m)" == aarch64 ]] || fail "Se requiere aarch64; detectado: $(uname -m)."
 [[ -n "${PREFIX:-}" && -d "$PREFIX" ]] || fail "No se detectó PREFIX de Termux."
@@ -37,6 +37,11 @@ printf 'Descargando %s (%s)...\n' "$ASSET_NAME" "$RUNNER_VERSION"
 curl -fL --retry 3 "$ASSET_URL" -o "$tmp/runner.tar.gz"
 printf '%s  %s\n' "$ASSET_SHA256" "$tmp/runner.tar.gz" | sha256sum -c -
 tar -xzf "$tmp/runner.tar.gz" -C "$RUNNER_ROOT"
+ldd "$RUNNER_ROOT/bin/Runner.Listener" > "$tmp/runner-ldd.txt" 2>&1 || fail "No se pudo inspeccionar Runner.Listener."
+if grep -q "not found" "$tmp/runner-ldd.txt"; then
+  cat "$tmp/runner-ldd.txt" >&2
+  fail "Faltan bibliotecas compartidas del runner. Instala los paquetes Termux correspondientes y repite."
+fi
 printf '\nGenera un token en GitHub: Repository > Settings > Actions > Runners > New self-hosted runner > Linux > ARM64\n'
 printf 'Pega el token temporal aquí. No lo compartas en el chat.\n'
 IFS= read -r -s -p 'Registration token: ' RUNNER_TOKEN; printf '\n'
