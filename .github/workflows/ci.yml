@@ -1,0 +1,83 @@
+name: Aflyx CI
+
+on:
+  push:
+    branches: [main, "ci/**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      run_termux_device:
+        description: Run native tests on a configured self-hosted Termux ARM64 runner
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aflyx-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux x86_64 tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - name: Format
+        run: cargo fmt --all -- --check
+      - name: Tests
+        run: cargo test --offline
+      - name: Build
+        run: cargo build --release --offline
+      - name: Diff whitespace
+        run: git diff --check
+
+  android-aarch64:
+    name: Android ARM64 cross-build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: android-actions/setup-android@v3
+      - name: Install pinned Android NDK
+        run: sdkmanager "ndk;27.2.12479018"
+      - name: Configure Android linker
+        shell: bash
+        run: |
+          NDK="$ANDROID_SDK_ROOT/ndk/27.2.12479018"
+          TOOLCHAIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          test -x "$TOOLCHAIN/aarch64-linux-android24-clang"
+          echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$TOOLCHAIN/aarch64-linux-android24-clang" >> "$GITHUB_ENV"
+          echo "CC_aarch64_linux_android=$TOOLCHAIN/aarch64-linux-android24-clang" >> "$GITHUB_ENV"
+      - name: Check Android target
+        run: cargo check --target aarch64-linux-android --offline
+      - name: Build Android target
+        run: cargo build --release --target aarch64-linux-android --offline
+
+  termux-native:
+    name: Native Termux ARM64 tests
+    if: github.event_name == 'workflow_dispatch' && inputs.run_termux_device
+    runs-on: [self-hosted, linux, ARM64, termux]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify Termux environment
+        shell: bash
+        run: |
+          test "$(uname -m)" = "aarch64"
+          test -n "${PREFIX:-}"
+          command -v cargo
+          rustc --version
+          cargo --version
+      - name: Format and tests
+        run: |
+          cargo fmt --all -- --check
+          cargo test --offline
+          cargo build --release --offline
