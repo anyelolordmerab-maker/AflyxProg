@@ -68,7 +68,10 @@ fn main() {
     }
 
     let path = Path::new(&args[2]);
-    if path.extension().is_none_or(|extension| extension != "aflyx") {
+    if path
+        .extension()
+        .is_none_or(|extension| extension != "aflyx")
+    {
         fail(
             format!(
                 "Extensión no válida para '{}': se requiere .aflyx",
@@ -78,9 +81,8 @@ fn main() {
         );
     }
 
-    let source = fs::read_to_string(path).unwrap_or_else(|error| {
-        fail(format!("No se pudo leer '{}': {error}", path.display()), 1)
-    });
+    let source = fs::read_to_string(path)
+        .unwrap_or_else(|error| fail(format!("No se pudo leer '{}': {error}", path.display()), 1));
 
     match command {
         "expr" => {
