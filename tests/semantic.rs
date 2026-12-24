@@ -8,11 +8,12 @@ fn natural_constant_arithmetic_accepts_mixed_u128_representation() {
 
 #[test]
 fn natural_constant_arithmetic_rejects_mixed_u128_overflow() {
-    let errors = check(
-        "principal:\n    let x: Natural = 340282366920938463463374607431768211455 + 1\n",
-    );
+    let errors =
+        check("principal:\n    let x: Natural = 340282366920938463463374607431768211455 + 1\n");
     assert!(
-        errors.iter().any(|e| e.contains("Desbordamiento o división por cero")),
+        errors
+            .iter()
+            .any(|e| e.contains("Desbordamiento o división por cero")),
         "{errors:?}"
     );
 }
