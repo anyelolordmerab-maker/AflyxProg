@@ -96,6 +96,9 @@ jobs:
           "$EMULATOR" -version
           find "$ANDROID_SDK_ROOT/emulator/qemu" -maxdepth 2 -name qemu-system-aarch64 -type f -print
           echo no | avdmanager create avd --force --name aflyx-arm64 --package "system-images;android-35;google_apis;arm64-v8a"
+          # GitHub's macOS ARM64 runner does not expose a usable HVF accelerator.
+          # Android Emulator requires explicit opt-in before falling back to QEMU TCG.
+          export ANDROID_I_WANT_MY_TCG=yes
           "$EMULATOR" -avd aflyx-arm64 -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -accel off > "$RUNNER_TEMP/emulator.log" 2>&1 &
           emulator_pid=$!
           adb start-server
@@ -117,7 +120,7 @@ jobs:
             sleep 5
           done
           if [ "$booted" != true ]; then
-            echo "Android emulator did not boot within 10 minutes (software CPU emulation)."
+            echo "Android emulator did not boot within 10 minutes (QEMU TCG software emulation)."
             cat "$RUNNER_TEMP/emulator.log"
             exit 1
           fi
