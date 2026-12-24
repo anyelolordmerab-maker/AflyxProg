@@ -1,7 +1,7 @@
 use aflyx::{
-    cfg::{build_program, Terminator},
+    cfg::{Terminator, build_program},
     parser::parse_expression,
-    program::{parse_program, Statement},
+    program::{Statement, parse_program},
 };
 
 fn graph(source: &str) -> aflyx::cfg::ControlFlowGraph {
@@ -15,11 +15,14 @@ fn graph(source: &str) -> aflyx::cfg::ControlFlowGraph {
 fn successors(term: &Terminator) -> Vec<usize> {
     match term {
         Terminator::Jump(target) => vec![*target],
-        Terminator::Branch { then_block, else_block, .. } => vec![*then_block, *else_block],
-        Terminator::Open
-        | Terminator::Return(_)
-        | Terminator::Stop
-        | Terminator::Unreachable => Vec::new(),
+        Terminator::Branch {
+            then_block,
+            else_block,
+            ..
+        } => vec![*then_block, *else_block],
+        Terminator::Open | Terminator::Return(_) | Terminator::Stop | Terminator::Unreachable => {
+            Vec::new()
+        },
     }
 }
 
@@ -36,7 +39,10 @@ fn lowers_linear_body_to_entry_and_exit() {
 #[test]
 fn lowers_return_as_terminal_block() {
     let cfg = graph("funcion valor() -> Entero64:\n    retornar 7\n");
-    assert!(matches!(cfg.blocks[cfg.entry].terminator, Terminator::Return(Some(_))));
+    assert!(matches!(
+        cfg.blocks[cfg.entry].terminator,
+        Terminator::Return(Some(_))
+    ));
 }
 
 #[test]
@@ -44,14 +50,23 @@ fn lowers_if_else_to_branch_and_join() {
     let cfg = graph(
         "principal:\n    si verdadero:\n        let a = 1\n    sino:\n        let b = 2\n    let c = 3\n",
     );
-    let Terminator::Branch { then_block, else_block, .. } =
-        cfg.blocks[cfg.entry].terminator.clone()
+    let Terminator::Branch {
+        then_block,
+        else_block,
+        ..
+    } = cfg.blocks[cfg.entry].terminator.clone()
     else {
         panic!("entry must branch");
     };
     assert_ne!(then_block, else_block);
-    assert!(matches!(cfg.blocks[then_block].terminator.clone(), Terminator::Jump(_)));
-    assert!(matches!(cfg.blocks[else_block].terminator.clone(), Terminator::Jump(_)));
+    assert!(matches!(
+        cfg.blocks[then_block].terminator.clone(),
+        Terminator::Jump(_)
+    ));
+    assert!(matches!(
+        cfg.blocks[else_block].terminator.clone(),
+        Terminator::Jump(_)
+    ));
     assert_eq!(cfg.blocks.len(), 5);
 }
 
@@ -61,12 +76,18 @@ fn lowers_while_with_back_edge_and_exit() {
     let Terminator::Jump(condition) = cfg.blocks[cfg.entry].terminator else {
         panic!("entry must jump to loop condition");
     };
-    let Terminator::Branch { then_block, else_block, .. } =
-        cfg.blocks[condition].terminator.clone()
+    let Terminator::Branch {
+        then_block,
+        else_block,
+        ..
+    } = cfg.blocks[condition].terminator.clone()
     else {
         panic!("loop condition must branch");
     };
-    assert_eq!(cfg.blocks[then_block].terminator, Terminator::Jump(condition));
+    assert_eq!(
+        cfg.blocks[then_block].terminator,
+        Terminator::Jump(condition)
+    );
     assert_eq!(else_block, 4);
 }
 
@@ -78,18 +99,30 @@ fn lowers_break_and_continue_to_their_loop_targets() {
     let Terminator::Jump(condition) = cfg.blocks[cfg.entry].terminator else {
         panic!();
     };
-    let Terminator::Branch { then_block, else_block: loop_exit, .. } =
-        cfg.blocks[condition].terminator
+    let Terminator::Branch {
+        then_block,
+        else_block: loop_exit,
+        ..
+    } = cfg.blocks[condition].terminator
     else {
         panic!();
     };
-    let Terminator::Branch { then_block: break_block, else_block: continue_block, .. } =
-        cfg.blocks[then_block].terminator.clone()
+    let Terminator::Branch {
+        then_block: break_block,
+        else_block: continue_block,
+        ..
+    } = cfg.blocks[then_block].terminator.clone()
     else {
         panic!();
     };
-    assert_eq!(cfg.blocks[break_block].terminator, Terminator::Jump(loop_exit));
-    assert_eq!(cfg.blocks[continue_block].terminator, Terminator::Jump(condition));
+    assert_eq!(
+        cfg.blocks[break_block].terminator,
+        Terminator::Jump(loop_exit)
+    );
+    assert_eq!(
+        cfg.blocks[continue_block].terminator,
+        Terminator::Jump(condition)
+    );
 }
 
 #[test]
@@ -100,7 +133,11 @@ fn every_block_has_a_final_terminator_and_valid_successors() {
     for block in &cfg.blocks {
         assert!(!matches!(block.terminator, Terminator::Open));
         for successor in successors(&block.terminator) {
-            assert!(successor < cfg.blocks.len(), "invalid edge {} -> {successor}", block.id);
+            assert!(
+                successor < cfg.blocks.len(),
+                "invalid edge {} -> {successor}",
+                block.id
+            );
         }
     }
 }
@@ -108,8 +145,14 @@ fn every_block_has_a_final_terminator_and_valid_successors() {
 #[test]
 fn preserves_source_statements_in_basic_blocks() {
     let cfg = graph("principal:\n    var contador = 0\n    contador = contador + 1\n");
-    assert!(matches!(cfg.blocks[cfg.entry].statements[0], Statement::Let { .. }));
-    assert!(matches!(cfg.blocks[cfg.entry].statements[1], Statement::Assign { .. }));
+    assert!(matches!(
+        cfg.blocks[cfg.entry].statements[0],
+        Statement::Let { .. }
+    ));
+    assert!(matches!(
+        cfg.blocks[cfg.entry].statements[1],
+        Statement::Assign { .. }
+    ));
 }
 
 #[test]
@@ -125,19 +168,34 @@ fn does_not_connect_fully_terminated_if_to_following_statement() {
         "funcion valor(x: Booleano) -> Entero64:\n    si x:\n        retornar 1\n    sino:\n        retornar 2\n    retornar 3\n",
     );
     let entry = &cfg.blocks[cfg.entry];
-    let Terminator::Branch { then_block, else_block, .. } = entry.terminator else {
+    let Terminator::Branch {
+        then_block,
+        else_block,
+        ..
+    } = entry.terminator
+    else {
         panic!("expected conditional");
     };
-    assert!(matches!(cfg.blocks[then_block].terminator.clone(), Terminator::Return(Some(_))));
-    assert!(matches!(cfg.blocks[else_block].terminator, Terminator::Return(Some(_))));
+    assert!(matches!(
+        cfg.blocks[then_block].terminator.clone(),
+        Terminator::Return(Some(_))
+    ));
+    assert!(matches!(
+        cfg.blocks[else_block].terminator,
+        Terminator::Return(Some(_))
+    ));
     assert!(matches!(cfg.blocks[cfg.exit].terminator, Terminator::Stop));
-    assert!(cfg.blocks.iter().any(|b| matches!(b.terminator, Terminator::Unreachable)));
+    assert!(
+        cfg.blocks
+            .iter()
+            .any(|b| matches!(b.terminator, Terminator::Unreachable))
+    );
 }
 
 #[test]
 fn nested_loops_use_the_innermost_break_and_continue_targets() {
     let cfg = graph(
-        "principal:\\n    mientras verdadero:\\n        mientras falso:\\n            si verdadero:\\n                romper\\n            sino:\\n                continuar\\n",
+        "principal:\n    mientras verdadero:\\n        mientras falso:\\n            si verdadero:\\n                romper\\n            sino:\\n                continuar\\n",
     );
     let outer_condition = match cfg.blocks[cfg.entry].terminator {
         Terminator::Jump(target) => target,
@@ -160,10 +218,17 @@ fn nested_loops_use_the_innermost_break_and_continue_targets() {
         _ => unreachable!(),
     };
     let (break_block, continue_block) = match cfg.blocks[inner_body].terminator {
-        Terminator::Branch { then_block, else_block, .. } => (then_block, else_block),
+        Terminator::Branch {
+            then_block,
+            else_block,
+            ..
+        } => (then_block, else_block),
         ref other => panic!("expected if branch, got {other:?}"),
     };
-    assert_eq!(cfg.blocks[break_block].terminator, Terminator::Jump(inner_exit));
+    assert_eq!(
+        cfg.blocks[break_block].terminator,
+        Terminator::Jump(inner_exit)
+    );
     assert_eq!(
         cfg.blocks[continue_block].terminator,
         Terminator::Jump(inner_condition)

@@ -219,12 +219,7 @@ impl Builder {
         then_reaches_join || else_reaches_join
     }
 
-    fn lower_while(
-        &mut self,
-        current: BlockId,
-        condition: &Expr,
-        body: &Block,
-    ) -> BlockId {
+    fn lower_while(&mut self, current: BlockId, condition: &Expr, body: &Block) -> BlockId {
         let condition_block = self.new_block();
         let body_entry = self.new_block();
         let exit = self.new_block();
@@ -243,8 +238,7 @@ impl Builder {
             break_to: exit,
             continue_to: condition_block,
         };
-        if let Some(tail) =
-            self.lower_statements(&body.statements, Some(body_entry), Some(targets))
+        if let Some(tail) = self.lower_statements(&body.statements, Some(body_entry), Some(targets))
         {
             self.terminate(tail, Terminator::Jump(condition_block));
         }
@@ -259,9 +253,7 @@ pub fn build_program(program: &Program) -> Vec<ControlFlowGraph> {
         .items
         .iter()
         .map(|item| match item {
-            Item::Function(Function { name, body, .. }) => {
-                Builder::new(name.clone()).lower(body)
-            }
+            Item::Function(Function { name, body, .. }) => Builder::new(name.clone()).lower(body),
             Item::Principal(body) => Builder::new("principal".to_owned()).lower(body),
         })
         .collect()
