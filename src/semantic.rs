@@ -785,6 +785,33 @@ mod constant_evaluation_tests {
         );
         assert_eq!(eval_constant(&expr), Some(ConstValue::Bool(true)));
     }
+
+    #[test]
+    fn logical_and_short_circuits_false_left_operand() {
+        let expr = binary(
+            Expr::Bool(false, Span::new(0, 0)),
+            "y",
+            binary(number("1"), "/", number("0")),
+        );
+        assert_eq!(eval_constant(&expr), Some(ConstValue::Bool(false)));
+    }
+
+    #[test]
+    fn logical_or_short_circuits_true_left_operand() {
+        let expr = binary(
+            Expr::Bool(true, Span::new(0, 0)),
+            "o",
+            binary(number("1"), "/", number("0")),
+        );
+        assert_eq!(eval_constant(&expr), Some(ConstValue::Bool(true)));
+    }
+
+    #[test]
+    fn unary_boolean_not_evaluates_constant_values() {
+        let expr = unary("!", Expr::Bool(false, Span::new(0, 0)));
+        assert_eq!(eval_constant(&expr), Some(ConstValue::Bool(true)));
+    }
+}
 }
 
 fn analyze_expr(
