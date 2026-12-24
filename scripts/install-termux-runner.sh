@@ -2,16 +2,16 @@
 set -Eeuo pipefail
 umask 077
 readonly REPO_URL="https://github.com/anyelolordmerab-maker/AflyxProg"
-readonly RUNNER_ROOT="\${AFLYX_RUNNER_ROOT:-$HOME/.local/opt/aflyx-github-runner}"
+readonly RUNNER_ROOT="${AFLYX_RUNNER_ROOT:-$HOME/.local/opt/aflyx-github-runner}"
 readonly API_URL="https://api.github.com/repos/actions/runner/releases/latest"
 fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 for cmd in curl python3 tar sha256sum; do command -v "$cmd" >/dev/null 2>&1 || fail "Falta '$cmd'."; done
 [[ "$(uname -s)" == Linux ]] || fail "Se requiere Linux/Termux."
 [[ "$(uname -m)" == aarch64 ]] || fail "Se requiere aarch64; detectado: $(uname -m)."
-[[ -n "\${PREFIX:-}" && -d "$PREFIX" ]] || fail "No se detectó PREFIX de Termux."
+[[ -n "${PREFIX:-}" && -d "$PREFIX" ]] || fail "No se detectó PREFIX de Termux."
 libc="$(getconf GNU_LIBC_VERSION 2>/dev/null || true)"
-[[ "$libc" == glibc\ * ]] || fail "Se requiere Termux con glibc; detectado: \${libc:-ninguno}."
-version="\${libc#glibc }"; major="\${version%%.*}"; rest="\${version#*.}"; minor="\${rest%%.*}"
+[[ "$libc" == glibc\ * ]] || fail "Se requiere Termux con glibc; detectado: ${libc:-ninguno}."
+version="${libc#glibc }"; major="${version%%.*}"; rest="${version#*.}"; minor="${rest%%.*}"
 (( major > 2 || (major == 2 && minor >= 28) )) || fail "Se requiere glibc >= 2.28; detectado: $libc."
 [[ ! -f "$RUNNER_ROOT/.runner" ]] || fail "Ya existe un runner configurado en $RUNNER_ROOT."
 mkdir -p "$RUNNER_ROOT"; chmod 700 "$RUNNER_ROOT"
@@ -41,10 +41,10 @@ printf '\nGenera un token en GitHub: Repository > Settings > Actions > Runners >
 printf 'Pega el token temporal aquí. No lo compartas en el chat.\n'
 IFS= read -r -s -p 'Registration token: ' RUNNER_TOKEN; printf '\n'
 [[ -n "$RUNNER_TOKEN" ]] || fail "Token vacío."
-RUNNER_NAME="\${AFLYX_RUNNER_NAME:-termux-$(hostname 2>/dev/null || printf android)-arm64}"
+RUNNER_NAME="${AFLYX_RUNNER_NAME:-termux-$(hostname 2>/dev/null || printf android)-arm64}"
 set +x
 "$RUNNER_ROOT/config.sh" --url "$REPO_URL" --token "$RUNNER_TOKEN" --name "$RUNNER_NAME" --labels termux --work _work --unattended
 unset RUNNER_TOKEN
 chmod 600 "$RUNNER_ROOT/.credentials" "$RUNNER_ROOT/.credentials_rsaparams" 2>/dev/null || true
 printf '\nRunner configurado: %s\nVersión: %s\n' "$RUNNER_ROOT" "$RUNNER_VERSION"
-printf 'Inícialo con: bash "%s/start.sh"\n' "$RUNNER_ROOT"
+printf 'Inícialo con: bash "$HOME/AflyxProg/scripts/start-termux-runner.sh"\n' "$RUNNER_ROOT"
