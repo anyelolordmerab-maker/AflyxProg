@@ -668,11 +668,21 @@ pub fn check_definite_initialization(program: &Program) -> Vec<Diagnostic> {
                     }
                     Statement::Return { value, .. } => {
                         if let Some(value) = value {
-                            check_expression_reads(value, &resolution, &initialized, &mut diagnostics);
+                            check_expression_reads(
+                                value,
+                                &resolution,
+                                &initialized,
+                                &mut diagnostics,
+                            );
                         }
                     }
                     Statement::If { condition, .. } | Statement::While { condition, .. } => {
-                        check_expression_reads(condition, &resolution, &initialized, &mut diagnostics);
+                        check_expression_reads(
+                            condition,
+                            &resolution,
+                            &initialized,
+                            &mut diagnostics,
+                        );
                     }
                     Statement::Break { .. } | Statement::Continue { .. } => {}
                 }
