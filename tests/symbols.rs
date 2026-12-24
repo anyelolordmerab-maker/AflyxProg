@@ -29,8 +29,14 @@ fn parameters_and_locals_receive_distinct_stable_ids() {
     assert_eq!(parameter.kind, SymbolKind::Parameter);
     assert_eq!(local.kind, SymbolKind::Local);
     assert_ne!(parameter.id, local.id);
-    assert_eq!(result.reference_at(source.find("x\n").unwrap()), Some(parameter.id));
-    assert_eq!(result.reference_at(source.find("y\n").unwrap()), Some(local.id));
+    assert_eq!(
+        result.reference_at(source.find("x\n").unwrap()),
+        Some(parameter.id)
+    );
+    assert_eq!(
+        result.reference_at(source.find("y\n").unwrap()),
+        Some(local.id)
+    );
 }
 
 #[test]
@@ -50,7 +56,7 @@ fn shadowed_names_resolve_to_the_nearest_lexical_scope() {
     let references: Vec<_> = source
         .match_indices("mostrar(valor)")
         .map(|(offset, _)| {
-            let value_offset = offset + "decir(".len();
+            let value_offset = offset + "mostrar(".len();
             result.reference_at(value_offset).unwrap()
         })
         .collect();
@@ -85,8 +91,14 @@ fn undefined_variables_and_functions_are_reported() {
     let source = "principal:\n    let valor = ausente\n    desconocida(valor)\n";
     let result = resolution(source);
     assert_eq!(result.diagnostics.len(), 2);
-    assert!(result.diagnostics.iter().any(|d| d.message.contains("Variable no definida 'ausente'")));
-    assert!(result.diagnostics.iter().any(|d| d.message.contains("Función no definida 'desconocida'")));
+    assert!(result
+        .diagnostics
+        .iter()
+        .any(|d| d.message.contains("Variable no definida 'ausente'")));
+    assert!(result
+        .diagnostics
+        .iter()
+        .any(|d| d.message.contains("Función no definida 'desconocida'")));
 }
 
 #[test]
