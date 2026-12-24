@@ -92,9 +92,14 @@ jobs:
       - name: Create and boot ARM64 Android emulator
         shell: bash
         run: |
-          echo no | avdmanager create avd --force --name aflyx-arm64 --package "system-images;android-35;google_apis;arm64-v8a" --device pixel_2
-          emulator -avd aflyx-arm64 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -accel auto > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          EMULATOR="$ANDROID_SDK_ROOT/emulator/emulator"
+          test -x "$EMULATOR"
+          "$EMULATOR" -version
+          find "$ANDROID_SDK_ROOT/emulator/qemu" -maxdepth 2 -name qemu-system-aarch64 -type f -print
+          echo no | avdmanager create avd --force --name aflyx-arm64 --package "system-images;android-35;google_apis;arm64-v8a"
+          "$EMULATOR" -avd aflyx-arm64 -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -accel auto > "$RUNNER_TEMP/emulator.log" 2>&1 &
           emulator_pid=$!
+          adb start-server
           booted=false
           for attempt in $(seq 1 120); do
             if ! kill -0 "$emulator_pid" 2>/dev/null; then
@@ -102,9 +107,13 @@ jobs:
               cat "$RUNNER_TEMP/emulator.log"
               exit 1
             fi
-            if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then
-              booted=true
-              break
+            adb devices > "$RUNNER_TEMP/adb-devices.txt" || true
+            if grep -F "emulator-5554	device" "$RUNNER_TEMP/adb-devices.txt" > /dev/null; then
+              boot_property="$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+              if [ "$boot_property" = "1" ]; then
+                booted=true
+                break
+              fi
             fi
             sleep 5
           done
