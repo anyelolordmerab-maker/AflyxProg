@@ -24,7 +24,7 @@
 - Principal block and indented statement blocks.
 - let and var declarations, optional explicit local type annotations, and variable assignment.
 - retornar, si/sino si/sino, mientras, romper and continuar statements.
-- CLI commands: check and expr.
+- CLI commands: `--help`, `--version`, `check` and `expr`; `.aflyx` extension is enforced for source files.
 
 ### Semantic analysis
 - Function signatures collected before body analysis; calls validate names, arity and argument types.
@@ -43,7 +43,7 @@
 
 ## Verification
 
-The current branch adds three semantic tests and one frontend test for explicit local type annotations. The previous 90-test CI result applies only to its recorded commit, not to this newer implementation. Current validation is pending; do not treat it as passing until the latest workflow completes.
+The branch adds regression coverage for explicit local type annotations and seven end-to-end CLI cases (help, version, valid input, semantic failure, extension validation, missing files and invalid arguments). The latest validation must complete against the exact branch head; earlier successful runs do not validate later commits.
 
 Required checks:
 - `cargo fmt --all -- --check`
