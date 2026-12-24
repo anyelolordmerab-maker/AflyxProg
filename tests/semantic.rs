@@ -553,7 +553,7 @@ fn constant_if_selects_only_reachable_flow() {
 #[test]
 fn constant_evaluation_overflow_is_conservative() {
     let errors = check(
-        "funcion f() -> Entero64:\n    mientras 9223372036854775807 + 1 > 0:\n        retornar 1\n",
+        "funcion f() -> Entero128:\n    mientras 170141183460469231731687303715884105727 + 1 > 0:\n        retornar 1\n",
     );
     assert!(
         errors.iter().any(|e| e.contains("ruta sin retornar")),
