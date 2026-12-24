@@ -604,3 +604,21 @@ fn rejects_positive_magnitude_above_i64_max() {
         "{errors:?}"
     );
 }
+
+#[test]
+fn accepts_matching_explicit_local_type() {
+    let errors = check("principal:\n    let total: Entero64 = 42\n    var activo: Booleano = verdadero\n");
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
+fn rejects_mismatched_explicit_local_type() {
+    let errors = check("principal:\n    let total: Entero64 = verdadero\n");
+    assert!(errors.iter().any(|e| e.contains("Tipo incompatible en declaración")));
+}
+
+#[test]
+fn rejects_unknown_explicit_local_type() {
+    let errors = check("principal:\n    let total: Entero128 = 42\n");
+    assert!(errors.iter().any(|e| e.contains("Tipo no reconocido 'Entero128'")));
+}
