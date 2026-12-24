@@ -235,16 +235,26 @@ fn nested_loops_use_the_innermost_break_and_continue_targets() {
 
 #[test]
 fn computes_predecessors_and_successors_for_a_diamond() {
-    let cfg = graph("principal:\n    si verdadero:\n        let a = 1\n    sino:\n        let b = 2\n    let c = 3\n");
+    let cfg = graph(
+        "principal:\n    si verdadero:\n        let a = 1\n    sino:\n        let b = 2\n    let c = 3\n",
+    );
     let entry = cfg.entry;
-    let Terminator::Branch { then_block, else_block, .. } = cfg.blocks[entry].terminator else {
+    let Terminator::Branch {
+        then_block,
+        else_block,
+        ..
+    } = cfg.blocks[entry].terminator
+    else {
         panic!("expected entry branch");
     };
     let join = match cfg.blocks[then_block].terminator {
         Terminator::Jump(target) => target,
         _ => panic!("expected then edge to join"),
     };
-    assert_eq!(successors(&cfg.blocks[entry].terminator), vec![then_block, else_block]);
+    assert_eq!(
+        successors(&cfg.blocks[entry].terminator),
+        vec![then_block, else_block]
+    );
     let pred = cfg.predecessors();
     assert_eq!(pred[then_block], vec![entry]);
     assert_eq!(pred[else_block], vec![entry]);
@@ -254,7 +264,9 @@ fn computes_predecessors_and_successors_for_a_diamond() {
 
 #[test]
 fn computes_reachability_and_excludes_exit_after_full_return() {
-    let cfg = graph("funcion valor(x: Booleano) -> Entero64:\n    si x:\n        retornar 1\n    sino:\n        retornar 2\n");
+    let cfg = graph(
+        "funcion valor(x: Booleano) -> Entero64:\n    si x:\n        retornar 1\n    sino:\n        retornar 2\n",
+    );
     let reachable = cfg.reachable_blocks();
     assert!(reachable[cfg.entry]);
     assert!(reachable.iter().any(|value| !value));
@@ -265,7 +277,12 @@ fn computes_reachability_and_excludes_exit_after_full_return() {
 fn computes_dominators_for_a_diamond() {
     let cfg = graph("principal:\n    si verdadero:\n        let a = 1\n    sino:\n        let b = 2\n    let c = 3\n");
     let dom = cfg.dominators();
-    let Terminator::Branch { then_block, else_block, .. } = cfg.blocks[cfg.entry].terminator else {
+    let Terminator::Branch {
+        then_block,
+        else_block,
+        ..
+    } = cfg.blocks[cfg.entry].terminator
+    else {
         panic!("expected branch");
     };
     let join = match cfg.blocks[then_block].terminator {
@@ -302,7 +319,8 @@ fn validates_cfg_and_reports_invalid_edges_and_open_blocks() {
     cfg.blocks[cfg.exit].terminator = Terminator::Open;
     let errors = cfg.validate().unwrap_err();
     assert!(errors.contains(&CfgValidationError::InvalidSuccessor {
-        from: cfg.entry, to: usize::MAX
+        from: cfg.entry,
+        to: usize::MAX
     }));
     assert!(errors.contains(&CfgValidationError::OpenTerminator(cfg.exit)));
 }

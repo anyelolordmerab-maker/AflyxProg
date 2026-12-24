@@ -42,7 +42,11 @@ impl Terminator {
     pub fn successors(&self) -> Vec<BlockId> {
         match self {
             Self::Jump(target) => vec![*target],
-            Self::Branch { then_block, else_block, .. } => vec![*then_block, *else_block],
+            Self::Branch {
+                then_block,
+                else_block,
+                ..
+            } => vec![*then_block, *else_block],
             Self::Open | Self::Return(_) | Self::Stop | Self::Unreachable => Vec::new(),
         }
     }
@@ -75,7 +79,9 @@ impl ControlFlowGraph {
     /// Marks all blocks reachable from entry.
     pub fn reachable_blocks(&self) -> Vec<bool> {
         let mut reachable = vec![false; self.blocks.len()];
-        if self.entry >= self.blocks.len() { return reachable; }
+        if self.entry >= self.blocks.len() {
+            return reachable;
+        }
         let mut pending = VecDeque::from([self.entry]);
         reachable[self.entry] = true;
         while let Some(id) = pending.pop_front() {
@@ -110,9 +116,14 @@ impl ControlFlowGraph {
         loop {
             let mut changed = false;
             for block in 0..count {
-                if !reachable[block] || block == self.entry { continue; }
-                let incoming: Vec<_> = predecessors[block].iter().copied()
-                    .filter(|pred| *pred < count && reachable[*pred]).collect();
+                if !reachable[block] || block == self.entry {
+                    continue;
+                }
+                let incoming: Vec<_> = predecessors[block]
+                    .iter()
+                    .copied()
+                    .filter(|pred| *pred < count && reachable[*pred])
+                    .collect();
                 let mut next = vec![false; count];
                 if let Some(first) = incoming.first() {
                     next.clone_from(&dom[*first]);
@@ -137,22 +148,36 @@ impl ControlFlowGraph {
     pub fn validate(&self) -> Result<(), Vec<CfgValidationError>> {
         let mut errors = Vec::new();
         let count = self.blocks.len();
-        if self.entry >= count { errors.push(CfgValidationError::InvalidEntry(self.entry)); }
-        if self.exit >= count { errors.push(CfgValidationError::InvalidExit(self.exit)); }
+        if self.entry >= count {
+            errors.push(CfgValidationError::InvalidEntry(self.entry));
+        }
+        if self.exit >= count {
+            errors.push(CfgValidationError::InvalidExit(self.exit));
+        }
         for (index, block) in self.blocks.iter().enumerate() {
             if block.id != index {
-                errors.push(CfgValidationError::BlockIdMismatch { index, actual: block.id });
+                errors.push(CfgValidationError::BlockIdMismatch {
+                    index,
+                    actual: block.id,
+                });
             }
             if matches!(block.terminator, Terminator::Open) {
                 errors.push(CfgValidationError::OpenTerminator(block.id));
             }
             for target in block.terminator.successors() {
                 if target >= count {
-                    errors.push(CfgValidationError::InvalidSuccessor { from: block.id, to: target });
+                    errors.push(CfgValidationError::InvalidSuccessor {
+                        from: block.id,
+                        to: target,
+                    });
                 }
             }
         }
-        if errors.is_empty() { Ok(()) } else { Err(errors) }
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(errors)
+        }
     }
 }
 
