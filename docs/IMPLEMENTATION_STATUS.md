@@ -45,7 +45,7 @@
 
 ## Verification
 
-The branch adds regression coverage for explicit local type annotations and seven end-to-end CLI cases (help, version, valid input, semantic failure, extension validation, missing files and invalid arguments). The latest validation must complete against the exact branch head; earlier successful runs do not validate later commits.
+The branch adds regression coverage for explicit local type annotations and seven end-to-end CLI cases (help, version, valid input, semantic failure, extension validation, missing files and invalid arguments). GitHub Actions #236 validó el SHA `ec7807a9b0e95d9765bd4835197ba779cf04db63`: formato, suite completa, build release, smoke CLI, artefacto Linux, diff whitespace y compilación cruzada Android ARM64/Bionic.
 
 Required checks:
 - `cargo fmt --all -- --check`
@@ -99,15 +99,27 @@ Ocho pruebas nuevas cubren identidad de parámetros/locales, shadowing, aislamie
 
 El run #232 ejecutó la suite completa, build release, smoke CLI y target Android correctamente en el commit anterior a la corrección de formato; falló únicamente el paso de formato. Los commits posteriores corrigen ese formato y endurecen el tratamiento de estados inalcanzables. No declarar el bloque validado hasta un run verde sobre el HEAD exacto.
 
+## Bloque 1.7 — HIR estructural tipada
+
+**Estado: implementada en `main`; pendiente de validación CI del commit integrado.**
+
+- Introduce una HIR independiente del AST superficial y del backend C.
+- Convierte expresiones y sentencias a nodos HIR con spans y `SymbolId` resueltos.
+- Conserva funciones, parámetros, locales, asignaciones, retornos, ramas, bucles y controles de bucle.
+- Introduce tipos HIR explícitos para unidad, booleano, enteros con ancho/signo, texto y desconocido.
+- Comprueba tipos de argumentos, operadores, asignaciones y retornos durante el lowering.
+- Incluye un verificador estructural que comprueba identidad/clase de símbolos, mutabilidad y referencias.
+- `Unknown` se conserva como desconocido; nunca se interpreta como prueba de compatibilidad.
+
+Límites: la HIR todavía conserva expresiones estructuradas; no es MIR, no introduce temporales SSA ni bloques de parámetros, y no genera C. Los tipos decimales, genéricos, colecciones y tipos algebraicos siguen pendientes.
+
 ## Not implemented
 
 - for loops and pattern matching.
-- Arbitrary nested lexical scopes and complete scope resolution.
-- Decimal32/64/Decimal literal and arithmetic semantics; decimals remain explicitly rejected. Runtime arithmetic overflow checks await a runtime/code-generation backend.
 - Complete module loading and import resolution.
 - Rich type system, generics, structs, enums and traits.
 - Ownership, borrowing and lifetime analysis.
-- HIR, MIR and control-flow graph.
+- MIR, SSA/value numbering and typed MIR verifier.
 - Code generation and executable backend.
 - Runtime, standard library and package manager.
 - UI-IR, UI runtime and platform renderers.
