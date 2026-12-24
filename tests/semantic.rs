@@ -246,7 +246,7 @@ fn rejects_if_without_else_as_complete_return() {
 #[test]
 fn rejects_if_else_when_one_branch_falls_through() {
     let errors = check(
-        "funcion signo(x: Entero64) -> Entero64:\n    si x > 0:\n        retornar 1\n    sino:\n        let y = 0\n",
+        "funcion signo(x: Entero64) -> Entero64:\n    si x > 0:\n        retornar 1\n    sino:\n        let resultado = 0\n",
     );
     assert!(errors.iter().any(|e| e.contains("ruta sin retornar")));
 }
@@ -442,7 +442,7 @@ funcion signo(x: Entero64) -> Entero64:
     si x > 0:
         retornar 1
     sino si x == 0:
-        let y = 0
+        let resultado = 0
     sino:
         retornar -1
         "#,
@@ -461,7 +461,7 @@ principal:
     si 1 < 2:
         let x = 1
     sino si 42:
-        let y = 2
+        let resultado = 2
         "#,
     );
     assert!(
