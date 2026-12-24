@@ -28,7 +28,7 @@
 
 ### Semantic analysis
 - Function signatures collected before body analysis; calls validate names, arity and argument types.
-- Basic type inference for Entero64, Cadena and Booleano, with explicit local annotations checked for compatibility; Unknown is used for recovery.
+- Integer types Entero8/16/32/64/128 and Natural (unsigned 128-bit), with contextual literal range checking and same-type integer arithmetic/comparisons; Cadena/Texto and Booleano.
 - Name resolution, duplicate declarations, unknown types and unknown names.
 - Arithmetic, comparison and unary operand validation.
 - let immutability and var reassignment type checks.
@@ -56,7 +56,7 @@ Required checks:
 - General control-flow graph and full data-flow analysis.
 - for loops and pattern matching.
 - Arbitrary nested lexical scopes and complete scope resolution.
-- Decimal literal semantic support and the expanded numeric/type system. Decimal tokens are currently rejected explicitly; integer literals are range-checked against signed 64-bit bounds.
+- Decimal32/64/Decimal literal and arithmetic semantics; decimals remain explicitly rejected. Runtime arithmetic overflow checks await a runtime/code-generation backend.
 - Complete module loading and import resolution.
 - Rich type system, generics, structs, enums and traits.
 - Ownership, borrowing and lifetime analysis.
