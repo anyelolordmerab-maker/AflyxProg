@@ -86,7 +86,7 @@ fn check_rejects_semantic_errors_with_nonzero_exit() {
 fn check_rejects_missing_transitive_effect_declaration() {
     let fixture = Fixture::new(
         "aflyx",
-        "funcion leer() -> Entero64 necesita Fs:\\n    retornar 1\\n\\nfuncion iniciar() -> Entero64:\\n    retornar leer()\\n\\nprincipal:\\n    let valor = iniciar()\\n",
+        "funcion leer() -> Entero64 necesita Fs:\n    retornar 1\n\nfuncion iniciar() -> Entero64:\n    retornar leer()\n\nprincipal:\n    let valor = iniciar()\n",
     );
     let path = fixture.path().to_str().expect("UTF-8 temp path");
     let output = run(&["check", path]);
