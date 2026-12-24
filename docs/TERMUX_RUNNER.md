@@ -34,7 +34,7 @@ Comprueba:
 5. El script descarga la última release oficial ARM64 y verifica el SHA-256 publicado por GitHub. Solicita el token temporal sin mostrarlo ni guardarlo en el repositorio.
 6. Inicia el runner:
 
-    tmux new -s aflyx-runner "$HOME/.local/opt/aflyx-github-runner/start.sh"
+    tmux new -s aflyx-runner bash "$HOME/AflyxProg/scripts/start-termux-runner.sh"
 
 Para volver a la sesión: tmux attach -t aflyx-runner. Para salir sin detenerlo: Ctrl-B y después D. Para detenerlo: vuelve a la sesión y pulsa Ctrl-C.
 
