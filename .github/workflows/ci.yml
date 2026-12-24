@@ -96,13 +96,11 @@ jobs:
           "$EMULATOR" -version
           find "$ANDROID_SDK_ROOT/emulator/qemu" -maxdepth 2 -name qemu-system-aarch64 -type f -print
           echo no | avdmanager create avd --force --name aflyx-arm64 --package "system-images;android-35;google_apis;arm64-v8a"
-          # GitHub's macOS ARM64 runner does not expose a usable HVF accelerator.
-          # Android Emulator requires explicit opt-in before falling back to QEMU TCG.
+          # GitHub macOS ARM64 runners do not expose usable HVF acceleration.
+          # Opt into the Android Emulator supported QEMU TCG fallback; do not
+          # pass -accel off, which disables the accelerator-selection fallback.
           export ANDROID_I_WANT_MY_TCG=yes
-          # GitHub macOS ARM runners do not expose HVF to nested QEMU.
-          # Explicitly opt into the emulator\x27s supported TCG software CPU mode.
-          export ANDROID_I_WANT_MY_TCG=yes
-          "$EMULATOR" -avd aflyx-arm64 -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim -no-metrics -gpu swiftshader_indirect -accel off > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          "$EMULATOR" -avd aflyx-arm64 -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim -no-metrics -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
           emulator_pid=$!
           adb start-server
           booted=false
