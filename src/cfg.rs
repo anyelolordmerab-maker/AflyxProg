@@ -1,3 +1,5 @@
+use std::collections::VecDeque;
+
 use crate::parser::Expr;
 use crate::program::{Block, Function, Item, Program, Statement};
 
@@ -33,6 +35,125 @@ pub enum Terminator {
     Return(Option<Expr>),
     Stop,
     Unreachable,
+}
+
+impl Terminator {
+    /// Returns outgoing edges in execution order.
+    pub fn successors(&self) -> Vec<BlockId> {
+        match self {
+            Self::Jump(target) => vec![*target],
+            Self::Branch { then_block, else_block, .. } => vec![*then_block, *else_block],
+            Self::Open | Self::Return(_) | Self::Stop | Self::Unreachable => Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CfgValidationError {
+    InvalidEntry(BlockId),
+    InvalidExit(BlockId),
+    BlockIdMismatch { index: usize, actual: BlockId },
+    OpenTerminator(BlockId),
+    InvalidSuccessor { from: BlockId, to: BlockId },
+}
+
+impl ControlFlowGraph {
+    /// Builds the predecessor list for every block. Invalid edges are ignored;
+    /// use validate() to report them.
+    pub fn predecessors(&self) -> Vec<Vec<BlockId>> {
+        let mut result = vec![Vec::new(); self.blocks.len()];
+        for block in &self.blocks {
+            for target in block.terminator.successors() {
+                if let Some(incoming) = result.get_mut(target) {
+                    incoming.push(block.id);
+                }
+            }
+        }
+        result
+    }
+
+    /// Marks all blocks reachable from entry.
+    pub fn reachable_blocks(&self) -> Vec<bool> {
+        let mut reachable = vec![false; self.blocks.len()];
+        if self.entry >= self.blocks.len() { return reachable; }
+        let mut pending = VecDeque::from([self.entry]);
+        reachable[self.entry] = true;
+        while let Some(id) = pending.pop_front() {
+            for target in self.blocks[id].terminator.successors() {
+                if target < reachable.len() && !reachable[target] {
+                    reachable[target] = true;
+                    pending.push_back(target);
+                }
+            }
+        }
+        reachable
+    }
+
+    /// result[b][d] is true when d dominates b. Unreachable blocks have no dominators.
+    pub fn dominators(&self) -> Vec<Vec<bool>> {
+        let count = self.blocks.len();
+        let reachable = self.reachable_blocks();
+        let predecessors = self.predecessors();
+        let mut dom = vec![vec![false; count]; count];
+        if self.entry >= count { return dom; }
+
+        for block in 0..count {
+            if reachable[block] {
+                if block == self.entry {
+                    dom[block][self.entry] = true;
+                } else {
+                    dom[block].clone_from(&reachable);
+                }
+            }
+        }
+
+        loop {
+            let mut changed = false;
+            for block in 0..count {
+                if !reachable[block] || block == self.entry { continue; }
+                let incoming: Vec<_> = predecessors[block].iter().copied()
+                    .filter(|pred| *pred < count && reachable[*pred]).collect();
+                let mut next = vec![false; count];
+                if let Some(first) = incoming.first() {
+                    next.clone_from(&dom[*first]);
+                    for pred in incoming.iter().skip(1) {
+                        for (slot, value) in next.iter_mut().zip(&dom[*pred]) {
+                            *slot &= *value;
+                        }
+                    }
+                }
+                next[block] = true;
+                if next != dom[block] {
+                    dom[block] = next;
+                    changed = true;
+                }
+            }
+            if !changed { break; }
+        }
+        dom
+    }
+
+    /// Checks IDs, finalized terminators and edge destinations.
+    pub fn validate(&self) -> Result<(), Vec<CfgValidationError>> {
+        let mut errors = Vec::new();
+        let count = self.blocks.len();
+        if self.entry >= count { errors.push(CfgValidationError::InvalidEntry(self.entry)); }
+        if self.exit >= count { errors.push(CfgValidationError::InvalidExit(self.exit)); }
+        for (index, block) in self.blocks.iter().enumerate() {
+            if block.id != index {
+                errors.push(CfgValidationError::BlockIdMismatch { index, actual: block.id });
+            }
+            if matches!(block.terminator, Terminator::Open) {
+                errors.push(CfgValidationError::OpenTerminator(block.id));
+            }
+            for target in block.terminator.successors() {
+                if target >= count {
+                    errors.push(CfgValidationError::InvalidSuccessor { from: block.id, to: target });
+                }
+            }
+        }
+        if errors.is_empty() { Ok(()) } else { Err(errors) }
+    }
 }
 
 #[derive(Debug, Clone, Copy)]

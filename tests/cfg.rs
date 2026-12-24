@@ -1,5 +1,5 @@
 use aflyx::{
-    cfg::{Terminator, build_program},
+    cfg::{CfgValidationError, Terminator, build_program},
     parser::parse_expression,
     program::{Statement, parse_program},
 };
@@ -13,17 +13,7 @@ fn graph(source: &str) -> aflyx::cfg::ControlFlowGraph {
 }
 
 fn successors(term: &Terminator) -> Vec<usize> {
-    match term {
-        Terminator::Jump(target) => vec![*target],
-        Terminator::Branch {
-            then_block,
-            else_block,
-            ..
-        } => vec![*then_block, *else_block],
-        Terminator::Open | Terminator::Return(_) | Terminator::Stop | Terminator::Unreachable => {
-            Vec::new()
-        }
-    }
+    term.successors()
 }
 
 #[test]
@@ -240,4 +230,79 @@ fn nested_loops_use_the_innermost_break_and_continue_targets() {
         cfg.blocks[continue_block].terminator,
         Terminator::Jump(inner_condition)
     );
+}
+
+
+#[test]
+fn computes_predecessors_and_successors_for_a_diamond() {
+    let cfg = graph("principal:\\n    si verdadero:\\n        let a = 1\\n    sino:\\n        let b = 2\\n    let c = 3\\n");
+    let entry = cfg.entry;
+    let Terminator::Branch { then_block, else_block, .. } = cfg.blocks[entry].terminator else {
+        panic!("expected entry branch");
+    };
+    let join = match cfg.blocks[then_block].terminator {
+        Terminator::Jump(target) => target,
+        _ => panic!("expected then edge to join"),
+    };
+    assert_eq!(successors(&cfg.blocks[entry].terminator), vec![then_block, else_block]);
+    let pred = cfg.predecessors();
+    assert_eq!(pred[then_block], vec![entry]);
+    assert_eq!(pred[else_block], vec![entry]);
+    assert_eq!(pred[join], vec![then_block, else_block]);
+    assert_eq!(pred[cfg.exit], vec![join]);
+}
+
+#[test]
+fn computes_reachability_and_excludes_exit_after_full_return() {
+    let cfg = graph("funcion valor(x: Booleano) -> Entero64:\\n    si x:\\n        retornar 1\\n    sino:\\n        retornar 2\\n");
+    let reachable = cfg.reachable_blocks();
+    assert!(reachable[cfg.entry]);
+    assert!(reachable.iter().any(|value| !value));
+    assert!(!reachable[cfg.exit]);
+}
+
+#[test]
+fn computes_dominators_for_a_diamond() {
+    let cfg = graph("principal:\\n    si verdadero:\\n        let a = 1\\n    sino:\\n        let b = 2\\n    let c = 3\\n");
+    let dom = cfg.dominators();
+    let Terminator::Branch { then_block, else_block, .. } = cfg.blocks[cfg.entry].terminator else {
+        panic!("expected branch");
+    };
+    let join = match cfg.blocks[then_block].terminator {
+        Terminator::Jump(target) => target,
+        _ => panic!("expected join"),
+    };
+    assert!(dom[then_block][cfg.entry]);
+    assert!(dom[else_block][cfg.entry]);
+    assert!(dom[join][cfg.entry] && dom[join][join]);
+    assert!(!dom[join][then_block] && !dom[join][else_block]);
+    assert!(dom[cfg.exit][join]);
+}
+
+#[test]
+fn computes_loop_dominators_with_back_edge() {
+    let cfg = graph("principal:\\n    mientras verdadero:\\n        continuar\\n");
+    let dom = cfg.dominators();
+    let condition = match cfg.blocks[cfg.entry].terminator {
+        Terminator::Jump(target) => target,
+        _ => panic!("expected entry jump"),
+    };
+    let body = match cfg.blocks[condition].terminator {
+        Terminator::Branch { then_block, .. } => then_block,
+        _ => panic!("expected loop branch"),
+    };
+    assert!(dom[condition][cfg.entry]);
+    assert!(dom[body][condition] && dom[body][body]);
+}
+
+#[test]
+fn validates_cfg_and_reports_invalid_edges_and_open_blocks() {
+    let mut cfg = graph("principal:\\n    retornar\\n");
+    cfg.blocks[cfg.entry].terminator = Terminator::Jump(usize::MAX);
+    cfg.blocks[cfg.exit].terminator = Terminator::Open;
+    let errors = cfg.validate().unwrap_err();
+    assert!(errors.contains(&CfgValidationError::InvalidSuccessor {
+        from: cfg.entry, to: usize::MAX
+    }));
+    assert!(errors.contains(&CfgValidationError::OpenTerminator(cfg.exit)));
 }

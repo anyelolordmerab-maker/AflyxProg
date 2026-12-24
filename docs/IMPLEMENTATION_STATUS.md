@@ -55,7 +55,7 @@ Required checks:
 
 ## Not implemented
 
-- General control-flow graph and full data-flow analysis.
+- Full data-flow analysis over the CFG (definite assignment, liveness and reaching definitions).
 - for loops and pattern matching.
 - Arbitrary nested lexical scopes and complete scope resolution.
 - Decimal32/64/Decimal literal and arithmetic semantics; decimals remain explicitly rejected. Runtime arithmetic overflow checks await a runtime/code-generation backend.
@@ -194,3 +194,15 @@ Límites:
 - El CFG conserva expresiones y sentencias AST; no es todavía HIR/MIR.
 - No hay lowering de llamadas, temporales, SSA, tipos de bloque ni backend.
 - La validación solo se considerará cerrada cuando CI ejecute formato, suite offline y build sobre el head exacto.
+
+
+## Bloque 1.0 — Análisis estructural del CFG
+
+Implementado:
+- Sucesores y predecesores de cada bloque.
+- Cálculo de bloques alcanzables desde la entrada.
+- Cálculo iterativo de dominadores mediante punto fijo.
+- Validación de IDs, terminadores finales y destinos de aristas.
+- Los bloques inalcanzables se conservan para diagnóstico y no contaminan dominadores.
+
+Siguiente: análisis de flujo de datos sobre CFG (inicialización definida, variables vivas y definiciones alcanzantes). Estas garantías aún no están implementadas.
