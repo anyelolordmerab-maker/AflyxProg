@@ -2,7 +2,7 @@ name: Aflyx CI
 
 on:
   push:
-    branches: [main, ci/linux-termux]
+    branches: [main, ci/linux-termux, work/semantic-unary-overflow]
   pull_request:
     branches: [main]
   workflow_dispatch:
