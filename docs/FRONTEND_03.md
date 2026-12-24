@@ -38,12 +38,11 @@
 
 ## Current limitations
 
-- No conditional statements (si/sino) or loops (mientras/para).
-- No branch-sensitive control-flow analysis or control-flow graph.
-- No nested lexical scopes within statements.
-- No break or continue.
-- No boolean literals yet.
-- Current types are limited to Entero64, Cadena, Booleano and Unknown.
+- `si`, `sino si`, `sino`, `mientras`, `romper` and `continuar` are implemented; `para` and `coincidir` are not.
+- Structured flow analysis covers current statements and constant conditions; there is no general CFG or full data-flow framework yet.
+- Branch and loop bodies use isolated scopes, but arbitrary nested lexical blocks and complete scope-resolution rules are not implemented.
+- Boolean literals are not implemented.
+- Current types are limited to Entero64, Cadena, Booleano and Unknown; Unknown remains an internal recovery type, not a final language feature.
 - No structs, enums, traits, generics or ownership/borrow checking.
 - Module declaration syntax exists, but module loading and import resolution are not implemented.
 - No HIR, MIR, code generation or runtime.
