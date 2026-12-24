@@ -16,28 +16,53 @@ pub struct Interval {
 
 impl Interval {
     pub const fn top() -> Self {
-        Self { lower: None, upper: None, bottom: false }
+        Self {
+            lower: None,
+            upper: None,
+            bottom: false,
+        }
     }
 
     pub const fn bottom() -> Self {
-        Self { lower: None, upper: None, bottom: true }
+        Self {
+            lower: None,
+            upper: None,
+            bottom: true,
+        }
     }
 
     pub const fn constant(value: i128) -> Self {
-        Self { lower: Some(value), upper: Some(value), bottom: false }
+        Self {
+            lower: Some(value),
+            upper: Some(value),
+            bottom: false,
+        }
     }
 
     pub fn new(lower: Option<i128>, upper: Option<i128>) -> Self {
         if matches!((lower, upper), (Some(low), Some(high)) if low > high) {
             Self::bottom()
         } else {
-            Self { lower, upper, bottom: false }
+            Self {
+                lower,
+                upper,
+                bottom: false,
+            }
         }
     }
 
-    pub const fn lower(self) -> Option<i128> { self.lower }
-    pub const fn upper(self) -> Option<i128> { self.upper }
-    pub const fn is_bottom(self) -> bool { self.bottom }
+    pub const fn lower(self) -> Option<i128> {
+        self.lower
+    }
+
+    pub const fn upper(self) -> Option<i128> {
+        self.upper
+    }
+
+    pub const fn is_bottom(self) -> bool {
+        self.bottom
+    }
+
     pub const fn is_top(self) -> bool {
         !self.bottom && self.lower.is_none() && self.upper.is_none()
     }
@@ -57,8 +82,13 @@ impl Interval {
 
     /// Least upper bound: the smallest interval containing both operands.
     pub fn join(self, other: Self) -> Self {
-        if self.bottom { return other; }
-        if other.bottom { return self; }
+        if self.bottom {
+            return other;
+        }
+        if other.bottom {
+            return self;
+        }
+
         Self::new(
             match (self.lower, other.lower) {
                 (Some(a), Some(b)) => Some(a.min(b)),
@@ -73,7 +103,10 @@ impl Interval {
 
     /// Greatest lower bound: the intersection of both intervals.
     pub fn meet(self, other: Self) -> Self {
-        if self.bottom || other.bottom { return Self::bottom(); }
+        if self.bottom || other.bottom {
+            return Self::bottom();
+        }
+
         Self::new(
             match (self.lower, other.lower) {
                 (Some(a), Some(b)) => Some(a.max(b)),
@@ -88,18 +121,24 @@ impl Interval {
 
     /// Widening guarantees convergence of ascending interval chains.
     pub fn widen(self, next: Self) -> Self {
-        if self.bottom { return next; }
-        if next.bottom { return self; }
+        if self.bottom {
+            return next;
+        }
+        if next.bottom {
+            return self;
+        }
+
         let lower = match (self.lower, next.lower) {
             (Some(old), Some(new)) if new < old => None,
-            (Some(old), _) => Some(old),
-            (None, _) => None,
+            (Some(old), Some(_)) => Some(old),
+            (Some(_), None) | (None, _) => None,
         };
         let upper = match (self.upper, next.upper) {
             (Some(old), Some(new)) if new > old => None,
-            (Some(old), _) => Some(old),
-            (None, _) => None,
+            (Some(old), Some(_)) => Some(old),
+            (Some(_), None) | (None, _) => None,
         };
+
         Self::new(lower, upper)
     }
 
@@ -108,7 +147,10 @@ impl Interval {
     }
 
     pub fn sub(self, rhs: Self) -> Self {
-        if self.bottom || rhs.bottom { return Self::bottom(); }
+        if self.bottom || rhs.bottom {
+            return Self::bottom();
+        }
+
         let lower = match (self.lower, rhs.upper) {
             (Some(a), Some(b)) => a.checked_sub(b),
             _ => None,
@@ -117,66 +159,112 @@ impl Interval {
             (Some(a), Some(b)) => a.checked_sub(b),
             _ => None,
         };
+
         if (self.lower.is_some() && rhs.upper.is_some() && lower.is_none())
-            || (self.upper.is_some() && rhs.lower.is_some() && upper.is_none()) {
+            || (self.upper.is_some() && rhs.lower.is_some() && upper.is_none())
+        {
             return Self::top();
         }
+
         Self::new(lower, upper)
     }
 
     pub fn mul(self, rhs: Self) -> Self {
-        if self.bottom || rhs.bottom { return Self::bottom(); }
+        if self.bottom || rhs.bottom {
+            return Self::bottom();
+        }
+
         let (Some(a), Some(b), Some(c), Some(d)) =
-            (self.lower, self.upper, rhs.lower, rhs.upper) else {
-                if self.is_singleton() == Some(0) || rhs.is_singleton() == Some(0) {
-                    return Self::constant(0);
-                }
-                return Self::top();
-            };
-        let Some(values) = [
-            a.checked_mul(c), a.checked_mul(d), b.checked_mul(c), b.checked_mul(d),
-        ].into_iter().collect::<Option<Vec<_>>>() else {
+            (self.lower, self.upper, rhs.lower, rhs.upper)
+        else {
+            if self.is_singleton() == Some(0) || rhs.is_singleton() == Some(0) {
+                return Self::constant(0);
+            }
             return Self::top();
         };
+
+        let Some(values) = [
+            a.checked_mul(c),
+            a.checked_mul(d),
+            b.checked_mul(c),
+            b.checked_mul(d),
+        ]
+        .into_iter()
+        .collect::<Option<Vec<_>>>()
+        else {
+            return Self::top();
+        };
+
         Self::new(values.iter().min().copied(), values.iter().max().copied())
     }
 
     pub fn div(self, rhs: Self) -> Self {
-        if self.bottom || rhs.bottom { return Self::bottom(); }
-        if rhs.contains(0) { return Self::top(); }
+        if self.bottom || rhs.bottom {
+            return Self::bottom();
+        }
+        if rhs.contains(0) {
+            return Self::top();
+        }
+
         let (Some(a), Some(b), Some(c), Some(d)) =
-            (self.lower, self.upper, rhs.lower, rhs.upper) else {
-                return Self::top();
-            };
-        let Some(values) = [
-            a.checked_div(c), a.checked_div(d), b.checked_div(c), b.checked_div(d),
-        ].into_iter().collect::<Option<Vec<_>>>() else {
+            (self.lower, self.upper, rhs.lower, rhs.upper)
+        else {
             return Self::top();
         };
+
+        let Some(values) = [
+            a.checked_div(c),
+            a.checked_div(d),
+            b.checked_div(c),
+            b.checked_div(d),
+        ]
+        .into_iter()
+        .collect::<Option<Vec<_>>>()
+        else {
+            return Self::top();
+        };
+
         Self::new(values.iter().min().copied(), values.iter().max().copied())
     }
 
     pub fn rem(self, rhs: Self) -> Self {
-        if self.bottom || rhs.bottom { return Self::bottom(); }
-        if rhs.contains(0) { return Self::top(); }
-        let Some(max_abs) = match (rhs.lower, rhs.upper) {
+        if self.bottom || rhs.bottom {
+            return Self::bottom();
+        }
+        if rhs.contains(0) {
+            return Self::top();
+        }
+
+        let max_abs = match (rhs.lower, rhs.upper) {
             (Some(a), Some(b)) => a.unsigned_abs().max(b.unsigned_abs()).checked_sub(1),
             _ => None,
-        } else {
+        };
+        let Some(max_abs) = max_abs else {
             return Self::top();
         };
-        let Ok(bound) = i128::try_from(max_abs) else { return Self::top(); };
-        let lower = if self.lower.is_some_and(|v| v >= 0) { 0 } else { -bound };
-        let upper = if self.upper.is_some_and(|v| v <= 0) { 0 } else { bound };
+        let Ok(bound) = i128::try_from(max_abs) else {
+            return Self::top();
+        };
+
+        let lower = if self.lower.is_some_and(|value| value >= 0) {
+            0
+        } else {
+            -bound
+        };
+        let upper = if self.upper.is_some_and(|value| value <= 0) {
+            0
+        } else {
+            bound
+        };
+
         Self::new(Some(lower), Some(upper))
     }
 
-    fn binary_bounds(
-        self,
-        rhs: Self,
-        operation: fn(i128, i128) -> Option<i128>,
-    ) -> Self {
-        if self.bottom || rhs.bottom { return Self::bottom(); }
+    fn binary_bounds(self, rhs: Self, operation: fn(i128, i128) -> Option<i128>) -> Self {
+        if self.bottom || rhs.bottom {
+            return Self::bottom();
+        }
+
         let lower = match (self.lower, rhs.lower) {
             (Some(a), Some(b)) => operation(a, b),
             _ => None,
@@ -185,10 +273,13 @@ impl Interval {
             (Some(a), Some(b)) => operation(a, b),
             _ => None,
         };
+
         if (self.lower.is_some() && rhs.lower.is_some() && lower.is_none())
-            || (self.upper.is_some() && rhs.upper.is_some() && upper.is_none()) {
+            || (self.upper.is_some() && rhs.upper.is_some() && upper.is_none())
+        {
             return Self::top();
         }
+
         Self::new(lower, upper)
     }
 }
@@ -199,23 +290,38 @@ pub type Environment = BTreeMap<String, Interval>;
 /// Unsupported expressions conservatively produce TOP.
 pub fn evaluate(expr: &Expr, environment: &Environment) -> Interval {
     match expr {
-        Expr::Number(value, _) => value.parse::<i128>()
+        Expr::Number(value, _) => value
+            .parse::<i128>()
             .map(Interval::constant)
             .unwrap_or_else(|_| Interval::top()),
-        Expr::Name(name, _) => environment.get(name).copied().unwrap_or_else(Interval::top),
-        Expr::Unary { operator, operand, .. } if operator == "-" => {
+        Expr::Name(name, _) => environment
+            .get(name)
+            .copied()
+            .unwrap_or_else(Interval::top),
+        Expr::Unary {
+            operator, operand, ..
+        } if operator == "-" => {
             let value = evaluate(operand, environment);
-            if value.is_bottom() { return value; }
+            if value.is_bottom() {
+                return value;
+            }
+
             let lower = value.upper().and_then(i128::checked_neg);
             let upper = value.lower().and_then(i128::checked_neg);
             if (value.upper().is_some() && lower.is_none())
-                || (value.lower().is_some() && upper.is_none()) {
+                || (value.lower().is_some() && upper.is_none())
+            {
                 Interval::top()
             } else {
                 Interval::new(lower, upper)
             }
         }
-        Expr::Binary { left, operator, right, .. } => {
+        Expr::Binary {
+            left,
+            operator,
+            right,
+            ..
+        } => {
             let lhs = evaluate(left, environment);
             let rhs = evaluate(right, environment);
             match operator.as_str() {
@@ -227,7 +333,9 @@ pub fn evaluate(expr: &Expr, environment: &Environment) -> Interval {
                 _ => Interval::top(),
             }
         }
-        Expr::String(..) | Expr::Bool(..) | Expr::Call { .. } | Expr::Unary { .. } => Interval::top(),
+        Expr::String(..) | Expr::Bool(..) | Expr::Call { .. } | Expr::Unary { .. } => {
+            Interval::top()
+        }
     }
 }
 
@@ -245,8 +353,11 @@ mod tests {
 
     #[test]
     fn disjoint_meet_is_bottom() {
-        assert!(Interval::new(Some(1), Some(2))
-            .meet(Interval::new(Some(3), Some(4))).is_bottom());
+        assert!(
+            Interval::new(Some(1), Some(2))
+                .meet(Interval::new(Some(3), Some(4)))
+                .is_bottom()
+        );
     }
 
     #[test]
@@ -254,6 +365,13 @@ mod tests {
         let old = Interval::new(Some(0), Some(10));
         let next = Interval::new(Some(0), Some(11));
         assert_eq!(old.widen(next), Interval::new(Some(0), None));
+    }
+
+    #[test]
+    fn widening_preserves_soundness_when_bound_becomes_unbounded() {
+        let old = Interval::new(Some(0), Some(10));
+        let next = Interval::new(None, Some(10));
+        assert_eq!(old.widen(next), Interval::new(None, Some(10)));
     }
 
     #[test]
@@ -281,6 +399,19 @@ mod tests {
 
     #[test]
     fn zero_times_unbounded_interval_is_zero() {
-        assert_eq!(Interval::constant(0).mul(Interval::top()), Interval::constant(0));
+        assert_eq!(
+            Interval::constant(0).mul(Interval::top()),
+            Interval::constant(0)
+        );
+    }
+
+    #[test]
+    fn remainder_respects_dividend_sign() {
+        let positive = Interval::new(Some(10), Some(20));
+        let negative_divisor = Interval::new(Some(-4), Some(-2));
+        assert_eq!(
+            positive.rem(negative_divisor),
+            Interval::new(Some(0), Some(3))
+        );
     }
 }
