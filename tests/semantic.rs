@@ -565,3 +565,22 @@ fn constant_evaluation_division_by_zero_is_conservative() {
         "{errors:?}"
     );
 }
+
+
+#[test]
+fn rejects_decimal_literals_until_decimal_types_are_implemented() {
+    let errors = check("principal:\\n    let x = 1.5\\n");
+    assert!(
+        errors.iter().any(|e| e.contains("literales decimales aún no están soportados")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn rejects_integer_literals_outside_i64_range() {
+    let errors = check("principal:\\n    let x = 9223372036854775808\\n");
+    assert!(
+        errors.iter().any(|e| e.contains("fuera del rango de Entero64")),
+        "{errors:?}"
+    );
+}
