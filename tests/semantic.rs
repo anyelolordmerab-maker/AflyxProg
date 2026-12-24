@@ -1,7 +1,7 @@
 #[test]
 fn natural_constant_arithmetic_accepts_mixed_u128_representation() {
     let errors = check(
-        "principal:\n    let x: Natural = 0 + 340282366920938463463374607431768211455\n    let y: Natural = 340282366920938463463374607431768211455 - 0\n",
+        "principal:\n    let x: Natural = 0 + 340282366920938463463374607431768211455\n    let diferencia: Natural = 340282366920938463463374607431768211455 - 0\n",
     );
     assert!(errors.is_empty(), "{errors:?}");
 }
