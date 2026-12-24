@@ -99,7 +99,10 @@ jobs:
           # GitHub's macOS ARM64 runner does not expose a usable HVF accelerator.
           # Android Emulator requires explicit opt-in before falling back to QEMU TCG.
           export ANDROID_I_WANT_MY_TCG=yes
-          "$EMULATOR" -avd aflyx-arm64 -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -accel off > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          # GitHub macOS ARM runners do not expose HVF to nested QEMU.
+          # Explicitly opt into the emulator\x27s supported TCG software CPU mode.
+          export ANDROID_I_WANT_MY_TCG=yes
+          "$EMULATOR" -avd aflyx-arm64 -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim -no-metrics -gpu swiftshader_indirect -accel off > "$RUNNER_TEMP/emulator.log" 2>&1 &
           emulator_pid=$!
           adb start-server
           booted=false
