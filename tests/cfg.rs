@@ -195,7 +195,14 @@ fn does_not_connect_fully_terminated_if_to_following_statement() {
 #[test]
 fn nested_loops_use_the_innermost_break_and_continue_targets() {
     let cfg = graph(
-        "principal:\n    mientras verdadero:\\n        mientras falso:\\n            si verdadero:\\n                romper\\n            sino:\\n                continuar\\n",
+        r#"principal:
+    mientras verdadero:
+        mientras falso:
+            si verdadero:
+                romper
+            sino:
+                continuar
+"#,
     );
     let outer_condition = match cfg.blocks[cfg.entry].terminator {
         Terminator::Jump(target) => target,
