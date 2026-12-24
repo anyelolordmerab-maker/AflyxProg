@@ -315,7 +315,10 @@ impl<'a> ProgramParser<'a> {
 
                 let (type_name, assignment_index) = if matches!(line[2].kind, TokenKind::Colon) {
                     if line.len() < 6 {
-                        self.error("Anotación incompleta: se esperaba nombre: Tipo = expresión", line[2].span);
+                        self.error(
+                            "Anotación incompleta: se esperaba nombre: Tipo = expresión",
+                            line[2].span,
+                        );
                         return None;
                     }
                     let Some(type_name) = Self::identifier(&line[3]) else {
@@ -335,7 +338,10 @@ impl<'a> ProgramParser<'a> {
                 };
 
                 if line.len() <= assignment_index {
-                    self.error("Se esperaba una expresión después de '='", line.last()?.span);
+                    self.error(
+                        "Se esperaba una expresión después de '='",
+                        line.last()?.span,
+                    );
                     return None;
                 }
                 let start = line[assignment_index].span.start;
