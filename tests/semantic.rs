@@ -682,9 +682,8 @@ fn rejects_signed_integer_values_outside_declared_width() {
 
 #[test]
 fn natural_accepts_unsigned_128_bit_range_and_rejects_negative_values() {
-    let valid = check(
-        "principal:\n    let maximo: Natural = 340282366920938463463374607431768211455\n",
-    );
+    let valid =
+        check("principal:\n    let maximo: Natural = 340282366920938463463374607431768211455\n");
     assert!(valid.is_empty(), "{valid:?}");
     let invalid = check("principal:\n    let negativo: Natural = -1\n");
     assert!(
