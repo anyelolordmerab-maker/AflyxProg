@@ -82,7 +82,8 @@ impl Builder {
     }
 
     fn lower(mut self, body: &Block) -> ControlFlowGraph {
-        let tail = self.lower_statements(&body.statements, Some(self.graph.entry), None);
+        let entry = self.graph.entry;
+        let tail = self.lower_statements(&body.statements, Some(entry), None);
         if let Some(tail) = tail {
             self.terminate(tail, Terminator::Jump(self.graph.exit));
         }
@@ -151,7 +152,7 @@ impl Builder {
                 Statement::While {
                     condition, body, ..
                 } => {
-                    current = Some(self.lower_while(block, condition, body, loops));
+                    current = Some(self.lower_while(block, condition, body));
                 }
             }
         }
@@ -213,7 +214,6 @@ impl Builder {
         current: BlockId,
         condition: &Expr,
         body: &Block,
-        outer_loops: Option<LoopTargets>,
     ) -> BlockId {
         let condition_block = self.new_block();
         let body_entry = self.new_block();
@@ -239,8 +239,6 @@ impl Builder {
             self.terminate(tail, Terminator::Jump(condition_block));
         }
 
-        // The loop's own targets replace outer targets only inside its body.
-        let _ = outer_loops;
         exit
     }
 }
