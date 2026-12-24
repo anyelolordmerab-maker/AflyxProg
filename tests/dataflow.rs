@@ -1,7 +1,8 @@
 use aflyx::{
     cfg::build_program,
-    dataflow::{Definition, analyze},
+    dataflow::{Definition, analyze, analyze_with_symbols},
     program::parse_program,
+    symbols::resolve,
 };
 
 fn graph(source: &str) -> aflyx::cfg::ControlFlowGraph {
@@ -115,4 +116,102 @@ fn loop_back_edges_converge_for_liveness_and_reaching_definitions() {
             .flatten()
             .any(|(name, defs)| { name == "contador" && !defs.is_empty() })
     );
+}
+
+
+#[test]
+fn symbol_aware_dataflow_keeps_shadowed_bindings_independent() {
+    let source = concat!(
+        "funcion mostrar(v: Entero64):\n",
+        "    retornar\n",
+        "principal:\n",
+        "    let valor = 1\n",
+        "    si verdadero:\n",
+        "        let valor = 2\n",
+        "        let salida = mostrar(valor)\n",
+        "    let salida_externa = mostrar(valor)\n",
+    );
+    let (program, errors) = parse_program(source);
+    assert!(errors.is_empty(), "{errors:#?}");
+    let resolution = resolve(&program);
+    assert!(resolution.is_valid(), "{:#?}", resolution.diagnostics);
+
+    let declarations: Vec<_> = resolution
+        .symbols
+        .iter()
+        .filter(|symbol| symbol.name == "valor")
+        .map(|symbol| symbol.id)
+        .collect();
+    assert_eq!(declarations.len(), 2);
+    let outer = declarations[0];
+    let inner = declarations[1];
+
+    let cfg = build_program(&program)
+        .into_iter()
+        .find(|cfg| cfg.name == "principal")
+        .unwrap();
+    let analysis = analyze_with_symbols(&cfg, &resolution);
+
+    let inner_use_block = cfg
+        .blocks
+        .iter()
+        .find(|block| {
+            block.statements.iter().any(|statement| {
+                matches!(
+                    statement,
+                    aflyx::program::Statement::Let { name, .. } if name == "salida"
+                )
+            })
+        })
+        .unwrap();
+    assert!(analysis.live_in[inner_use_block.id].contains(&inner));
+    assert!(analysis.reaching_out[inner_use_block.id].contains_key(&inner));
+
+    let outer_use_block = cfg
+        .blocks
+        .iter()
+        .find(|block| {
+            block.statements.iter().any(|statement| {
+                matches!(
+                    statement,
+                    aflyx::program::Statement::Let { name, .. } if name == "salida_externa"
+                )
+            })
+        })
+        .unwrap();
+    assert!(analysis.live_in[outer_use_block.id].contains(&outer));
+    assert!(!analysis.live_in[outer_use_block.id].contains(&inner));
+    assert!(analysis.initialized_in[outer_use_block.id].contains(&outer));
+    assert!(!analysis.initialized_in[outer_use_block.id].contains(&inner));
+}
+
+#[test]
+fn symbol_aware_dataflow_scopes_same_named_parameters_to_their_function() {
+    let source = concat!(
+        "funcion primero(valor: Entero64) -> Entero64:\n",
+        "    retornar valor\n",
+        "funcion segundo(valor: Entero64) -> Entero64:\n",
+        "    retornar valor\n",
+    );
+    let (program, errors) = parse_program(source);
+    assert!(errors.is_empty(), "{errors:#?}");
+    let resolution = resolve(&program);
+    assert!(resolution.is_valid(), "{:#?}", resolution.diagnostics);
+
+    let first = resolution.parameter_symbols("primero");
+    let second = resolution.parameter_symbols("segundo");
+    assert_eq!(first.len(), 1);
+    assert_eq!(second.len(), 1);
+    assert_ne!(first[0], second[0]);
+
+    let graphs = build_program(&program);
+    let first_cfg = graphs.iter().find(|cfg| cfg.name == "primero").unwrap();
+    let second_cfg = graphs.iter().find(|cfg| cfg.name == "segundo").unwrap();
+    let first_flow = analyze_with_symbols(first_cfg, &resolution);
+    let second_flow = analyze_with_symbols(second_cfg, &resolution);
+
+    assert!(first_flow.initialized_in[first_cfg.entry].contains(&first[0]));
+    assert!(!first_flow.initialized_in[first_cfg.entry].contains(&second[0]));
+    assert!(second_flow.initialized_in[second_cfg.entry].contains(&second[0]));
+    assert!(!second_flow.initialized_in[second_cfg.entry].contains(&first[0]));
 }

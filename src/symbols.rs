@@ -26,6 +26,8 @@ pub struct Symbol {
     pub kind: SymbolKind,
     pub declaration: Span,
     pub mutable: bool,
+    /// Enclosing function name; None identifies the principal scope or a function item.
+    pub owner: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -54,12 +56,25 @@ impl Resolution {
     pub fn is_valid(&self) -> bool {
         self.diagnostics.is_empty()
     }
+
+    /// Returns parameter IDs in declaration order for one function.
+    pub fn parameter_symbols(&self, function: &str) -> Vec<SymbolId> {
+        self.symbols
+            .iter()
+            .filter(|symbol| {
+                symbol.kind == SymbolKind::Parameter
+                    && symbol.owner.as_deref() == Some(function)
+            })
+            .map(|symbol| symbol.id)
+            .collect()
+    }
 }
 
 struct Resolver {
     result: Resolution,
     scopes: Vec<HashMap<String, SymbolId>>,
     functions: HashMap<String, SymbolId>,
+    current_owner: Option<String>,
 }
 
 impl Resolver {
@@ -68,6 +83,7 @@ impl Resolver {
             result: Resolution::default(),
             scopes: Vec::new(),
             functions: HashMap::new(),
+            current_owner: None,
         }
     }
 
@@ -108,6 +124,7 @@ impl Resolver {
             kind,
             declaration,
             mutable,
+            owner: self.current_owner.clone(),
         });
         self.scopes[scope_index].insert(name.to_owned(), id);
         self.result.declarations.insert(declaration.start, id);
@@ -231,6 +248,7 @@ impl Resolver {
     }
 
     fn resolve_function(&mut self, function: &Function) {
+        let previous_owner = self.current_owner.replace(function.name.clone());
         self.scopes.push(HashMap::new());
 
         for parameter in &function.parameters {
@@ -244,6 +262,7 @@ impl Resolver {
 
         self.resolve_statements(&function.body.statements);
         self.scopes.pop();
+        self.current_owner = previous_owner;
     }
 
     fn resolve_program(mut self, program: &Program) -> Resolution {
@@ -266,6 +285,7 @@ impl Resolver {
                     kind: SymbolKind::Function,
                     declaration: function.span,
                     mutable: false,
+                    owner: None,
                 });
                 self.result.declarations.insert(function.span.start, id);
                 self.functions.insert(function.name.clone(), id);
@@ -276,6 +296,7 @@ impl Resolver {
             match item {
                 Item::Function(function) => self.resolve_function(function),
                 Item::Principal(block) => {
+                    self.current_owner = None;
                     self.scopes.push(HashMap::new());
                     self.resolve_statements(&block.statements);
                     self.scopes.pop();

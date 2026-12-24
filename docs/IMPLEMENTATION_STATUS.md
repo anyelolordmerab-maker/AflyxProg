@@ -66,11 +66,11 @@ Implementado en el compilador:
 - Los parámetros de funciones comienzan inicializados; también se propagan las definiciones e inicializaciones del bloque de entrada.
 - Las expresiones de condiciones, retornos y valores se incluyen en el conjunto de usos.
 
-Límite explícito: el AST actual no permite declarar variables sin inicializador; por tanto, el análisis de inicialización está preparado y probado sobre el lenguaje actual, pero los diagnósticos de lectura antes de inicialización requieren incorporar primero esa forma sintáctica. Los hechos actuales se identifican por nombre; la identidad léxica completa requiere resolver símbolos y ámbitos antes del HIR. El análisis actual cubre las estructuras AST que ya existen, pero no sustituye un verificador semántico de inicialización para declaraciones sin valor inicial.
+Límite explícito: el AST actual no permite declarar variables sin inicializador. El análisis por nombre de este bloque cubre el lenguaje existente; la pasada por SymbolId y su integración con el checker se desarrolla en el bloque 1.3. Los diagnósticos de lectura antes de inicialización requieren incorporar primero esa forma sintáctica.
 
 ## Bloque 1.2 — Resolución léxica de símbolos
 
-**Estado: prototipo implementado en PR; pendiente de CI e integración con dataflow/semántica.**
+**Estado: resolver implementado; run #216 validó sus pruebas y el target Android. La integración con dataflow se añade en el bloque 1.3.**
 
 La rama de trabajo introduce `src/symbols.rs`:
 - IDs estables por declaración para funciones, parámetros y variables locales.
@@ -86,7 +86,6 @@ Ocho pruebas nuevas cubren identidad de parámetros/locales, shadowing, aislamie
 
 ## Not implemented
 
-- Definite-initialization diagnostics (the current parser requires an initializer for every local declaration).
 - Integration of stable symbol identities into data-flow facts and diagnostics; the current dataflow analysis still keys facts by identifier text.
 - for loops and pattern matching.
 - Arbitrary nested lexical scopes and complete scope resolution.
@@ -240,3 +239,14 @@ Implementado:
 - Los bloques inalcanzables se conservan para diagnóstico y no contaminan dominadores.
 
 El bloque 1.1 añade análisis de flujo de datos; sus diagnósticos semánticos completos siguen pendientes.
+
+
+## Bloque 1.3 — Flujo de datos con identidad de símbolo
+
+**Implementación en revisión; pendiente de CI del commit completo.**
+
+- Mantiene la API histórica de flujo por nombre para no romper consumidores existentes.
+- Añade una pasada paralela cuyos conjuntos live-in/live-out, reaching definitions e inicialización se indexan por SymbolId.
+- Vincula parámetros al nombre de su función propietaria para evitar colisiones entre funciones con parámetros homónimos.
+- Conserva identidades distintas para variables sombreadas incluso cuando sus nombres coinciden.
+- La sintaxis actual exige inicializador en cada declaración local; por tanto, el análisis no puede aún emitir diagnósticos de lectura de variables declaradas sin inicializar.

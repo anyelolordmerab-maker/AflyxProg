@@ -40,7 +40,7 @@
 ## Current limitations
 
 - `si`, `sino si`, `sino`, `mientras`, `romper` and `continuar` are implemented; `para` and `coincidir` are not.
-- CFG lowering, predecessors, reachability and dominators are implemented. Initial liveness, reaching-definitions and definite-initialization data-flow sets are under review in block 1.1; complete diagnostics require uninitialized-declaration syntax and symbol identity.
+- CFG lowering, predecessors, reachability and dominators are implemented. Name-based data-flow sets are implemented; a SymbolId-keyed pass is under review. Complete uninitialized-read diagnostics require uninitialized-declaration syntax.
 - Branch and loop bodies use isolated scopes, but arbitrary nested lexical blocks and complete scope-resolution rules are not implemented.
 - Decimal literals are tokenized but rejected by semantic analysis until decimal types and operations are defined.
 - Current semantic types include Entero8/16/32/64/128, Natural (unsigned 128-bit), Cadena/Texto and Booleano; Unknown remains an internal recovery type, not a final language feature.

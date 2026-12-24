@@ -295,3 +295,292 @@ pub fn analyze(cfg: &ControlFlowGraph) -> DataFlowAnalysis {
         reachable,
     }
 }
+
+
+/// Data-flow facts keyed by resolved symbol identity rather than identifier text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SymbolDataFlowAnalysis {
+    pub live_in: Vec<BTreeSet<crate::symbols::SymbolId>>,
+    pub live_out: Vec<BTreeSet<crate::symbols::SymbolId>>,
+    pub reaching_in: Vec<BTreeMap<crate::symbols::SymbolId, BTreeSet<Definition>>>,
+    pub reaching_out: Vec<BTreeMap<crate::symbols::SymbolId, BTreeSet<Definition>>>,
+    pub initialized_in: Vec<BTreeSet<crate::symbols::SymbolId>>,
+    pub initialized_out: Vec<BTreeSet<crate::symbols::SymbolId>>,
+    pub reachable: Vec<bool>,
+}
+
+#[derive(Default)]
+struct SymbolBlockFacts {
+    uses: BTreeSet<crate::symbols::SymbolId>,
+    definitions: BTreeMap<crate::symbols::SymbolId, BTreeSet<Definition>>,
+}
+
+fn collect_symbol_uses(
+    expression: &Expr,
+    resolution: &crate::symbols::Resolution,
+    uses: &mut BTreeSet<crate::symbols::SymbolId>,
+) {
+    use crate::symbols::SymbolKind;
+
+    match expression {
+        Expr::Name(_, span) => {
+            if let Some(id) = resolution.reference_at(span.start) {
+                if resolution
+                    .symbol(id)
+                    .is_some_and(|symbol| symbol.kind != SymbolKind::Function)
+                {
+                    uses.insert(id);
+                }
+            }
+        }
+        Expr::Call { callee, arguments, .. } => {
+            collect_symbol_uses(callee, resolution, uses);
+            for argument in arguments {
+                collect_symbol_uses(argument, resolution, uses);
+            }
+        }
+        Expr::Unary { operand, .. } => collect_symbol_uses(operand, resolution, uses),
+        Expr::Binary { left, right, .. } => {
+            collect_symbol_uses(left, resolution, uses);
+            collect_symbol_uses(right, resolution, uses);
+        }
+        Expr::Number(..) | Expr::String(..) | Expr::Bool(..) => {}
+    }
+}
+
+fn symbol_block_facts(
+    cfg: &ControlFlowGraph,
+    resolution: &crate::symbols::Resolution,
+) -> Vec<SymbolBlockFacts> {
+    cfg.blocks
+        .iter()
+        .map(|block| {
+            let mut facts = SymbolBlockFacts::default();
+            let mut defined_before = BTreeSet::new();
+
+            for (index, statement) in block.statements.iter().enumerate() {
+                match statement {
+                    Statement::Let { value, span, .. } => {
+                        let mut statement_uses = BTreeSet::new();
+                        collect_symbol_uses(value, resolution, &mut statement_uses);
+                        facts.uses.extend(
+                            statement_uses
+                                .into_iter()
+                                .filter(|id| !defined_before.contains(id)),
+                        );
+                        if let Some(id) = resolution.declaration_at(span.start) {
+                            defined_before.insert(id);
+                            facts.definitions.insert(
+                                id,
+                                BTreeSet::from([Definition::Statement {
+                                    block: block.id,
+                                    index,
+                                }]),
+                            );
+                        }
+                    }
+                    Statement::Assign { value, span, .. } => {
+                        let mut statement_uses = BTreeSet::new();
+                        collect_symbol_uses(value, resolution, &mut statement_uses);
+                        facts.uses.extend(
+                            statement_uses
+                                .into_iter()
+                                .filter(|id| !defined_before.contains(id)),
+                        );
+                        if let Some(id) = resolution.reference_at(span.start) {
+                            defined_before.insert(id);
+                            facts.definitions.insert(
+                                id,
+                                BTreeSet::from([Definition::Statement {
+                                    block: block.id,
+                                    index,
+                                }]),
+                            );
+                        }
+                    }
+                    Statement::Return { value, .. } => {
+                        if let Some(value) = value {
+                            let mut statement_uses = BTreeSet::new();
+                            collect_symbol_uses(value, resolution, &mut statement_uses);
+                            facts.uses.extend(
+                                statement_uses
+                                    .into_iter()
+                                    .filter(|id| !defined_before.contains(id)),
+                            );
+                        }
+                    }
+                    Statement::If { condition, .. } | Statement::While { condition, .. } => {
+                        let mut statement_uses = BTreeSet::new();
+                        collect_symbol_uses(condition, resolution, &mut statement_uses);
+                        facts.uses.extend(
+                            statement_uses
+                                .into_iter()
+                                .filter(|id| !defined_before.contains(id)),
+                        );
+                    }
+                    Statement::Break { .. } | Statement::Continue { .. } => {}
+                }
+            }
+
+            match &block.terminator {
+                Terminator::Branch { condition, .. } | Terminator::Return(Some(condition)) => {
+                    let mut terminator_uses = BTreeSet::new();
+                    collect_symbol_uses(condition, resolution, &mut terminator_uses);
+                    facts.uses.extend(
+                        terminator_uses
+                            .into_iter()
+                            .filter(|id| !defined_before.contains(id)),
+                    );
+                }
+                _ => {}
+            }
+            facts
+        })
+        .collect()
+}
+
+/// Analyze liveness, reaching definitions and definite initialization using
+/// SymbolId keys. The legacy analyze API remains available for name-based consumers.
+pub fn analyze_with_symbols(
+    cfg: &ControlFlowGraph,
+    resolution: &crate::symbols::Resolution,
+) -> SymbolDataFlowAnalysis {
+    use crate::symbols::SymbolId;
+
+    let count = cfg.blocks.len();
+    let reachable = cfg.reachable_blocks();
+    let predecessors = cfg.predecessors();
+    let facts = symbol_block_facts(cfg, resolution);
+
+    let parameter_ids = resolution.parameter_symbols(&cfg.name);
+    let parameters: BTreeSet<_> = parameter_ids.iter().copied().collect();
+    let parameter_definitions: BTreeMap<_, _> = parameter_ids
+        .iter()
+        .enumerate()
+        .map(|(index, id)| (*id, BTreeSet::from([Definition::Parameter(index)])))
+        .collect();
+
+    let mut live_in = vec![BTreeSet::new(); count];
+    let mut live_out = vec![BTreeSet::new(); count];
+    loop {
+        let mut changed = false;
+        for block in (0..count).rev() {
+            if !reachable[block] {
+                continue;
+            }
+            let mut next_out = BTreeSet::new();
+            for successor in cfg.blocks[block].terminator.successors() {
+                if successor < count && reachable[successor] {
+                    next_out.extend(live_in[successor].iter().copied());
+                }
+            }
+            let defined: BTreeSet<_> = facts[block].definitions.keys().copied().collect();
+            let mut next_in = facts[block].uses.clone();
+            next_in.extend(next_out.difference(&defined).copied());
+            if next_in != live_in[block] || next_out != live_out[block] {
+                live_in[block] = next_in;
+                live_out[block] = next_out;
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+
+    let mut reaching_in = vec![BTreeMap::new(); count];
+    let mut reaching_out = vec![BTreeMap::new(); count];
+    let mut initialized_in = vec![BTreeSet::new(); count];
+    let mut initialized_out = vec![BTreeSet::new(); count];
+
+    let universe: BTreeSet<SymbolId> = facts
+        .iter()
+        .flat_map(|fact| fact.definitions.keys().copied())
+        .chain(parameters.iter().copied())
+        .collect();
+
+    for block in 0..count {
+        if reachable[block] && block != cfg.entry {
+            initialized_in[block] = universe.clone();
+            initialized_out[block] = universe.clone();
+        }
+    }
+    if cfg.entry < count {
+        reaching_in[cfg.entry] = parameter_definitions.clone();
+        initialized_in[cfg.entry] = parameters.clone();
+    }
+
+    loop {
+        let mut changed = false;
+        for block in 0..count {
+            if !reachable[block] {
+                continue;
+            }
+
+            let mut next_reaching_in = if block == cfg.entry {
+                parameter_definitions.clone()
+            } else {
+                BTreeMap::new()
+            };
+            let mut incoming_initialized = if block == cfg.entry {
+                Some(parameters.clone())
+            } else {
+                None
+            };
+
+            if block != cfg.entry {
+                for predecessor in &predecessors[block] {
+                    if *predecessor >= count || !reachable[*predecessor] {
+                        continue;
+                    }
+                    for (id, definitions) in &reaching_out[*predecessor] {
+                        next_reaching_in
+                            .entry(*id)
+                            .or_insert_with(BTreeSet::new)
+                            .extend(definitions.iter().cloned());
+                    }
+                    incoming_initialized = Some(match incoming_initialized {
+                        Some(current) => current
+                            .intersection(&initialized_out[*predecessor])
+                            .copied()
+                            .collect(),
+                        None => initialized_out[*predecessor].clone(),
+                    });
+                }
+            }
+
+            let mut next_reaching_out = next_reaching_in.clone();
+            for (id, generated) in &facts[block].definitions {
+                next_reaching_out.insert(*id, generated.clone());
+            }
+            let next_initialized_in = incoming_initialized.unwrap_or_default();
+            let mut next_initialized_out = next_initialized_in.clone();
+            next_initialized_out.extend(facts[block].definitions.keys().copied());
+
+            if next_reaching_in != reaching_in[block]
+                || next_reaching_out != reaching_out[block]
+                || next_initialized_in != initialized_in[block]
+                || next_initialized_out != initialized_out[block]
+            {
+                reaching_in[block] = next_reaching_in;
+                reaching_out[block] = next_reaching_out;
+                initialized_in[block] = next_initialized_in;
+                initialized_out[block] = next_initialized_out;
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+
+    SymbolDataFlowAnalysis {
+        live_in,
+        live_out,
+        reaching_in,
+        reaching_out,
+        initialized_in,
+        initialized_out,
+        reachable,
+    }
+}
