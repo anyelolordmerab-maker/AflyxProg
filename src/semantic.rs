@@ -1062,6 +1062,10 @@ fn analyze_expr_expected(
                     "El destino de una llamada debe ser una función identificada por nombre",
                     callee.span(),
                 );
+                analyze_expr(callee, functions, scope, diagnostics);
+                for argument in arguments {
+                    analyze_expr(argument, functions, scope, diagnostics);
+                }
                 Type::Unknown
             }
         }
