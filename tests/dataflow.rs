@@ -127,7 +127,8 @@ fn symbol_aware_dataflow_keeps_shadowed_bindings_independent() {
         "    let valor = 1\n",
         "    si verdadero:\n",
         "        let valor = 2\n",
-        "        let salida = mostrar(valor)\n",
+        "        si verdadero:\n",
+        "            let salida = mostrar(valor)\n",
         "    let salida_externa = mostrar(valor)\n",
     );
     let (program, errors) = parse_program(source);

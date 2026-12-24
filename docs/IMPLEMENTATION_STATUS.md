@@ -86,7 +86,7 @@ Ocho pruebas nuevas cubren identidad de parámetros/locales, shadowing, aislamie
 
 ## Not implemented
 
-- Integration of stable symbol identities into data-flow facts and diagnostics; the current dataflow analysis still keys facts by identifier text.
+- Integration of stable symbol identities into data-flow facts and diagnostics is implemented in a parallel SymbolId-keyed pass; CI validation of shadowing across CFG blocks is pending.
 - for loops and pattern matching.
 - Arbitrary nested lexical scopes and complete scope resolution.
 - Decimal32/64/Decimal literal and arithmetic semantics; decimals remain explicitly rejected. Runtime arithmetic overflow checks await a runtime/code-generation backend.
@@ -243,10 +243,11 @@ El bloque 1.1 añade análisis de flujo de datos; sus diagnósticos semánticos 
 
 ## Bloque 1.3 — Flujo de datos con identidad de símbolo
 
-**Implementación en revisión; pendiente de CI del commit completo.**
+**Implementación en revisión; el run #219 confirmó formato y Android, pero detectó una expectativa incorrecta en la prueba de vivacidad de shadowing.**
 
 - Mantiene la API histórica de flujo por nombre para no romper consumidores existentes.
 - Añade una pasada paralela cuyos conjuntos live-in/live-out, reaching definitions e inicialización se indexan por SymbolId.
 - Vincula parámetros al nombre de su función propietaria para evitar colisiones entre funciones con parámetros homónimos.
 - Conserva identidades distintas para variables sombreadas incluso cuando sus nombres coinciden.
+- La prueba de vivacidad coloca el uso en un bloque CFG posterior a la declaración: una variable definida antes del uso dentro del mismo bloque no pertenece a live-in de ese bloque.
 - La sintaxis actual exige inicializador en cada declaración local; por tanto, el análisis no puede aún emitir diagnósticos de lectura de variables declaradas sin inicializar.
