@@ -871,6 +871,58 @@ fn validate_constant_integer_arithmetic(
     }
 }
 
+fn validate_constant_integer_unary(
+    expr: &Expr,
+    ty: Type,
+    diagnostics: &mut Vec<Diagnostic>,
+    span: Span,
+) {
+    let Expr::Unary {
+        operator, operand, ..
+    } = expr
+    else {
+        return;
+    };
+
+    if operator != "-" || eval_constant(operand).is_none() {
+        return;
+    }
+
+    let Some((minimum, maximum)) = ty.integer_range() else {
+        return;
+    };
+
+    match eval_constant(expr) {
+        Some(ConstValue::Int(value))
+            if value < minimum || (value >= 0 && value as u128 > maximum) =>
+        {
+            diagnostic(
+                diagnostics,
+                format!("Resultado constante fuera del rango de {}", ty.name()),
+                span,
+            );
+        }
+        Some(ConstValue::UInt(value)) if value > maximum => {
+            diagnostic(
+                diagnostics,
+                format!("Resultado constante fuera del rango de {}", ty.name()),
+                span,
+            );
+        }
+        None => {
+            diagnostic(
+                diagnostics,
+                format!(
+                    "Desbordamiento en operación unaria constante de {}",
+                    ty.name()
+                ),
+                span,
+            );
+        }
+        _ => {}
+    }
+}
+
 fn analyze_expr(
     expr: &Expr,
     functions: &HashMap<String, FunctionInfo>,
@@ -958,6 +1010,10 @@ fn analyze_expr_expected(
             } else {
                 analyze_expr_expected(operand, functions, scope, diagnostics, Some(required))
             };
+
+            if operator == "-" && actual != Type::Unknown && actual == required {
+                validate_constant_integer_unary(expr, required, diagnostics, *span);
+            }
 
             if actual == Type::Unknown || required == Type::Unknown {
                 Type::Unknown
