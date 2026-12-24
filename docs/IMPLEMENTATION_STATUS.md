@@ -53,9 +53,25 @@ Required checks:
 - `cargo build --release --locked --offline`
 - `git diff --check`
 
+## Bloque 1.1 — Análisis de flujo de datos
+
+**Estado: implementado y validado en GitHub Actions #201.**
+
+Validación del commit `7c975f608f220f2a8a1b0e13edb1190df94a74a2`: formato correcto, 153 pruebas superadas, build release, smoke test CLI, diff check y Android `cargo check --target aarch64-linux-android` correctos.
+
+Implementado en el compilador:
+- Análisis de variables vivas (live-in/live-out) por bloque, con iteración hasta punto fijo.
+- Análisis de definiciones alcanzantes con identidad de bloque e índice de sentencia, unión en ramas y eliminación de definiciones anteriores dentro de cada bloque (transferencia kill/gen).
+- Análisis de inicialización definida mediante intersección de estados de predecesores.
+- Los parámetros de funciones comienzan inicializados; también se propagan las definiciones e inicializaciones del bloque de entrada.
+- Las expresiones de condiciones, retornos y valores se incluyen en el conjunto de usos.
+
+Límite explícito: el AST actual no permite declarar variables sin inicializador; por tanto, el análisis de inicialización está preparado y probado sobre el lenguaje actual, pero los diagnósticos de lectura antes de inicialización requieren incorporar primero esa forma sintáctica. Los hechos actuales se identifican por nombre; la identidad léxica completa requiere resolver símbolos y ámbitos antes del HIR. El análisis actual cubre las estructuras AST que ya existen, pero no sustituye un verificador semántico de inicialización para declaraciones sin valor inicial.
+
 ## Not implemented
 
-- Full data-flow analysis over the CFG (definite assignment, liveness and reaching definitions).
+- Definite-initialization diagnostics (the current parser requires an initializer for every local declaration).
+- Symbol-identity-aware data flow across shadowed lexical scopes; the current analysis keys facts by identifier text.
 - for loops and pattern matching.
 - Arbitrary nested lexical scopes and complete scope resolution.
 - Decimal32/64/Decimal literal and arithmetic semantics; decimals remain explicitly rejected. Runtime arithmetic overflow checks await a runtime/code-generation backend.
@@ -198,6 +214,8 @@ Límites:
 
 ## Bloque 1.0 — Análisis estructural del CFG
 
+**Estado: implementado; CI de la integración #198/#199 correcto.**
+
 Implementado:
 - Sucesores y predecesores de cada bloque.
 - Cálculo de bloques alcanzables desde la entrada.
@@ -205,4 +223,4 @@ Implementado:
 - Validación de IDs, terminadores finales y destinos de aristas.
 - Los bloques inalcanzables se conservan para diagnóstico y no contaminan dominadores.
 
-Siguiente: análisis de flujo de datos sobre CFG (inicialización definida, variables vivas y definiciones alcanzantes). Estas garantías aún no están implementadas.
+El bloque 1.1 añade análisis de flujo de datos; sus diagnósticos semánticos completos siguen pendientes.
