@@ -675,18 +675,10 @@ fn eval_constant(expr: &Expr) -> Option<ConstValue> {
                     op @ ("==" | "!=" | "<" | "<=" | ">" | ">="),
                     b @ (ConstValue::Int(_) | ConstValue::UInt(_)),
                 ) => compare_integer_values(a, op, b),
-                (ConstValue::Bool(a), "y", ConstValue::Bool(b)) => {
-                    Some(ConstValue::Bool(a && b))
-                }
-                (ConstValue::Bool(a), "o", ConstValue::Bool(b)) => {
-                    Some(ConstValue::Bool(a || b))
-                }
-                (ConstValue::Bool(a), "==", ConstValue::Bool(b)) => {
-                    Some(ConstValue::Bool(a == b))
-                }
-                (ConstValue::Bool(a), "!=", ConstValue::Bool(b)) => {
-                    Some(ConstValue::Bool(a != b))
-                }
+                (ConstValue::Bool(a), "y", ConstValue::Bool(b)) => Some(ConstValue::Bool(a && b)),
+                (ConstValue::Bool(a), "o", ConstValue::Bool(b)) => Some(ConstValue::Bool(a || b)),
+                (ConstValue::Bool(a), "==", ConstValue::Bool(b)) => Some(ConstValue::Bool(a == b)),
+                (ConstValue::Bool(a), "!=", ConstValue::Bool(b)) => Some(ConstValue::Bool(a != b)),
                 (ConstValue::String(a), "==", ConstValue::String(b)) => {
                     Some(ConstValue::Bool(a == b))
                 }
@@ -702,8 +694,8 @@ fn eval_constant(expr: &Expr) -> Option<ConstValue> {
 #[cfg(test)]
 mod constant_evaluation_tests {
     use super::{ConstValue, eval_constant};
-    use crate::parser::Expr;
     use crate::Span;
+    use crate::parser::Expr;
 
     fn number(value: &str) -> Expr {
         Expr::Number(value.to_owned(), Span::new(0, 0))
