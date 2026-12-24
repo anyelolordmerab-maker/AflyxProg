@@ -507,6 +507,7 @@ fn eval_constant(expr: &Expr) -> Option<ConstValue> {
     match expr {
         Expr::Number(value, _) => value.parse::<i64>().ok().map(ConstValue::Int),
         Expr::String(value, _) => Some(ConstValue::String(value.clone())),
+        Expr::Bool(value, _) => Some(ConstValue::Bool(*value)),
         Expr::Name(..) | Expr::Call { .. } => None,
         Expr::Unary {
             operator, operand, ..
@@ -522,6 +523,12 @@ fn eval_constant(expr: &Expr) -> Option<ConstValue> {
             ..
         } => {
             let left = eval_constant(left)?;
+            if operator == "y" && left == ConstValue::Bool(false) {
+                return Some(ConstValue::Bool(false));
+            }
+            if operator == "o" && left == ConstValue::Bool(true) {
+                return Some(ConstValue::Bool(true));
+            }
             let right = eval_constant(right)?;
             match (left, operator.as_str(), right) {
                 (ConstValue::Int(a), "+", ConstValue::Int(b)) => {
@@ -545,6 +552,8 @@ fn eval_constant(expr: &Expr) -> Option<ConstValue> {
                 (ConstValue::Int(a), "<=", ConstValue::Int(b)) => Some(ConstValue::Bool(a <= b)),
                 (ConstValue::Int(a), ">", ConstValue::Int(b)) => Some(ConstValue::Bool(a > b)),
                 (ConstValue::Int(a), ">=", ConstValue::Int(b)) => Some(ConstValue::Bool(a >= b)),
+                (ConstValue::Bool(a), "y", ConstValue::Bool(b)) => Some(ConstValue::Bool(a && b)),
+                (ConstValue::Bool(a), "o", ConstValue::Bool(b)) => Some(ConstValue::Bool(a || b)),
                 (ConstValue::Bool(a), "==", ConstValue::Bool(b)) => Some(ConstValue::Bool(a == b)),
                 (ConstValue::Bool(a), "!=", ConstValue::Bool(b)) => Some(ConstValue::Bool(a != b)),
                 (ConstValue::String(a), "==", ConstValue::String(b)) => {
@@ -568,6 +577,7 @@ fn analyze_expr(
     match expr {
         Expr::Number(..) => Type::Int64,
         Expr::String(..) => Type::String,
+        Expr::Bool(..) => Type::Bool,
 
         Expr::Name(name, span) => match scope.get(name) {
             Some(binding) => binding.ty,
@@ -629,6 +639,18 @@ fn analyze_expr(
                         Type::Unknown
                     } else {
                         Type::Int64
+                    }
+                }
+                "y" | "o" => {
+                    if left_type != Type::Bool || right_type != Type::Bool {
+                        diagnostic(
+                            diagnostics,
+                            format!("El operador lógico '{operator}' requiere Booleano en ambos operandos"),
+                            *span,
+                        );
+                        Type::Unknown
+                    } else {
+                        Type::Bool
                     }
                 }
                 "==" | "!=" => {
