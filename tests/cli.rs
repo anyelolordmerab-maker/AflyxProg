@@ -12,10 +12,8 @@ struct Fixture(PathBuf);
 impl Fixture {
     fn new(extension: &str, source: &str) -> Self {
         let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!(
-            "aflyx-cli-{}-{id}.{extension}",
-            std::process::id()
-        ));
+        let path =
+            std::env::temp_dir().join(format!("aflyx-cli-{}-{id}.{extension}", std::process::id()));
         fs::write(&path, source).expect("fixture must be written");
         Self(path)
     }
@@ -62,7 +60,11 @@ fn check_accepts_valid_aflyx_source_without_dumping_ast() {
     );
     let path = fixture.path().to_str().expect("UTF-8 temp path");
     let output = run(&["check", path]);
-    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
     assert_eq!(
         String::from_utf8_lossy(&output.stdout).trim(),
         "Aflyx: sintaxis y semántica válidas"
@@ -91,8 +93,7 @@ fn cli_rejects_wrong_source_extension() {
 
 #[test]
 fn cli_reports_missing_source_file() {
-    let path = std::env::temp_dir()
-        .join(format!("aflyx-cli-missing-{}.aflyx", std::process::id()));
+    let path = std::env::temp_dir().join(format!("aflyx-cli-missing-{}.aflyx", std::process::id()));
     let output = run(&["check", path.to_str().expect("UTF-8 temp path")]);
     assert_eq!(output.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&output.stderr).contains("No se pudo leer"));
