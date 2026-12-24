@@ -85,12 +85,12 @@ impl Resolver {
         declaration: Span,
         mutable: bool,
     ) -> Option<SymbolId> {
-        let Some(scope) = self.scopes.last_mut() else {
+        let Some(scope_index) = self.scopes.len().checked_sub(1) else {
             self.error("No existe un ámbito léxico para la declaración", declaration);
             return None;
         };
 
-        if scope.contains_key(name) {
+        if self.scopes[scope_index].contains_key(name) {
             self.error(
                 format!("Declaración duplicada de '{name}' en el mismo ámbito"),
                 declaration,
@@ -106,7 +106,7 @@ impl Resolver {
             declaration,
             mutable,
         });
-        scope.insert(name.to_owned(), id);
+        self.scopes[scope_index].insert(name.to_owned(), id);
         self.result.declarations.insert(declaration.start, id);
         Some(id)
     }
