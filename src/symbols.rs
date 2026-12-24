@@ -86,7 +86,10 @@ impl Resolver {
         mutable: bool,
     ) -> Option<SymbolId> {
         let Some(scope_index) = self.scopes.len().checked_sub(1) else {
-            self.error("No existe un ámbito léxico para la declaración", declaration);
+            self.error(
+                "No existe un ámbito léxico para la declaración",
+                declaration,
+            );
             return None;
         };
 
@@ -136,20 +139,13 @@ impl Resolver {
             Expr::Name(name, span) => {
                 self.resolve_variable(name, *span);
             }
-            Expr::Call {
-                callee,
-                arguments,
-                ..
-            } => {
+            Expr::Call { callee, arguments, .. } => {
                 if let Expr::Name(name, span) = callee.as_ref() {
                     match self.functions.get(name).copied() {
                         Some(id) => {
                             self.result.references.insert(span.start, id);
                         }
-                        None => self.error(
-                            format!("Función no definida '{name}'"),
-                            *span,
-                        ),
+                        None => self.error(format!("Función no definida '{name}'"), *span),
                     }
                 } else {
                     self.resolve_expression(callee);
@@ -184,11 +180,7 @@ impl Resolver {
                 }
                 Statement::Assign { name, value, span } => {
                     if let Some(id) = self.resolve_variable(name, *span) {
-                        if self
-                            .result
-                            .symbol(id)
-                            .is_some_and(|symbol| !symbol.mutable)
-                        {
+                        if self.result.symbol(id).is_some_and(|symbol| !symbol.mutable) {
                             self.error(
                                 format!("No se puede reasignar la variable inmutable '{name}'"),
                                 *span,
