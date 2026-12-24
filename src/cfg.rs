@@ -138,7 +138,7 @@ impl Builder {
                     ..
                 } => {
                     let join = self.new_block();
-                    self.lower_if_chain(
+                    let reaches_join = self.lower_if_chain(
                         block,
                         condition,
                         then_branch,
@@ -147,7 +147,7 @@ impl Builder {
                         join,
                         loops,
                     );
-                    current = Some(join);
+                    current = reaches_join.then_some(join);
                 }
                 Statement::While {
                     condition, body, ..
@@ -168,7 +168,7 @@ impl Builder {
         else_branch: Option<&Block>,
         join: BlockId,
         loops: Option<LoopTargets>,
-    ) {
+    ) -> bool {
         let then_entry = self.new_block();
         let false_entry = if else_if.is_empty() && else_branch.is_none() {
             join
@@ -184,13 +184,16 @@ impl Builder {
             },
         );
 
-        if let Some(tail) =
+        let then_reaches_join = if let Some(tail) =
             self.lower_statements(&then_branch.statements, Some(then_entry), loops)
         {
             self.terminate(tail, Terminator::Jump(join));
-        }
+            true
+        } else {
+            false
+        };
 
-        if let Some((next_condition, next_body)) = else_if.first() {
+        let else_reaches_join = if let Some((next_condition, next_body)) = else_if.first() {
             self.lower_if_chain(
                 false_entry,
                 next_condition,
@@ -199,14 +202,21 @@ impl Builder {
                 else_branch,
                 join,
                 loops,
-            );
+            )
         } else if let Some(else_body) = else_branch {
             if let Some(tail) =
                 self.lower_statements(&else_body.statements, Some(false_entry), loops)
             {
                 self.terminate(tail, Terminator::Jump(join));
+                true
+            } else {
+                false
             }
-        }
+        } else {
+            true
+        };
+
+        then_reaches_join || else_reaches_join
     }
 
     fn lower_while(
