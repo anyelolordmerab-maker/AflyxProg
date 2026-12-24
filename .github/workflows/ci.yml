@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, ci/linux-termux, work/semantic-unary-overflow]
   pull_request:
-    branches: [main]
+    branches: [main, ci/linux-termux]
   workflow_dispatch:
 
 permissions:
