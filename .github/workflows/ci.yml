@@ -57,7 +57,6 @@ jobs:
       - name: Install Android emulator, API 35 image and NDK
         shell: bash
         run: |
-          yes | sdkmanager --licenses >/dev/null
           sdkmanager --install "platform-tools" "emulator" "platforms;android-35" "system-images;android-35;google_apis;arm64-v8a" "ndk;27.2.12479018"
       - name: Configure Android NDK linker
         shell: bash
