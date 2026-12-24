@@ -41,7 +41,7 @@
 
 ## Verification
 
-The branch contains 11 compiler-core tests, 11 program-frontend tests and 63 semantic tests (85 total). These are checked-in test counts, not a successful run. GitHub Actions validation is pending; do not report the suite as passing until the workflow completes.
+The branch contains 11 compiler-core tests, 11 program-frontend tests and 64 semantic tests (86 total). These are checked-in test counts, not a successful run. GitHub Actions validation is pending; do not report the suite as passing until the workflow completes.
 
 Required checks:
 - `cargo fmt --all -- --check`
