@@ -24,3 +24,4 @@ pub mod cfg;
 pub mod semantic;
 
 pub mod dataflow;
+pub mod symbols;
