@@ -24,6 +24,6 @@ pub mod cfg;
 pub mod semantic;
 
 pub mod dataflow;
+pub mod effects;
 pub mod interval;
 pub mod symbols;
-pub mod effects;

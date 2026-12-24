@@ -545,7 +545,10 @@ impl<'a> ProgramParser<'a> {
             };
 
             if matches!(name, "necesita" | "falla") {
-                self.error("Falta el nombre de efecto después de la cláusula", token.span);
+                self.error(
+                    "Falta el nombre de efecto después de la cláusula",
+                    token.span,
+                );
                 break;
             }
 
@@ -564,7 +567,10 @@ impl<'a> ProgramParser<'a> {
         }
 
         if effects.is_empty() && *index < line.len() {
-            self.error("La cláusula de efectos no puede estar vacía", line[*index].span);
+            self.error(
+                "La cláusula de efectos no puede estar vacía",
+                line[*index].span,
+            );
         }
 
         effects

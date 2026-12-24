@@ -105,21 +105,14 @@ fn collect_block_calls(block: &Block, calls: &mut Vec<(String, Span)>) {
     }
 }
 
-fn signature_for(
-    function: &Function,
-    diagnostics: &mut Vec<Diagnostic>,
-) -> EffectSignature {
+fn signature_for(function: &Function, diagnostics: &mut Vec<Diagnostic>) -> EffectSignature {
     EffectSignature {
         capabilities: collect_effect_names(
             &function.required_capabilities,
             "necesita",
             diagnostics,
         ),
-        failures: collect_effect_names(
-            &function.possible_failures,
-            "falla",
-            diagnostics,
-        ),
+        failures: collect_effect_names(&function.possible_failures, "falla", diagnostics),
     }
 }
 
