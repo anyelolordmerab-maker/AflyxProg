@@ -2,7 +2,7 @@ name: Aflyx CI
 
 on:
   push:
-    branches: [main, ci/linux-termux, work/semantic-unary-overflow]
+    branches: [main, ci/linux-termux]
   pull_request:
     branches: [main, ci/linux-termux]
   workflow_dispatch:
@@ -46,7 +46,7 @@ jobs:
 
   android-bionic-runtime:
     name: Android ARM64 Bionic runtime tests
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
@@ -63,10 +63,11 @@ jobs:
         run: |
           NDK="$ANDROID_SDK_ROOT/ndk/27.2.12479018"
           HOST_TAG=darwin-arm64
-          if [ ! -x "$NDK/toolchains/llvm/prebuilt/$HOST_TAG/bin/aarch64-linux-android24-clang" ]; then
-            HOST_TAG=darwin-x86_64
-          fi
           TOOLCHAIN="$NDK/toolchains/llvm/prebuilt/$HOST_TAG/bin"
+          test -x "$TOOLCHAIN/aarch64-linux-android24-clang" || {
+            echo "This job requires an Apple Silicon macOS runner for the ARM64 Android emulator."
+            exit 1
+          }
           test -x "$TOOLCHAIN/aarch64-linux-android24-clang"
           echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$TOOLCHAIN/aarch64-linux-android24-clang" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_BIN=$TOOLCHAIN" >> "$GITHUB_ENV"
