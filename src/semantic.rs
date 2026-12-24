@@ -191,6 +191,8 @@ pub fn analyze(program: &Program) -> Vec<Diagnostic> {
     diagnostics.extend(crate::effects::analyze(program));
     diagnostics
 }
+
+fn analyze_function(
     function: &Function,
     functions: &HashMap<String, FunctionInfo>,
     diagnostics: &mut Vec<Diagnostic>,

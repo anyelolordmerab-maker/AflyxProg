@@ -69,9 +69,8 @@ fn effect_requirements_compose_through_multiple_call_levels() {
 
 #[test]
 fn rejects_duplicate_effect_names() {
-    let diagnostics = check_effects(
-        "funcion abrir() necesita Fs, Fs falla IoError, IoError:\n    retornar\n",
-    );
+    let diagnostics =
+        check_effects("funcion abrir() necesita Fs, Fs falla IoError, IoError:\n    retornar\n");
 
     assert_eq!(
         diagnostics
