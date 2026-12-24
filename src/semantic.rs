@@ -749,6 +749,42 @@ mod constant_evaluation_tests {
     }
 
     #[test]
+    fn signed_128_bit_overflow_is_conservative() {
+        let expr = binary(
+            number("170141183460469231731687303715884105727"),
+            "+",
+            number("1"),
+        );
+        assert_eq!(eval_constant(&expr), None);
+    }
+
+    #[test]
+    fn unsigned_128_bit_underflow_is_conservative() {
+        let expr = binary(number("0"), "-", number("1"));
+        assert_eq!(eval_constant(&expr), None);
+    }
+
+    #[test]
+    fn division_by_zero_is_conservative_for_both_integer_kinds() {
+        let signed = binary(number("1"), "/", number("0"));
+        let unsigned = binary(
+            number("340282366920938463463374607431768211455"),
+            "%",
+            number("0"),
+        );
+        assert_eq!(eval_constant(&signed), None);
+        assert_eq!(eval_constant(&unsigned), None);
+    }
+
+    #[test]
+    fn signed_unsigned_equality_handles_zero_and_negative_values() {
+        let equal_zero = binary(unary("-", number("0")), "==", number("0"));
+        let negative = binary(unary("-", number("1")), "==", number("0"));
+        assert_eq!(eval_constant(&equal_zero), Some(ConstValue::Bool(true)));
+        assert_eq!(eval_constant(&negative), Some(ConstValue::Bool(false)));
+    }
+
+    #[test]
     fn compares_signed_and_unsigned_values_without_cast_overflow() {
         let expr = binary(
             unary("-", number("1")),
