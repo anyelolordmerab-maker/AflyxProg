@@ -746,7 +746,7 @@ fn analyze_expr_expected(
                         );
                         Type::Unknown
                     } else {
-                        Type::Int64
+                        left_type
                     }
                 }
                 "y" | "o" => {
