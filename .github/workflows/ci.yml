@@ -105,7 +105,8 @@ jobs:
             exit 1
           fi
           adb shell getprop ro.product.cpu.abi | grep -Fx "arm64-v8a"
-          adb shell getprop ro.build.version.sdk | grep -E '^(35|[3-9][6-9])
+          adb shell getprop ro.build.version.sdk | grep -E '^(35|[3-9][6-9])$'
+      - name: Execute Rust tests on Android Bionic
         shell: bash
         run: |
           while IFS= read -r binary; do
@@ -118,36 +119,6 @@ jobs:
         shell: bash
         run: |
           BIN="target/aarch64-linux-android/release/aflyx"
-          adb push "$BIN" /data/local/tmp/aflyx
-          adb push examples/hello.aflyx /data/local/tmp/hello.aflyx
-          adb shell chmod 755 /data/local/tmp/aflyx
-          adb shell /data/local/tmp/aflyx --version
-          adb shell /data/local/tmp/aflyx check /data/local/tmp/hello.aflyx
-          shasum -a 256 "$BIN"
-      - name: Upload Android Bionic executable
-        uses: actions/upload-artifact@v4
-        with:
-          name: aflyx-android-arm64-bionic
-          path: target/aarch64-linux-android/release/aflyx
-          if-no-files-found: error
-
-      - name: Execute Rust tests on Android Bionic
-        shell: bash
-        run: |
-          while IFS= read -r binary; do
-            name="$(basename "$binary")"
-            adb push "$binary" "/data/local/tmp/$name"
-            adb shell chmod 755 "/data/local/tmp/$name"
-            adb shell "/data/local/tmp/$name"
-          done < "$RUNNER_TEMP/android-test-binaries.txt"
-      - name: Build and execute Aflyx CLI on Android Bionic
-        shell: bash
-        run: |
-          cargo build --release --locked --offline --target aarch64-linux-android
-          BIN="target/aarch64-linux-android/release/aflyx"
-          "$ANDROID_NDK_BIN/llvm-readelf" -h "$BIN" | grep -Eq 'Machine:.*AArch64'
-          "$ANDROID_NDK_BIN/llvm-readelf" -l "$BIN" | grep -F '/system/bin/linker64'
-          "$ANDROID_NDK_BIN/llvm-readelf" -d "$BIN" | grep -E 'NEEDED.*libc\.so'
           adb push "$BIN" /data/local/tmp/aflyx
           adb push examples/hello.aflyx /data/local/tmp/hello.aflyx
           adb shell chmod 755 /data/local/tmp/aflyx
