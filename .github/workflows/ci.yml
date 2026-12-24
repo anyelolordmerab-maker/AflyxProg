@@ -40,6 +40,13 @@ jobs:
           test -x target/release/aflyx
           ./target/release/aflyx --version
           ./target/release/aflyx check examples/hello.aflyx
+          sha256sum target/release/aflyx
+      - name: Upload native Termux executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: aflyx-termux-aarch64
+          path: target/release/aflyx
+          if-no-files-found: error
       - name: Upload Linux executable
         uses: actions/upload-artifact@v4
         with:
@@ -88,8 +95,9 @@ jobs:
 
   termux-native:
     name: Native Termux ARM64 tests
-    if: github.event_name == 'workflow_dispatch' && inputs.run_termux_device
+    if: github.event_name == 'workflow_dispatch' && inputs.run_termux_device && github.ref == 'refs/heads/ci/linux-termux'
     runs-on: [self-hosted, linux, ARM64, termux]
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: Verify Termux environment
@@ -100,6 +108,8 @@ jobs:
           command -v cargo
           rustc --version
           cargo --version
+          getconf GNU_LIBC_VERSION
+          git --version
       - name: Format, tests, build and smoke test
         run: |
           cargo fmt --all -- --check
