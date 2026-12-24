@@ -599,6 +599,17 @@ fn compare_integer_values(
     }))
 }
 
+fn eval_unsigned_arithmetic(left: u128, operator: &str, right: u128) -> Option<ConstValue> {
+    match operator {
+        "+" => left.checked_add(right).map(ConstValue::UInt),
+        "-" => left.checked_sub(right).map(ConstValue::UInt),
+        "*" => left.checked_mul(right).map(ConstValue::UInt),
+        "/" => left.checked_div(right).map(ConstValue::UInt),
+        "%" => left.checked_rem(right).map(ConstValue::UInt),
+        _ => None,
+    }
+}
+
 fn eval_constant(expr: &Expr) -> Option<ConstValue> {
     match expr {
         Expr::Number(value, _) => match value.parse::<i128>() {
@@ -670,6 +681,16 @@ fn eval_constant(expr: &Expr) -> Option<ConstValue> {
                 (ConstValue::UInt(a), "%", ConstValue::UInt(b)) => {
                     a.checked_rem(b).map(ConstValue::UInt)
                 }
+                (ConstValue::Int(a), op, ConstValue::UInt(b))
+                    if a >= 0 && matches!(op, "+" | "-" | "*" | "/" | "%") =>
+                {
+                    eval_unsigned_arithmetic(a as u128, op, b)
+                }
+                (ConstValue::UInt(a), op, ConstValue::Int(b))
+                    if b >= 0 && matches!(op, "+" | "-" | "*" | "/" | "%") =>
+                {
+                    eval_unsigned_arithmetic(a, op, b as u128)
+                }
                 (
                     a @ (ConstValue::Int(_) | ConstValue::UInt(_)),
                     op @ ("==" | "!=" | "<" | "<=" | ">" | ">="),
@@ -728,6 +749,36 @@ mod constant_evaluation_tests {
     fn evaluates_unsigned_128_bit_maximum() {
         let expr = number("340282366920938463463374607431768211455");
         assert_eq!(eval_constant(&expr), Some(ConstValue::UInt(u128::MAX)));
+    }
+
+    #[test]
+    fn mixed_small_and_large_unsigned_addition_evaluates() {
+        let expr = binary(
+            number("0"),
+            "+",
+            number("340282366920938463463374607431768211455"),
+        );
+        assert_eq!(eval_constant(&expr), Some(ConstValue::UInt(u128::MAX)));
+    }
+
+    #[test]
+    fn mixed_small_and_large_unsigned_subtraction_evaluates() {
+        let expr = binary(
+            number("340282366920938463463374607431768211455"),
+            "-",
+            number("0"),
+        );
+        assert_eq!(eval_constant(&expr), Some(ConstValue::UInt(u128::MAX)));
+    }
+
+    #[test]
+    fn mixed_unsigned_arithmetic_detects_overflow() {
+        let expr = binary(
+            number("340282366920938463463374607431768211455"),
+            "+",
+            number("1"),
+        );
+        assert_eq!(eval_constant(&expr), None);
     }
 
     #[test]
