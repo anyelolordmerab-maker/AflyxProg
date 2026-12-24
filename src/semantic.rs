@@ -813,6 +813,71 @@ mod constant_evaluation_tests {
     }
 }
 
+
+fn validate_constant_integer_arithmetic(
+    expr: &Expr,
+    ty: Type,
+    diagnostics: &mut Vec<Diagnostic>,
+    span: Span,
+) {
+    let Expr::Binary {
+        left,
+        operator,
+        right,
+        ..
+    } = expr
+    else {
+        return;
+    };
+
+    if !matches!(operator.as_str(), "+" | "-" | "*" | "/" | "%")
+        || eval_constant(left).is_none()
+        || eval_constant(right).is_none()
+    {
+        return;
+    }
+
+    let Some((minimum, maximum)) = ty.integer_range() else {
+        return;
+    };
+
+    match eval_constant(expr) {
+        Some(ConstValue::Int(value))
+            if value < minimum || (value >= 0 && value as u128 > maximum) =>
+        {
+            diagnostic(
+                diagnostics,
+                format!(
+                    "Resultado constante fuera del rango de {}",
+                    ty.name()
+                ),
+                span,
+            );
+        }
+        Some(ConstValue::UInt(value)) if value > maximum => {
+            diagnostic(
+                diagnostics,
+                format!(
+                    "Resultado constante fuera del rango de {}",
+                    ty.name()
+                ),
+                span,
+            );
+        }
+        None => {
+            diagnostic(
+                diagnostics,
+                format!(
+                    "Desbordamiento o división por cero en operación constante de {}",
+                    ty.name()
+                ),
+                span,
+            );
+        }
+        _ => {}
+    }
+}
+
 fn analyze_expr(
     expr: &Expr,
     functions: &HashMap<String, FunctionInfo>,
@@ -940,6 +1005,7 @@ fn analyze_expr_expected(
                         );
                         Type::Unknown
                     } else {
+                        validate_constant_integer_arithmetic(expr, left_type, diagnostics, *span);
                         left_type
                     }
                 }
