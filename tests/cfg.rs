@@ -137,7 +137,7 @@ fn does_not_connect_fully_terminated_if_to_following_statement() {
 #[test]
 fn nested_loops_use_the_innermost_break_and_continue_targets() {
     let cfg = graph(
-        "principal:\n    mientras verdadero:\n        mientras falso:\n            romper\n            continuar\n",
+        "principal:\\n    mientras verdadero:\\n        mientras falso:\\n            si verdadero:\\n                romper\\n            sino:\\n                continuar\\n",
     );
     let outer_condition = match cfg.blocks[cfg.entry].terminator {
         Terminator::Jump(target) => target,
@@ -159,5 +159,13 @@ fn nested_loops_use_the_innermost_break_and_continue_targets() {
         Terminator::Branch { else_block, .. } => else_block,
         _ => unreachable!(),
     };
-    assert_eq!(cfg.blocks[inner_body].terminator, Terminator::Jump(inner_exit));
+    let (break_block, continue_block) = match cfg.blocks[inner_body].terminator {
+        Terminator::Branch { then_block, else_block, .. } => (then_block, else_block),
+        ref other => panic!("expected if branch, got {other:?}"),
+    };
+    assert_eq!(cfg.blocks[break_block].terminator, Terminator::Jump(inner_exit));
+    assert_eq!(
+        cfg.blocks[continue_block].terminator,
+        Terminator::Jump(inner_condition)
+    );
 }
