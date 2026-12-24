@@ -353,10 +353,24 @@ fn supports_nested_while_loops() {
 }
 
 #[test]
-fn while_does_not_guarantee_function_return() {
+fn constant_true_while_with_return_satisfies_function_return() {
     let errors =
         check("funcion calcular() -> Entero64:\n    mientras 1 < 2:\n        retornar 1\n");
-    assert!(errors.iter().any(|e| e.contains("ruta sin retornar")));
+    assert!(
+        errors.is_empty(),
+        "a provably true loop whose body returns must satisfy the return contract: {errors:?}"
+    );
+}
+
+#[test]
+fn unknown_while_condition_does_not_guarantee_function_return() {
+    let errors = check(
+        "funcion calcular(limite: Entero64) -> Entero64:\n    mientras limite > 0:\n        retornar 1\n",
+    );
+    assert!(
+        errors.iter().any(|e| e.contains("ruta sin retornar")),
+        "a non-constant loop may execute zero times: {errors:?}"
+    );
 }
 
 #[test]
