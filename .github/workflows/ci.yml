@@ -78,8 +78,16 @@ jobs:
         run: cargo check --target aarch64-linux-android --offline
       - name: Build Android target
         run: cargo build --release --target aarch64-linux-android --offline
-      - name: Verify Android executable
-        run: test -s target/aarch64-linux-android/release/aflyx
+      - name: Verify Android Bionic executable
+        shell: bash
+        run: |
+          BIN="target/aarch64-linux-android/release/aflyx"
+          NDK_BIN="$ANDROID_SDK_ROOT/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          test -s "$BIN"
+          "$NDK_BIN/llvm-readelf" -h "$BIN" | grep -Eq 'Machine:.*AArch64'
+          "$NDK_BIN/llvm-readelf" -l "$BIN" | grep -F '/system/bin/linker64'
+          "$NDK_BIN/llvm-readelf" -d "$BIN" | grep -E 'NEEDED.*libc\.so'
+          sha256sum "$BIN"
       - name: Upload Android executable
         uses: actions/upload-artifact@v4
         with:
