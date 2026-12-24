@@ -101,7 +101,7 @@ El run #232 ejecutó la suite completa, build release, smoke CLI y target Androi
 
 ## Bloque 1.7 — HIR estructural tipada
 
-**Estado: implementada en `main`; CI #240 validó la base anterior. La extensión de metadatos y pipeline está pendiente de CI en el nuevo SHA.**
+**Estado: implementada y validada en `main`; run #245 verde sobre `9211951459464989d5a49731d6609ef592fedc59`.**
 
 - Introduce una HIR independiente del AST superficial y del backend C.
 - Convierte expresiones y sentencias a nodos HIR con spans y `SymbolId` resueltos.
@@ -342,3 +342,15 @@ Esto no equivale a MIR, ownership/borrowing, verificación formal ni ejecución 
 
 
 La auditoría también conectó `check_definite_initialization` al comando CLI. `aflyx check` ya no se limita a tener la pasada disponible en biblioteca: rechaza una lectura de `var` sin inicializar en cualquier ruta de control. La regresión CLI cubre expresamente este caso.
+
+
+## Validación de auditoría — GitHub Actions #245
+
+Commit de código validado: `9211951459464989d5a49731d6609ef592fedc59`.
+
+- Linux x86_64: `cargo fmt --all -- --check`, 196 pruebas, build release, smoke CLI, artefacto y `git diff --check`: correctos.
+- Android ARM64: `cargo check --target aarch64-linux-android --locked`: correcto.
+- El smoke CLI confirma que `aflyx check examples/hello.aflyx` recorre semántica, efectos, HIR y CFG.
+- La suite incluye regresiones CLI para propagación de efectos y lectura antes de inicialización.
+
+La comprobación Android es compilación cruzada para el target Bionic; no demuestra ejecución nativa dentro de Termux/Android.
