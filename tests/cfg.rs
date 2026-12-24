@@ -45,13 +45,13 @@ fn lowers_if_else_to_branch_and_join() {
         "principal:\n    si verdadero:\n        let a = 1\n    sino:\n        let b = 2\n    let c = 3\n",
     );
     let Terminator::Branch { then_block, else_block, .. } =
-        cfg.blocks[cfg.entry].terminator
+        cfg.blocks[cfg.entry].terminator.clone()
     else {
         panic!("entry must branch");
     };
     assert_ne!(then_block, else_block);
-    assert!(matches!(cfg.blocks[then_block].terminator, Terminator::Jump(_)));
-    assert!(matches!(cfg.blocks[else_block].terminator, Terminator::Jump(_)));
+    assert!(matches!(cfg.blocks[then_block].terminator.clone(), Terminator::Jump(_)));
+    assert!(matches!(cfg.blocks[else_block].terminator.clone(), Terminator::Jump(_)));
     assert_eq!(cfg.blocks.len(), 5);
 }
 
@@ -62,7 +62,7 @@ fn lowers_while_with_back_edge_and_exit() {
         panic!("entry must jump to loop condition");
     };
     let Terminator::Branch { then_block, else_block, .. } =
-        cfg.blocks[condition].terminator
+        cfg.blocks[condition].terminator.clone()
     else {
         panic!("loop condition must branch");
     };
@@ -84,7 +84,7 @@ fn lowers_break_and_continue_to_their_loop_targets() {
         panic!();
     };
     let Terminator::Branch { then_block: break_block, else_block: continue_block, .. } =
-        cfg.blocks[then_block].terminator
+        cfg.blocks[then_block].terminator.clone()
     else {
         panic!();
     };
@@ -128,7 +128,7 @@ fn does_not_connect_fully_terminated_if_to_following_statement() {
     let Terminator::Branch { then_block, else_block, .. } = entry.terminator else {
         panic!("expected conditional");
     };
-    assert!(matches!(cfg.blocks[then_block].terminator, Terminator::Return(Some(_))));
+    assert!(matches!(cfg.blocks[then_block].terminator.clone(), Terminator::Return(Some(_))));
     assert!(matches!(cfg.blocks[else_block].terminator, Terminator::Return(Some(_))));
     assert!(matches!(cfg.blocks[cfg.exit].terminator, Terminator::Stop));
     assert!(cfg.blocks.iter().any(|b| matches!(b.terminator, Terminator::Unreachable)));
