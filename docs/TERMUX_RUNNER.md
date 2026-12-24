@@ -6,7 +6,7 @@ Este runner ejecuta el binario Linux ARM64 de GitHub Actions directamente en Ter
 
 - Android ARM64 (uname -m = aarch64).
 - Termux con glibc >= 2.28.
-- Rust/Cargo, Git y Python 3 instalados.
+- Rust/Cargo, Git, Python 3 y dependencias compartidas del runner instalados.
 - Conectividad a GitHub y espacio para checkout, caché y compilación.
 
 Instala utilidades si faltan:
@@ -18,6 +18,7 @@ Comprueba:
     uname -m
     printf 'PREFIX=%s\n' "$PREFIX"
     getconf GNU_LIBC_VERSION
+    ldd --version
     rustc --version
     cargo --version
 
@@ -64,4 +65,4 @@ El job está restringido a workflow_dispatch y a esa rama. Ejecuta formato, prue
   ldd "$HOME/.local/opt/aflyx-github-runner/bin/Runner.Listener"
 - Si el runner está Offline, vuelve a iniciar start.sh y comprueba la red.
 - Si el job no se asigna, confirma etiquetas self-hosted, Linux, ARM64 y termux, y que el workflow se ejecutó en ci/linux-termux.
-- Si faltan bibliotecas, instala los paquetes correspondientes en Termux. No copies bibliotecas de otra arquitectura ni inventes enlaces simbólicos.
+- Si faltan bibliotecas, instala los paquetes correspondientes en Termux. El instalador inspecciona las dependencias de Runner.Listener con ldd y se detiene si falta alguna. No copies bibliotecas de otra arquitectura ni inventes enlaces simbólicos.
