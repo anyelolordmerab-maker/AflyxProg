@@ -813,7 +813,6 @@ mod constant_evaluation_tests {
     }
 }
 
-
 fn validate_constant_integer_arithmetic(
     expr: &Expr,
     ty: Type,
@@ -854,10 +853,7 @@ fn validate_constant_integer_arithmetic(
         Some(ConstValue::UInt(value)) if value > maximum => {
             diagnostic(
                 diagnostics,
-                format!(
-                    "Resultado constante fuera del rango de {}",
-                    ty.name()
-                ),
+                format!("Resultado constante fuera del rango de {}", ty.name()),
                 span,
             );
         }
