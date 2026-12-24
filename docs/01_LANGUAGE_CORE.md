@@ -1,0 +1,113 @@
+# Aflyx v6 — Núcleo del lenguaje
+
+**Estado:** especificación de diseño; la gramática y semántica finales se validan con parser, checker y pruebas. La especificación maestra `00_MASTER_SPEC.md` prevalece ante contradicciones.
+
+## Convenciones
+
+- Palabras clave en español inicialmente; bibliotecas pueden usar nombres internacionales.
+- Indentación significativa en bloques normales; `:` abre bloque.
+- No se exige `hacer` ni `fin` para cada bloque; `; ` no es obligatorio.
+- Comentario de línea con `#`.
+- Identificadores Unicode requieren reglas de normalización. La primera implementación puede restringirlos a ASCII con diagnóstico claro.
+
+Ejemplo:
+
+```aflyx
+modulo ejemplo
+
+funcion doble(x: Entero64) -> Entero64:
+    requiere verdadero
+    garantiza resultado == x * 2
+    retornar x * 2
+
+principal:
+    decir(doble(21))
+```
+
+La sintaxis de contratos mostrada es objetivo de diseño, no necesariamente aceptada por el parser actual.
+
+## Declaraciones y funciones
+
+```aflyx
+const MAX_INTENTOS: Entero32 = 5
+let nombre = "Aflyx"
+var contador: Entero32 = 0
+
+funcion saludar(nombre: Texto) -> Texto:
+    requiere verdadero
+    garantiza resultado == "Hola, " + nombre
+    retornar "Hola, " + nombre
+```
+
+- `let` inmutable; `var` mutable explícito.
+- Reasignar un `let` es error.
+- No permitir shadowing accidental silencioso.
+- Parámetros tipados.
+- Retorno inferido solo en funciones privadas/locales cuando no comprometa interfaces públicas.
+- Los contratos `requiere` y `garantiza` serán parte del modelo de funciones y obligatorios en las funciones definidas por el usuario; la forma de expresar contratos triviales/defaults se fijará en gramática antes de estabilizarla.
+
+## Tipos objetivo
+
+- `Unidad`, `Booleano`, `Caracter`, `Texto`, `Bytes`.
+- `Entero8/16/32/64/128`, `Natural`.
+- `Decimal32/64` y `Decimal` con semántica definida.
+- `Lista<T>`, `Vector<T>`, `Mapa<K,V>`, `Conjunto<T>`, `Tupla<...>`.
+- `Opcion<T>`, `Resultado<T,E>`.
+- `Struct`, `Enum`, `Trait`, genéricos y tipos refinados.
+
+No usar `Unknown` permisivo como característica final. Literales numéricos tendrán reglas de inferencia y overflow explícitas. Conversiones potencialmente peligrosas requieren conversión explícita o resultado comprobable.
+
+## Control de flujo y pattern matching
+
+```aflyx
+si edad >= 18:
+    decir("Adulto")
+sino:
+    decir("Menor")
+
+para item en elementos:
+    procesar(item)
+
+coincidir respuesta:
+    Ok(valor) => usar(valor)
+    Error(error) => informar(error)
+```
+
+El parser debe recuperar errores y reportar varios diagnósticos sin abortar.
+
+## Errores
+
+Errores recuperables mediante `Resultado<T,E>`; `?` propaga errores compatibles. No se convierte automáticamente un error en valor por ignorarlo. Excepciones, si se incorporan, tendrán semántica separada y explícita.
+
+## Módulos
+
+```aflyx
+modulo app.usuarios
+usar std.net.http
+usar shared.modelo.Usuario
+
+publico funcion obtener_usuario(id: Entero64) -> Resultado<Usuario, Error>:
+    requiere id > 0
+    garantiza resultado.es_ok()
+    ...
+```
+
+Resolver paquetes, visibilidad, ciclos, inicialización estática, ABI y versionado necesitan especificación adicional.
+
+## Memoria
+
+- Valores ordinarios gestionados automáticamente.
+- Recursos con destructor mediante RAII.
+- Préstamos compartidos inmutables y mutables exclusivos.
+- Sin aliasing mutable inseguro en código safe.
+- Lifetimes inferidos cuando sea posible; anotaciones explícitas para casos avanzados.
+- `unsafe` no forma parte del código safe; si se introduce, queda encapsulado y auditado.
+- `no_std` y allocator custom son objetivos posteriores.
+
+## Concurrencia
+
+`async/await`, tareas estructuradas, cancelación, propagación de errores, canales tipados, mutex/RWLock y atomics con reglas definidas. Comprobar `Send/Sync` o equivalentes. No prometer ausencia total de data races hasta que el modelo y sus tests lo justifiquen.
+
+## Interoperabilidad
+
+FFI requiere contrato de ownership, representación, alineación, errores y threading. No pasar objetos gestionados por Aflyx a C sin una frontera explícita y comprobada.
