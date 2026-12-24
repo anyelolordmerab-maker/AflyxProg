@@ -41,19 +41,6 @@ jobs:
           ./target/release/aflyx --version
           ./target/release/aflyx check examples/hello.aflyx
           sha256sum target/release/aflyx
-      - name: Upload native Termux executable
-        uses: actions/upload-artifact@v4
-        with:
-          name: aflyx-termux-aarch64
-          path: target/release/aflyx
-          if-no-files-found: error
-          sha256sum target/release/aflyx
-      - name: Upload native Termux executable
-        uses: actions/upload-artifact@v4
-        with:
-          name: aflyx-termux-aarch64
-          path: target/release/aflyx
-          if-no-files-found: error
       - name: Upload Linux executable
         uses: actions/upload-artifact@v4
         with:
@@ -125,3 +112,10 @@ jobs:
           test -x target/release/aflyx
           ./target/release/aflyx --version
           ./target/release/aflyx check examples/hello.aflyx
+          sha256sum target/release/aflyx
+      - name: Upload native Termux executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: aflyx-termux-aarch64
+          path: target/release/aflyx
+          if-no-files-found: error
