@@ -847,10 +847,7 @@ fn validate_constant_integer_arithmetic(
         {
             diagnostic(
                 diagnostics,
-                format!(
-                    "Resultado constante fuera del rango de {}",
-                    ty.name()
-                ),
+                format!("Resultado constante fuera del rango de {}", ty.name()),
                 span,
             );
         }
