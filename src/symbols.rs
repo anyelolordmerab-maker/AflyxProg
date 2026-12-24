@@ -139,7 +139,9 @@ impl Resolver {
             Expr::Name(name, span) => {
                 self.resolve_variable(name, *span);
             }
-            Expr::Call { callee, arguments, .. } => {
+            Expr::Call {
+                callee, arguments, ..
+            } => {
                 if let Expr::Name(name, span) = callee.as_ref() {
                     match self.functions.get(name).copied() {
                         Some(id) => {
