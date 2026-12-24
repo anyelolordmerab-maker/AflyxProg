@@ -1,0 +1,93 @@
+use aflyx::{program::parse_program, semantic::analyze};
+
+fn check_effects(source: &str) -> Vec<String> {
+    let (program, parse_diagnostics) = parse_program(source);
+    assert!(
+        parse_diagnostics.is_empty(),
+        "El fixture debe parsearse: {parse_diagnostics:#?}"
+    );
+
+    analyze(&program)
+        .into_iter()
+        .map(|diagnostic| diagnostic.message)
+        .collect()
+}
+
+#[test]
+fn accepts_calls_when_capabilities_and_failures_are_declared() {
+    let diagnostics = check_effects(
+        "funcion abrir() necesita Fs falla IoError:\n    retornar\n\
+         funcion cargar() necesita Fs falla IoError:\n    let dato = abrir()\n    retornar\n\
+         principal:\n    let dato = cargar()\n",
+    );
+
+    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+}
+
+#[test]
+fn rejects_missing_capability_and_failure_declarations() {
+    let diagnostics = check_effects(
+        "funcion abrir() necesita Fs falla IoError:\n    retornar\n\
+         funcion cargar():\n    let dato = abrir()\n",
+    );
+
+    assert!(
+        diagnostics
+            .iter()
+            .any(|message| message.contains("capacidad 'Fs'"))
+    );
+    assert!(
+        diagnostics
+            .iter()
+            .any(|message| message.contains("error 'IoError'"))
+    );
+}
+
+#[test]
+fn effect_requirements_compose_through_multiple_call_levels() {
+    let diagnostics = check_effects(
+        "funcion bajo() necesita Net falla RedError:\n    retornar\n\
+         funcion medio() necesita Net falla RedError:\n    let dato = bajo()\n\
+         funcion alto():\n    let dato = medio()\n",
+    );
+
+    assert_eq!(
+        diagnostics
+            .iter()
+            .filter(|message| message.contains("falta la capacidad 'Net'"))
+            .count(),
+        1
+    );
+    assert_eq!(
+        diagnostics
+            .iter()
+            .filter(|message| message.contains("falta declarar el error 'RedError'"))
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn rejects_duplicate_effect_names() {
+    let diagnostics = check_effects(
+        "funcion abrir() necesita Fs, Fs falla IoError, IoError:\n    retornar\n",
+    );
+
+    assert_eq!(
+        diagnostics
+            .iter()
+            .filter(|message| message.contains("Efecto duplicado"))
+            .count(),
+        2
+    );
+}
+
+#[test]
+fn principal_is_the_host_authority_boundary() {
+    let diagnostics = check_effects(
+        "funcion abrir() necesita Fs falla IoError:\n    retornar\n\
+         principal:\n    let dato = abrir()\n",
+    );
+
+    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+}

@@ -19,7 +19,15 @@ pub struct Function {
     pub name: String,
     pub parameters: Vec<Parameter>,
     pub return_type: Option<String>,
+    pub required_capabilities: Vec<EffectName>,
+    pub possible_failures: Vec<EffectName>,
     pub body: Block,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EffectName {
+    pub name: String,
     pub span: Span,
 }
 
@@ -522,6 +530,46 @@ impl<'a> ProgramParser<'a> {
         }
     }
 
+    fn parse_effect_names(&mut self, line: &[Token], index: &mut usize) -> Vec<EffectName> {
+        let mut effects = Vec::new();
+
+        loop {
+            if *index >= line.len() {
+                break;
+            }
+
+            let token = &line[*index];
+            let Some(name) = Self::identifier(token) else {
+                self.error("Se esperaba un nombre de efecto", token.span);
+                break;
+            };
+
+            if matches!(name, "necesita" | "falla") {
+                self.error("Falta el nombre de efecto después de la cláusula", token.span);
+                break;
+            }
+
+            effects.push(EffectName {
+                name: name.to_owned(),
+                span: token.span,
+            });
+            *index += 1;
+
+            if *index < line.len() && matches!(line[*index].kind, TokenKind::Comma) {
+                *index += 1;
+                continue;
+            }
+
+            break;
+        }
+
+        if effects.is_empty() && *index < line.len() {
+            self.error("La cláusula de efectos no puede estar vacía", line[*index].span);
+        }
+
+        effects
+    }
+
     fn parse_function(&mut self, line: &[Token]) -> Option<Function> {
         if line.len() < 5 {
             self.error("Cabecera de función incompleta", line[0].span);
@@ -595,6 +643,39 @@ impl<'a> ProgramParser<'a> {
             index += 1;
         }
 
+        let mut required_capabilities = Vec::new();
+        let mut possible_failures = Vec::new();
+        let mut saw_necesita = false;
+        let mut saw_falla = false;
+
+        while index < line.len() && !matches!(line[index].kind, TokenKind::Colon) {
+            match Self::identifier(&line[index]) {
+                Some("necesita") => {
+                    if saw_necesita {
+                        self.error("La cláusula 'necesita' está duplicada", line[index].span);
+                    }
+                    saw_necesita = true;
+                    index += 1;
+                    required_capabilities.extend(self.parse_effect_names(line, &mut index));
+                }
+                Some("falla") => {
+                    if saw_falla {
+                        self.error("La cláusula 'falla' está duplicada", line[index].span);
+                    }
+                    saw_falla = true;
+                    index += 1;
+                    possible_failures.extend(self.parse_effect_names(line, &mut index));
+                }
+                _ => {
+                    self.error(
+                        "Se esperaba 'necesita', 'falla' o ':' en la cabecera",
+                        line[index].span,
+                    );
+                    return None;
+                }
+            }
+        }
+
         if index + 1 != line.len() || !matches!(line[index].kind, TokenKind::Colon) {
             self.error("Se esperaba ':' al final de la cabecera", line[0].span);
             return None;
@@ -609,6 +690,8 @@ impl<'a> ProgramParser<'a> {
             name,
             parameters,
             return_type,
+            required_capabilities,
+            possible_failures,
             body,
             span,
         })

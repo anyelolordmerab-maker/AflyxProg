@@ -243,7 +243,7 @@ El bloque 1.1 añade análisis de flujo de datos; sus diagnósticos semánticos 
 
 ## Bloque 1.3 — Flujo de datos con identidad de símbolo
 
-**Implementación en revisión; el run #219 confirmó formato y Android, pero detectó una expectativa incorrecta en la prueba de vivacidad de shadowing.**
+**Implementado y validado en GitHub Actions #220 (Linux y Android ARM64 Bionic).**
 
 - Mantiene la API histórica de flujo por nombre para no romper consumidores existentes.
 - Añade una pasada paralela cuyos conjuntos live-in/live-out, reaching definitions e inicialización se indexan por SymbolId.
@@ -251,3 +251,27 @@ El bloque 1.1 añade análisis de flujo de datos; sus diagnósticos semánticos 
 - Conserva identidades distintas para variables sombreadas incluso cuando sus nombres coinciden.
 - La prueba de vivacidad coloca el uso en un bloque CFG posterior a la declaración: una variable definida antes del uso dentro del mismo bloque no pertenece a live-in de ese bloque.
 - La sintaxis actual exige inicializador en cada declaración local; por tanto, el análisis no puede aún emitir diagnósticos de lectura de variables declaradas sin inicializar.
+
+## Bloque 1.4 — Efectos tipados inspirados en Blood
+
+**Estado: primera implementación integrada; pendiente de CI del commit completo.**
+
+- Las firmas admiten cláusulas `necesita Capacidad, ...` y `falla Error, ...`.
+- El checker detecta efectos duplicados en una misma firma.
+- Cada llamada entre funciones exige que el llamador declare las capacidades y fallos posibles del llamado.
+- El análisis recorre expresiones, argumentos, condiciones, ramas y bucles.
+- La composición es transitiva por contrato: cada función valida sus llamadas directas y los llamadores confían en firmas verificadas.
+- Los diagnósticos señalan el identificador de la llamada.
+- `principal` es por ahora la frontera de autoridad del host; sus grants explícitos quedan pendientes.
+- No hay todavía efectos inferidos desde intrínsecos, recuperación de errores ni runtime de capacidades. No se afirma aislamiento de seguridad en ejecución.
+
+Sintaxis inicial:
+
+```aflyx
+funcion leer_config(ruta: Texto) -> Texto necesita Fs falla IoError:
+    retornar ruta
+
+funcion iniciar(ruta: Texto) -> Texto necesita Fs falla IoError:
+    retornar leer_config(ruta)
+```
+

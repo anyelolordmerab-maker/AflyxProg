@@ -17,6 +17,7 @@
 - Module declaration syntax.
 - Function declarations with typed parameters.
 - Optional declared return type.
+- Function effect clauses: necesita capabilities and falla possible errors.
 - Principal block.
 - Indented blocks.
 - let and var declarations with expression initializers.
@@ -44,6 +45,7 @@
 - Branch and loop bodies use isolated scopes, but arbitrary nested lexical blocks and complete scope-resolution rules are not implemented.
 - Decimal literals are tokenized but rejected by semantic analysis until decimal types and operations are defined.
 - Current semantic types include Entero8/16/32/64/128, Natural (unsigned 128-bit), Cadena/Texto and Booleano; Unknown remains an internal recovery type, not a final language feature.
+- Function-to-function capability and failure-effect checking is implemented; explicit grants on principal, intrinsic effects and runtime enforcement remain pending.
 - No structs, enums, traits, generics or ownership/borrow checking.
 - Module declaration syntax exists, but module loading and import resolution are not implemented.
 - No HIR, MIR, code generation or runtime.
