@@ -264,7 +264,10 @@ fn analyze_statements(
                 let inferred = analyze_expr(value, functions, active_scope, diagnostics);
                 let ty = if let Some(type_name) = type_name {
                     let declared = declared_type(type_name, *span, "variable local", diagnostics);
-                    if inferred != Type::Unknown && declared != Type::Unknown && inferred != declared {
+                    if inferred != Type::Unknown
+                        && declared != Type::Unknown
+                        && inferred != declared
+                    {
                         diagnostic(
                             diagnostics,
                             format!(
