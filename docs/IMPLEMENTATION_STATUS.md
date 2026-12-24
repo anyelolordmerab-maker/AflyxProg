@@ -22,39 +22,39 @@
 - Module declaration syntax.
 - Function declarations, typed parameters and optional return types.
 - Principal block and indented statement blocks.
-- let and var declarations.
-- Variable assignment.
-- retornar statements.
+- let and var declarations and variable assignment.
+- retornar, si/sino si/sino, mientras, romper and continuar statements.
 - CLI commands: check and expr.
 
 ### Semantic analysis
-- Function signature collection before body analysis.
-- Basic type representation and inference.
-- Name resolution for parameters and local bindings.
-- Unknown-name, duplicate-declaration and unknown-type diagnostics.
-- Function-call validation, argument count and argument types.
+- Function signatures collected before body analysis; calls validate names, arity and argument types.
+- Basic type inference for Entero64, Cadena and Booleano, with Unknown used for recovery.
+- Name resolution, duplicate declarations, unknown types and unknown names.
 - Arithmetic, comparison and unary operand validation.
 - let immutability and var reassignment type checks.
-- Return validation, including rejection outside functions.
-- Missing-return detection for typed functions.
-- Sequential unreachable-statement detection.
-- Unreachable code is still analyzed for diagnostics, using an isolated scope so declarations there do not leak into reachable code.
+- Return validation inside and outside functions, including missing-return paths for typed functions.
+- Structured flow outcomes for fallthrough, return, break and continue.
+- Branch-sensitive flow for si/sino si/sino and loop flow for mientras.
+- Conservative constant evaluation for integer, boolean and string expressions with checked integer arithmetic.
+- Constant conditions select reachable flow while all branches are still semantically analyzed.
+- Sequential unreachable-statement diagnostics; unreachable code is analyzed in an isolated scope.
 
 ## Verification
 
-The latest test run reported by the project owner:
-- compiler_core: 11 passed.
-- program_frontend: 10 passed.
-- semantic: 27 passed.
-- Total: 48 passed, 0 failed.
+The branch contains 11 compiler-core tests, 11 program-frontend tests and 63 semantic tests (85 total). These are checked-in test counts, not a successful run. GitHub Actions validation is pending; do not report the suite as passing until the workflow completes.
 
-Re-run `cargo fmt --check` and `cargo test --offline` after changes to verify the current working tree.
+Required checks:
+- `cargo fmt --all -- --check`
+- `cargo test --locked --offline`
+- `cargo build --release --locked --offline`
+- `git diff --check`
 
 ## Not implemented
 
-- Conditional statements and branch-sensitive flow analysis.
-- Loops, break and continue.
-- Nested lexical scopes and complete scope resolution.
+- General control-flow graph and full data-flow analysis.
+- for loops and pattern matching.
+- Arbitrary nested lexical scopes and complete scope resolution.
+- Boolean literals and the expanded numeric/type system.
 - Complete module loading and import resolution.
 - Rich type system, generics, structs, enums and traits.
 - Ownership, borrowing and lifetime analysis.
