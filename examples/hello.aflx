@@ -6,4 +6,3 @@ funcion doble(x: Entero64) -> Entero64:
 principal:
     let resultado = 42
     var contador = resultado + 1
-    retornar contador
