@@ -8,7 +8,7 @@ La especificación maestra es la fuente normativa de objetivos y decisiones del 
 2. [Estado real de implementación](IMPLEMENTATION_STATUS.md) — qué existe en código y qué sigue pendiente.
 3. [Frontend actual](FRONTEND_03.md) — gramática/semántica implementada y limitaciones.
 4. [Soporte de plataformas](PLATFORM_SUPPORT.md) — Linux y Android ARM64/Bionic.
-5. [Optimizador y backend C](OPTIMIZATION_AND_C_BACKEND.md) — diseño detallado de pases y criterios de aceptación (propuesta en PR separado; consultar la especificación maestra mientras no esté integrado).
+5. [Diseño detallado del optimizador y backend C](https://github.com/anyelolordmerab-maker/AflyxProg/pull/6) — propuesta en PR separado; la especificación maestra contiene los requisitos normativos mientras no se integre.
 
 ## Reglas para contribuir
 
