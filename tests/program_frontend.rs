@@ -205,7 +205,9 @@ fn parses_explicit_local_type_annotations() {
     let source = "principal:\n    let total: Entero64 = 42\n    var activo: Booleano = verdadero\n";
     let (program, errors) = parse_program(source);
     assert!(errors.is_empty(), "{errors:#?}");
-    let Item::Principal(block) = &program.items[0] else { panic!("Falta principal") };
+    let Item::Principal(block) = &program.items[0] else {
+        panic!("Falta principal")
+    };
     assert!(matches!(
         &block.statements[0],
         Statement::Let { name, type_name: Some(ty), mutable: false, .. }
