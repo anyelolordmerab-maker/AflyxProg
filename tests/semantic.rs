@@ -673,7 +673,10 @@ fn rejects_signed_integer_values_outside_declared_width() {
     ] {
         let source = format!("principal:\n    let valor: {ty} = {value}\n");
         let errors = check(&source);
-        assert!(errors.iter().any(|e| e.contains("fuera del rango")), "{ty}: {errors:?}");
+        assert!(
+            errors.iter().any(|e| e.contains("fuera del rango")),
+            "{ty}: {errors:?}"
+        );
     }
 }
 
@@ -684,7 +687,10 @@ fn natural_accepts_unsigned_128_bit_range_and_rejects_negative_values() {
     );
     assert!(valid.is_empty(), "{valid:?}");
     let invalid = check("principal:\n    let negativo: Natural = -1\n");
-    assert!(invalid.iter().any(|e| e.contains("fuera del rango")), "{invalid:?}");
+    assert!(
+        invalid.iter().any(|e| e.contains("fuera del rango")),
+        "{invalid:?}"
+    );
 }
 
 #[test]
