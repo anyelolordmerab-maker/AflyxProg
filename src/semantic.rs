@@ -6,7 +6,12 @@ use crate::{Diagnostic, Span};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Type {
+    Int8,
+    Int16,
+    Int32,
     Int64,
+    Int128,
+    Natural,
     String,
     Bool,
     Unknown,
@@ -15,8 +20,13 @@ enum Type {
 impl Type {
     fn from_name(name: &str) -> Option<Self> {
         match name {
+            "Entero8" => Some(Self::Int8),
+            "Entero16" => Some(Self::Int16),
+            "Entero32" => Some(Self::Int32),
             "Entero64" => Some(Self::Int64),
-            "Cadena" => Some(Self::String),
+            "Entero128" => Some(Self::Int128),
+            "Natural" => Some(Self::Natural),
+            "Cadena" | "Texto" => Some(Self::String),
             "Booleano" => Some(Self::Bool),
             _ => None,
         }
@@ -24,10 +34,34 @@ impl Type {
 
     fn name(self) -> &'static str {
         match self {
+            Self::Int8 => "Entero8",
+            Self::Int16 => "Entero16",
+            Self::Int32 => "Entero32",
             Self::Int64 => "Entero64",
+            Self::Int128 => "Entero128",
+            Self::Natural => "Natural",
             Self::String => "Cadena",
             Self::Bool => "Booleano",
             Self::Unknown => "desconocido",
+        }
+    }
+
+    fn is_integer(self) -> bool {
+        matches!(
+            self,
+            Self::Int8 | Self::Int16 | Self::Int32 | Self::Int64 | Self::Int128 | Self::Natural
+        )
+    }
+
+    fn integer_range(self) -> Option<(i128, u128)> {
+        match self {
+            Self::Int8 => Some((i8::MIN as i128, i8::MAX as u128)),
+            Self::Int16 => Some((i16::MIN as i128, i16::MAX as u128)),
+            Self::Int32 => Some((i32::MIN as i128, i32::MAX as u128)),
+            Self::Int64 => Some((i64::MIN as i128, i64::MAX as u128)),
+            Self::Int128 => Some((i128::MIN, i128::MAX as u128)),
+            Self::Natural => Some((0, u128::MAX)),
+            _ => None,
         }
     }
 }
@@ -257,10 +291,27 @@ fn analyze_statements(
             Statement::Let {
                 name,
                 value,
+                type_name,
                 mutable,
                 span,
             } => {
-                let ty = analyze_expr(value, functions, active_scope, diagnostics);
+                let declared = type_name.as_ref().map(|type_name| {
+                    declared_type(type_name, *span, "variable local", diagnostics)
+                });
+                let inferred =
+                    analyze_expr_expected(value, functions, active_scope, diagnostics, declared);
+                let ty = declared.unwrap_or(inferred);
+                if inferred != Type::Unknown && ty != Type::Unknown && inferred != ty {
+                    diagnostic(
+                        diagnostics,
+                        format!(
+                            "Tipo incompatible en declaración de '{name}': se declaró {}, se recibió {}",
+                            ty.name(),
+                            inferred.name()
+                        ),
+                        value.span(),
+                    );
+                }
                 if active_scope.contains_key(name) {
                     diagnostic(diagnostics, format!("Variable duplicada '{name}'"), *span);
                 } else {
@@ -275,7 +326,9 @@ fn analyze_statements(
                 Flow::FALLS
             }
             Statement::Assign { name, value, span } => {
-                let actual = analyze_expr(value, functions, active_scope, diagnostics);
+                let expected = active_scope.get(name).map(|binding| binding.ty);
+                let actual =
+                    analyze_expr_expected(value, functions, active_scope, diagnostics, expected);
                 match active_scope.get(name) {
                     None => diagnostic(
                         diagnostics,
@@ -323,7 +376,13 @@ fn analyze_statements(
                         );
                     }
                     if let Some(value) = value {
-                        let actual = analyze_expr(value, functions, active_scope, diagnostics);
+                        let actual = analyze_expr_expected(
+                            value,
+                            functions,
+                            active_scope,
+                            diagnostics,
+                            expected_return,
+                        );
                         if let Some(expected) = expected_return {
                             if actual != Type::Unknown
                                 && expected != Type::Unknown
@@ -375,40 +434,28 @@ fn analyze_statements(
                 else_branch,
                 ..
             } => {
-                let mut outcomes = Flow(0);
+                let mut possible = true;
+                let mut branch_flows = Flow(0);
 
-                let ty = analyze_expr(condition, functions, active_scope, diagnostics);
-                if ty != Type::Unknown && ty != Type::Bool {
-                    diagnostic(
-                        diagnostics,
-                        "La condición de 'si' debe ser de tipo Booleano",
-                        condition.span(),
-                    );
+                let mut conditions = Vec::with_capacity(else_if_branches.len() + 1);
+                conditions.push((condition, then_branch, "si"));
+                for (condition, branch) in else_if_branches {
+                    conditions.push((condition, branch, "sino si"));
                 }
 
-                let mut branch_scope = active_scope.clone();
-                outcomes = outcomes.union(analyze_statements(
-                    then_branch,
-                    functions,
-                    &mut branch_scope,
-                    expected_return,
-                    allow_return,
-                    loop_depth,
-                    diagnostics,
-                ));
-
-                for (branch_condition, branch) in else_if_branches {
+                for (branch_condition, branch, label) in conditions {
                     let ty = analyze_expr(branch_condition, functions, active_scope, diagnostics);
                     if ty != Type::Unknown && ty != Type::Bool {
                         diagnostic(
                             diagnostics,
-                            "La condición de 'sino si' debe ser de tipo Booleano",
+                            format!("La condición de '{label}' debe ser de tipo Booleano"),
                             branch_condition.span(),
                         );
                     }
 
+                    let constant = eval_constant(branch_condition);
                     let mut branch_scope = active_scope.clone();
-                    outcomes = outcomes.union(analyze_statements(
+                    let flow = analyze_statements(
                         branch,
                         functions,
                         &mut branch_scope,
@@ -416,12 +463,20 @@ fn analyze_statements(
                         allow_return,
                         loop_depth,
                         diagnostics,
-                    ));
+                    );
+
+                    if possible && constant != Some(ConstValue::Bool(false)) {
+                        branch_flows = branch_flows.union(flow);
+                    }
+
+                    if constant == Some(ConstValue::Bool(true)) {
+                        possible = false;
+                    }
                 }
 
                 if let Some(branch) = else_branch {
                     let mut branch_scope = active_scope.clone();
-                    outcomes.union(analyze_statements(
+                    let flow = analyze_statements(
                         branch,
                         functions,
                         &mut branch_scope,
@@ -429,9 +484,16 @@ fn analyze_statements(
                         allow_return,
                         loop_depth,
                         diagnostics,
-                    ))
+                    );
+                    if possible {
+                        branch_flows.union(flow)
+                    } else {
+                        branch_flows
+                    }
+                } else if possible {
+                    branch_flows.union(Flow::FALLS)
                 } else {
-                    outcomes.union(Flow::FALLS)
+                    branch_flows
                 }
             }
             Statement::While {
@@ -445,6 +507,7 @@ fn analyze_statements(
                         condition.span(),
                     );
                 }
+
                 let mut loop_scope = active_scope.clone();
                 let body_flow = analyze_statements(
                     body,
@@ -456,11 +519,25 @@ fn analyze_statements(
                     diagnostics,
                 );
 
-                // El bucle puede ejecutarse cero veces. Consume BREAKS y CONTINUES.
-                if body_flow.contains(Flow::RETURNS) {
-                    Flow::FALLS.union(Flow::RETURNS)
-                } else {
-                    Flow::FALLS
+                match eval_constant(condition) {
+                    Some(ConstValue::Bool(false)) => Flow::FALLS,
+                    Some(ConstValue::Bool(true)) => {
+                        let mut result = Flow(0);
+                        if body_flow.contains(Flow::RETURNS) {
+                            result = result.union(Flow::RETURNS);
+                        }
+                        if body_flow.contains(Flow::BREAKS) {
+                            result = result.union(Flow::FALLS);
+                        }
+                        result
+                    }
+                    _ => {
+                        if body_flow.contains(Flow::RETURNS) {
+                            Flow::FALLS.union(Flow::RETURNS)
+                        } else {
+                            Flow::FALLS
+                        }
+                    }
                 }
             }
         };
@@ -478,15 +555,463 @@ fn analyze_statements(
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum ConstValue {
+    Int(i128),
+    UInt(u128),
+    Bool(bool),
+    String(String),
+}
+
+fn compare_integer_values(
+    left: ConstValue,
+    operator: &str,
+    right: ConstValue,
+) -> Option<ConstValue> {
+    let ordering = match (left, right) {
+        (ConstValue::Int(a), ConstValue::Int(b)) => a.cmp(&b),
+        (ConstValue::UInt(a), ConstValue::UInt(b)) => a.cmp(&b),
+        (ConstValue::Int(a), ConstValue::UInt(b)) => {
+            if a < 0 {
+                std::cmp::Ordering::Less
+            } else {
+                (a as u128).cmp(&b)
+            }
+        }
+        (ConstValue::UInt(a), ConstValue::Int(b)) => {
+            if b < 0 {
+                std::cmp::Ordering::Greater
+            } else {
+                a.cmp(&(b as u128))
+            }
+        }
+        _ => return None,
+    };
+
+    Some(ConstValue::Bool(match operator {
+        "==" => ordering.is_eq(),
+        "!=" => !ordering.is_eq(),
+        "<" => ordering.is_lt(),
+        "<=" => !ordering.is_gt(),
+        ">" => ordering.is_gt(),
+        ">=" => !ordering.is_lt(),
+        _ => return None,
+    }))
+}
+
+fn eval_unsigned_arithmetic(left: u128, operator: &str, right: u128) -> Option<ConstValue> {
+    match operator {
+        "+" => left.checked_add(right).map(ConstValue::UInt),
+        "-" => left.checked_sub(right).map(ConstValue::UInt),
+        "*" => left.checked_mul(right).map(ConstValue::UInt),
+        "/" => left.checked_div(right).map(ConstValue::UInt),
+        "%" => left.checked_rem(right).map(ConstValue::UInt),
+        _ => None,
+    }
+}
+
+fn eval_constant(expr: &Expr) -> Option<ConstValue> {
+    match expr {
+        Expr::Number(value, _) => match value.parse::<i128>() {
+            Ok(number) => Some(ConstValue::Int(number)),
+            Err(_) => value.parse::<u128>().ok().map(ConstValue::UInt),
+        },
+        Expr::String(value, _) => Some(ConstValue::String(value.clone())),
+        Expr::Bool(value, _) => Some(ConstValue::Bool(*value)),
+        Expr::Name(..) | Expr::Call { .. } => None,
+        Expr::Unary {
+            operator, operand, ..
+        } => match (operator.as_str(), eval_constant(operand)?) {
+            ("-", ConstValue::Int(value)) => value.checked_neg().map(ConstValue::Int),
+            ("-", ConstValue::UInt(value)) => {
+                if value == (i128::MAX as u128) + 1 {
+                    Some(ConstValue::Int(i128::MIN))
+                } else if value <= i128::MAX as u128 {
+                    Some(ConstValue::Int(-(value as i128)))
+                } else {
+                    None
+                }
+            }
+            ("!", ConstValue::Bool(value)) => Some(ConstValue::Bool(!value)),
+            _ => None,
+        },
+        Expr::Binary {
+            left,
+            operator,
+            right,
+            ..
+        } => {
+            let left = eval_constant(left)?;
+            if operator == "y" && left == ConstValue::Bool(false) {
+                return Some(ConstValue::Bool(false));
+            }
+            if operator == "o" && left == ConstValue::Bool(true) {
+                return Some(ConstValue::Bool(true));
+            }
+            let right = eval_constant(right)?;
+
+            match (left, operator.as_str(), right) {
+                (ConstValue::Int(a), "+", ConstValue::Int(b)) => {
+                    a.checked_add(b).map(ConstValue::Int)
+                }
+                (ConstValue::Int(a), "-", ConstValue::Int(b)) => {
+                    a.checked_sub(b).map(ConstValue::Int)
+                }
+                (ConstValue::Int(a), "*", ConstValue::Int(b)) => {
+                    a.checked_mul(b).map(ConstValue::Int)
+                }
+                (ConstValue::Int(a), "/", ConstValue::Int(b)) => {
+                    a.checked_div(b).map(ConstValue::Int)
+                }
+                (ConstValue::Int(a), "%", ConstValue::Int(b)) => {
+                    a.checked_rem(b).map(ConstValue::Int)
+                }
+                (ConstValue::UInt(a), "+", ConstValue::UInt(b)) => {
+                    a.checked_add(b).map(ConstValue::UInt)
+                }
+                (ConstValue::UInt(a), "-", ConstValue::UInt(b)) => {
+                    a.checked_sub(b).map(ConstValue::UInt)
+                }
+                (ConstValue::UInt(a), "*", ConstValue::UInt(b)) => {
+                    a.checked_mul(b).map(ConstValue::UInt)
+                }
+                (ConstValue::UInt(a), "/", ConstValue::UInt(b)) => {
+                    a.checked_div(b).map(ConstValue::UInt)
+                }
+                (ConstValue::UInt(a), "%", ConstValue::UInt(b)) => {
+                    a.checked_rem(b).map(ConstValue::UInt)
+                }
+                (ConstValue::Int(a), op, ConstValue::UInt(b))
+                    if a >= 0 && matches!(op, "+" | "-" | "*" | "/" | "%") =>
+                {
+                    eval_unsigned_arithmetic(a as u128, op, b)
+                }
+                (ConstValue::UInt(a), op, ConstValue::Int(b))
+                    if b >= 0 && matches!(op, "+" | "-" | "*" | "/" | "%") =>
+                {
+                    eval_unsigned_arithmetic(a, op, b as u128)
+                }
+                (
+                    a @ (ConstValue::Int(_) | ConstValue::UInt(_)),
+                    op @ ("==" | "!=" | "<" | "<=" | ">" | ">="),
+                    b @ (ConstValue::Int(_) | ConstValue::UInt(_)),
+                ) => compare_integer_values(a, op, b),
+                (ConstValue::Bool(a), "y", ConstValue::Bool(b)) => Some(ConstValue::Bool(a && b)),
+                (ConstValue::Bool(a), "o", ConstValue::Bool(b)) => Some(ConstValue::Bool(a || b)),
+                (ConstValue::Bool(a), "==", ConstValue::Bool(b)) => Some(ConstValue::Bool(a == b)),
+                (ConstValue::Bool(a), "!=", ConstValue::Bool(b)) => Some(ConstValue::Bool(a != b)),
+                (ConstValue::String(a), "==", ConstValue::String(b)) => {
+                    Some(ConstValue::Bool(a == b))
+                }
+                (ConstValue::String(a), "!=", ConstValue::String(b)) => {
+                    Some(ConstValue::Bool(a != b))
+                }
+                _ => None,
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod constant_evaluation_tests {
+    use super::{ConstValue, eval_constant};
+    use crate::Span;
+    use crate::parser::Expr;
+
+    fn number(value: &str) -> Expr {
+        Expr::Number(value.to_owned(), Span::new(0, 0))
+    }
+
+    fn unary(operator: &str, operand: Expr) -> Expr {
+        Expr::Unary {
+            operator: operator.to_owned(),
+            operand: Box::new(operand),
+            span: Span::new(0, 0),
+        }
+    }
+
+    fn binary(left: Expr, operator: &str, right: Expr) -> Expr {
+        Expr::Binary {
+            left: Box::new(left),
+            operator: operator.to_owned(),
+            right: Box::new(right),
+            span: Span::new(0, 0),
+        }
+    }
+
+    #[test]
+    fn evaluates_signed_128_bit_minimum() {
+        let expr = unary("-", number("170141183460469231731687303715884105728"));
+        assert_eq!(eval_constant(&expr), Some(ConstValue::Int(i128::MIN)));
+    }
+
+    #[test]
+    fn evaluates_unsigned_128_bit_maximum() {
+        let expr = number("340282366920938463463374607431768211455");
+        assert_eq!(eval_constant(&expr), Some(ConstValue::UInt(u128::MAX)));
+    }
+
+    #[test]
+    fn mixed_small_and_large_unsigned_addition_evaluates() {
+        let expr = binary(
+            number("0"),
+            "+",
+            number("340282366920938463463374607431768211455"),
+        );
+        assert_eq!(eval_constant(&expr), Some(ConstValue::UInt(u128::MAX)));
+    }
+
+    #[test]
+    fn mixed_small_and_large_unsigned_subtraction_evaluates() {
+        let expr = binary(
+            number("340282366920938463463374607431768211455"),
+            "-",
+            number("0"),
+        );
+        assert_eq!(eval_constant(&expr), Some(ConstValue::UInt(u128::MAX)));
+    }
+
+    #[test]
+    fn mixed_unsigned_arithmetic_detects_overflow() {
+        let expr = binary(
+            number("340282366920938463463374607431768211455"),
+            "+",
+            number("1"),
+        );
+        assert_eq!(eval_constant(&expr), None);
+    }
+
+    #[test]
+    fn unsigned_128_bit_overflow_is_conservative() {
+        let expr = binary(
+            number("340282366920938463463374607431768211455"),
+            "+",
+            number("1"),
+        );
+        assert_eq!(eval_constant(&expr), None);
+    }
+
+    #[test]
+    fn signed_128_bit_overflow_is_conservative() {
+        let expr = binary(
+            number("170141183460469231731687303715884105727"),
+            "+",
+            number("1"),
+        );
+        assert_eq!(eval_constant(&expr), None);
+    }
+
+    #[test]
+    fn unsuffixed_integer_subtraction_keeps_signed_constant_value() {
+        let expr = binary(number("0"), "-", number("1"));
+        assert_eq!(eval_constant(&expr), Some(ConstValue::Int(-1)));
+    }
+
+    #[test]
+    fn division_by_zero_is_conservative_for_both_integer_kinds() {
+        let signed = binary(number("1"), "/", number("0"));
+        let unsigned = binary(
+            number("340282366920938463463374607431768211455"),
+            "%",
+            number("0"),
+        );
+        assert_eq!(eval_constant(&signed), None);
+        assert_eq!(eval_constant(&unsigned), None);
+    }
+
+    #[test]
+    fn signed_unsigned_equality_handles_zero_and_negative_values() {
+        let equal_zero = binary(unary("-", number("0")), "==", number("0"));
+        let negative = binary(unary("-", number("1")), "==", number("0"));
+        assert_eq!(eval_constant(&equal_zero), Some(ConstValue::Bool(true)));
+        assert_eq!(eval_constant(&negative), Some(ConstValue::Bool(false)));
+    }
+
+    #[test]
+    fn compares_signed_and_unsigned_values_without_cast_overflow() {
+        let expr = binary(
+            unary("-", number("1")),
+            "<",
+            number("340282366920938463463374607431768211455"),
+        );
+        assert_eq!(eval_constant(&expr), Some(ConstValue::Bool(true)));
+    }
+
+    #[test]
+    fn logical_and_short_circuits_false_left_operand() {
+        let expr = binary(
+            Expr::Bool(false, Span::new(0, 0)),
+            "y",
+            binary(number("1"), "/", number("0")),
+        );
+        assert_eq!(eval_constant(&expr), Some(ConstValue::Bool(false)));
+    }
+
+    #[test]
+    fn logical_or_short_circuits_true_left_operand() {
+        let expr = binary(
+            Expr::Bool(true, Span::new(0, 0)),
+            "o",
+            binary(number("1"), "/", number("0")),
+        );
+        assert_eq!(eval_constant(&expr), Some(ConstValue::Bool(true)));
+    }
+
+    #[test]
+    fn unary_boolean_not_evaluates_constant_values() {
+        let expr = unary("!", Expr::Bool(false, Span::new(0, 0)));
+        assert_eq!(eval_constant(&expr), Some(ConstValue::Bool(true)));
+    }
+}
+
+fn validate_constant_integer_negation(
+    expr: &Expr,
+    ty: Type,
+    diagnostics: &mut Vec<Diagnostic>,
+    span: Span,
+) {
+    let Expr::Unary {
+        operator, operand, ..
+    } = expr
+    else {
+        return;
+    };
+
+    if operator != "-" || eval_constant(operand).is_none() {
+        return;
+    }
+
+    let Some((minimum, maximum)) = ty.integer_range() else {
+        return;
+    };
+
+    match eval_constant(expr) {
+        Some(ConstValue::Int(value))
+            if value < minimum || (value >= 0 && value as u128 > maximum) =>
+        {
+            diagnostic(
+                diagnostics,
+                format!("Resultado constante fuera del rango de {}", ty.name()),
+                span,
+            );
+        }
+        Some(ConstValue::UInt(value)) if value > maximum => {
+            diagnostic(
+                diagnostics,
+                format!("Resultado constante fuera del rango de {}", ty.name()),
+                span,
+            );
+        }
+        None => {
+            diagnostic(
+                diagnostics,
+                format!("Desbordamiento en negación constante de {}", ty.name()),
+                span,
+            );
+        }
+        _ => {}
+    }
+}
+
+fn validate_constant_integer_arithmetic(
+    expr: &Expr,
+    ty: Type,
+    diagnostics: &mut Vec<Diagnostic>,
+    span: Span,
+) {
+    let Expr::Binary {
+        left,
+        operator,
+        right,
+        ..
+    } = expr
+    else {
+        return;
+    };
+
+    if !matches!(operator.as_str(), "+" | "-" | "*" | "/" | "%")
+        || eval_constant(left).is_none()
+        || eval_constant(right).is_none()
+    {
+        return;
+    }
+
+    let Some((minimum, maximum)) = ty.integer_range() else {
+        return;
+    };
+
+    match eval_constant(expr) {
+        Some(ConstValue::Int(value))
+            if value < minimum || (value >= 0 && value as u128 > maximum) =>
+        {
+            diagnostic(
+                diagnostics,
+                format!("Resultado constante fuera del rango de {}", ty.name()),
+                span,
+            );
+        }
+        Some(ConstValue::UInt(value)) if value > maximum => {
+            diagnostic(
+                diagnostics,
+                format!("Resultado constante fuera del rango de {}", ty.name()),
+                span,
+            );
+        }
+        None => {
+            diagnostic(
+                diagnostics,
+                format!(
+                    "Desbordamiento o división por cero en operación constante de {}",
+                    ty.name()
+                ),
+                span,
+            );
+        }
+        _ => {}
+    }
+}
+
 fn analyze_expr(
     expr: &Expr,
     functions: &HashMap<String, FunctionInfo>,
     scope: &HashMap<String, Binding>,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Type {
+    analyze_expr_expected(expr, functions, scope, diagnostics, None)
+}
+
+fn analyze_expr_expected(
+    expr: &Expr,
+    functions: &HashMap<String, FunctionInfo>,
+    scope: &HashMap<String, Binding>,
+    diagnostics: &mut Vec<Diagnostic>,
+    expected: Option<Type>,
+) -> Type {
     match expr {
-        Expr::Number(..) => Type::Int64,
+        Expr::Number(value, span) => {
+            if value.contains('.') {
+                diagnostic(
+                    diagnostics,
+                    format!("Los literales decimales aún no están soportados: '{value}'"),
+                    *span,
+                );
+                return Type::Unknown;
+            }
+            let ty = expected.filter(|ty| ty.is_integer()).unwrap_or(Type::Int64);
+            match value.parse::<u128>() {
+                Ok(magnitude) if magnitude <= ty.integer_range().unwrap().1 => ty,
+                _ => {
+                    diagnostic(
+                        diagnostics,
+                        format!("Literal entero fuera del rango de {}: '{value}'", ty.name()),
+                        *span,
+                    );
+                    Type::Unknown
+                }
+            }
+        }
         Expr::String(..) => Type::String,
+        Expr::Bool(..) => Type::Bool,
 
         Expr::Name(name, span) => match scope.get(name) {
             Some(binding) => binding.ty,
@@ -501,11 +1026,37 @@ fn analyze_expr(
             operand,
             span,
         } => {
-            let actual = analyze_expr(operand, functions, scope, diagnostics);
             let required = match operator.as_str() {
-                "-" => Type::Int64,
+                "-" => expected.filter(|ty| ty.is_integer()).unwrap_or(Type::Int64),
                 "!" => Type::Bool,
                 _ => Type::Unknown,
+            };
+            let actual = if operator == "-" {
+                if let Expr::Number(value, _) = operand.as_ref() {
+                    match value.parse::<u128>() {
+                        Ok(magnitude) => {
+                            let minimum = required.integer_range().map(|range| range.0);
+                            if minimum.is_some_and(|minimum| magnitude <= minimum.unsigned_abs()) {
+                                required
+                            } else {
+                                diagnostic(
+                                    diagnostics,
+                                    format!(
+                                        "Literal entero fuera del rango de {}: '-{value}'",
+                                        required.name()
+                                    ),
+                                    *span,
+                                );
+                                Type::Unknown
+                            }
+                        }
+                        Err(_) => analyze_expr(operand, functions, scope, diagnostics),
+                    }
+                } else {
+                    analyze_expr_expected(operand, functions, scope, diagnostics, Some(required))
+                }
+            } else {
+                analyze_expr_expected(operand, functions, scope, diagnostics, Some(required))
             };
 
             if actual == Type::Unknown || required == Type::Unknown {
@@ -518,6 +1069,9 @@ fn analyze_expr(
                 );
                 Type::Unknown
             } else {
+                if operator == "-" && required.is_integer() {
+                    validate_constant_integer_negation(expr, required, diagnostics, *span);
+                }
                 required
             }
         }
@@ -528,8 +1082,8 @@ fn analyze_expr(
             right,
             span,
         } => {
-            let left_type = analyze_expr(left, functions, scope, diagnostics);
-            let right_type = analyze_expr(right, functions, scope, diagnostics);
+            let left_type = analyze_expr_expected(left, functions, scope, diagnostics, expected);
+            let right_type = analyze_expr_expected(right, functions, scope, diagnostics, expected);
 
             if left_type == Type::Unknown || right_type == Type::Unknown {
                 return Type::Unknown;
@@ -537,17 +1091,32 @@ fn analyze_expr(
 
             match operator.as_str() {
                 "+" | "-" | "*" | "/" | "%" => {
-                    if left_type != Type::Int64 || right_type != Type::Int64 {
+                    if !left_type.is_integer() || left_type != right_type {
                         diagnostic(
                             diagnostics,
                             format!(
-                                "El operador '{operator}' requiere Entero64 en ambos operandos"
+                                "El operador '{operator}' requiere operandos enteros del mismo tipo"
                             ),
                             *span,
                         );
                         Type::Unknown
                     } else {
-                        Type::Int64
+                        validate_constant_integer_arithmetic(expr, left_type, diagnostics, *span);
+                        left_type
+                    }
+                }
+                "y" | "o" => {
+                    if left_type != Type::Bool || right_type != Type::Bool {
+                        diagnostic(
+                            diagnostics,
+                            format!(
+                                "El operador lógico '{operator}' requiere Booleano en ambos operandos"
+                            ),
+                            *span,
+                        );
+                        Type::Unknown
+                    } else {
+                        Type::Bool
                     }
                 }
                 "==" | "!=" => {
@@ -567,11 +1136,11 @@ fn analyze_expr(
                     }
                 }
                 "<" | "<=" | ">" | ">=" => {
-                    if left_type != Type::Int64 || right_type != Type::Int64 {
+                    if !left_type.is_integer() || left_type != right_type {
                         diagnostic(
                             diagnostics,
                             format!(
-                                "La comparación '{operator}' requiere Entero64 en ambos operandos"
+                                "La comparación '{operator}' requiere operandos enteros del mismo tipo"
                             ),
                             *span,
                         );
@@ -589,11 +1158,6 @@ fn analyze_expr(
             arguments,
             span,
         } => {
-            let argument_types: Vec<Type> = arguments
-                .iter()
-                .map(|argument| analyze_expr(argument, functions, scope, diagnostics))
-                .collect();
-
             if let Expr::Name(name, _) = callee.as_ref() {
                 match functions.get(name) {
                     Some(info) => {
@@ -607,25 +1171,34 @@ fn analyze_expr(
                                 ),
                                 *span,
                             );
-                        } else {
-                            for (index, (actual, expected)) in argument_types
-                                .iter()
-                                .zip(info.parameters.iter())
-                                .enumerate()
-                            {
-                                if *actual != Type::Unknown
-                                    && *expected != Type::Unknown
-                                    && actual != expected
+                        }
+
+                        for (index, argument) in arguments.iter().enumerate() {
+                            let actual = match info.parameters.get(index) {
+                                Some(expected_type) => analyze_expr_expected(
+                                    argument,
+                                    functions,
+                                    scope,
+                                    diagnostics,
+                                    Some(*expected_type),
+                                ),
+                                None => analyze_expr(argument, functions, scope, diagnostics),
+                            };
+
+                            if let Some(expected_type) = info.parameters.get(index) {
+                                if actual != Type::Unknown
+                                    && *expected_type != Type::Unknown
+                                    && actual != *expected_type
                                 {
                                     diagnostic(
                                         diagnostics,
                                         format!(
                                             "Argumento {} de '{name}': se esperaba {}, se recibió {}",
                                             index + 1,
-                                            expected.name(),
+                                            expected_type.name(),
                                             actual.name()
                                         ),
-                                        arguments[index].span(),
+                                        argument.span(),
                                     );
                                 }
                             }
@@ -639,6 +1212,9 @@ fn analyze_expr(
                             format!("Función no definida '{name}'"),
                             callee.span(),
                         );
+                        for argument in arguments {
+                            analyze_expr(argument, functions, scope, diagnostics);
+                        }
                         Type::Unknown
                     }
                 }
@@ -648,6 +1224,10 @@ fn analyze_expr(
                     "El destino de una llamada debe ser una función identificada por nombre",
                     callee.span(),
                 );
+                analyze_expr(callee, functions, scope, diagnostics);
+                for argument in arguments {
+                    analyze_expr(argument, functions, scope, diagnostics);
+                }
                 Type::Unknown
             }
         }

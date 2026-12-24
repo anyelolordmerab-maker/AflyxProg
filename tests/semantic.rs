@@ -1,3 +1,23 @@
+#[test]
+fn natural_constant_arithmetic_accepts_mixed_u128_representation() {
+    let errors = check(
+        "principal:\n    let x: Natural = 0 + 340282366920938463463374607431768211455\n    let diferencia: Natural = 340282366920938463463374607431768211455 - 0\n",
+    );
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
+fn natural_constant_arithmetic_rejects_mixed_u128_overflow() {
+    let errors =
+        check("principal:\n    let x: Natural = 340282366920938463463374607431768211455 + 1\n");
+    assert!(
+        errors
+            .iter()
+            .any(|e| e.contains("Desbordamiento o división por cero")),
+        "{errors:?}"
+    );
+}
+
 use aflyx::program::parse_program;
 use aflyx::semantic::analyze;
 
@@ -61,7 +81,11 @@ fn function_scopes_are_independent() {
 #[test]
 fn detects_arithmetic_type_mismatch() {
     let errors = check("principal:\n    let x = 1 + \"dos\"\n");
-    assert!(errors.iter().any(|e| e.contains("requiere Entero64")));
+    assert!(
+        errors
+            .iter()
+            .any(|e| e.contains("requiere operandos enteros"))
+    );
 }
 
 #[test]
@@ -246,7 +270,7 @@ fn rejects_if_without_else_as_complete_return() {
 #[test]
 fn rejects_if_else_when_one_branch_falls_through() {
     let errors = check(
-        "funcion signo(x: Entero64) -> Entero64:\n    si x > 0:\n        retornar 1\n    sino:\n        let y = 0\n",
+        "funcion signo(x: Entero64) -> Entero64:\n    si x > 0:\n        retornar 1\n    sino:\n        let resultado = 0\n",
     );
     assert!(errors.iter().any(|e| e.contains("ruta sin retornar")));
 }
@@ -353,10 +377,14 @@ fn supports_nested_while_loops() {
 }
 
 #[test]
-fn while_does_not_guarantee_function_return() {
-    let errors =
-        check("funcion calcular() -> Entero64:\n    mientras 1 < 2:\n        retornar 1\n");
-    assert!(errors.iter().any(|e| e.contains("ruta sin retornar")));
+fn while_with_unknown_condition_does_not_guarantee_function_return() {
+    let errors = check(
+        "funcion calcular(limite: Entero64) -> Entero64:\n    mientras limite > 0:\n        retornar 1\n",
+    );
+    assert!(
+        errors.iter().any(|e| e.contains("ruta sin retornar")),
+        "a non-constant loop may execute zero times: {errors:?}"
+    );
 }
 
 #[test]
@@ -438,7 +466,7 @@ funcion signo(x: Entero64) -> Entero64:
     si x > 0:
         retornar 1
     sino si x == 0:
-        let y = 0
+        let resultado = 0
     sino:
         retornar -1
         "#,
@@ -457,7 +485,7 @@ principal:
     si 1 < 2:
         let x = 1
     sino si 42:
-        let y = 2
+        let resultado = 2
         "#,
     );
     assert!(
@@ -482,6 +510,320 @@ principal:
         errors
             .iter()
             .any(|e| e.contains("Nombre no definido 'interno'")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn constant_true_if_without_else_guarantees_return() {
+    let errors = check("funcion f() -> Entero64:\n    si 1 < 2:\n        retornar 1\n");
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
+fn constant_false_if_requires_fallback_return() {
+    let errors = check("funcion f() -> Entero64:\n    si 1 > 2:\n        retornar 1\n");
+    assert!(
+        errors.iter().any(|e| e.contains("ruta sin retornar")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn constant_true_while_return_guarantees_return() {
+    let errors = check("funcion f() -> Entero64:\n    mientras 1 < 2:\n        retornar 1\n");
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
+fn constant_false_while_does_not_guarantee_return() {
+    let errors = check("funcion f() -> Entero64:\n    mientras 1 > 2:\n        retornar 1\n");
+    assert!(
+        errors.iter().any(|e| e.contains("ruta sin retornar")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn constant_true_while_with_break_can_fall_through() {
+    let errors = check("funcion f() -> Entero64:\n    mientras 1 < 2:\n        romper\n");
+    assert!(
+        errors.iter().any(|e| e.contains("ruta sin retornar")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn constant_true_while_without_exit_is_not_fallthrough() {
+    let errors = check("funcion f() -> Entero64:\n    mientras 1 < 2:\n        continuar\n");
+    assert!(
+        !errors.iter().any(|e| e.contains("ruta sin retornar")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn constant_if_selects_only_reachable_flow() {
+    let errors = check(
+        "funcion f() -> Entero64:\n    si 1 < 2:\n        retornar 1\n    sino:\n        let x = 2\n",
+    );
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
+fn constant_evaluation_overflow_is_conservative() {
+    let errors = check(
+        "funcion f() -> Entero128:\n    mientras 170141183460469231731687303715884105727 + 1 > 0:\n        retornar 1\n",
+    );
+    assert!(
+        errors.iter().any(|e| e.contains("ruta sin retornar")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn constant_evaluation_division_by_zero_is_conservative() {
+    let errors = check("funcion f() -> Entero64:\n    mientras 1 / 0 > 0:\n        retornar 1\n");
+    assert!(
+        errors.iter().any(|e| e.contains("ruta sin retornar")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn rejects_decimal_literals_until_decimal_types_are_implemented() {
+    let errors = check("principal:\n    let x = 1.5\n");
+    assert!(
+        errors
+            .iter()
+            .any(|e| e.contains("literales decimales aún no están soportados")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn rejects_integer_literals_outside_i64_range() {
+    let errors = check("principal:\n    let x = 9223372036854775808\n");
+    assert!(
+        errors
+            .iter()
+            .any(|e| e.contains("fuera del rango de Entero64")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn accepts_minimum_i64_literal_when_negated() {
+    let errors = check("principal:\n    let minimo = -9223372036854775808\n");
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
+fn rejects_positive_magnitude_above_i64_max() {
+    let errors = check("principal:\n    let invalido = 9223372036854775808\n");
+    assert!(
+        errors
+            .iter()
+            .any(|e| e.contains("fuera del rango de Entero64")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn accepts_matching_explicit_local_type() {
+    let errors =
+        check("principal:\n    let total: Entero64 = 42\n    var activo: Booleano = verdadero\n");
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
+fn rejects_mismatched_explicit_local_type() {
+    let errors = check("principal:\n    let total: Entero64 = verdadero\n");
+    assert!(
+        errors
+            .iter()
+            .any(|e| e.contains("Tipo incompatible en declaración"))
+    );
+}
+
+#[test]
+fn rejects_unknown_explicit_local_type() {
+    let errors = check("principal:\n    let total: Entero256 = 42\n");
+    assert!(
+        errors
+            .iter()
+            .any(|e| e.contains("Tipo no reconocido 'Entero256'"))
+    );
+}
+
+#[test]
+fn accepts_all_declared_signed_integer_widths_at_boundaries() {
+    for (ty, value) in [
+        ("Entero8", "127"),
+        ("Entero16", "32767"),
+        ("Entero32", "2147483647"),
+        ("Entero64", "9223372036854775807"),
+        ("Entero128", "170141183460469231731687303715884105727"),
+    ] {
+        let source = format!("principal:\n    let valor: {ty} = {value}\n");
+        let errors = check(&source);
+        assert!(errors.is_empty(), "{ty}: {errors:?}");
+    }
+}
+
+#[test]
+fn accepts_minimum_signed_integer_for_each_width() {
+    for (ty, value) in [
+        ("Entero8", "-128"),
+        ("Entero16", "-32768"),
+        ("Entero32", "-2147483648"),
+        ("Entero64", "-9223372036854775808"),
+        ("Entero128", "-170141183460469231731687303715884105728"),
+    ] {
+        let source = format!("principal:\n    let valor: {ty} = {value}\n");
+        let errors = check(&source);
+        assert!(errors.is_empty(), "{ty}: {errors:?}");
+    }
+}
+
+#[test]
+fn rejects_signed_integer_values_outside_declared_width() {
+    for (ty, value) in [
+        ("Entero8", "128"),
+        ("Entero16", "32768"),
+        ("Entero32", "2147483648"),
+        ("Entero64", "9223372036854775808"),
+        ("Entero128", "170141183460469231731687303715884105728"),
+    ] {
+        let source = format!("principal:\n    let valor: {ty} = {value}\n");
+        let errors = check(&source);
+        assert!(
+            errors.iter().any(|e| e.contains("fuera del rango")),
+            "{ty}: {errors:?}"
+        );
+    }
+}
+
+#[test]
+fn natural_accepts_unsigned_128_bit_range_and_rejects_negative_values() {
+    let valid =
+        check("principal:\n    let maximo: Natural = 340282366920938463463374607431768211455\n");
+    assert!(valid.is_empty(), "{valid:?}");
+    let invalid = check("principal:\n    let negativo: Natural = -1\n");
+    assert!(
+        invalid.iter().any(|e| e.contains("fuera del rango")),
+        "{invalid:?}"
+    );
+}
+
+#[test]
+fn integer_arithmetic_preserves_the_explicit_operand_type() {
+    let errors = check(
+        "principal:\n    let suma: Entero16 = 100 + 200\n    let diferencia: Entero8 = 100 - 20\n",
+    );
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
+fn function_arguments_use_declared_integer_parameter_types() {
+    let errors = check(
+        "funcion duplicar(valor: Entero128) -> Entero128:\n    retornar valor\n\nprincipal:\n    let resultado: Entero128 = duplicar(170141183460469231731687303715884105727)\n",
+    );
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
+fn wrong_argument_count_still_analyzes_every_argument() {
+    let errors = check(
+        "funcion doble(x: Entero64):\n    retornar x\n\nprincipal:\n    let x = doble(variable_ausente, 2)\n",
+    );
+    assert!(errors.iter().any(|e| e.contains("espera 1 argumento")));
+    assert!(
+        errors
+            .iter()
+            .any(|e| e.contains("Nombre no definido 'variable_ausente'"))
+    );
+}
+
+#[test]
+fn unknown_function_call_still_analyzes_arguments() {
+    let errors = check("principal:\n    let x = fantasma(variable_ausente)\n");
+    assert!(
+        errors
+            .iter()
+            .any(|e| e.contains("Función no definida 'fantasma'"))
+    );
+    assert!(
+        errors
+            .iter()
+            .any(|e| e.contains("Nombre no definido 'variable_ausente'"))
+    );
+}
+
+#[test]
+fn rejects_constant_arithmetic_outside_declared_integer_range() {
+    let errors = check("principal:\n    let x: Entero8 = 100 + 100\n");
+    assert!(
+        errors
+            .iter()
+            .any(|e| e.contains("Resultado constante fuera del rango de Entero8")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn rejects_constant_natural_underflow() {
+    let errors = check("principal:\n    let x: Natural = 0 - 1\n");
+    assert!(
+        errors
+            .iter()
+            .any(|e| e.contains("fuera del rango de Natural")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn rejects_constant_division_by_zero_in_typed_expression() {
+    let errors = check("principal:\n    let x: Entero16 = 10 / 0\n");
+    assert!(
+        errors
+            .iter()
+            .any(|e| e.contains("Desbordamiento o división por cero")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn accepts_constant_arithmetic_inside_declared_integer_range() {
+    let errors = check("principal:\n    let x: Entero8 = 100 + 20\n");
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
+fn rejects_nested_negation_overflow_for_signed_integer() {
+    let errors = check("principal:\n    let x: Entero8 = -(-128)\n");
+    assert!(
+        errors
+            .iter()
+            .any(|e| e.contains("Resultado constante fuera del rango de Entero8")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn accepts_nested_negation_inside_signed_integer_range() {
+    let errors = check("principal:\n    let x: Entero8 = -(-127)\n");
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
+fn rejects_negation_of_signed_128_bit_minimum() {
+    let errors =
+        check("principal:\n    let x: Entero128 = -(-170141183460469231731687303715884105728)\n");
+    assert!(
+        errors
+            .iter()
+            .any(|e| e.contains("Desbordamiento en negación constante de Entero128")),
         "{errors:?}"
     );
 }

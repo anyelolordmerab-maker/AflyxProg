@@ -41,6 +41,7 @@ pub enum Statement {
     Let {
         name: String,
         value: Expr,
+        type_name: Option<String>,
         mutable: bool,
         span: Span,
     },
@@ -302,7 +303,7 @@ impl<'a> ProgramParser<'a> {
             "let" | "var" => {
                 if line.len() < 4 {
                     self.error(
-                        "Declaración incompleta: se esperaba nombre = expresión",
+                        "Declaración incompleta: se esperaba nombre = expresión o nombre: Tipo = expresión",
                         first.span,
                     );
                     return None;
@@ -311,16 +312,45 @@ impl<'a> ProgramParser<'a> {
                     self.error("Se esperaba un identificador", line[1].span);
                     return None;
                 };
-                if !matches!(line[2].kind, TokenKind::Equal) {
-                    self.error("Se esperaba '=' en la declaración", line[2].span);
+
+                let (type_name, assignment_index) = if matches!(line[2].kind, TokenKind::Colon) {
+                    if line.len() < 6 {
+                        self.error(
+                            "Anotación incompleta: se esperaba nombre: Tipo = expresión",
+                            line[2].span,
+                        );
+                        return None;
+                    }
+                    let Some(type_name) = Self::identifier(&line[3]) else {
+                        self.error("Se esperaba un nombre de tipo después de ':'", line[3].span);
+                        return None;
+                    };
+                    if !matches!(line[4].kind, TokenKind::Equal) {
+                        self.error("Se esperaba '=' después del tipo", line[4].span);
+                        return None;
+                    }
+                    (Some(type_name.to_owned()), 5)
+                } else if matches!(line[2].kind, TokenKind::Equal) {
+                    (None, 3)
+                } else {
+                    self.error("Se esperaba '=' o ':' después del nombre", line[2].span);
+                    return None;
+                };
+
+                if line.len() <= assignment_index {
+                    self.error(
+                        "Se esperaba una expresión después de '='",
+                        line.last()?.span,
+                    );
                     return None;
                 }
-                let start = line[3].span.start;
+                let start = line[assignment_index].span.start;
                 let end = line.last()?.span.end;
                 let value = self.expression_from(start, end)?;
                 Some(Statement::Let {
                     name: name.to_owned(),
                     value,
+                    type_name,
                     mutable: keyword == "var",
                     span: Span::new(first.span.start, end),
                 })

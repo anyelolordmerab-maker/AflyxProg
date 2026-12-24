@@ -3,6 +3,10 @@ use crate::{Diagnostic, Span};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TokenKind {
     Identifier(String),
+    True,
+    False,
+    And,
+    Or,
     Number(String),
     String(String),
 
@@ -105,7 +109,14 @@ impl<'a> Lexer<'a> {
         }
 
         let value = self.source[start..self.position].to_owned();
-        self.emit(TokenKind::Identifier(value), start);
+        let kind = match value.as_str() {
+            "verdadero" => TokenKind::True,
+            "falso" => TokenKind::False,
+            "y" => TokenKind::And,
+            "o" => TokenKind::Or,
+            _ => TokenKind::Identifier(value),
+        };
+        self.emit(kind, start);
     }
 
     fn scan_number(&mut self, start: usize) {

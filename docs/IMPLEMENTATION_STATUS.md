@@ -6,7 +6,7 @@
 - Rust library and binary package.
 - Offline-compatible dependency baseline with no external crate dependencies currently declared.
 - Lexer with UTF-8 byte spans and recoverable diagnostics.
-- Identifiers, decimal numeric literals, strings and escape sequences.
+- Identifiers, integer and decimal numeric tokenization, strings and escape sequences.
 - Operators, punctuation, comments and newline tokens.
 
 ### Expression frontend
@@ -22,39 +22,43 @@
 - Module declaration syntax.
 - Function declarations, typed parameters and optional return types.
 - Principal block and indented statement blocks.
-- let and var declarations.
-- Variable assignment.
-- retornar statements.
-- CLI commands: check and expr.
+- let and var declarations, optional explicit local type annotations, and variable assignment.
+- retornar, si/sino si/sino, mientras, romper and continuar statements.
+- CLI commands: `--help`, `--version`, `check` and `expr`; `.aflyx` extension is enforced for source files.
 
 ### Semantic analysis
-- Function signature collection before body analysis.
-- Basic type representation and inference.
-- Name resolution for parameters and local bindings.
-- Unknown-name, duplicate-declaration and unknown-type diagnostics.
-- Function-call validation, argument count and argument types.
+- Function signatures collected before body analysis; calls validate names, arity and argument types.
+- Integer types Entero8/16/32/64/128 and Natural (unsigned 128-bit), with contextual literal range checking and same-type integer arithmetic/comparisons; Cadena/Texto and Booleano.
+- Name resolution, duplicate declarations, unknown types and unknown names.
 - Arithmetic, comparison and unary operand validation.
 - let immutability and var reassignment type checks.
-- Return validation, including rejection outside functions.
-- Missing-return detection for typed functions.
-- Sequential unreachable-statement detection.
-- Unreachable code is still analyzed for diagnostics, using an isolated scope so declarations there do not leak into reachable code.
+- Return validation inside and outside functions, including missing-return paths for typed functions.
+- Structured flow outcomes for fallthrough, return, break and continue.
+- Branch-sensitive flow for si/sino si/sino and loop flow for mientras.
+- Conservative constant evaluation for signed and unsigned 128-bit integers, booleans and strings; arithmetic uses checked operations, including mixed internal `i128`/`u128` representations for nonnegative integer literals, mixed signed/unsigned comparisons avoid lossy casts, and logical `y`/`o` short-circuit.
+- Invalid function calls still analyze every supplied argument, preserving diagnostics for undefined names and nested errors even when the callee or arity is invalid.
+- Numeric literal range validation for Entero8/16/32/64/128 and Natural, including signed minimum values and rejection of out-of-range magnitudes.
+- Explicit diagnostics for decimal literals until decimal types and operations are implemented.
+- Constant conditions select reachable flow while all branches are still semantically analyzed.
+- Regression tests cover signed/unsigned 128-bit boundaries, overflow, underflow, division by zero, mixed comparisons and mixed-representation Natural arithmetic, boolean negation and logical short-circuiting, plus diagnostics inside invalid calls.
+- Sequential unreachable-statement diagnostics; unreachable code is analyzed in an isolated scope.
 
 ## Verification
 
-The latest test run reported by the project owner:
-- compiler_core: 11 passed.
-- program_frontend: 10 passed.
-- semantic: 27 passed.
-- Total: 48 passed, 0 failed.
+The branch adds regression coverage for explicit local type annotations and seven end-to-end CLI cases (help, version, valid input, semantic failure, extension validation, missing files and invalid arguments). The latest validation must complete against the exact branch head; earlier successful runs do not validate later commits.
 
-Re-run `cargo fmt --check` and `cargo test --offline` after changes to verify the current working tree.
+Required checks:
+- `cargo fmt --all -- --check`
+- `cargo test --locked --offline`
+- `cargo build --release --locked --offline`
+- `git diff --check`
 
 ## Not implemented
 
-- Conditional statements and branch-sensitive flow analysis.
-- Loops, break and continue.
-- Nested lexical scopes and complete scope resolution.
+- Full data-flow analysis over the CFG (definite assignment, liveness and reaching definitions).
+- for loops and pattern matching.
+- Arbitrary nested lexical scopes and complete scope resolution.
+- Decimal32/64/Decimal literal and arithmetic semantics; decimals remain explicitly rejected. Runtime arithmetic overflow checks await a runtime/code-generation backend.
 - Complete module loading and import resolution.
 - Rich type system, generics, structs, enums and traits.
 - Ownership, borrowing and lifetime analysis.
@@ -75,8 +79,7 @@ Implementation status must reflect executable code and reproducible tests. Plann
 
 ## Bloque 0.4 — Condicionales `si/sino`
 
-**Estado:** implementado y validado localmente.
-**Fecha:** 2026-12-24.
+**Registro histórico del bloque 0.4 (2026-12-24).** El estado actual está consolidado en los bloques 0.6–0.8 y en la sección `Current limitations`.
 
 ### Implementado
 - Nodo condicional en el AST con condición, rama principal y rama alternativa opcional.
@@ -97,15 +100,12 @@ Implementation status must reflect executable code and reproducible tests. Plann
   - `semantic`: 37.
 - `git diff --check`: correcto.
 
-### Límites pendientes
-- `sino si` no está implementado como forma directa.
-- No existen todavía bucles ni análisis general de flujo de control.
-- No hay todavía CFG ni análisis de flujo de datos entre iteraciones.
-- La cobertura de errores sintácticos de condicionales necesita ampliarse.
+### Límites que existían al cerrar el bloque 0.4
+Los límites de esta instantánea histórica fueron abordados parcialmente en los bloques 0.5–0.8: `sino si`, bucles, `romper`, `continuar` y evaluación constante ya están implementados. Siguen pendientes un CFG general y análisis de flujo de datos completo.
 
 ## Bloque 0.5 — Bucles mientras
 
-**Estado:** implementado; 65 pruebas superadas localmente.
+**Registro histórico del bloque 0.5 (2026-12-24).** La cifra de pruebas y los límites siguientes corresponden a esa etapa, no al estado actual.
 **Fecha:** 2026-12-24.
 
 Implementado:
@@ -124,11 +124,7 @@ Validación comunicada:
 - `semantic`: 43 pruebas.
 - Total: 65 pruebas, 0 fallos.
 
-Límites:
-- No existen todavía `romper` (`break`) ni `continuar` (`continue`).
-- No hay análisis de terminación ni detección de bucles infinitos.
-- No hay CFG ni análisis de flujo de datos completo.
-- No se infiere que una condición constante haga retornar al bucle.
+Límites de esa etapa, posteriormente ampliados en los bloques 0.6–0.8: el código actual incluye `romper`, `continuar` y evaluación constante conservadora. Siguen sin existir análisis de terminación general ni CFG completo.
 
 ## Bloque 0.6 — Control de bucles: romper y continuar
 
@@ -168,3 +164,45 @@ Estado: implementado; validación automatizada ejecutada en el entorno de desarr
 - Se incluyen pruebas de retorno completo, rutas incompletas, condición inválida y aislamiento de ámbitos.
 
 Límites: el análisis de flujo sigue siendo conservador y no constituye todavía un CFG; no evalúa condiciones constantes ni demuestra terminación de bucles.
+
+## Bloque 0.8 — Evaluación constante y flujo de control
+
+Implementado en el código:
+- Evaluador constante puro y conservador para enteros, booleanos y cadenas.
+- Operaciones aritméticas con `checked_*`; overflow y división/modulo por cero no producen constantes.
+- Flujo sensible a condiciones constantes en `si` y cadenas `sino si`.
+- Flujo de bucles constantes verdaderos/falsos, incluyendo retorno, ruptura y continuación.
+- Las ramas siguen analizándose para detectar errores aunque no sean ejecutables.
+
+Validación pendiente en el entorno local del proyecto.
+
+
+## Bloque 0.9 — Representación de flujo de control (CFG)
+
+**Implementación inicial en revisión; validación CI pendiente.**
+
+- Añade un CFG independiente por función y por bloque `principal`.
+- Representa bloques básicos, saltos, bifurcaciones, retornos y salida.
+- Baja `si/sino si/sino` a ramas con bloque de unión.
+- Baja `mientras` a condición, cuerpo, salida y arista de retorno.
+- `romper` y `continuar` apuntan a la salida y condición del bucle más interno.
+- Conserva las sentencias fuente en los bloques para las siguientes pasadas.
+- Incluye pruebas estructurales de aristas, terminadores, ramas terminales y bucles anidados.
+
+Límites:
+- No existe aún análisis de inicialización definida ni propagación de estados por las aristas.
+- El CFG conserva expresiones y sentencias AST; no es todavía HIR/MIR.
+- No hay lowering de llamadas, temporales, SSA, tipos de bloque ni backend.
+- La validación solo se considerará cerrada cuando CI ejecute formato, suite offline y build sobre el head exacto.
+
+
+## Bloque 1.0 — Análisis estructural del CFG
+
+Implementado:
+- Sucesores y predecesores de cada bloque.
+- Cálculo de bloques alcanzables desde la entrada.
+- Cálculo iterativo de dominadores mediante punto fijo.
+- Validación de IDs, terminadores finales y destinos de aristas.
+- Los bloques inalcanzables se conservan para diagnóstico y no contaminan dominadores.
+
+Siguiente: análisis de flujo de datos sobre CFG (inicialización definida, variables vivas y definiciones alcanzantes). Estas garantías aún no están implementadas.

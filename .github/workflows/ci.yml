@@ -1,0 +1,68 @@
+name: Aflyx CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aflyx-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux x86_64 tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - name: Cache Cargo build
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: linux-x86_64-cargo-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            linux-x86_64-cargo-
+      - name: Format
+        run: cargo fmt --all -- --check
+      - name: Tests
+        run: cargo test --locked --offline
+      - name: Build
+        run: cargo build --release --locked --offline
+      - name: Smoke test CLI
+        run: |
+          test -x target/release/aflyx
+          ./target/release/aflyx --version
+          ./target/release/aflyx check examples/hello.aflyx
+          sha256sum target/release/aflyx
+      - name: Upload Linux executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: aflyx-linux-x86_64
+          path: target/release/aflyx
+          if-no-files-found: error
+      - name: Diff whitespace
+        run: git diff --check
+
+  android-target:
+    name: Android ARM64 Bionic target check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - name: Check Android ARM64 compilation
+        run: cargo check --target aarch64-linux-android --locked --offline

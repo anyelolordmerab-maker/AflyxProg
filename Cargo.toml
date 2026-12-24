@@ -3,7 +3,8 @@ name = "aflyx"
 version = "0.1.0"
 edition = "2024"
 description = "Aflyx programming language compiler"
-license = "MIT"
+license-file = "LICENSE"
+publish = false
 
 [lib]
 name = "aflyx"
