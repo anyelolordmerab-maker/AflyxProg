@@ -22,13 +22,13 @@
 - Module declaration syntax.
 - Function declarations, typed parameters and optional return types.
 - Principal block and indented statement blocks.
-- let and var declarations and variable assignment.
+- let and var declarations, optional explicit local type annotations, and variable assignment.
 - retornar, si/sino si/sino, mientras, romper and continuar statements.
 - CLI commands: check and expr.
 
 ### Semantic analysis
 - Function signatures collected before body analysis; calls validate names, arity and argument types.
-- Basic type inference for Entero64, Cadena and Booleano, with Unknown used for recovery.
+- Basic type inference for Entero64, Cadena and Booleano, with explicit local annotations checked for compatibility; Unknown is used for recovery.
 - Name resolution, duplicate declarations, unknown types and unknown names.
 - Arithmetic, comparison and unary operand validation.
 - let immutability and var reassignment type checks.
@@ -43,7 +43,7 @@
 
 ## Verification
 
-The branch contains 11 compiler-core tests, 11 program-frontend tests and 68 semantic tests (90 total). Run `51592882953` completed successfully for commit `86b2db65d2bdce3b0b9205f25ff841e111901fe3`: formatting, all tests, Linux release build and CLI smoke test passed; Android ARM64 cross-build and artifact upload passed. Native Termux execution was skipped because no self-hosted Termux ARM64 runner is configured.
+The current branch adds three semantic tests and one frontend test for explicit local type annotations. The previous 90-test CI result applies only to its recorded commit, not to this newer implementation. Current validation is pending; do not treat it as passing until the latest workflow completes.
 
 Required checks:
 - `cargo fmt --all -- --check`
