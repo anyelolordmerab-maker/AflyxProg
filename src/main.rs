@@ -24,8 +24,8 @@ fn print_diagnostics(source: &str, diagnostics: &[Diagnostic]) {
             .find(|candidate| source.is_char_boundary(*candidate))
             .unwrap_or(0);
         let prefix = &source[..safe_offset];
-        let line = prefix.bytes().filter(|b| *b == b'\\n').count() + 1;
-        let column = prefix.rsplit('\\n').next().unwrap_or("").chars().count() + 1;
+        let line = prefix.bytes().filter(|b| *b == b'\n).count() + 1;
+        let column = prefix.rsplit('\n).next().unwrap_or("").chars().count() + 1;
 
         eprintln!(
             "error[{line}:{column}]: {} (bytes {}..{})",
