@@ -41,7 +41,6 @@
 - `si`, `sino si`, `sino`, `mientras`, `romper` and `continuar` are implemented; `para` and `coincidir` are not.
 - Structured flow analysis covers current statements and constant conditions; there is no general CFG or full data-flow framework yet.
 - Branch and loop bodies use isolated scopes, but arbitrary nested lexical blocks and complete scope-resolution rules are not implemented.
-
 - Implemented primitive types: Entero8/16/32/64/128, Natural (unsigned 128-bit), Cadena/Texto and Booleano. `Unknown` remains an internal recovery type, not a final language feature.
 - Boolean literals `verdadero` and `falso` are implemented. Logical operators `y` and `o` are parsed, type-checked and constant-evaluated with short-circuit handling.
 - No structs, enums, traits, generics or ownership/borrow checking.
