@@ -778,3 +778,20 @@ fn accepts_constant_arithmetic_inside_declared_integer_range() {
     let errors = check("principal:\n    let x: Entero8 = 100 + 20\n");
     assert!(errors.is_empty(), "{errors:?}");
 }
+
+#[test]
+fn rejects_nested_negation_overflow_for_signed_integer() {
+    let errors = check("principal:\n    let x: Entero8 = -(-128)\n");
+    assert!(
+        errors
+            .iter()
+            .any(|e| e.contains("Resultado constante fuera del rango de Entero8")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn accepts_nested_negation_inside_signed_integer_range() {
+    let errors = check("principal:\n    let x: Entero8 = -(-127)\n");
+    assert!(errors.is_empty(), "{errors:?}");
+}
