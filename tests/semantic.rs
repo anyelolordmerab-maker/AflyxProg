@@ -624,11 +624,11 @@ fn rejects_mismatched_explicit_local_type() {
 
 #[test]
 fn rejects_unknown_explicit_local_type() {
-    let errors = check("principal:\n    let total: Entero128 = 42\n");
+    let errors = check("principal:\n    let total: Entero256 = 42\n");
     assert!(
         errors
             .iter()
-            .any(|e| e.contains("Tipo no reconocido 'Entero128'"))
+            .any(|e| e.contains("Tipo no reconocido 'Entero256'"))
     );
 }
  
@@ -641,7 +641,7 @@ fn accepts_all_declared_signed_integer_widths_at_boundaries() {
         ("Entero64", "9223372036854775807"),
         ("Entero128", "170141183460469231731687303715884105727"),
     ] {
-        let source = format!("principal:\\n    let valor: {ty} = {value}\\n");
+        let source = format!("principal:\n    let valor: {ty} = {value}\n");
         let errors = check(&source);
         assert!(errors.is_empty(), "{ty}: {errors:?}");
     }
@@ -656,7 +656,7 @@ fn accepts_minimum_signed_integer_for_each_width() {
         ("Entero64", "-9223372036854775808"),
         ("Entero128", "-170141183460469231731687303715884105728"),
     ] {
-        let source = format!("principal:\\n    let valor: {ty} = {value}\\n");
+        let source = format!("principal:\n    let valor: {ty} = {value}\n");
         let errors = check(&source);
         assert!(errors.is_empty(), "{ty}: {errors:?}");
     }
@@ -671,7 +671,7 @@ fn rejects_signed_integer_values_outside_declared_width() {
         ("Entero64", "9223372036854775808"),
         ("Entero128", "170141183460469231731687303715884105728"),
     ] {
-        let source = format!("principal:\\n    let valor: {ty} = {value}\\n");
+        let source = format!("principal:\n    let valor: {ty} = {value}\n");
         let errors = check(&source);
         assert!(errors.iter().any(|e| e.contains("fuera del rango")), "{ty}: {errors:?}");
     }
@@ -680,17 +680,17 @@ fn rejects_signed_integer_values_outside_declared_width() {
 #[test]
 fn natural_accepts_unsigned_128_bit_range_and_rejects_negative_values() {
     let valid = check(
-        "principal:\\n    let maximo: Natural = 340282366920938463463374607431768211455\\n",
+        "principal:\n    let maximo: Natural = 340282366920938463463374607431768211455\n",
     );
     assert!(valid.is_empty(), "{valid:?}");
-    let invalid = check("principal:\\n    let negativo: Natural = -1\\n");
+    let invalid = check("principal:\n    let negativo: Natural = -1\n");
     assert!(invalid.iter().any(|e| e.contains("fuera del rango")), "{invalid:?}");
 }
 
 #[test]
 fn integer_arithmetic_preserves_the_explicit_operand_type() {
     let errors = check(
-        "principal:\\n    let suma: Entero16 = 100 + 200\\n    let diferencia: Entero8 = 100 - 20\\n",
+        "principal:\n    let suma: Entero16 = 100 + 200\n    let diferencia: Entero8 = 100 - 20\n",
     );
     assert!(errors.is_empty(), "{errors:?}");
 }
@@ -698,7 +698,7 @@ fn integer_arithmetic_preserves_the_explicit_operand_type() {
 #[test]
 fn function_arguments_use_declared_integer_parameter_types() {
     let errors = check(
-        "funcion duplicar(valor: Entero128) -> Entero128:\\n    retornar valor\\n\\nprincipal:\\n    let resultado: Entero128 = duplicar(170141183460469231731687303715884105727)\\n",
+        "funcion duplicar(valor: Entero128) -> Entero128:\n    retornar valor\n\nprincipal:\n    let resultado: Entero128 = duplicar(170141183460469231731687303715884105727)\n",
     );
     assert!(errors.is_empty(), "{errors:?}");
 }
