@@ -54,10 +54,10 @@ jobs:
         with:
           targets: aarch64-linux-android
       - uses: android-actions/setup-android@v4
-      - name: Install Android emulator, API 35 image and NDK
+      - name: Install Android platform and NDK
         shell: bash
         run: |
-          sdkmanager --install "platform-tools" "emulator" "platforms;android-35" "system-images;android-35;google_apis;arm64-v8a" "ndk;27.2.12479018"
+          sdkmanager --install "platform-tools" "platforms;android-35" "ndk;27.2.12479018"
       - name: Configure Android NDK linker
         shell: bash
         run: |
@@ -70,6 +70,22 @@ jobs:
           test -x "$TOOLCHAIN/aarch64-linux-android24-clang"
           echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$TOOLCHAIN/aarch64-linux-android24-clang" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_BIN=$TOOLCHAIN" >> "$GITHUB_ENV"
+      - name: Android Bionic preflight: compile tests and CLI
+        shell: bash
+        run: |
+          cargo test --locked --offline --target aarch64-linux-android --no-run --message-format=json > "$RUNNER_TEMP/test-artifacts.json"
+          jq -r 'select(.reason == "compiler-artifact" and .profile.test == true and .executable != null) | .executable' "$RUNNER_TEMP/test-artifacts.json" > "$RUNNER_TEMP/android-test-binaries.txt"
+          test -s "$RUNNER_TEMP/android-test-binaries.txt"
+          cargo build --release --locked --offline --target aarch64-linux-android
+          BIN="target/aarch64-linux-android/release/aflyx"
+          test -x "$BIN"
+          "$ANDROID_NDK_BIN/llvm-readelf" -h "$BIN" | grep -Eq 'Machine:.*AArch64'
+          "$ANDROID_NDK_BIN/llvm-readelf" -l "$BIN" | grep -F '/system/bin/linker64'
+          "$ANDROID_NDK_BIN/llvm-readelf" -d "$BIN" | grep -E 'NEEDED.*libc\.so'
+      - name: Install Android emulator and ARM64 system image
+        shell: bash
+        run: |
+          sdkmanager --install "emulator" "system-images;android-35;google_apis;arm64-v8a"
       - name: Create and boot ARM64 Android emulator
         shell: bash
         run: |
@@ -89,13 +105,32 @@ jobs:
             exit 1
           fi
           adb shell getprop ro.product.cpu.abi | grep -Fx "arm64-v8a"
-          adb shell getprop ro.build.version.sdk | grep -E '^(35|[3-9][6-9])$'
-      - name: Cross-compile the full Rust test suite for Android
+          adb shell getprop ro.build.version.sdk | grep -E '^(35|[3-9][6-9])
         shell: bash
         run: |
-          cargo test --locked --offline --target aarch64-linux-android --no-run --message-format=json > "$RUNNER_TEMP/test-artifacts.json"
-          jq -r 'select(.reason == "compiler-artifact" and .profile.test == true and .executable != null) | .executable' "$RUNNER_TEMP/test-artifacts.json" > "$RUNNER_TEMP/android-test-binaries.txt"
-          test -s "$RUNNER_TEMP/android-test-binaries.txt"
+          while IFS= read -r binary; do
+            name="$(basename "$binary")"
+            adb push "$binary" "/data/local/tmp/$name"
+            adb shell chmod 755 "/data/local/tmp/$name"
+            adb shell "/data/local/tmp/$name"
+          done < "$RUNNER_TEMP/android-test-binaries.txt"
+      - name: Execute Aflyx CLI on Android Bionic
+        shell: bash
+        run: |
+          BIN="target/aarch64-linux-android/release/aflyx"
+          adb push "$BIN" /data/local/tmp/aflyx
+          adb push examples/hello.aflyx /data/local/tmp/hello.aflyx
+          adb shell chmod 755 /data/local/tmp/aflyx
+          adb shell /data/local/tmp/aflyx --version
+          adb shell /data/local/tmp/aflyx check /data/local/tmp/hello.aflyx
+          shasum -a 256 "$BIN"
+      - name: Upload Android Bionic executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: aflyx-android-arm64-bionic
+          path: target/aarch64-linux-android/release/aflyx
+          if-no-files-found: error
+
       - name: Execute Rust tests on Android Bionic
         shell: bash
         run: |
