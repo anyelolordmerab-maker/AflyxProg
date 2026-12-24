@@ -740,7 +740,6 @@ fn unknown_function_call_still_analyzes_arguments() {
     );
 }
 
-
 #[test]
 fn rejects_constant_arithmetic_outside_declared_integer_range() {
     let errors = check("principal:\n    let x: Entero8 = 100 + 100\n");
@@ -767,7 +766,9 @@ fn rejects_constant_unsigned_underflow() {
 fn rejects_constant_division_by_zero_in_typed_expression() {
     let errors = check("principal:\n    let x: Entero16 = 10 / 0\n");
     assert!(
-        errors.iter().any(|e| e.contains("Desbordamiento o división por cero")),
+        errors
+            .iter()
+            .any(|e| e.contains("Desbordamiento o división por cero")),
         "{errors:?}"
     );
 }
