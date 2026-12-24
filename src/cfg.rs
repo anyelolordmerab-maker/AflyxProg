@@ -75,7 +75,7 @@ impl Builder {
 
     fn terminate(&mut self, block: BlockId, terminator: Terminator) {
         debug_assert!(matches!(
-            self.graph.blocks[block].terminator,
+            &self.graph.blocks[block].terminator,
             Terminator::Open
         ));
         self.graph.blocks[block].terminator = terminator;
@@ -88,7 +88,7 @@ impl Builder {
             self.terminate(tail, Terminator::Jump(self.graph.exit));
         }
         for block in &mut self.graph.blocks {
-            if matches!(block.terminator, Terminator::Open) {
+            if matches!(&block.terminator, Terminator::Open) {
                 block.terminator = Terminator::Unreachable;
             }
         }
