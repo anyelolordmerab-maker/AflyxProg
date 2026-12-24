@@ -9,6 +9,8 @@ pub type BlockId = usize;
 #[derive(Debug, Clone, PartialEq)]
 pub struct ControlFlowGraph {
     pub name: String,
+    /// Function parameters are initialized at entry; principal has none.
+    pub parameters: Vec<String>,
     pub entry: BlockId,
     pub exit: BlockId,
     pub blocks: Vec<BasicBlock>,
@@ -196,10 +198,11 @@ struct Builder {
 }
 
 impl Builder {
-    fn new(name: String) -> Self {
+    fn new(name: String, parameters: Vec<String>) -> Self {
         let mut builder = Self {
             graph: ControlFlowGraph {
                 name,
+                parameters,
                 entry: 0,
                 exit: 0,
                 blocks: Vec::new(),
@@ -403,8 +406,12 @@ pub fn build_program(program: &Program) -> Vec<ControlFlowGraph> {
         .items
         .iter()
         .map(|item| match item {
-            Item::Function(Function { name, body, .. }) => Builder::new(name.clone()).lower(body),
-            Item::Principal(body) => Builder::new("principal".to_owned()).lower(body),
+            Item::Function(function) => Builder::new(
+                function.name.clone(),
+                function.parameters.iter().map(|parameter| parameter.name.clone()).collect(),
+            )
+            .lower(&function.body),
+            Item::Principal(body) => Builder::new("principal".to_owned(), Vec::new()).lower(body),
         })
         .collect()
 }

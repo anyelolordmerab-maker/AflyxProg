@@ -53,6 +53,17 @@ Required checks:
 - `cargo build --release --locked --offline`
 - `git diff --check`
 
+## Bloque 1.1 — Análisis de flujo de datos
+
+Implementado en el compilador:
+- Análisis de variables vivas (live-in/live-out) por bloque.
+- Análisis de definiciones alcanzantes con identidad de bloque e índice de sentencia.
+- Análisis de inicialización definida mediante intersección de estados de predecesores.
+- Los parámetros de funciones comienzan inicializados; las declaraciones locales actuales siempre llevan inicializador.
+- Las expresiones de condiciones, retornos y valores se incluyen en el conjunto de usos.
+
+Límite explícito: el AST actual no permite declarar variables sin inicializador; por tanto, el análisis de inicialización está preparado y probado sobre el lenguaje actual, pero los diagnósticos de lectura antes de inicialización requieren incorporar primero esa forma sintáctica. Los hechos actuales se identifican por nombre; la identidad léxica completa requiere resolver símbolos y ámbitos antes del HIR.
+
 ## Not implemented
 
 - Full data-flow analysis over the CFG (definite assignment, liveness and reaching definitions).
