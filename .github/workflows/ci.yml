@@ -46,7 +46,7 @@ jobs:
 
   android-bionic-runtime:
     name: Android ARM64 Bionic runtime tests
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
