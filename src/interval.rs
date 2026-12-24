@@ -332,9 +332,147 @@ pub fn evaluate(expr: &Expr, environment: &Environment) -> Interval {
     }
 }
 
+
+/// Returns a truth value only when interval bounds prove or refute a condition.
+/// `None` means UNKNOWN; callers must preserve runtime checks in that case.
+pub fn prove_condition(expr: &Expr, environment: &Environment) -> Option<bool> {
+    match expr {
+        Expr::Bool(value, _) => Some(*value),
+        Expr::Unary { operator, operand, .. } if operator == "!" => {
+            prove_condition(operand, environment).map(|value| !value)
+        }
+        Expr::Binary { left, operator, right, .. } if operator == "y" => {
+            match (prove_condition(left, environment), prove_condition(right, environment)) {
+                (Some(false), _) | (_, Some(false)) => Some(false),
+                (Some(true), Some(true)) => Some(true),
+                _ => None,
+            }
+        }
+        Expr::Binary { left, operator, right, .. } if operator == "o" => {
+            match (prove_condition(left, environment), prove_condition(right, environment)) {
+                (Some(true), _) | (_, Some(true)) => Some(true),
+                (Some(false), Some(false)) => Some(false),
+                _ => None,
+            }
+        }
+        Expr::Binary { left, operator, right, .. }
+            if matches!(operator.as_str(), "==" | "!=" | "<" | "<=" | ">" | ">=") =>
+        {
+            let lhs = evaluate(left, environment);
+            let rhs = evaluate(right, environment);
+            if lhs.is_bottom() || rhs.is_bottom() {
+                return Some(false);
+            }
+            let definitely_true = match operator.as_str() {
+                "==" => lhs.is_singleton().is_some_and(|v| rhs.is_singleton() == Some(v)),
+                "!=" => lhs.upper().zip(rhs.lower()).is_some_and(|(a, b)| a < b)
+                    || rhs.upper().zip(lhs.lower()).is_some_and(|(a, b)| a < b),
+                "<" => lhs.upper().zip(rhs.lower()).is_some_and(|(a, b)| a < b),
+                "<=" => lhs.upper().zip(rhs.lower()).is_some_and(|(a, b)| a <= b),
+                ">" => lhs.lower().zip(rhs.upper()).is_some_and(|(a, b)| a > b),
+                ">=" => lhs.lower().zip(rhs.upper()).is_some_and(|(a, b)| a >= b),
+                _ => false,
+            };
+            if definitely_true {
+                return Some(true);
+            }
+            let definitely_false = match operator.as_str() {
+                "==" => lhs.upper().zip(rhs.lower()).is_some_and(|(a, b)| a < b)
+                    || rhs.upper().zip(lhs.lower()).is_some_and(|(a, b)| a < b),
+                "!=" => lhs.is_singleton().is_some_and(|v| rhs.is_singleton() == Some(v)),
+                "<" => lhs.lower().zip(rhs.upper()).is_some_and(|(a, b)| a >= b),
+                "<=" => lhs.lower().zip(rhs.upper()).is_some_and(|(a, b)| a > b),
+                ">" => lhs.upper().zip(rhs.lower()).is_some_and(|(a, b)| a <= b),
+                ">=" => lhs.upper().zip(rhs.lower()).is_some_and(|(a, b)| a < b),
+                _ => false,
+            };
+            definitely_false.then_some(false)
+        }
+        _ => None,
+    }
+}
+
+/// Refines a variable's interval under a supported true comparison.
+/// Unsupported predicates leave the environment unchanged (sound but less precise).
+pub fn assume_condition(expr: &Expr, environment: &mut Environment) {
+    match expr {
+        Expr::Bool(false, _) => {
+            environment.clear();
+        }
+        Expr::Unary { operator, operand, .. } if operator == "!" => {
+            // Negated predicates are deliberately not narrowed yet.
+            let _ = operand;
+        }
+        Expr::Binary { left, operator, right, .. } if operator == "y" => {
+            assume_condition(left, environment);
+            assume_condition(right, environment);
+        }
+        Expr::Binary { left, operator, right, .. } => {
+            let (name, value, reversed) = match (&**left, &**right) {
+                (Expr::Name(name, _), Expr::Number(value, _)) => (name, value, false),
+                (Expr::Number(value, _), Expr::Name(name, _)) => (name, value, true),
+                _ => return,
+            };
+            let Ok(value) = value.parse::<i128>() else { return };
+            let op = if reversed {
+                match operator.as_str() {
+                    "<" => ">",
+                    "<=" => ">=",
+                    ">" => "<",
+                    ">=" => "<=",
+                    other => other,
+                }
+            } else {
+                operator.as_str()
+            };
+            let constraint = match op {
+                ">" => value.checked_add(1).map(|low| Interval::new(Some(low), None)),
+                ">=" => Some(Interval::new(Some(value), None)),
+                "<" => value.checked_sub(1).map(|high| Interval::new(None, Some(high))),
+                "<=" => Some(Interval::new(None, Some(value))),
+                "==" => Some(Interval::constant(value)),
+                _ => None,
+            };
+            if let Some(constraint) = constraint {
+                let current = environment.get(name).copied().unwrap_or_else(Interval::top);
+                environment.insert(name.clone(), current.meet(constraint));
+            }
+        }
+        _ => {}
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn condition(source: &str) -> Expr {
+        let (expr, errors) = crate::parser::parse_expression(source);
+        assert!(errors.is_empty(), "{errors:?}");
+        expr.expect("valid expression")
+    }
+
+    #[test]
+    fn assumptions_narrow_intervals_and_prove_bounds() {
+        let mut env = Environment::new();
+        assume_condition(&condition("edad >= 18 y edad <= 65"), &mut env);
+        assert_eq!(env.get("edad"), Some(&Interval::new(Some(18), Some(65))));
+        assert_eq!(prove_condition(&condition("edad > 0"), &env), Some(true));
+        assert_eq!(prove_condition(&condition("edad < 0"), &env), Some(false));
+    }
+
+    #[test]
+    fn unknown_conditions_never_become_proofs() {
+        let env = Environment::new();
+        assert_eq!(prove_condition(&condition("valor > 0"), &env), None);
+    }
+
+    #[test]
+    fn reversed_comparisons_refine_the_correct_bound() {
+        let mut env = Environment::new();
+        assume_condition(&condition("100 > edad"), &mut env);
+        assert_eq!(env.get("edad"), Some(&Interval::new(None, Some(99))));
+    }
 
     #[test]
     fn join_and_meet_form_expected_bounds() {
