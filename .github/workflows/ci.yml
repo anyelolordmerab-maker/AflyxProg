@@ -20,6 +20,9 @@ concurrency:
   group: aflyx-ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+env:
+  CARGO_TERM_COLOR: always
+
 jobs:
   linux:
     name: Linux x86_64 tests
@@ -27,29 +30,39 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Rust toolchain
+        id: toolchain
+        uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: 1.101.0
           components: rustfmt
-      - name: Cache Cargo build
+
+      - name: Cache Cargo registry and build
         uses: actions/cache@v4
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: linux-x86_64-cargo-${{ hashFiles('**/Cargo.lock') }}
+          key: linux-x86_64-rust-1.101-cargo-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
-            linux-x86_64-cargo-
+            linux-x86_64-rust-1.101-cargo-
+
       - name: Format
+        if: steps.toolchain.outcome == 'success'
         run: cargo fmt --all -- --check
-      - name: Tests (report all failing test binaries)
-        run: cargo test --locked --offline --no-fail-fast
-      - name: Build
+
+      - name: Tests (collect all failures)
+        if: always() && steps.toolchain.outcome == 'success'
+        run: cargo test --locked --no-fail-fast
+
+      - name: Release build
         id: build
-        if: always()
-        run: cargo build --release --locked --offline
-      - name: Smoke test CLI
+        if: always() && steps.toolchain.outcome == 'success'
+        run: cargo build --release --locked
+
+      - name: CLI smoke tests
         id: smoke
         if: always() && steps.build.outcome == 'success'
         run: |
@@ -57,6 +70,7 @@ jobs:
           ./target/release/aflyx --version
           ./target/release/aflyx check examples/hello.aflyx
           sha256sum target/release/aflyx
+
       - name: Upload Linux executable
         if: steps.build.outcome == 'success' && steps.smoke.outcome == 'success'
         uses: actions/upload-artifact@v4
@@ -64,6 +78,7 @@ jobs:
           name: aflyx-linux-x86_64
           path: target/release/aflyx
           if-no-files-found: error
+
       - name: Diff whitespace
         if: always()
         run: git diff --check
@@ -74,9 +89,25 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Rust Android target
+        id: toolchain
+        uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: 1.101.0
           targets: aarch64-linux-android
+
+      - name: Cache Cargo registry and Android build
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: android-aarch64-rust-1.101-cargo-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            android-aarch64-rust-1.101-cargo-
+
       - name: Check Android ARM64 compilation
-        run: cargo check --target aarch64-linux-android --locked --offline
+        if: steps.toolchain.outcome == 'success'
+        run: cargo check --target aarch64-linux-android --locked
