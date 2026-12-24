@@ -983,17 +983,21 @@ fn analyze_expr_expected(
                                 ),
                                 *span,
                             );
-                        } else {
-                            for (index, (argument, expected_type)) in
-                                arguments.iter().zip(info.parameters.iter()).enumerate()
-                            {
-                                let actual = analyze_expr_expected(
+                        }
+
+                        for (index, argument) in arguments.iter().enumerate() {
+                            let actual = match info.parameters.get(index) {
+                                Some(expected_type) => analyze_expr_expected(
                                     argument,
                                     functions,
                                     scope,
                                     diagnostics,
                                     Some(*expected_type),
-                                );
+                                ),
+                                None => analyze_expr(argument, functions, scope, diagnostics),
+                            };
+
+                            if let Some(expected_type) = info.parameters.get(index) {
                                 if actual != Type::Unknown
                                     && *expected_type != Type::Unknown
                                     && actual != *expected_type
@@ -1020,6 +1024,9 @@ fn analyze_expr_expected(
                             format!("Función no definida '{name}'"),
                             callee.span(),
                         );
+                        for argument in arguments {
+                            analyze_expr(argument, functions, scope, diagnostics);
+                        }
                         Type::Unknown
                     }
                 }
