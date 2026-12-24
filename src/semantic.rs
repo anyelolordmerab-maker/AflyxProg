@@ -563,18 +563,31 @@ enum ConstValue {
     String(String),
 }
 
-fn compare_integer_values(left: ConstValue, operator: &str, right: ConstValue) -> Option<ConstValue> {
+fn compare_integer_values(
+    left: ConstValue,
+    operator: &str,
+    right: ConstValue,
+) -> Option<ConstValue> {
     let ordering = match (left, right) {
         (ConstValue::Int(a), ConstValue::Int(b)) => a.cmp(&b),
         (ConstValue::UInt(a), ConstValue::UInt(b)) => a.cmp(&b),
         (ConstValue::Int(a), ConstValue::UInt(b)) => {
-            if a < 0 { std::cmp::Ordering::Less } else { (a as u128).cmp(&b) }
+            if a < 0 {
+                std::cmp::Ordering::Less
+            } else {
+                (a as u128).cmp(&b)
+            }
         }
         (ConstValue::UInt(a), ConstValue::Int(b)) => {
-            if b < 0 { std::cmp::Ordering::Greater } else { a.cmp(&(b as u128)) }
+            if b < 0 {
+                std::cmp::Ordering::Greater
+            } else {
+                a.cmp(&(b as u128))
+            }
         }
         _ => return None,
     };
+
     Some(ConstValue::Bool(match operator {
         "==" => ordering.is_eq(),
         "!=" => !ordering.is_eq(),
@@ -595,21 +608,28 @@ fn eval_constant(expr: &Expr) -> Option<ConstValue> {
         Expr::String(value, _) => Some(ConstValue::String(value.clone())),
         Expr::Bool(value, _) => Some(ConstValue::Bool(*value)),
         Expr::Name(..) | Expr::Call { .. } => None,
-        Expr::Unary { operator, operand, .. } => {
-            match (operator.as_str(), eval_constant(operand)?) {
-                ("-", ConstValue::Int(value)) => value.checked_neg().map(ConstValue::Int),
-                ("-", ConstValue::UInt(value)) => {
-                    if value == (i128::MAX as u128) + 1 {
-                        Some(ConstValue::Int(i128::MIN))
-                    } else if value <= i128::MAX as u128 {
-                        Some(ConstValue::Int(-(value as i128)))
-                    } else { None }
+        Expr::Unary {
+            operator, operand, ..
+        } => match (operator.as_str(), eval_constant(operand)?) {
+            ("-", ConstValue::Int(value)) => value.checked_neg().map(ConstValue::Int),
+            ("-", ConstValue::UInt(value)) => {
+                if value == (i128::MAX as u128) + 1 {
+                    Some(ConstValue::Int(i128::MIN))
+                } else if value <= i128::MAX as u128 {
+                    Some(ConstValue::Int(-(value as i128)))
+                } else {
+                    None
                 }
-                ("!", ConstValue::Bool(value)) => Some(ConstValue::Bool(!value)),
-                _ => None,
             }
-        }
-        Expr::Binary { left, operator, right, .. } => {
+            ("!", ConstValue::Bool(value)) => Some(ConstValue::Bool(!value)),
+            _ => None,
+        },
+        Expr::Binary {
+            left,
+            operator,
+            right,
+            ..
+        } => {
             let left = eval_constant(left)?;
             if operator == "y" && left == ConstValue::Bool(false) {
                 return Some(ConstValue::Bool(false));
@@ -618,28 +638,124 @@ fn eval_constant(expr: &Expr) -> Option<ConstValue> {
                 return Some(ConstValue::Bool(true));
             }
             let right = eval_constant(right)?;
+
             match (left, operator.as_str(), right) {
-                (ConstValue::Int(a), "+", ConstValue::Int(b)) => a.checked_add(b).map(ConstValue::Int),
-                (ConstValue::Int(a), "-", ConstValue::Int(b)) => a.checked_sub(b).map(ConstValue::Int),
-                (ConstValue::Int(a), "*", ConstValue::Int(b)) => a.checked_mul(b).map(ConstValue::Int),
-                (ConstValue::Int(a), "/", ConstValue::Int(b)) => a.checked_div(b).map(ConstValue::Int),
-                (ConstValue::Int(a), "%", ConstValue::Int(b)) => a.checked_rem(b).map(ConstValue::Int),
-                (ConstValue::UInt(a), "+", ConstValue::UInt(b)) => a.checked_add(b).map(ConstValue::UInt),
-                (ConstValue::UInt(a), "-", ConstValue::UInt(b)) => a.checked_sub(b).map(ConstValue::UInt),
-                (ConstValue::UInt(a), "*", ConstValue::UInt(b)) => a.checked_mul(b).map(ConstValue::UInt),
-                (ConstValue::UInt(a), "/", ConstValue::UInt(b)) => a.checked_div(b).map(ConstValue::UInt),
-                (ConstValue::UInt(a), "%", ConstValue::UInt(b)) => a.checked_rem(b).map(ConstValue::UInt),
-                (a @ (ConstValue::Int(_) | ConstValue::UInt(_)), op @ ("==" | "!=" | "<" | "<=" | ">" | ">="), b @ (ConstValue::Int(_) | ConstValue::UInt(_))) =>
-                    compare_integer_values(a, op, b),
-                (ConstValue::Bool(a), "y", ConstValue::Bool(b)) => Some(ConstValue::Bool(a && b)),
-                (ConstValue::Bool(a), "o", ConstValue::Bool(b)) => Some(ConstValue::Bool(a || b)),
-                (ConstValue::Bool(a), "==", ConstValue::Bool(b)) => Some(ConstValue::Bool(a == b)),
-                (ConstValue::Bool(a), "!=", ConstValue::Bool(b)) => Some(ConstValue::Bool(a != b)),
-                (ConstValue::String(a), "==", ConstValue::String(b)) => Some(ConstValue::Bool(a == b)),
-                (ConstValue::String(a), "!=", ConstValue::String(b)) => Some(ConstValue::Bool(a != b)),
+                (ConstValue::Int(a), "+", ConstValue::Int(b)) => {
+                    a.checked_add(b).map(ConstValue::Int)
+                }
+                (ConstValue::Int(a), "-", ConstValue::Int(b)) => {
+                    a.checked_sub(b).map(ConstValue::Int)
+                }
+                (ConstValue::Int(a), "*", ConstValue::Int(b)) => {
+                    a.checked_mul(b).map(ConstValue::Int)
+                }
+                (ConstValue::Int(a), "/", ConstValue::Int(b)) => {
+                    a.checked_div(b).map(ConstValue::Int)
+                }
+                (ConstValue::Int(a), "%", ConstValue::Int(b)) => {
+                    a.checked_rem(b).map(ConstValue::Int)
+                }
+                (ConstValue::UInt(a), "+", ConstValue::UInt(b)) => {
+                    a.checked_add(b).map(ConstValue::UInt)
+                }
+                (ConstValue::UInt(a), "-", ConstValue::UInt(b)) => {
+                    a.checked_sub(b).map(ConstValue::UInt)
+                }
+                (ConstValue::UInt(a), "*", ConstValue::UInt(b)) => {
+                    a.checked_mul(b).map(ConstValue::UInt)
+                }
+                (ConstValue::UInt(a), "/", ConstValue::UInt(b)) => {
+                    a.checked_div(b).map(ConstValue::UInt)
+                }
+                (ConstValue::UInt(a), "%", ConstValue::UInt(b)) => {
+                    a.checked_rem(b).map(ConstValue::UInt)
+                }
+                (
+                    a @ (ConstValue::Int(_) | ConstValue::UInt(_)),
+                    op @ ("==" | "!=" | "<" | "<=" | ">" | ">="),
+                    b @ (ConstValue::Int(_) | ConstValue::UInt(_)),
+                ) => compare_integer_values(a, op, b),
+                (ConstValue::Bool(a), "y", ConstValue::Bool(b)) => {
+                    Some(ConstValue::Bool(a && b))
+                }
+                (ConstValue::Bool(a), "o", ConstValue::Bool(b)) => {
+                    Some(ConstValue::Bool(a || b))
+                }
+                (ConstValue::Bool(a), "==", ConstValue::Bool(b)) => {
+                    Some(ConstValue::Bool(a == b))
+                }
+                (ConstValue::Bool(a), "!=", ConstValue::Bool(b)) => {
+                    Some(ConstValue::Bool(a != b))
+                }
+                (ConstValue::String(a), "==", ConstValue::String(b)) => {
+                    Some(ConstValue::Bool(a == b))
+                }
+                (ConstValue::String(a), "!=", ConstValue::String(b)) => {
+                    Some(ConstValue::Bool(a != b))
+                }
                 _ => None,
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod constant_evaluation_tests {
+    use super::{ConstValue, eval_constant};
+    use crate::parser::Expr;
+    use crate::Span;
+
+    fn number(value: &str) -> Expr {
+        Expr::Number(value.to_owned(), Span::new(0, 0))
+    }
+
+    fn unary(operator: &str, operand: Expr) -> Expr {
+        Expr::Unary {
+            operator: operator.to_owned(),
+            operand: Box::new(operand),
+            span: Span::new(0, 0),
+        }
+    }
+
+    fn binary(left: Expr, operator: &str, right: Expr) -> Expr {
+        Expr::Binary {
+            left: Box::new(left),
+            operator: operator.to_owned(),
+            right: Box::new(right),
+            span: Span::new(0, 0),
+        }
+    }
+
+    #[test]
+    fn evaluates_signed_128_bit_minimum() {
+        let expr = unary("-", number("170141183460469231731687303715884105728"));
+        assert_eq!(eval_constant(&expr), Some(ConstValue::Int(i128::MIN)));
+    }
+
+    #[test]
+    fn evaluates_unsigned_128_bit_maximum() {
+        let expr = number("340282366920938463463374607431768211455");
+        assert_eq!(eval_constant(&expr), Some(ConstValue::UInt(u128::MAX)));
+    }
+
+    #[test]
+    fn unsigned_128_bit_overflow_is_conservative() {
+        let expr = binary(
+            number("340282366920938463463374607431768211455"),
+            "+",
+            number("1"),
+        );
+        assert_eq!(eval_constant(&expr), None);
+    }
+
+    #[test]
+    fn compares_signed_and_unsigned_values_without_cast_overflow() {
+        let expr = binary(
+            unary("-", number("1")),
+            "<",
+            number("340282366920938463463374607431768211455"),
+        );
+        assert_eq!(eval_constant(&expr), Some(ConstValue::Bool(true)));
     }
 }
 
