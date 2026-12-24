@@ -79,9 +79,12 @@ jobs:
           cargo build --release --locked --offline --target aarch64-linux-android
           BIN="target/aarch64-linux-android/release/aflyx"
           test -x "$BIN"
-          "$ANDROID_NDK_BIN/llvm-readelf" -h "$BIN" | grep -Eq 'Machine:.*AArch64'
-          "$ANDROID_NDK_BIN/llvm-readelf" -l "$BIN" | grep -F '/system/bin/linker64'
-          "$ANDROID_NDK_BIN/llvm-readelf" -d "$BIN" | grep -E 'NEEDED.*libc\.so'
+          "$ANDROID_NDK_BIN/llvm-readelf" -h "$BIN" > "$RUNNER_TEMP/aflyx-elf-header.txt"
+          "$ANDROID_NDK_BIN/llvm-readelf" -l "$BIN" > "$RUNNER_TEMP/aflyx-elf-program-headers.txt"
+          "$ANDROID_NDK_BIN/llvm-readelf" -d "$BIN" > "$RUNNER_TEMP/aflyx-elf-dynamic.txt"
+          grep -E 'Machine:.*AArch64' "$RUNNER_TEMP/aflyx-elf-header.txt"
+          grep -F '/system/bin/linker64' "$RUNNER_TEMP/aflyx-elf-program-headers.txt"
+          grep -E 'NEEDED.*libc\.so' "$RUNNER_TEMP/aflyx-elf-dynamic.txt"
       - name: Install Android emulator and ARM64 system image
         shell: bash
         run: |
