@@ -6,7 +6,15 @@ use crate::{Diagnostic, Span};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Type {
-    Int8, Int16, Int32, Int64, Int128, Natural, String, Bool, Unknown,
+    Int8,
+    Int16,
+    Int32,
+    Int64,
+    Int128,
+    Natural,
+    String,
+    Bool,
+    Unknown,
 }
 
 impl Type {
@@ -39,7 +47,10 @@ impl Type {
     }
 
     fn is_integer(self) -> bool {
-        matches!(self, Self::Int8 | Self::Int16 | Self::Int32 | Self::Int64 | Self::Int128 | Self::Natural)
+        matches!(
+            self,
+            Self::Int8 | Self::Int16 | Self::Int32 | Self::Int64 | Self::Int128 | Self::Natural
+        )
     }
 
     fn integer_range(self) -> Option<(i128, u128)> {
@@ -287,16 +298,16 @@ fn analyze_statements(
                 let declared = type_name.as_ref().map(|type_name| {
                     declared_type(type_name, *span, "variable local", diagnostics)
                 });
-                let inferred = analyze_expr_expected(
-                    value, functions, active_scope, diagnostics, declared,
-                );
+                let inferred =
+                    analyze_expr_expected(value, functions, active_scope, diagnostics, declared);
                 let ty = declared.unwrap_or(inferred);
                 if inferred != Type::Unknown && ty != Type::Unknown && inferred != ty {
                     diagnostic(
                         diagnostics,
                         format!(
                             "Tipo incompatible en declaración de '{name}': se declaró {}, se recibió {}",
-                            ty.name(), inferred.name()
+                            ty.name(),
+                            inferred.name()
                         ),
                         value.span(),
                     );
@@ -316,9 +327,8 @@ fn analyze_statements(
             }
             Statement::Assign { name, value, span } => {
                 let expected = active_scope.get(name).map(|binding| binding.ty);
-                let actual = analyze_expr_expected(
-                    value, functions, active_scope, diagnostics, expected,
-                );
+                let actual =
+                    analyze_expr_expected(value, functions, active_scope, diagnostics, expected);
                 match active_scope.get(name) {
                     None => diagnostic(
                         diagnostics,
@@ -367,7 +377,11 @@ fn analyze_statements(
                     }
                     if let Some(value) = value {
                         let actual = analyze_expr_expected(
-                            value, functions, active_scope, diagnostics, expected_return,
+                            value,
+                            functions,
+                            active_scope,
+                            diagnostics,
+                            expected_return,
                         );
                         if let Some(expected) = expected_return {
                             if actual != Type::Unknown
@@ -692,7 +706,10 @@ fn analyze_expr_expected(
                             } else {
                                 diagnostic(
                                     diagnostics,
-                                    format!("Literal entero fuera del rango de {}: '-{value}'", required.name()),
+                                    format!(
+                                        "Literal entero fuera del rango de {}: '-{value}'",
+                                        required.name()
+                                    ),
                                     *span,
                                 );
                                 Type::Unknown
@@ -820,7 +837,11 @@ fn analyze_expr_expected(
                                 arguments.iter().zip(info.parameters.iter()).enumerate()
                             {
                                 let actual = analyze_expr_expected(
-                                    argument, functions, scope, diagnostics, Some(*expected_type),
+                                    argument,
+                                    functions,
+                                    scope,
+                                    diagnostics,
+                                    Some(*expected_type),
                                 );
                                 if actual != Type::Unknown
                                     && *expected_type != Type::Unknown
@@ -830,7 +851,9 @@ fn analyze_expr_expected(
                                         diagnostics,
                                         format!(
                                             "Argumento {} de '{name}': se esperaba {}, se recibió {}",
-                                            index + 1, expected_type.name(), actual.name()
+                                            index + 1,
+                                            expected_type.name(),
+                                            actual.name()
                                         ),
                                         argument.span(),
                                     );
