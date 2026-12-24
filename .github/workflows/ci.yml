@@ -44,51 +44,6 @@ jobs:
       - name: Diff whitespace
         run: git diff --check
 
-  android-aarch64:
-    name: Android ARM64 cross-build
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-linux-android
-      - uses: android-actions/setup-android@v4
-        with:
-          cmdline-tools-version: 15859902
-          packages: ''
-      - name: Install pinned Android NDK
-        shell: bash
-        run: |
-          sdkmanager --install "ndk;27.2.12479018"
-      - name: Configure Android linker
-        shell: bash
-        run: |
-          NDK="$ANDROID_SDK_ROOT/ndk/27.2.12479018"
-          TOOLCHAIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          test -x "$TOOLCHAIN/aarch64-linux-android24-clang"
-          echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$TOOLCHAIN/aarch64-linux-android24-clang" >> "$GITHUB_ENV"
-          echo "CC_aarch64_linux_android=$TOOLCHAIN/aarch64-linux-android24-clang" >> "$GITHUB_ENV"
-      - name: Check Android target
-        run: cargo check --target aarch64-linux-android --offline
-      - name: Build Android target
-        run: cargo build --release --target aarch64-linux-android --offline
-      - name: Verify Android Bionic executable
-        shell: bash
-        run: |
-          BIN="target/aarch64-linux-android/release/aflyx"
-          NDK_BIN="$ANDROID_SDK_ROOT/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          test -s "$BIN"
-          "$NDK_BIN/llvm-readelf" -h "$BIN" | grep -Eq 'Machine:.*AArch64'
-          "$NDK_BIN/llvm-readelf" -l "$BIN" | grep -F '/system/bin/linker64'
-          "$NDK_BIN/llvm-readelf" -d "$BIN" | grep -E 'NEEDED.*libc\.so'
-          sha256sum "$BIN"
-      - name: Upload Android executable
-        uses: actions/upload-artifact@v4
-        with:
-          name: aflyx-android-aarch64
-          path: target/aarch64-linux-android/release/aflyx
-          if-no-files-found: error
-
   android-bionic-runtime:
     name: Android ARM64 Bionic runtime tests
     runs-on: macos-15
@@ -120,7 +75,7 @@ jobs:
         shell: bash
         run: |
           echo no | avdmanager create avd --force --name aflyx-arm64 --package "system-images;android-35;google_apis;arm64-v8a" --device pixel_2
-          emulator -avd aflyx-arm64 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -accel off > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          emulator -avd aflyx-arm64 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -accel auto > "$RUNNER_TEMP/emulator.log" 2>&1 &
           adb wait-for-device
           booted=false
           for attempt in $(seq 1 120); do
