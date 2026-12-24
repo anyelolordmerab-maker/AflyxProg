@@ -587,3 +587,21 @@ fn rejects_integer_literals_outside_i64_range() {
         "{errors:?}"
     );
 }
+
+
+#[test]
+fn accepts_minimum_i64_literal_when_negated() {
+    let errors = check("principal:\n    let minimo = -9223372036854775808\n");
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
+fn rejects_positive_magnitude_above_i64_max() {
+    let errors = check("principal:\n    let invalido = 9223372036854775808\n");
+    assert!(
+        errors
+            .iter()
+            .any(|e| e.contains("fuera del rango de Entero64")),
+        "{errors:?}"
+    );
+}
