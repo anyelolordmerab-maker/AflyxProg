@@ -2,8 +2,8 @@ use std::{env, fs, path::Path, process};
 
 use aflyx::{
     Diagnostic, cfg::build_program, dataflow::check_definite_initialization, effects,
-    hir::lower_program, parser::parse_expression,
-    program::parse_program, semantic::analyze, symbols::resolve,
+    hir::lower_program, parser::parse_expression, program::parse_program, semantic::analyze,
+    symbols::resolve,
 };
 
 const USAGE: &str = "Aflyx compiler

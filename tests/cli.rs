@@ -105,7 +105,10 @@ fn check_rejects_read_before_definite_initialization() {
     let output = run(&["check", path]);
     assert_eq!(output.status.code(), Some(1));
     let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("se utiliza antes de estar inicializada"), "{stderr}");
+    assert!(
+        stderr.contains("se utiliza antes de estar inicializada"),
+        "{stderr}"
+    );
 }
 
 #[test]
