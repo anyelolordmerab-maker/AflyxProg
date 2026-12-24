@@ -46,18 +46,21 @@ fn reaching_definitions_keep_both_sides_of_a_branch() {
         .blocks
         .iter()
         .find(|block| {
-            block.statements.iter().any(|statement| matches!(
-                statement,
-                aflyx::program::Statement::Let { name, .. } if name == "final"
-            ))
+            block.statements.iter().any(|statement| {
+                matches!(
+                    statement,
+                    aflyx::program::Statement::Let { name, .. } if name == "final"
+                )
+            })
         })
         .unwrap();
     let definitions = &result.reaching_in[join.id]["total"];
     assert_eq!(definitions.len(), 2);
-    assert!(definitions.iter().all(|definition| matches!(
-        definition,
-        Definition::Statement { .. }
-    )));
+    assert!(
+        definitions
+            .iter()
+            .all(|definition| matches!(definition, Definition::Statement { .. }))
+    );
 }
 
 #[test]
@@ -69,14 +72,33 @@ fn definite_initialization_uses_intersection_at_control_flow_joins() {
     let join = cfg
         .blocks
         .iter()
-        .find(|block| block.statements.iter().any(|statement| matches!(
-            statement,
-            aflyx::program::Statement::Let { name, .. } if name == "final"
-        )))
+        .find(|block| {
+            block.statements.iter().any(|statement| {
+                matches!(
+                    statement,
+                    aflyx::program::Statement::Let { name, .. } if name == "final"
+                )
+            })
+        })
         .unwrap();
     assert!(!result.initialized_in[join.id].contains("solo_izquierda"));
     assert!(!result.initialized_in[join.id].contains("solo_derecha"));
     assert!(result.initialized_in[join.id].is_empty());
+}
+
+#[test]
+fn reaching_definitions_kill_earlier_assignments_in_the_same_block() {
+    let cfg = graph("principal:\n    var contador = 0\n    contador = 1\n");
+    let result = analyze(&cfg);
+    let definitions = &result.reaching_out[cfg.entry]["contador"];
+    assert_eq!(definitions.len(), 1);
+    assert_eq!(
+        definitions.iter().next(),
+        Some(&Definition::Statement {
+            block: cfg.entry,
+            index: 1,
+        })
+    );
 }
 
 #[test]
@@ -86,7 +108,11 @@ fn loop_back_edges_converge_for_liveness_and_reaching_definitions() {
     );
     let result = analyze(&cfg);
     assert!(result.live_in.iter().any(|set| set.contains("contador")));
-    assert!(result.reaching_out.iter().flatten().any(|(name, defs)| {
-        name == "contador" && defs.len() >= 1
-    }));
+    assert!(
+        result
+            .reaching_out
+            .iter()
+            .flatten()
+            .any(|(name, defs)| { name == "contador" && !defs.is_empty() })
+    );
 }

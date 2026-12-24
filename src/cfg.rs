@@ -1,7 +1,7 @@
 use std::collections::VecDeque;
 
 use crate::parser::Expr;
-use crate::program::{Block, Function, Item, Program, Statement};
+use crate::program::{Block, Item, Program, Statement};
 
 pub type BlockId = usize;
 
@@ -408,7 +408,11 @@ pub fn build_program(program: &Program) -> Vec<ControlFlowGraph> {
         .map(|item| match item {
             Item::Function(function) => Builder::new(
                 function.name.clone(),
-                function.parameters.iter().map(|parameter| parameter.name.clone()).collect(),
+                function
+                    .parameters
+                    .iter()
+                    .map(|parameter| parameter.name.clone())
+                    .collect(),
             )
             .lower(&function.body),
             Item::Principal(body) => Builder::new("principal".to_owned(), Vec::new()).lower(body),

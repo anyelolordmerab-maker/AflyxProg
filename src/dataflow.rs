@@ -32,7 +32,9 @@ fn collect_uses(expr: &Expr, uses: &mut BTreeSet<String>) {
         Expr::Name(name, _) => {
             uses.insert(name.clone());
         }
-        Expr::Call { callee, arguments, .. } => {
+        Expr::Call {
+            callee, arguments, ..
+        } => {
             collect_uses(callee, uses);
             for argument in arguments {
                 collect_uses(argument, uses);
@@ -65,14 +67,13 @@ fn block_facts(cfg: &ControlFlowGraph) -> Vec<BlockFacts> {
                                 .filter(|name| !defined_before.contains(name)),
                         );
                         defined_before.insert(name.clone());
-                        facts
-                            .definitions
-                            .entry(name.clone())
-                            .or_default()
-                            .insert(Definition::Statement {
+                        facts.definitions.insert(
+                            name.clone(),
+                            BTreeSet::from([Definition::Statement {
                                 block: block.id,
                                 index,
-                            });
+                            }]),
+                        );
                     }
                     Statement::Assign { name, value, .. } => {
                         let mut statement_uses = BTreeSet::new();
@@ -83,14 +84,13 @@ fn block_facts(cfg: &ControlFlowGraph) -> Vec<BlockFacts> {
                                 .filter(|used| !defined_before.contains(used)),
                         );
                         defined_before.insert(name.clone());
-                        facts
-                            .definitions
-                            .entry(name.clone())
-                            .or_default()
-                            .insert(Definition::Statement {
+                        facts.definitions.insert(
+                            name.clone(),
+                            BTreeSet::from([Definition::Statement {
                                 block: block.id,
                                 index,
-                            });
+                            }]),
+                        );
                     }
                     Statement::Return { value, .. } => {
                         if let Some(value) = value {
@@ -206,12 +206,7 @@ pub fn analyze(cfg: &ControlFlowGraph) -> DataFlowAnalysis {
         .parameters
         .iter()
         .enumerate()
-        .map(|(index, name)| {
-            (
-                name.clone(),
-                BTreeSet::from([Definition::Parameter(index)]),
-            )
-        })
+        .map(|(index, name)| (name.clone(), BTreeSet::from([Definition::Parameter(index)])))
         .collect();
     let parameters: BTreeSet<_> = cfg.parameters.iter().cloned().collect();
 
@@ -229,35 +224,40 @@ pub fn analyze(cfg: &ControlFlowGraph) -> DataFlowAnalysis {
     }
     if cfg.entry < count {
         reaching_in[cfg.entry] = parameter_definitions.clone();
-        reaching_out[cfg.entry] = parameter_definitions.clone();
         initialized_in[cfg.entry] = parameters.clone();
-        initialized_out[cfg.entry] = parameters.clone();
     }
 
     loop {
         let mut changed = false;
         for block in 0..count {
-            if !reachable[block] || block == cfg.entry {
+            if !reachable[block] {
                 continue;
             }
 
-            let mut next_reaching_in = BTreeMap::new();
-            let mut incoming_initialized: Option<BTreeSet<String>> = None;
-            for predecessor in &predecessors[block] {
-                if *predecessor >= count || !reachable[*predecessor] {
-                    continue;
+            let mut next_reaching_in = if block == cfg.entry {
+                parameter_definitions.clone()
+            } else {
+                BTreeMap::new()
+            };
+            let mut incoming_initialized = if block == cfg.entry {
+                Some(parameters.clone())
+            } else {
+                None
+            };
+            if block != cfg.entry {
+                for predecessor in &predecessors[block] {
+                    if *predecessor >= count || !reachable[*predecessor] {
+                        continue;
+                    }
+                    merge_definition_maps(&mut next_reaching_in, &reaching_out[*predecessor]);
+                    incoming_initialized = Some(match incoming_initialized {
+                        Some(current) => current
+                            .intersection(&initialized_out[*predecessor])
+                            .cloned()
+                            .collect(),
+                        None => initialized_out[*predecessor].clone(),
+                    });
                 }
-                merge_definition_maps(
-                    &mut next_reaching_in,
-                    &reaching_out[*predecessor],
-                );
-                incoming_initialized = Some(match incoming_initialized {
-                    Some(current) => current
-                        .intersection(&initialized_out[*predecessor])
-                        .cloned()
-                        .collect(),
-                    None => initialized_out[*predecessor].clone(),
-                });
             }
 
             let mut next_reaching_out = next_reaching_in.clone();
