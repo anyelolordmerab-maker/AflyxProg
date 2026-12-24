@@ -38,7 +38,10 @@ impl Expr {
         }
 
         match self {
-            Self::Number(_, span) | Self::String(_, span) | Self::Name(_, span) | Self::Bool(_, span) => {
+            Self::Number(_, span)
+            | Self::String(_, span)
+            | Self::Name(_, span)
+            | Self::Bool(_, span) => {
                 shift(span, offset);
             }
             Self::Call {
