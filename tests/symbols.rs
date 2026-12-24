@@ -1,6 +1,6 @@
 use aflyx::{
     program::parse_program,
-    symbols::{resolve, SymbolKind},
+    symbols::{SymbolKind, resolve},
 };
 
 fn resolution(source: &str) -> aflyx::symbols::Resolution {
@@ -91,14 +91,18 @@ fn undefined_variables_and_functions_are_reported() {
     let source = "principal:\n    let valor = ausente\n    desconocida(valor)\n";
     let result = resolution(source);
     assert_eq!(result.diagnostics.len(), 2);
-    assert!(result
-        .diagnostics
-        .iter()
-        .any(|d| d.message.contains("Variable no definida 'ausente'")));
-    assert!(result
-        .diagnostics
-        .iter()
-        .any(|d| d.message.contains("Función no definida 'desconocida'")));
+    assert!(
+        result
+            .diagnostics
+            .iter()
+            .any(|d| d.message.contains("Variable no definida 'ausente'"))
+    );
+    assert!(
+        result
+            .diagnostics
+            .iter()
+            .any(|d| d.message.contains("Función no definida 'desconocida'"))
+    );
 }
 
 #[test]
@@ -123,7 +127,11 @@ fn assignment_target_resolves_to_existing_mutable_symbol() {
     let result = resolution(source);
     assert!(result.is_valid(), "{:#?}", result.diagnostics);
 
-    let symbol = result.symbols.iter().find(|s| s.name == "contador").unwrap();
+    let symbol = result
+        .symbols
+        .iter()
+        .find(|s| s.name == "contador")
+        .unwrap();
     let assignment_offset = source.find("contador =").unwrap();
     assert_eq!(result.reference_at(assignment_offset), Some(symbol.id));
 }
