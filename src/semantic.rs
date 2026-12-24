@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::parser::Expr;
 use crate::program::{Block, Function, Item, Program, Statement};
@@ -214,6 +214,7 @@ fn analyze_function(
     }
 
     let expected_return = function.return_type.as_deref().and_then(Type::from_name);
+    let declared_here = scope.keys().cloned().collect();
 
     let falls_through = analyze_statements(
         &function.body,
@@ -222,6 +223,7 @@ fn analyze_function(
         expected_return,
         true,
         0,
+        declared_here,
         diagnostics,
     );
 
@@ -244,7 +246,16 @@ fn analyze_block(
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     let mut scope = HashMap::new();
-    let _ = analyze_statements(block, functions, &mut scope, None, false, 0, diagnostics);
+    let _ = analyze_statements(
+        block,
+        functions,
+        &mut scope,
+        None,
+        false,
+        0,
+        HashSet::new(),
+        diagnostics,
+    );
 }
 
 fn statement_span(statement: &Statement) -> Span {
@@ -267,6 +278,7 @@ fn analyze_statements(
     expected_return: Option<Type>,
     allow_return: bool,
     loop_depth: usize,
+    mut declared_here: HashSet<String>,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Flow {
     let mut outcomes = Flow(0);
@@ -315,7 +327,7 @@ fn analyze_statements(
                         value.span(),
                     );
                 }
-                if active_scope.contains_key(name) {
+                if !declared_here.insert(name.clone()) {
                     diagnostic(diagnostics, format!("Variable duplicada '{name}'"), *span);
                 } else {
                     active_scope.insert(
@@ -334,7 +346,7 @@ fn analyze_statements(
                 span,
             } => {
                 let ty = declared_type(type_name, *span, "variable local", diagnostics);
-                if active_scope.contains_key(name) {
+                if !declared_here.insert(name.clone()) {
                     diagnostic(diagnostics, format!("Variable duplicada '{name}'"), *span);
                 } else {
                     active_scope.insert(name.clone(), Binding { ty, mutable: true });
@@ -478,6 +490,7 @@ fn analyze_statements(
                         expected_return,
                         allow_return,
                         loop_depth,
+                        HashSet::new(),
                         diagnostics,
                     );
 
@@ -499,6 +512,7 @@ fn analyze_statements(
                         expected_return,
                         allow_return,
                         loop_depth,
+                        HashSet::new(),
                         diagnostics,
                     );
                     if possible {
@@ -532,6 +546,7 @@ fn analyze_statements(
                     expected_return,
                     allow_return,
                     loop_depth + 1,
+                    HashSet::new(),
                     diagnostics,
                 );
 

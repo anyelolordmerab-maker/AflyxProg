@@ -91,12 +91,12 @@ fn initialization_from_only_one_branch_does_not_reach_the_join() {
 fn loop_body_is_not_assumed_to_execute() {
     let errors = diagnostics(concat!(
         "principal:\n",
-        "    var continuar: Booleano\n",
+        "    var seguir: Booleano\n",
         "    var total: Entero64\n",
-        "    continuar = verdadero\n",
-        "    mientras continuar:\n",
+        "    seguir = verdadero\n",
+        "    mientras seguir:\n",
         "        total = 1\n",
-        "        continuar = falso\n",
+        "        seguir = falso\n",
         "    let copia = total\n",
     ));
     assert!(
