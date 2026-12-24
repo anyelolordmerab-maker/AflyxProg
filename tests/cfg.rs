@@ -52,7 +52,7 @@ fn lowers_if_else_to_branch_and_join() {
     assert_ne!(then_block, else_block);
     assert!(matches!(cfg.blocks[then_block].terminator, Terminator::Jump(_)));
     assert!(matches!(cfg.blocks[else_block].terminator, Terminator::Jump(_)));
-    assert_eq!(cfg.blocks.len(), 6);
+    assert_eq!(cfg.blocks.len(), 5);
 }
 
 #[test]
@@ -117,4 +117,47 @@ fn expression_parser_is_independent_of_cfg_lowering() {
     let (expr, errors) = parse_expression("1 + 2");
     assert!(errors.is_empty());
     assert!(expr.is_some());
+}
+
+#[test]
+fn does_not_connect_fully_terminated_if_to_following_statement() {
+    let cfg = graph(
+        "funcion valor(x: Booleano) -> Entero64:\n    si x:\n        retornar 1\n    sino:\n        retornar 2\n    retornar 3\n",
+    );
+    let entry = &cfg.blocks[cfg.entry];
+    let Terminator::Branch { then_block, else_block, .. } = entry.terminator else {
+        panic!("expected conditional");
+    };
+    assert!(matches!(cfg.blocks[then_block].terminator, Terminator::Return(Some(_))));
+    assert!(matches!(cfg.blocks[else_block].terminator, Terminator::Return(Some(_))));
+    assert!(matches!(cfg.blocks[cfg.exit].terminator, Terminator::Stop));
+    assert!(cfg.blocks.iter().any(|b| matches!(b.terminator, Terminator::Unreachable)));
+}
+
+#[test]
+fn nested_loops_use_the_innermost_break_and_continue_targets() {
+    let cfg = graph(
+        "principal:\n    mientras verdadero:\n        mientras falso:\n            romper\n            continuar\n",
+    );
+    let outer_condition = match cfg.blocks[cfg.entry].terminator {
+        Terminator::Jump(target) => target,
+        ref other => panic!("expected outer jump, got {other:?}"),
+    };
+    let outer_body = match cfg.blocks[outer_condition].terminator {
+        Terminator::Branch { then_block, .. } => then_block,
+        ref other => panic!("expected outer branch, got {other:?}"),
+    };
+    let inner_condition = match cfg.blocks[outer_body].terminator {
+        Terminator::Jump(target) => target,
+        ref other => panic!("expected inner jump, got {other:?}"),
+    };
+    let inner_body = match cfg.blocks[inner_condition].terminator {
+        Terminator::Branch { then_block, .. } => then_block,
+        ref other => panic!("expected inner branch, got {other:?}"),
+    };
+    let inner_exit = match cfg.blocks[inner_condition].terminator {
+        Terminator::Branch { else_block, .. } => else_block,
+        _ => unreachable!(),
+    };
+    assert_eq!(cfg.blocks[inner_body].terminator, Terminator::Jump(inner_exit));
 }
