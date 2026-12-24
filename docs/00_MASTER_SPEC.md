@@ -165,6 +165,8 @@ El checker es una pieza central del lenguaje, no una opción cosmética. Debe in
 
 ### 5.1 Contratos
 
+**Requisito de lenguaje:** toda función definida por el usuario debe declarar explícitamente `requiere` y `garantiza`. Si no tiene una precondición o postcondición adicional, debe expresarlo con `verdadero`; no se omiten silenciosamente. Las funciones externas/intrínsecas deben aportar contratos en sus declaraciones o manifiestos confiables. Esta regla se aplicará cuando el parser y el checker de contratos estén implementados; el frontend actual todavía no la aplica.
+
 Sintaxis objetivo orientativa:
 
 ```aflyx
