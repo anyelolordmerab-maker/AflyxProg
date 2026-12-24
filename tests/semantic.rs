@@ -631,7 +631,7 @@ fn rejects_unknown_explicit_local_type() {
             .any(|e| e.contains("Tipo no reconocido 'Entero256'"))
     );
 }
- 
+
 #[test]
 fn accepts_all_declared_signed_integer_widths_at_boundaries() {
     for (ty, value) in [
