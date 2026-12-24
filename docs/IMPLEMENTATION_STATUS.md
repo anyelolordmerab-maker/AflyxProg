@@ -175,3 +175,22 @@ Implementado en el código:
 - Las ramas siguen analizándose para detectar errores aunque no sean ejecutables.
 
 Validación pendiente en el entorno local del proyecto.
+
+
+## Bloque 0.9 — Representación de flujo de control (CFG)
+
+**Implementación inicial en revisión; validación CI pendiente.**
+
+- Añade un CFG independiente por función y por bloque `principal`.
+- Representa bloques básicos, saltos, bifurcaciones, retornos y salida.
+- Baja `si/sino si/sino` a ramas con bloque de unión.
+- Baja `mientras` a condición, cuerpo, salida y arista de retorno.
+- `romper` y `continuar` apuntan a la salida y condición del bucle más interno.
+- Conserva las sentencias fuente en los bloques para las siguientes pasadas.
+- Incluye pruebas estructurales de aristas, terminadores, ramas terminales y bucles anidados.
+
+Límites:
+- No existe aún análisis de inicialización definida ni propagación de estados por las aristas.
+- El CFG conserva expresiones y sentencias AST; no es todavía HIR/MIR.
+- No hay lowering de llamadas, temporales, SSA, tipos de bloque ni backend.
+- La validación solo se considerará cerrada cuando CI ejecute formato, suite offline y build sobre el head exacto.
