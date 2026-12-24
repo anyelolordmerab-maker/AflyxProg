@@ -235,7 +235,7 @@ fn nested_loops_use_the_innermost_break_and_continue_targets() {
 
 #[test]
 fn computes_predecessors_and_successors_for_a_diamond() {
-    let cfg = graph("principal:\\n    si verdadero:\\n        let a = 1\\n    sino:\\n        let b = 2\\n    let c = 3\\n");
+    let cfg = graph("principal:\n    si verdadero:\n        let a = 1\n    sino:\n        let b = 2\n    let c = 3\n");
     let entry = cfg.entry;
     let Terminator::Branch { then_block, else_block, .. } = cfg.blocks[entry].terminator else {
         panic!("expected entry branch");
@@ -254,7 +254,7 @@ fn computes_predecessors_and_successors_for_a_diamond() {
 
 #[test]
 fn computes_reachability_and_excludes_exit_after_full_return() {
-    let cfg = graph("funcion valor(x: Booleano) -> Entero64:\\n    si x:\\n        retornar 1\\n    sino:\\n        retornar 2\\n");
+    let cfg = graph("funcion valor(x: Booleano) -> Entero64:\n    si x:\n        retornar 1\n    sino:\n        retornar 2\n");
     let reachable = cfg.reachable_blocks();
     assert!(reachable[cfg.entry]);
     assert!(reachable.iter().any(|value| !value));
@@ -263,7 +263,7 @@ fn computes_reachability_and_excludes_exit_after_full_return() {
 
 #[test]
 fn computes_dominators_for_a_diamond() {
-    let cfg = graph("principal:\\n    si verdadero:\\n        let a = 1\\n    sino:\\n        let b = 2\\n    let c = 3\\n");
+    let cfg = graph("principal:\n    si verdadero:\n        let a = 1\n    sino:\n        let b = 2\n    let c = 3\n");
     let dom = cfg.dominators();
     let Terminator::Branch { then_block, else_block, .. } = cfg.blocks[cfg.entry].terminator else {
         panic!("expected branch");
@@ -281,7 +281,7 @@ fn computes_dominators_for_a_diamond() {
 
 #[test]
 fn computes_loop_dominators_with_back_edge() {
-    let cfg = graph("principal:\\n    mientras verdadero:\\n        continuar\\n");
+    let cfg = graph("principal:\n    mientras verdadero:\n        continuar\n");
     let dom = cfg.dominators();
     let condition = match cfg.blocks[cfg.entry].terminator {
         Terminator::Jump(target) => target,
@@ -297,7 +297,7 @@ fn computes_loop_dominators_with_back_edge() {
 
 #[test]
 fn validates_cfg_and_reports_invalid_edges_and_open_blocks() {
-    let mut cfg = graph("principal:\\n    retornar\\n");
+    let mut cfg = graph("principal:\n    retornar\n");
     cfg.blocks[cfg.entry].terminator = Terminator::Jump(usize::MAX);
     cfg.blocks[cfg.exit].terminator = Terminator::Open;
     let errors = cfg.validate().unwrap_err();
