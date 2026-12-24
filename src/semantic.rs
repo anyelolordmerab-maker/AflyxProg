@@ -587,7 +587,7 @@ fn analyze_expr(
                 diagnostic(diagnostics, message, *span);
                 Type::Unknown
             }
-        },
+        }
         Expr::String(..) => Type::String,
         Expr::Bool(..) => Type::Bool,
 
@@ -657,7 +657,9 @@ fn analyze_expr(
                     if left_type != Type::Bool || right_type != Type::Bool {
                         diagnostic(
                             diagnostics,
-                            format!("El operador lógico '{operator}' requiere Booleano en ambos operandos"),
+                            format!(
+                                "El operador lógico '{operator}' requiere Booleano en ambos operandos"
+                            ),
                             *span,
                         );
                         Type::Unknown
