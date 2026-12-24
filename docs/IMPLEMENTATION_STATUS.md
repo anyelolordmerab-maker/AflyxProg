@@ -55,16 +55,18 @@ Required checks:
 
 ## Bloque 1.1 — Análisis de flujo de datos
 
-**Estado: implementación inicial en revisión; no cerrado.**
+**Estado: implementado y validado en GitHub Actions #201.**
+
+Validación del commit `7c975f608f220f2a8a1b0e13edb1190df94a74a2`: formato correcto, 153 pruebas superadas, build release, smoke test CLI, diff check y Android `cargo check --target aarch64-linux-android` correctos.
 
 Implementado en el compilador:
-- Análisis de variables vivas (live-in/live-out) por bloque.
-- Análisis de definiciones alcanzantes con identidad de bloque e índice de sentencia, unión en ramas y eliminación de definiciones anteriores dentro de cada bloque.
+- Análisis de variables vivas (live-in/live-out) por bloque, con iteración hasta punto fijo.
+- Análisis de definiciones alcanzantes con identidad de bloque e índice de sentencia, unión en ramas y eliminación de definiciones anteriores dentro de cada bloque (transferencia kill/gen).
 - Análisis de inicialización definida mediante intersección de estados de predecesores.
 - Los parámetros de funciones comienzan inicializados; también se propagan las definiciones e inicializaciones del bloque de entrada.
 - Las expresiones de condiciones, retornos y valores se incluyen en el conjunto de usos.
 
-Límite explícito: el AST actual no permite declarar variables sin inicializador; por tanto, el análisis de inicialización está preparado y probado sobre el lenguaje actual, pero los diagnósticos de lectura antes de inicialización requieren incorporar primero esa forma sintáctica. Los hechos actuales se identifican por nombre; la identidad léxica completa requiere resolver símbolos y ámbitos antes del HIR.
+Límite explícito: el AST actual no permite declarar variables sin inicializador; por tanto, el análisis de inicialización está preparado y probado sobre el lenguaje actual, pero los diagnósticos de lectura antes de inicialización requieren incorporar primero esa forma sintáctica. Los hechos actuales se identifican por nombre; la identidad léxica completa requiere resolver símbolos y ámbitos antes del HIR. El análisis actual cubre las estructuras AST que ya existen, pero no sustituye un verificador semántico de inicialización para declaraciones sin valor inicial.
 
 ## Not implemented
 
