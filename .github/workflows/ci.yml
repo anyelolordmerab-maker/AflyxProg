@@ -91,16 +91,22 @@ jobs:
         run: |
           echo no | avdmanager create avd --force --name aflyx-arm64 --package "system-images;android-35;google_apis;arm64-v8a" --device pixel_2
           emulator -avd aflyx-arm64 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -accel auto > "$RUNNER_TEMP/emulator.log" 2>&1 &
-          adb wait-for-device
+          emulator_pid=$!
           booted=false
           for attempt in $(seq 1 120); do
-            if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1" ]; then
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then
+              echo "Android emulator exited before boot completed."
+              cat "$RUNNER_TEMP/emulator.log"
+              exit 1
+            fi
+            if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then
               booted=true
               break
             fi
             sleep 5
           done
           if [ "$booted" != true ]; then
+            echo "Android emulator did not boot within 10 minutes."
             cat "$RUNNER_TEMP/emulator.log"
             exit 1
           fi
