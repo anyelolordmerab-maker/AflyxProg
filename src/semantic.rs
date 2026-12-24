@@ -511,10 +511,19 @@ fn eval_constant(expr: &Expr) -> Option<ConstValue> {
         Expr::Name(..) | Expr::Call { .. } => None,
         Expr::Unary {
             operator, operand, ..
-        } => match (operator.as_str(), eval_constant(operand)?) {
-            ("-", ConstValue::Int(value)) => value.checked_neg().map(ConstValue::Int),
-            ("!", ConstValue::Bool(value)) => Some(ConstValue::Bool(!value)),
-            _ => None,
+        } => {
+            if operator == "-" {
+                if let Expr::Number(value, _) = operand.as_ref() {
+                    if value == "9223372036854775808" {
+                        return Some(ConstValue::Int(i64::MIN));
+                    }
+                }
+            }
+            match (operator.as_str(), eval_constant(operand)?) {
+                ("-", ConstValue::Int(value)) => value.checked_neg().map(ConstValue::Int),
+                ("!", ConstValue::Bool(value)) => Some(ConstValue::Bool(!value)),
+                _ => None,
+            }
         },
         Expr::Binary {
             left,
@@ -604,6 +613,13 @@ fn analyze_expr(
             operand,
             span,
         } => {
+            if operator == "-" {
+                if let Expr::Number(value, _) = operand.as_ref() {
+                    if value == "9223372036854775808" {
+                        return Type::Int64;
+                    }
+                }
+            }
             let actual = analyze_expr(operand, functions, scope, diagnostics);
             let required = match operator.as_str() {
                 "-" => Type::Int64,
