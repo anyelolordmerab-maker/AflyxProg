@@ -75,8 +75,7 @@ Implementation status must reflect executable code and reproducible tests. Plann
 
 ## Bloque 0.4 — Condicionales `si/sino`
 
-**Estado:** implementado y validado localmente.
-**Fecha:** 2026-12-24.
+**Registro histórico del bloque 0.4 (2026-12-24).** El estado actual está consolidado en los bloques 0.6–0.8 y en la sección `Current limitations`.
 
 ### Implementado
 - Nodo condicional en el AST con condición, rama principal y rama alternativa opcional.
@@ -97,15 +96,12 @@ Implementation status must reflect executable code and reproducible tests. Plann
   - `semantic`: 37.
 - `git diff --check`: correcto.
 
-### Límites pendientes
-- `sino si` no está implementado como forma directa.
-- No existen todavía bucles ni análisis general de flujo de control.
-- No hay todavía CFG ni análisis de flujo de datos entre iteraciones.
-- La cobertura de errores sintácticos de condicionales necesita ampliarse.
+### Límites que existían al cerrar el bloque 0.4
+Los límites de esta instantánea histórica fueron abordados parcialmente en los bloques 0.5–0.8: `sino si`, bucles, `romper`, `continuar` y evaluación constante ya están implementados. Siguen pendientes un CFG general y análisis de flujo de datos completo.
 
 ## Bloque 0.5 — Bucles mientras
 
-**Estado:** implementado; 65 pruebas superadas localmente.
+**Registro histórico del bloque 0.5 (2026-12-24).** La cifra de pruebas y los límites siguientes corresponden a esa etapa, no al estado actual.
 **Fecha:** 2026-12-24.
 
 Implementado:
@@ -124,11 +120,7 @@ Validación comunicada:
 - `semantic`: 43 pruebas.
 - Total: 65 pruebas, 0 fallos.
 
-Límites:
-- No existen todavía `romper` (`break`) ni `continuar` (`continue`).
-- No hay análisis de terminación ni detección de bucles infinitos.
-- No hay CFG ni análisis de flujo de datos completo.
-- No se infiere que una condición constante haga retornar al bucle.
+Límites de esa etapa, posteriormente ampliados en los bloques 0.6–0.8: el código actual incluye `romper`, `continuar` y evaluación constante conservadora. Siguen sin existir análisis de terminación general ni CFG completo.
 
 ## Bloque 0.6 — Control de bucles: romper y continuar
 
