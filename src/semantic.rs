@@ -812,7 +812,6 @@ mod constant_evaluation_tests {
         assert_eq!(eval_constant(&expr), Some(ConstValue::Bool(true)));
     }
 }
-}
 
 fn analyze_expr(
     expr: &Expr,
