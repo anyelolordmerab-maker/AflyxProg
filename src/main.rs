@@ -20,8 +20,8 @@ fn usage() {
     eprintln!("Aflyx compiler {}", env!("CARGO_PKG_VERSION"));
     eprintln!("Uso:");
     eprintln!("  aflyx --version");
-    eprintln!("  aflyx expr <archivo.aflx>");
-    eprintln!("  aflyx check <archivo.aflx>");
+    eprintln!("  aflyx expr <archivo.aflyx>");
+    eprintln!("  aflyx check <archivo.aflyx>");
 }
 
 fn main() {
