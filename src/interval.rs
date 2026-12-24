@@ -332,7 +332,6 @@ pub fn evaluate(expr: &Expr, environment: &Environment) -> Interval {
     }
 }
 
-
 /// Returns a truth value only when interval bounds prove or refute a condition.
 /// `None` means UNKNOWN; callers must preserve runtime checks in that case.
 pub fn prove_condition(expr: &Expr, environment: &Environment) -> Option<bool> {
