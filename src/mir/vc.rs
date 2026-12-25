@@ -675,6 +675,8 @@ fn vc_type_bounds(ty: MirType) -> Option<(i128, i128)> {
             let limit = 1_i128 << (bits - 1);
             Some((-limit, limit - 1))
         }
+    } else if bits == 127 {
+        Some((0, i128::MAX))
     } else {
         Some((0, (1_i128 << bits) - 1))
     }
