@@ -3070,4 +3070,52 @@ mod tests {
         );
     }
 
+    #[test]
+    fn directed_rounding_handles_float_overflow_and_underflow() {
+        let huge = NumericValue::Float(BinaryFloat::from_f64(
+            1.0e308,
+            super::float::FloatFormat::F64,
+        ));
+        let tiny = NumericValue::Float(BinaryFloat::from_f64(
+            1.0e-300,
+            super::float::FloatFormat::F64,
+        ));
+        let one = NumericValue::Float(BinaryFloat::from_f64(
+            1.0e-100,
+            super::float::FloatFormat::F64,
+        ));
+
+        let mut toward_zero = contract(NumericType::F64);
+        toward_zero.rounding = RoundingMode::TowardZero;
+        let NumericValue::Float(overflow_down) =
+            huge.binary(&huge, NumericOperator::Multiply, toward_zero).unwrap()
+        else {
+            panic!("expected F64 overflow result");
+        };
+        assert_eq!(overflow_down.to_f64(), f64::MAX);
+
+        let mut toward_positive = contract(NumericType::F64);
+        toward_positive.rounding = RoundingMode::TowardPositive;
+        let NumericValue::Float(overflow_up) =
+            huge.binary(&huge, NumericOperator::Multiply, toward_positive).unwrap()
+        else {
+            panic!("expected F64 overflow result");
+        };
+        assert_eq!(overflow_up.to_f64(), f64::INFINITY);
+
+        let NumericValue::Float(underflow_down) =
+            tiny.binary(&one, NumericOperator::Multiply, toward_zero).unwrap()
+        else {
+            panic!("expected F64 underflow result");
+        };
+        assert_eq!(underflow_down.to_f64(), 0.0);
+
+        let NumericValue::Float(underflow_up) =
+            tiny.binary(&one, NumericOperator::Multiply, toward_positive).unwrap()
+        else {
+            panic!("expected F64 underflow result");
+        };
+        assert_eq!(underflow_up.to_f64(), f64::from_bits(1));
+    }
+
 }
