@@ -920,7 +920,7 @@ mod tests {
                 right,
             } if operator == "<"
                 && matches!(&left.kind, MirContractExprKind::Parameter(0))
-                && matches!(&right.kind, MirContractExprKind::Integer(i64::MAX as i128))
+                && matches!(&right.kind, MirContractExprKind::Integer(value) if *value == i64::MAX as i128)
         ));
         assert!(matches!(
             &function.contracts[1].expression.kind,
