@@ -30,3 +30,4 @@ pub mod effects;
 pub mod hir;
 pub mod interval;
 pub mod symbols;
+pub mod congruence;
