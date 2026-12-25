@@ -68,3 +68,4 @@ Consulta el archivo [LICENSE](LICENSE).
 - [Aflyx v6 language core](docs/01_LANGUAGE_CORE.md)
 - [Implemented grammar subset](docs/02_LANGUAGE_GRAMMAR.md)
 - [Frontend architecture and acceptance](docs/14_FRONTEND_ARCHITECTURE.md)
+- [Canonical types and THIR architecture](docs/19_CANONICAL_TYPES_AND_THIR.md)
