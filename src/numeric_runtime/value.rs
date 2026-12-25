@@ -603,6 +603,19 @@ impl NumericValue {
             Self::Interval64(value) => {
                 Self::Interval64(Interval64::new(-value.upper(), -value.lower())?)
             }
+            Self::Quantized(value) if value.dtype() != QuantizedDType::QUInt8 => {
+                let result = Quantized::quantize(
+                    -value.dequantize(),
+                    value.dtype(),
+                    value.scale(),
+                    value.zero_point(),
+                    RoundingMode::TiesToEven,
+                )?;
+                if result.saturated && matches!(overflow, OverflowMode::Checked | OverflowMode::Trap) {
+                    return Err(NumericRuntimeError::Overflow);
+                }
+                Self::Quantized(result.value)
+            }
             Self::Quantized(_) => return Err(NumericRuntimeError::UnsupportedOperation),
         })
     }

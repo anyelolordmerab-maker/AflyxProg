@@ -138,6 +138,7 @@ impl NumericType {
 
     pub const fn supports_arithmetic(self) -> bool {
         self.is_integer()
+            || self.is_quantized()
             || matches!(
                 self,
                 Self::Rational
@@ -156,6 +157,7 @@ impl NumericType {
 
     pub const fn supports_ordering(self) -> bool {
         self.is_integer()
+            || self.is_quantized()
             || matches!(
                 self,
                 Self::Rational
@@ -173,6 +175,8 @@ impl NumericType {
             || matches!(
                 self,
                 Self::BigInt
+                    | Self::QInt4
+                    | Self::QInt8
                     | Self::Rational
                     | Self::Decimal32
                     | Self::Decimal64
@@ -1309,14 +1313,16 @@ mod tests {
         assert!(NumericType::F64.supports_arithmetic());
         assert!(NumericType::C128.supports_arithmetic());
         assert!(NumericType::Interval64.supports_arithmetic());
-        assert!(!NumericType::QInt8.supports_arithmetic());
+        assert!(NumericType::QInt8.supports_arithmetic());
 
         assert!(NumericType::F64.supports_ordering());
         assert!(!NumericType::C128.supports_ordering());
         assert!(!NumericType::Interval64.supports_ordering());
+        assert!(NumericType::QInt8.supports_ordering());
 
         assert!(NumericType::C128.supports_negation());
         assert!(!NumericType::U128.supports_negation());
-        assert!(!NumericType::QInt8.supports_negation());
+        assert!(NumericType::QInt8.supports_negation());
+        assert!(!NumericType::QUInt8.supports_negation());
     }
 }
