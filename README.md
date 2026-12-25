@@ -1,73 +1,49 @@
 # Aflyx
 
-Aflyx es un lenguaje de programación generalista, multiparadigma, seguro por defecto y con objetivos de verificación estática y rendimiento competitivo.
+Aflyx es un lenguaje de programación generalista, multiparadigma, legible, seguro por defecto, verificable y multiplataforma. El objetivo es combinar ergonomía de alto nivel, control de sistemas, rendimiento nativo y capacidades científicas/UI sin sacrificar una semántica coherente.
 
-**El alcance, roadmap y estado real único están en [docs/ROADMAP_MASTER.md](docs/ROADMAP_MASTER.md). La especificación técnica del lenguaje está en [docs/00_MASTER_SPEC.md](docs/00_MASTER_SPEC.md).**
-
-## Arquitectura acordada
-
-- Compilador inicial escrito en Rust.
-- Backend final propio de Aflyx en Rust; Cranelift puede ser solo un puente AOT temporal. No hay todavía integración MIR→ELF ni enlace.
-- ABI C solo como frontera explícita para helpers del runtime cuando sea necesario.
-- HIR/MIR propias e independientes del backend.
-- Checker central con contratos, refinamientos y obligaciones de prueba.
-- Efectos tipados y concurrencia estructurada.
-- Optimizador propio sobre MIR.
-- Linux x86_64 y Android ARM64/Bionic como targets iniciales.
+**La única fuente de verdad del alcance, arquitectura, orden de trabajo, bloques, subbloques, estados reales, criterios de aceptación y evidencia es [docs/ROADMAP_MASTER.md](docs/ROADMAP_MASTER.md).**
 
 ## Estado real
 
-- **Frontend y semántica: PARCIALES.** Lexer/parser, símbolos, tipos, CFG y diagnósticos cubren un subconjunto creciente; no está cerrada la gramática ni la recuperación completa.
-- **HIR/MIR/SSA: EXPERIMENTALES.** Hay lowering y verificación estructural, pero faltan invariantes completos de ownership, memoria y efectos.
-- **Checker: PARCIAL/EXPERIMENTAL.** Contratos, SAT proposicional, DBM y congruencias están integrados por etapas; no es SMT aritmético completo ni verificación end-to-end.
-- **Modelo numérico: EXPERIMENTAL.** Existen tipos/operaciones para enteros, BigInt, racionales, Decimal32/64, reales IEEE, complejos, intervalos y cuantizados; los cambios recientes aún no han pasado una suite completa verde.
-- **Ejecución: EXPERIMENTAL.** aflyx run usa un intérprete MIR acotado. No hay todavía aflyx build/emit-obj, objeto ELF o ejecutable nativo de un programa Aflyx.
-- **Backend final: NO IMPLEMENTADO.** La decisión es un backend propio en Rust desde LIR Aflyx; Cranelift solo puede ser un puente temporal, todavía no integrado.
-- **Runtime general, stdlib, módulos/paquetes, ownership/borrowing/lifetimes, concurrencia, optimizador, UI-IR, IDE y auto-hospedaje: PENDIENTES o solo especificados.**
-- **Android:** cargo check ARM64/Bionic es compilación cruzada; no demuestra ejecución nativa en Termux.
+Aflyx sigue en desarrollo y **todavía no es un lenguaje generalista funcional de extremo a extremo**.
 
-El último CI observado es el run #834 y falló; el run #830 tuvo fallos funcionales. Los commits posteriores de corrección están marcados sin CI y no se presentan como validados. El estado por subbloque, el SHA exacto y los gates están en [docs/ROADMAP_MASTER.md](docs/ROADMAP_MASTER.md).
+- Frontend, resolución semántica y análisis de flujo: parciales.
+- HIR: implementada en su base tipada; módulos y semántica avanzada incompletos.
+- MIR/SSA y verificador: experimentales; falta cerrar invariantes y validación del HEAD actual.
+- Checker: análisis de intervalos, DBM, congruencias, SAT proposicional y VCs parciales; no es SMT aritmético completo ni prueba formal end-to-end.
+- S1 numérica: runtime amplio para enteros, BigInt, racionales, Decimal, IEEE, complejos, intervalos y cuantizados; sigue experimental/bloqueada hasta validar la suite, cerrar políticas fuente y equivalencia de ejecución.
+- Intérprete MIR: experimental. No equivale a compilación nativa.
+- Backend AOT y generación de objetos ELF: no implementados de forma funcional.
+- Backend de máquina propio: objetivo obligatorio de Aflyx, todavía no implementado.
+- Runtime general, ownership/borrowing/lifetimes, biblioteca estándar, módulos/paquetes, optimizador, concurrencia, UI-IR, IDE y auto-hospedaje: pendientes o especificados parcialmente.
+- Android ARM64/Bionic: el cross-check de CI demuestra compilación cruzada, no ejecución nativa en Termux.
 
-## Matemáticas y multimedia
+El último CI observado es el run #834 y falló. Los cambios posteriores están sin CI; no se presentan como validados. El estado por subbloque, las causas, el SHA auditado y los gates están en el roadmap maestro.
 
-- [Matemáticas, cálculo y verificación formal](docs/07_MATHEMATICS_AND_FORMAL_VERIFICATION.md)
-- [UI/UX, TUI, gráficos 2D/3D y multimedia](docs/08_UI_GRAPHICS_AND_MULTIMEDIA.md)
+## Arquitectura
 
-La crate aflyx::math ofrece racionales exactos checked, conjuntos finitos, divisibilidad, congruencia modular y cuantificadores sobre dominios finitos. En programas fuente ya se conectan los dominios escalares y sus constructores tipados; eso no implica ejecución en runtime. Otras expresiones matemáticas, cálculo simbólico, unidades, tensores y álgebra lineal fuente siguen pendientes de integración completa. Estos avances no equivalen a SMT aritmético ni lógica de primer orden completa; el estado real se mantiene en docs/ROADMAP_MASTER.md.
+- El compilador inicial está escrito en Rust.
+- Pipeline propio: lexer/parser → AST → semántica → CFG → HIR → MIR/SSA → verificación → optimización → LIR → backend → objeto → linker/runtime.
+- HIR y MIR son capas distintas y permanentes; el backend consume MIR verificada o LIR derivada, nunca sustituye las IR ni genera directamente desde AST.
+- El backend final, la selección de instrucciones, la asignación de registros, los frames, ABI y emisión de objetos pertenecen a Aflyx y se implementarán en Rust.
+- Cranelift puede ser un proveedor AOT temporal y referencia diferencial, no la semántica ni el backend definitivo.
+- Linux x86_64 y Android ARM64/Bionic son los primeros targets. Android debe funcionar de forma nativa con Bionic, sin proot/glibc como sustituto.
+- GitHub es la fuente de verdad del desarrollo, ramas, commits, PR y CI. Termux es un destino de compatibilidad/ejecución nativa; no se exige ejecutar Actions desde el teléfono.
 
 ## Documentación
 
-- [Índice y reglas de contribución](docs/README.md)
-- [Especificación maestra](docs/00_MASTER_SPEC.md)
-- [Decisiones de arquitectura](docs/DECISIONS.md)
-- [Roadmap maestro y estado real](docs/ROADMAP_MASTER.md)
-- [Frontend](docs/FRONTEND_03.md)
-- [Plataformas](docs/PLATFORM_SUPPORT.md)
+- [Roadmap maestro único](docs/ROADMAP_MASTER.md) — plan determinista y estado real.
+- [Especificación maestra](docs/00_MASTER_SPEC.md) — principios y semántica objetivo.
+- [Núcleo del lenguaje](docs/01_LANGUAGE_CORE.md).
+- [Backend nativo y codegen](docs/11_NATIVE_CODEGEN.md).
+- [Modelo numérico](docs/adr/ADR-001-numeric-model.md).
+- [Computación científica e IA](docs/08_SCIENTIFIC_COMPUTING_AND_AI.md).
+- [Estudio de referencias](docs/09_REFERENCE_STUDY.md).
+- [Plataformas](docs/PLATFORM_SUPPORT.md).
 
-## Desarrollo
+## Propiedad y autorización
 
-GitHub es la fuente de verdad y GitHub Actions ejecuta CI. No se requiere ejecutar Actions en Termux. Android ARM64/Bionic debe seguir siendo compatible; no asumir glibc ni proot. La comprobación CI Android es compilación cruzada y no demuestra ejecución nativa dentro de Termux.
+Aflyx es propiedad de **Anyelo Mera Borrero**. El código y los materiales están sujetos a la licencia propietaria del repositorio. La reutilización, modificación, distribución o creación de derivados requiere autorización previa, expresa y por escrito del titular, y debe conservar la atribución exigida por la licencia. Los componentes de terceros mantienen sus propias licencias.
 
-- `docs/08_SCIENTIFIC_COMPUTING_AND_AI.md` — catálogo matemático, tipos numéricos, tensores, autodiferenciación, IA, GPU e interoperabilidad.
-
-### Nuevos fundamentos científicos (experimentales)
-
-Se añadieron módulos internos para cálculo simbólico y derivación, unidades SI y cantidades dimensionales, y semántica de metadatos tensoriales (shapes, broadcasting, batch matmul, convolución, reducción y transformaciones), además de dual numbers y tipos numéricos orientados a ML. El lexer amplía literales radix/exponentes y notación matemática; parser/checker incorporan potencia entera, división de piso, shifts y operadores bitwise.
-
-Esto no significa que Aflyx ya entrene modelos, ejecute tensores, genere kernels CUDA o implemente bindings PyTorch/Python. Son fundamentos y análisis de formas; esas capacidades requieren runtime, AD reverse-mode, kernels, FFI y pruebas en hardware. Ver el estado detallado en `docs/08_SCIENTIFIC_COMPUTING_AND_AI.md`.
-
-- [Arquitectura de la plataforma matemática y científica](docs/10_MATHEMATICAL_PLATFORM_ARCHITECTURE.md) — capas, dominios, contratos científicos, coste y fases de integración.
-
-
-- [Roadmap maestro y estado real](docs/ROADMAP_MASTER.md) — fuente única de bloques, subbloques, etapas y evidencias.
-- [ADR-001: modelo numérico](docs/adr/ADR-001-numeric-model.md) — dominios, promociones, conversiones y contratos.
-
-### Benchmarks numéricos
-
-El harness reproducible compara enteros fijos, BigInt, racionales, F64, Decimal64, Interval64 y QInt8 sin dependencias externas:
-
-```sh
-cargo bench --bench numeric_runtime
-```
-
-Los resultados dependen del dispositivo, compilador y perfil release; deben guardarse junto con la versión de Rust, SHA y arquitectura. No se usan como umbrales de CI hasta disponer de una línea base por plataforma.
+Consulta el archivo [LICENSE](LICENSE).
