@@ -460,6 +460,10 @@ impl NumericValue {
                     NumericOperator::Subtract => left.checked_sub(*right)?,
                     NumericOperator::Multiply => left.checked_mul(*right)?,
                     NumericOperator::Divide => left.checked_div(*right)?,
+                    NumericOperator::Power => {
+                        let exponent = interval64_exponent(*right)?;
+                        left.checked_powi(exponent)?
+                    }
                     _ => return Err(NumericRuntimeError::UnsupportedOperation),
                 })
             }
