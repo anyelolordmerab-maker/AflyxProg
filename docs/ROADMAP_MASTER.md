@@ -1403,3 +1403,13 @@ Estado de implementación observado en la rama work/congruence-analysis:
 ## Validación de integración posterior a CI #846 — 2026-12-25
 
 La implementación de política numérica descrita arriba se incorporó después del SHA `6892557a80690f767c8b56d2db527d11a4e8edfb`. Se solicita una ejecución completa del workflow `Aflyx CI` sobre el HEAD actual de PR #11 para comprobar formato, Clippy, tests, release, CLI smoke, diff y compilación cruzada Android ARM64/Bionic. Hasta obtener los resultados, esta integración permanece SIN VALIDAR y S1 ABIERTA.
+
+
+## S1 follow-up — policy completeness (2026-12-25)
+
+La política fuente `numerico` se amplía para transportar al `NumericContract`:
+- cotas de error absoluto y relativo como racionales exactos (`error_abs=n/d`, `error_rel=n/d`);
+- rango entero inclusivo (`rango=min..max`);
+- escala de salida y punto cero de cuantización (`escala_salida=x`, `punto_cero=n`).
+
+La implementación está en progreso y todavía requiere compilación, pruebas de parser, propagación HIR/MIR y ejecución del contrato. No se considera cerrada hasta validar el mismo SHA final con CI.
