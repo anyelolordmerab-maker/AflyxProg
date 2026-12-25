@@ -30,6 +30,7 @@ pub enum NumericRuntimeError {
     InvalidQuantization,
     UnsupportedOperation,
     NonFinite,
+    InvalidContract,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
