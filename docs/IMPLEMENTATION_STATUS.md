@@ -59,17 +59,18 @@ Required CI checks:
 
 ## S1 — Fundamentos numéricos y contratos (estado vigente)
 
-S1 está cerrada en la frontera semántica/HIR/MIR; no declara runtime numérico ejecutable.
+**Estado: EN CURSO; el runtime numérico y el intérprete MIR ya existen en la rama, pero no están validados en el HEAD actual.** La presencia de código y pruebas no equivale a validación del SHA.
 
-- Catálogo compartido en src/numeric.rs con contratos de rango, overflow, división, acumulación, redondeo, finitud y cotas de error.
-- Enteros fijos, Natural, BigInt contextual y Racional(n, d) conectados a semantic/HIR/MIR.
-- Decimal32/64 con literales d32/d64 preservados en HIR/MIR; conversiones explícitas clasificadas.
-- Real32/64 con literales IEEE; Complejo64/128(re, im) e Intervalo32/64(lo, hi) con componentes tipados; los extremos constantes de intervalos comprueban lo <= hi.
-- CuantizadoInt4/Int8/Natural8 con constructor de parámetros estáticos raw/scale/zero_point y validación de rango/escala; la aritmética cuantizada sigue rechazada.
-- requiere/garantiza admite finito(x) y abs(x) para condiciones de finitud y cotas; los contratos se preservan y bajan a MIR, y el generador de VCs sigue limitado a rutas acíclicas/abstracción conservadora.
-- Pruebas positivas, negativas y de límites para los constructores; pruebas diferenciales/property-based para enteros, racionales e IEEE-754.
+- Catálogo compartido en `src/numeric.rs`, con dominios I/U8–128, BigInt, Rational, Decimal32/64, F16/BF16/F32/F64, C64/C128, intervalos y cuantizados; reglas de promoción y contratos numéricos.
+- Tipos fuente sin signo U8/U16/U32/U64/U128 reconocidos; `src/mir/execute.rs` incluye pruebas de lowering y ejecución para los cinco anchos.
+- Runtime en `src/numeric_runtime.rs` y submódulos: BigInteger, Rational, Decimal, BinaryFloat, Complex, Interval y Quantized. `NumericValue` centraliza operaciones y conversiones.
+- Intérprete MIR acotado en `src/mir/execute.rs`: valores SSA, argumentos de bloques, saltos, ramas, retornos, llamadas, pre/postcondiciones, propagación de errores y límites de pasos, profundidad y bits numéricos.
+- CLI `aflyx run` analiza fuente, baja HIR a MIR y ejecuta `__aflyx_principal` mediante `execute_detailed`; reporta flags decimales e IEEE-754.
+- Hay pruebas unitarias del runtime y del intérprete para enteros sin signo, overflow, conversiones, complejos, flotantes, decimales, cuantizados, intervalos, contratos y límites de recursos. Su existencia no afirma que hayan pasado en el HEAD actual.
+- El checker combina intervalos, DBM, congruencias y SAT proposicional en los fragmentos conectados; no equivale a SMT aritmético completo ni a prueba formal general.
+- Las funciones `exp/ln/sin/cos` de intervalos permanecen deliberadamente conservadoras cuando no hay cotas estrechas certificadas.
 
-Fuera del cierre S1: ejecución de BigInt/Decimal/Complejo/Intervalo/Cuantizados en runtime/backend, kernels cuantizados, descarga SMT aritmética general, invariantes de bucle y ejecución nativa Termux/Bionic. No anunciar estos puntos como implementados.
+Pendiente para cerrar S1: auditar la cobertura completa operación × tipo × conversión; demostrar que cada NumericContract se aplica en todos los caminos ejecutables; corregir cualquier defecto encontrado; añadir/terminar pruebas de propiedades, diferenciales, fuzz/adversariales y fuente→AST→semantic→HIR→MIR→runtime; validar build/tests/Clippy/release/CLI y Android ARM64/Bionic sobre un SHA exacto; y ejecutar pruebas nativas en Termux/Bionic. La compilación cruzada Android no sustituye la ejecución nativa.
 
 
 ## Bloque 1.1 — Análisis de flujo de datos
@@ -149,7 +150,7 @@ Límites: la HIR todavía conserva expresiones estructuradas; no es MIR, no intr
 
 ## Estado vigente de MIR y análisis matemático (snapshot de `work/congruence-analysis`)
 
-- **MIR/SSA:** implementadas en `src/mir.rs` y `src/mir/lower.rs`. `aflyx check` baja HIR validada a MIR tipada y ejecuta el verificador antes de aceptar el programa. Incluye CFG explícito, parámetros de bloque SSA, merges de ramas y backedges de bucles. No es backend ejecutable ni prueba de corrección del compilador.
+- **MIR/SSA:** implementadas en `src/mir.rs` y `src/mir/lower.rs`. `aflyx check` baja HIR validada a MIR tipada y ejecuta el verificador. Incluye CFG explícito, parámetros de bloque SSA, merges de ramas y backedges de bucles. El intérprete ejecutable de MIR está en `src/mir/execute.rs` y el comando `aflyx run` lo invoca; esto es ejecución interpretada, no codegen nativo ni prueba de corrección del compilador. Validación del estado actual pendiente.
 - **DBM:** dominio relacional y análisis sobre CFG; integra refinamientos con intervalos para diferencias `x - y <= c`. Conservador ante overflow y widening.
 - **SAT:** solver proposicional Tseitin/DPLL integrado como fallback conservador para condiciones booleanas puras. `UNKNOWN` no prueba una propiedad.
 - **Congruencias:** dominio abstracto de residuos/divisibilidad y análisis por CFG. Sus estados y pruebas de condiciones participan en el análisis combinado con intervalos y DBM; las constantes demostradas refinan intervalos.
