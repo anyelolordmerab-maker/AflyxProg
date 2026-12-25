@@ -566,7 +566,6 @@ fn require_finite_applies_to_complex_and_interval_constructors() {
     assert!(interval.message.contains("finite"), "{interval:?}");
 }
 
-
 #[test]
 fn unary_transcendentals_use_the_declared_accumulation_type() {
     let program = compile(concat!(
@@ -589,7 +588,6 @@ fn unary_transcendentals_use_the_declared_accumulation_type() {
     assert_eq!(actual.re, expected.re as f32);
     assert_eq!(actual.im, expected.im as f32);
 }
-
 
 #[test]
 fn decimal_accumulation_obeys_contract_precision() {
