@@ -284,6 +284,75 @@ impl DecimalValue {
     }
 
     /// Rounds to the requested decimal quantum without changing that quantum.
+    pub fn to_rational_exact(&self) -> Result<Rational, NumericRuntimeError> {
+        if !self.is_finite() {
+            return Err(NumericRuntimeError::NonFinite);
+        }
+        let mut numerator = self.signed_coefficient();
+        if self.exponent >= 0 {
+            if self.exponent > 100_000 {
+                return Err(NumericRuntimeError::InvalidPrecision);
+            }
+            numerator *= BigInt::from(10_u8).pow(self.exponent as u32);
+            Rational::new(numerator, BigInt::one())
+        } else {
+            let exponent = self
+                .exponent
+                .checked_neg()
+                .ok_or(NumericRuntimeError::InvalidPrecision)?;
+            if exponent > 100_000 {
+                return Err(NumericRuntimeError::InvalidPrecision);
+            }
+            let denominator = BigInt::from(10_u8).pow(exponent as u32);
+            Rational::new(numerator, denominator)
+        }
+    }
+
+    pub fn checked_floor_div(
+        &self,
+        rhs: &Self,
+        context: DecimalContext,
+    ) -> Result<DecimalResult, NumericRuntimeError> {
+        if rhs.is_zero() {
+            return Err(NumericRuntimeError::DivisionByZero);
+        }
+        let quotient = self
+            .to_rational_exact()?
+            .checked_div(&rhs.to_rational_exact()?)?
+            .floor();
+        Self::finish(quotient.is_negative(), quotient.abs(), 0, context)
+    }
+
+    pub fn checked_rem(
+        &self,
+        rhs: &Self,
+        context: DecimalContext,
+    ) -> Result<DecimalResult, NumericRuntimeError> {
+        if rhs.is_zero() {
+            return Err(NumericRuntimeError::DivisionByZero);
+        }
+        let left = self.to_rational_exact()?;
+        let right = rhs.to_rational_exact()?;
+        let quotient = left.checked_div(&right)?.trunc();
+        let remainder = left.checked_sub(&right.checked_mul(&Rational::integer(quotient)));
+        Self::from_ratio(remainder.numerator(), remainder.denominator(), context)
+    }
+
+    pub fn checked_euclidean_rem(
+        &self,
+        rhs: &Self,
+        context: DecimalContext,
+    ) -> Result<DecimalResult, NumericRuntimeError> {
+        if rhs.is_zero() {
+            return Err(NumericRuntimeError::DivisionByZero);
+        }
+        let left = self.to_rational_exact()?;
+        let divisor = rhs.to_rational_exact()?.abs();
+        let quotient = left.checked_div(&divisor)?.floor();
+        let remainder = left.checked_sub(&divisor.checked_mul(&Rational::integer(quotient)));
+        Self::from_ratio(remainder.numerator(), remainder.denominator(), context)
+    }
+
     pub fn to_i32_exact(&self) -> Result<i32, NumericRuntimeError> {
         if !self.is_finite() {
             return Err(NumericRuntimeError::NonFinite);
