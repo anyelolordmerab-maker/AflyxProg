@@ -338,6 +338,24 @@ mod extended_operator_tests {
     }
 
     #[test]
+    fn parses_spanish_logical_negation() {
+        let (expr, diagnostics) = parse_expression("no verdadero");
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert!(matches!(
+            expr,
+            Some(Expr::Unary { operator, operand, .. })
+                if operator == "!" && matches!(operand.as_ref(), Expr::Bool(true, _))
+        ));
+    }
+
+    #[test]
+    fn malformed_and_truncated_expressions_never_panic() {
+        for source in ["", "-", "(", "foo(", "foo(1,", "1 +", "2 **", "!!", "1 + (2 *"] {
+            let _ = parse_expression(source);
+        }
+    }
+
+    #[test]
     fn unary_operators_bind_below_power_but_above_multiplication() {
         let (expr, diagnostics) = parse_expression("-2 * 3");
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
