@@ -13,6 +13,9 @@ pub mod decimal;
 pub mod float;
 pub mod interval;
 pub mod quantized;
+pub mod value;
+
+pub use value::{NumericOperator, NumericValue};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NumericRuntimeError {
