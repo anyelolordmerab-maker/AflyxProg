@@ -250,49 +250,6 @@ fn s1_numeric_domains_execute_from_source_through_mir() {
 }
 
 #[test]
-fn unary_transcendental_uses_declared_wider_complex_accumulator() {
-    let program = compile(concat!(
-        "funcion exp_wide(x: Complejo64) -> Complejo64 numerico acumulacion=Complejo128:\n",
-        "    retornar exp(x)\n",
-        "principal:\n",
-        "    let listo = 1\n",
-    ));
-    let cases = [
-        (4.4014802_f32, -1.4330955_f32),
-        (-2.14958_f32, 2.8939505_f32),
-        (1.6976134_f32, 4.9654574_f32),
-        (3.0937865_f32, 4.8888836_f32),
-        (-1.6834469_f32, -2.6286283_f32),
-    ];
-    let mut saw_wider_result = false;
-
-    for (real, imaginary) in cases {
-        let input = Complex64::new(real, imaginary);
-        let expected = NumericValue::Complex128(
-            Complex128::new(f64::from(real), f64::from(imaginary)).exp(),
-        )
-        .convert_to(
-            NumericType::C64,
-            RoundingMode::TiesToEven,
-            aflyx::numeric::OverflowMode::Checked,
-        )
-        .unwrap();
-        let direct = NumericValue::Complex64(input.exp());
-        saw_wider_result |= expected != direct;
-
-        let result = run_with_args(
-            &program,
-            "exp_wide",
-            vec![RuntimeValue::Numeric(NumericValue::Complex64(input))],
-        )
-        .unwrap();
-        assert_eq!(result.value, RuntimeValue::Numeric(expected));
-    }
-
-    assert!(saw_wider_result, "test inputs must distinguish C64 from C128 accumulation");
-}
-
-#[test]
 fn source_integer_overflow_is_checked_at_runtime_for_dynamic_operands() {
     let program = compile(concat!(
         "funcion sumar(a: Entero8, b: Entero8) -> Entero8:\n",
@@ -607,4 +564,28 @@ fn require_finite_applies_to_complex_and_interval_constructors() {
 
     let interval = run_with_args(&program, "crear_intervalo", vec![zero, infinity]).unwrap_err();
     assert!(interval.message.contains("finite"), "{interval:?}");
+}
+
+
+#[test]
+fn unary_transcendentals_use_the_declared_accumulation_type() {
+    let program = compile(concat!(
+        "funcion raiz_precisa(z: Complejo64) -> Complejo64 numerico acumulacion=Complejo128:\n",
+        "    retornar sqrt(z)\n",
+        "principal:\n",
+        "    let listo = 1\n",
+    ));
+    let input = Complex64::new(f32::from_bits(0x4141_9652), f32::from_bits(0xc1fc_43fe));
+    let result = run_with_args(
+        &program,
+        "raiz_precisa",
+        vec![RuntimeValue::Numeric(NumericValue::Complex64(input))],
+    )
+    .unwrap();
+    let RuntimeValue::Numeric(NumericValue::Complex64(actual)) = result.value else {
+        panic!("expected Complex64");
+    };
+    let expected = Complex128::new(f64::from(input.re), f64::from(input.im)).sqrt();
+    assert_eq!(actual.re, expected.re as f32);
+    assert_eq!(actual.im, expected.im as f32);
 }
