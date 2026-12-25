@@ -188,10 +188,26 @@ fn main() {
                 }
             }
 
+            let hir = if diagnostics.is_empty() {
+                match lower_program(&program, &resolution) {
+                    Ok(hir) => Some(hir),
+                    Err(hir_diagnostics) => {
+                        diagnostics.extend(hir_diagnostics);
+                        None
+                    }
+                }
+            } else {
+                None
+            };
+
             if diagnostics.is_empty()
-                && let Err(hir_diagnostics) = lower_program(&program, &resolution)
+                && let Some(hir) = hir.as_ref()
+                && let Err(errors) = aflyx::mir::lower::lower(hir)
             {
-                diagnostics.extend(hir_diagnostics);
+                diagnostics.extend(errors.into_iter().map(|error| Diagnostic {
+                    message: format!("MIR inválida en '{}': {}", error.function, error.message),
+                    span: error.span,
+                }));
             }
 
             if diagnostics.is_empty() {
@@ -210,7 +226,7 @@ fn main() {
                 process::exit(1);
             }
 
-            println!("Aflyx: sintaxis, semántica, efectos, HIR y CFG válidos");
+            println!("Aflyx: sintaxis, semántica, efectos, HIR, MIR y CFG válidos");
         }
     }
 }
