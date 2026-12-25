@@ -6,7 +6,8 @@
 **Merge S1:** PR #11 fusionada en `970697ebeb88bdfa9623f194c593f28a6afbc483`.
 **Evidencia S1:** CI #880 SUCCESS en PR head `2ea6f739a1fe7d356e61d33afe1387291d9598b6`; tree del PR head y del merge idéntico (`c78cca97221ba698ed2d692739c2df059d65a534`). CI post-merge #881 SUCCESS en main. https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/51835409238
 **S1:** CERRADA e integrada. 680 tests; Rustfmt, Clippy estricto, compilación de test targets, release, CLI smoke, diff y Android ARM64/Bionic cross-check SUCCESS. El cross-check Android valida el compilador, no ejecución nativa de programas Aflyx.
-**Rama base B09:** `work/b09-professional`.\n**Rama activa de frontend/base:** `work/frontend-foundation` (derivada de la rama B09; no fusionada).
+**Rama base B09:** `work/b09-professional`.
+**Rama activa de frontend/base:** `work/frontend-foundation` (derivada de la rama B09; no fusionada).
 **Estado global:** EN DESARROLLO. Aflyx todavía no es un lenguaje de uso general funcional de extremo a extremo.
 **Autoridad:** este documento es la única fuente de verdad para alcance, orden, criterios de cierre y estado de bloques.
 
