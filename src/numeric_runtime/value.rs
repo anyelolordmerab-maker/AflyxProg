@@ -875,7 +875,18 @@ impl NumericValue {
                 NumericType::F64 => super::float::FloatFormat::F64,
                 _ => return Err(NumericRuntimeError::UnsupportedOperation),
             };
-            return Ok(Self::Float(BinaryFloat::from_f64(approximate()?, format)));
+            if let Self::Float(value) = self {
+                let real = value.to_f64();
+                if real == 0.0 || !real.is_finite() {
+                    return Ok(Self::Float(BinaryFloat::from_f64(real, format)));
+                }
+            }
+            let exact = self.exact_real_rational()?;
+            return Ok(Self::Float(BinaryFloat::from_rational(
+                &exact,
+                format,
+                rounding,
+            )?));
         }
 
         if target.is_complex() {
