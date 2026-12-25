@@ -270,6 +270,9 @@ pub enum MirOperation {
         operator: String,
         left: ValueId,
         right: ValueId,
+        /// Validated arithmetic policy selected by the source/HIR lowering.
+        /// `None` is reserved for comparisons and non-numeric constructors.
+        contract: Option<crate::numeric::NumericContract>,
     },
     Call {
         function: String,
@@ -1122,6 +1125,7 @@ fn verify_operation(
             operator,
             left,
             right,
+            contract,
         } => {
             let l = ty(left);
             let r = ty(right);
@@ -1202,6 +1206,13 @@ fn verify_operation(
             };
             if !valid {
                 fail("operación binaria o tipos incompatibles", errors);
+            }
+            if contract.is_some_and(|policy| {
+                policy.validate().is_err()
+                    || i.ty.numeric_type() != Some(policy.result_type)
+                    || policy.value_type != policy.result_type
+            }) {
+                fail("contrato numérico MIR inválido o incompatible con el resultado", errors);
             }
         }
         MirOperation::Call {
@@ -1756,6 +1767,7 @@ mod tests {
                             operator: "+".into(),
                             left: ValueId(0),
                             right: ValueId(1),
+                            contract: None,
                         },
                     },
                 ],
