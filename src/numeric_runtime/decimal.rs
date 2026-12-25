@@ -1146,6 +1146,34 @@ mod tests {
     }
 
     #[test]
+    fn decimal_integer_powers_round_once_in_the_selected_context() {
+        let context = DecimalContext::decimal64();
+        let two = DecimalValue::parse("2", context).unwrap().value;
+        assert_eq!(
+            two.checked_pow(10, context).unwrap().value.to_string(),
+            "1024"
+        );
+        assert_eq!(
+            two.checked_pow(-3, context).unwrap().value.to_string(),
+            "0.1250000000000000"
+        );
+        assert_eq!(
+            DecimalValue::parse("2.0", context)
+                .unwrap()
+                .value
+                .to_i32_exact(),
+            Ok(2)
+        );
+        assert_eq!(
+            DecimalValue::parse("2.5", context)
+                .unwrap()
+                .value
+                .to_i32_exact(),
+            Err(NumericRuntimeError::InvalidPrecision)
+        );
+    }
+
+    #[test]
     fn decimal_quantize_preserves_requested_quantum_and_rounding_mode() {
         let context = DecimalContext::decimal64();
         let value = DecimalValue::parse("1.2345", context).unwrap().value;
