@@ -9,8 +9,8 @@ use num_bigint::BigInt;
 use num_traits::ToPrimitive;
 
 use super::{
-    BlockId, MirContractExpr, MirContractExprKind, MirContractKind, MirFunction, MirOperation,
-    MirProgram, MirTerminator, MirType, ValueId,
+    BlockId, MirBlock, MirContractExpr, MirContractExprKind, MirContractKind, MirFunction,
+    MirInstruction, MirOperation, MirProgram, MirTerminator, MirType, ValueId,
 };
 use crate::Span;
 use crate::numeric::{NumericContract, NumericType, OverflowMode, RoundingMode};
@@ -46,6 +46,8 @@ pub struct ExecutionLimits {
     pub max_total_numeric_bits: u64,
     /// Maximum estimated bits in any single numeric value.
     pub max_numeric_bits: u64,
+    /// Maximum estimated live MIR value storage, including text and numeric payloads.
+    pub max_memory_bytes: u64,
 }
 
 impl Default for ExecutionLimits {
@@ -55,6 +57,7 @@ impl Default for ExecutionLimits {
             max_call_depth: 128,
             max_numeric_bits: 1_000_000,
             max_total_numeric_bits: 64_000_000,
+            max_memory_bytes: 64 * 1024 * 1024,
         }
     }
 }
@@ -93,6 +96,7 @@ struct Interpreter<'a> {
     decimal_status: DecimalStatus,
     float_status: FloatStatus,
     numeric_bits_in_use: u64,
+    memory_bytes_in_use: u64,
 }
 
 impl<'a> Interpreter<'a> {
@@ -130,6 +134,161 @@ impl<'a> Interpreter<'a> {
         }
     }
 
+    fn value_memory_bytes(value: &RuntimeValue) -> u64 {
+        let overhead = std::mem::size_of::<RuntimeValue>()
+            .saturating_add(std::mem::size_of::<ValueId>())
+            .saturating_add(2 * std::mem::size_of::<usize>()) as u64;
+        let payload = match value {
+            RuntimeValue::Text(value) => value.capacity() as u64,
+            RuntimeValue::Numeric(value) => value.estimated_bits().div_ceil(8),
+            RuntimeValue::Unit | RuntimeValue::Boolean(_) => 0,
+        };
+        overhead.saturating_add(payload)
+    }
+
+    fn text_memory_bytes(length: usize) -> u64 {
+        let overhead = std::mem::size_of::<RuntimeValue>()
+            .saturating_add(std::mem::size_of::<ValueId>())
+            .saturating_add(2 * std::mem::size_of::<usize>()) as u64;
+        overhead.saturating_add(length as u64)
+    }
+
+    fn check_memory_budget(
+        &self,
+        additional_bytes: u64,
+        function: &str,
+        block: Option<BlockId>,
+        span: Span,
+    ) -> Result<(), ExecutionError> {
+        if self.memory_bytes_in_use.saturating_add(additional_bytes)
+            > self.limits.max_memory_bytes
+        {
+            return Err(Self::error(
+                function,
+                block,
+                span,
+                "runtime memory budget exceeded",
+            ));
+        }
+        Ok(())
+    }
+
+    fn reserve_memory_bytes(
+        &mut self,
+        bytes: u64,
+        frame_bytes: &mut u64,
+        function: &str,
+        block: Option<BlockId>,
+        span: Span,
+    ) -> Result<(), ExecutionError> {
+        self.check_memory_budget(bytes, function, block, span)?;
+        self.memory_bytes_in_use = self.memory_bytes_in_use.saturating_add(bytes);
+        *frame_bytes = (*frame_bytes).saturating_add(bytes);
+        Ok(())
+    }
+
+    fn preflight_block_transfer(
+        &self,
+        values: &HashMap<ValueId, RuntimeValue>,
+        target: &MirBlock,
+        arguments: &[ValueId],
+        function: &str,
+        block: BlockId,
+        span: Span,
+    ) -> Result<(), ExecutionError> {
+        let replaced_bytes = target
+            .parameters
+            .iter()
+            .filter_map(|(id, _)| values.get(id))
+            .map(Self::value_memory_bytes)
+            .fold(0_u64, u64::saturating_add);
+        let incoming_bytes = arguments
+            .iter()
+            .filter_map(|id| values.get(id))
+            .map(Self::value_memory_bytes)
+            .fold(0_u64, u64::saturating_add);
+        let projected = self
+            .memory_bytes_in_use
+            .saturating_sub(replaced_bytes)
+            .saturating_add(incoming_bytes);
+        let peak = self.memory_bytes_in_use.saturating_add(incoming_bytes);
+        if projected > self.limits.max_memory_bytes || peak > self.limits.max_memory_bytes {
+            return Err(Self::error(
+                function,
+                Some(block),
+                span,
+                "runtime memory budget exceeded",
+            ));
+        }
+        Ok(())
+    }
+
+    fn preflight_result_memory(
+        &self,
+        values: &HashMap<ValueId, RuntimeValue>,
+        instruction: &MirInstruction,
+        function: &str,
+        block: BlockId,
+    ) -> Result<(), ExecutionError> {
+        let (result_bytes, temporary_bytes) = match &instruction.operation {
+            MirOperation::Text(value) => (Some(Self::text_memory_bytes(value.len())), 0),
+            MirOperation::Copy(source) => (
+                values.get(source).map(Self::value_memory_bytes),
+                0,
+            ),
+            MirOperation::Binary {
+                operator,
+                left,
+                right,
+                ..
+            } if operator.as_str() == "+" => match (values.get(left), values.get(right)) {
+                (Some(RuntimeValue::Text(left)), Some(RuntimeValue::Text(right))) => (
+                    Some(Self::text_memory_bytes(left.len().saturating_add(right.len()))),
+                    Self::text_memory_bytes(left.len())
+                        .saturating_add(Self::text_memory_bytes(right.len())),
+                ),
+                _ => (None, 0),
+            },
+            MirOperation::Call { arguments, .. } => {
+                let arguments_bytes = arguments
+                    .iter()
+                    .filter_map(|id| values.get(id))
+                    .map(Self::value_memory_bytes)
+                    .fold(0_u64, u64::saturating_add);
+                self.check_memory_budget(
+                    arguments_bytes,
+                    function,
+                    Some(block),
+                    instruction.span,
+                )?;
+                (None, 0)
+            }
+            _ => (None, 0),
+        };
+        if let Some(result_bytes) = result_bytes {
+            let replaced_bytes = values
+                .get(&instruction.result)
+                .map_or(0, Self::value_memory_bytes);
+            let projected = self
+                .memory_bytes_in_use
+                .saturating_sub(replaced_bytes)
+                .saturating_add(result_bytes);
+            let peak = self
+                .memory_bytes_in_use
+                .saturating_add(temporary_bytes)
+                .saturating_add(result_bytes);
+            if projected > self.limits.max_memory_bytes || peak > self.limits.max_memory_bytes {
+                return Err(Self::error(
+                    function,
+                    Some(block),
+                    instruction.span,
+                    "runtime memory budget exceeded",
+                ));
+            }
+        }
+        Ok(())
+    }
+
     fn reserve_numeric_bits(
         &mut self,
         bits: u64,
@@ -156,6 +315,7 @@ impl<'a> Interpreter<'a> {
         &mut self,
         values: &mut HashMap<ValueId, RuntimeValue>,
         frame_bits: &mut u64,
+        frame_memory_bytes: &mut u64,
         id: ValueId,
         value: RuntimeValue,
         function: &str,
@@ -164,11 +324,17 @@ impl<'a> Interpreter<'a> {
     ) -> Result<(), ExecutionError> {
         let previous_bits = values.get(&id).map_or(0, Self::numeric_bits);
         let next_bits = Self::numeric_bits(&value);
-        let projected = self
+        let previous_memory = values.get(&id).map_or(0, Self::value_memory_bytes);
+        let next_memory = Self::value_memory_bytes(&value);
+        let projected_bits = self
             .numeric_bits_in_use
             .saturating_sub(previous_bits)
             .saturating_add(next_bits);
-        if projected > self.limits.max_total_numeric_bits {
+        let projected_memory = self
+            .memory_bytes_in_use
+            .saturating_sub(previous_memory)
+            .saturating_add(next_memory);
+        if projected_bits > self.limits.max_total_numeric_bits {
             return Err(Self::error(
                 function,
                 Some(block),
@@ -176,10 +342,22 @@ impl<'a> Interpreter<'a> {
                 "total numeric bit budget exceeded",
             ));
         }
-        self.numeric_bits_in_use = projected;
+        if projected_memory > self.limits.max_memory_bytes {
+            return Err(Self::error(
+                function,
+                Some(block),
+                span,
+                "runtime memory budget exceeded",
+            ));
+        }
+        self.numeric_bits_in_use = projected_bits;
+        self.memory_bytes_in_use = projected_memory;
         *frame_bits = (*frame_bits)
             .saturating_sub(previous_bits)
             .saturating_add(next_bits);
+        *frame_memory_bytes = (*frame_memory_bytes)
+            .saturating_sub(previous_memory)
+            .saturating_add(next_memory);
         values.insert(id, value);
         Ok(())
     }
@@ -191,10 +369,20 @@ impl<'a> Interpreter<'a> {
         depth: usize,
     ) -> Result<RuntimeValue, ExecutionError> {
         let mut frame_numeric_bits = 0;
-        let result = self.execute_function_inner(name, arguments, depth, &mut frame_numeric_bits);
+        let mut frame_memory_bytes = 0;
+        let result = self.execute_function_inner(
+            name,
+            arguments,
+            depth,
+            &mut frame_numeric_bits,
+            &mut frame_memory_bytes,
+        );
         self.numeric_bits_in_use = self
             .numeric_bits_in_use
             .saturating_sub(frame_numeric_bits);
+        self.memory_bytes_in_use = self
+            .memory_bytes_in_use
+            .saturating_sub(frame_memory_bytes);
         result
     }
 
@@ -204,6 +392,7 @@ impl<'a> Interpreter<'a> {
         arguments: Vec<RuntimeValue>,
         depth: usize,
         frame_numeric_bits: &mut u64,
+        frame_memory_bytes: &mut u64,
     ) -> Result<RuntimeValue, ExecutionError> {
         if depth >= self.limits.max_call_depth {
             return Err(Self::error(
@@ -260,6 +449,17 @@ impl<'a> Interpreter<'a> {
             None,
             Span::new(0, 0),
         )?;
+        let argument_memory = arguments
+            .iter()
+            .map(Self::value_memory_bytes)
+            .fold(0_u64, u64::saturating_add);
+        self.reserve_memory_bytes(
+            argument_memory,
+            frame_memory_bytes,
+            name,
+            None,
+            Span::new(0, 0),
+        )?;
 
         for contract in function
             .contracts
@@ -291,6 +491,11 @@ impl<'a> Interpreter<'a> {
             })?;
         let mut values = HashMap::<ValueId, RuntimeValue>::new();
         let mut block_id = function.entry;
+        let incoming_memory = arguments
+            .iter()
+            .map(Self::value_memory_bytes)
+            .fold(0_u64, u64::saturating_add);
+        self.check_memory_budget(incoming_memory, name, None, Span::new(0, 0))?;
         let mut incoming = arguments.clone();
         loop {
             let block = function
@@ -327,6 +532,7 @@ impl<'a> Interpreter<'a> {
                     self.insert_value(
                         &mut values,
                         frame_numeric_bits,
+                        frame_memory_bytes,
                         *id,
                         value,
                         name,
@@ -338,6 +544,7 @@ impl<'a> Interpreter<'a> {
 
             for instruction in &block.instructions {
                 self.tick(name, block_id, instruction.span)?;
+                self.preflight_result_memory(&values, instruction, name, block_id)?;
                 let result = self.eval_operation(
                     ExecutionSite {
                         function: &function,
@@ -370,6 +577,7 @@ impl<'a> Interpreter<'a> {
                 self.insert_value(
                     &mut values,
                     frame_numeric_bits,
+                    frame_memory_bytes,
                     instruction.result,
                     result,
                     name,
@@ -388,6 +596,25 @@ impl<'a> Interpreter<'a> {
                     target,
                     arguments: ids,
                 } => {
+                    let target_block = function
+                        .blocks
+                        .get(target.0 as usize)
+                        .ok_or_else(|| {
+                            Self::error(
+                                name,
+                                Some(block_id),
+                                terminator_span,
+                                "control flow reached a missing block",
+                            )
+                        })?;
+                    self.preflight_block_transfer(
+                        &values,
+                        target_block,
+                        &ids,
+                        name,
+                        block_id,
+                        terminator_span,
+                    )?;
                     incoming = lookup_values(&values, &ids).map_err(|message| {
                         Self::error(name, Some(block_id), terminator_span, message)
                     })?;
@@ -420,6 +647,25 @@ impl<'a> Interpreter<'a> {
                             ));
                         }
                     };
+                    let target_block = function
+                        .blocks
+                        .get(target.0 as usize)
+                        .ok_or_else(|| {
+                            Self::error(
+                                name,
+                                Some(block_id),
+                                terminator_span,
+                                "control flow reached a missing block",
+                            )
+                        })?;
+                    self.preflight_block_transfer(
+                        &values,
+                        target_block,
+                        &ids,
+                        name,
+                        block_id,
+                        terminator_span,
+                    )?;
                     incoming = lookup_values(&values, &ids).map_err(|message| {
                         Self::error(name, Some(block_id), terminator_span, message)
                     })?;
@@ -427,14 +673,23 @@ impl<'a> Interpreter<'a> {
                 }
                 MirTerminator::Return(value_id) => {
                     let result = match value_id {
-                        Some(id) => values.get(&id).cloned().ok_or_else(|| {
-                            Self::error(
+                        Some(id) => {
+                            let value = values.get(&id).ok_or_else(|| {
+                                Self::error(
+                                    name,
+                                    Some(block_id),
+                                    terminator_span,
+                                    "return value is undefined",
+                                )
+                            })?;
+                            self.check_memory_budget(
+                                Self::value_memory_bytes(value),
                                 name,
                                 Some(block_id),
                                 terminator_span,
-                                "return value is undefined",
-                            )
-                        })?,
+                            )?;
+                            value.clone()
+                        }
                         None => RuntimeValue::Unit,
                     };
                     if !value_matches_type(&result, function.signature.result) {
@@ -448,6 +703,13 @@ impl<'a> Interpreter<'a> {
                     self.reserve_numeric_bits(
                         Self::numeric_bits(&result),
                         frame_numeric_bits,
+                        name,
+                        Some(block_id),
+                        terminator_span,
+                    )?;
+                    self.reserve_memory_bytes(
+                        Self::value_memory_bytes(&result),
+                        frame_memory_bytes,
                         name,
                         Some(block_id),
                         terminator_span,
@@ -2027,6 +2289,7 @@ pub fn execute_detailed(
         decimal_status: DecimalStatus::default(),
         float_status: FloatStatus::default(),
         numeric_bits_in_use: 0,
+        memory_bytes_in_use: 0,
     };
     let value = interpreter.execute_function(function, arguments, 0)?;
     Ok(ExecutionReport {
@@ -2418,6 +2681,39 @@ mod tests {
         )
         .unwrap();
         assert_eq!(count, i64_value(5));
+    }
+
+    fn text_concat_program() -> MirProgram {
+        MirProgram {
+            functions: vec![MirFunction {
+                name: "concatenar".into(),
+                signature: super::super::MirSignature {
+                    parameters: vec![MirType::Text, MirType::Text],
+                    result: MirType::Text,
+                },
+                entry: BlockId(0),
+                blocks: vec![super::super::MirBlock {
+                    id: BlockId(0),
+                    parameters: vec![
+                        (ValueId(0), MirType::Text),
+                        (ValueId(1), MirType::Text),
+                    ],
+                    instructions: vec![super::super::MirInstruction {
+                        result: ValueId(2),
+                        ty: MirType::Text,
+                        operation: MirOperation::Binary {
+                            operator: "+".into(),
+                            left: ValueId(0),
+                            right: ValueId(1),
+                            contract: None,
+                        },
+                        span: Span::new(0, 1),
+                    }],
+                    terminator: MirTerminator::Return(Some(ValueId(2))),
+                }],
+                contracts: Vec::new(),
+            }],
+        }
     }
 
     fn numeric_binary_program(ty: NumericType, operator: &str) -> MirProgram {
@@ -3083,6 +3379,7 @@ mod tests {
                 max_call_depth: 8,
                 max_numeric_bits: 24,
                 max_total_numeric_bits: 64_000_000,
+                max_memory_bytes: 64 * 1024 * 1024,
             },
         );
         assert!(result.unwrap_err().message.contains("bit budget"));
@@ -3103,6 +3400,7 @@ mod tests {
                 max_call_depth: 8,
                 max_numeric_bits: 8,
                 max_total_numeric_bits: 64_000_000,
+                max_memory_bytes: 64 * 1024 * 1024,
             },
         )
         .unwrap();
@@ -3139,6 +3437,7 @@ mod tests {
                 max_call_depth: 8,
                 max_numeric_bits: 64,
                 max_total_numeric_bits: 64_000_000,
+                max_memory_bytes: 64 * 1024 * 1024,
             },
         )
         .unwrap();
@@ -3163,9 +3462,63 @@ mod tests {
                 max_call_depth: 8,
                 max_numeric_bits: 64,
                 max_total_numeric_bits: 64_000_000,
+                max_memory_bytes: 64 * 1024 * 1024,
             },
         );
         assert!(result.unwrap_err().message.contains("bit budget"));
+    }
+
+    #[test]
+    fn enforces_memory_budget_for_text_arguments() {
+        let result = execute(
+            &text_concat_program(),
+            "concatenar",
+            vec![
+                RuntimeValue::Text("a".repeat(256)),
+                RuntimeValue::Text("b".repeat(256)),
+            ],
+            ExecutionLimits {
+                max_memory_bytes: 128,
+                ..ExecutionLimits::default()
+            },
+        );
+        assert!(
+            result
+                .unwrap_err()
+                .message
+                .contains("runtime memory budget")
+        );
+    }
+
+    #[test]
+    fn preflights_text_concatenation_memory() {
+        let left = RuntimeValue::Text("a".repeat(64));
+        let right = RuntimeValue::Text("b".repeat(64));
+        let argument_memory = Interpreter::value_memory_bytes(&left)
+            .saturating_add(Interpreter::value_memory_bytes(&right));
+        let parameter_memory = Interpreter::text_memory_bytes(64).saturating_mul(2);
+        let temporary_memory = Interpreter::text_memory_bytes(64).saturating_mul(2);
+        let result_memory = Interpreter::text_memory_bytes(128);
+        let max_memory_bytes = argument_memory
+            .saturating_add(parameter_memory)
+            .saturating_add(temporary_memory)
+            .saturating_add(result_memory)
+            .saturating_sub(1);
+        let result = execute(
+            &text_concat_program(),
+            "concatenar",
+            vec![left, right],
+            ExecutionLimits {
+                max_memory_bytes,
+                ..ExecutionLimits::default()
+            },
+        );
+        assert!(
+            result
+                .unwrap_err()
+                .message
+                .contains("runtime memory budget")
+        );
     }
 
     #[test]
@@ -3186,6 +3539,7 @@ mod tests {
                 max_call_depth: 8,
                 max_numeric_bits: 1024,
                 max_total_numeric_bits: 150,
+                max_memory_bytes: 64 * 1024 * 1024,
             },
         );
         assert!(
@@ -3237,6 +3591,7 @@ mod tests {
                 max_call_depth: 8,
                 max_numeric_bits: 1024,
                 max_total_numeric_bits: 35,
+                max_memory_bytes: 64 * 1024 * 1024,
             },
         );
         assert!(
