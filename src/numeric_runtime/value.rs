@@ -133,6 +133,7 @@ impl NumericValue {
         let mut relaxed = contract;
         if contract.result_type.is_float() || contract.result_type.is_complex() {
             relaxed.trap_fp_exceptions = false;
+            relaxed.overflow = OverflowMode::Checked;
         }
         let result = self.binary(rhs, operator, relaxed)?;
         let mut status = FloatStatus::default();
@@ -475,6 +476,9 @@ impl NumericValue {
                         }
                         _ => return Err(NumericRuntimeError::UnsupportedOperation),
                     };
+                    if contract.overflow == OverflowMode::Trap && result.status.overflow {
+                        return Err(NumericRuntimeError::Overflow);
+                    }
                     Self::Decimal {
                         format: accumulated_format,
                         value: result.value,
@@ -658,6 +662,14 @@ impl NumericValue {
         };
         if contract.require_finite && !result.is_finite() {
             return Err(NumericRuntimeError::NonFinite);
+        }
+        if contract.overflow == OverflowMode::Trap
+            && (contract.result_type.is_float() || contract.result_type.is_complex())
+        {
+            let (_, status) = self.binary_with_status(rhs, operator, contract)?;
+            if status.overflow {
+                return Err(NumericRuntimeError::Overflow);
+            }
         }
         if contract.trap_fp_exceptions {
             if contract.result_type.is_float() || contract.result_type.is_complex() {
@@ -3463,6 +3475,42 @@ mod tests {
         let display = quantized.to_string_value().unwrap();
         assert!(display.contains("raw=12"));
         assert!(display.contains("value=6"));
+    }
+
+    #[test]
+    fn overflow_trap_policy_is_applied_to_ieee_and_decimal_arithmetic() {
+        let huge = NumericValue::Float(BinaryFloat::from_f64(
+            1.0e308,
+            super::float::FloatFormat::F64,
+        ));
+        let mut float_contract = contract(NumericType::F64);
+        float_contract.overflow = OverflowMode::Trap;
+        assert_eq!(
+            huge.binary(&huge, NumericOperator::Multiply, float_contract),
+            Err(NumericRuntimeError::Overflow)
+        );
+
+        let max_decimal = NumericValue::Decimal {
+            format: DecimalFormat::Decimal64,
+            value: DecimalValue::parse(
+                "9.999999999999999e384",
+                DecimalContext::decimal64(),
+            )
+            .unwrap()
+            .value,
+        };
+        let ten = NumericValue::Decimal {
+            format: DecimalFormat::Decimal64,
+            value: DecimalValue::parse("10", DecimalContext::decimal64())
+                .unwrap()
+                .value,
+        };
+        let mut decimal_contract = contract(NumericType::Decimal64);
+        decimal_contract.overflow = OverflowMode::Trap;
+        assert_eq!(
+            max_decimal.binary(&ten, NumericOperator::Multiply, decimal_contract),
+            Err(NumericRuntimeError::Overflow)
+        );
     }
 
 }
