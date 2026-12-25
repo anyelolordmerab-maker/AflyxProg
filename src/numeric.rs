@@ -1312,6 +1312,20 @@ mod tests {
     }
 
     #[test]
+    fn decimal_contracts_can_trap_decimal_floating_exceptions() {
+        let mut decimal = NumericContract::checked(NumericType::Decimal32);
+        decimal.trap_fp_exceptions = true;
+        assert_eq!(decimal.validate(), Ok(()));
+
+        let mut integer = NumericContract::checked(NumericType::I64);
+        integer.trap_fp_exceptions = true;
+        assert_eq!(
+            integer.validate(),
+            Err(ContractError::FloatingExceptionPolicyNotApplicable)
+        );
+    }
+
+    #[test]
     fn arithmetic_capabilities_match_numeric_domains() {
         assert!(NumericType::Rational.supports_arithmetic());
         assert!(NumericType::Decimal32.supports_arithmetic());
