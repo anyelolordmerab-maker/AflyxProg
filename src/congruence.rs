@@ -1,3 +1,7 @@
+use std::collections::{HashMap, VecDeque};
+
+use crate::symbols::SymbolId;
+
 //! Congruence abstract domain for integer divisibility and residue analysis.
 //!
 //! A value represents { residue + k * modulus | k ∈ Z }.
@@ -616,10 +620,10 @@ fn assume_condition(
         } if operator == "==" || operator == "!=" => {
             let equality_truth = if operator == "==" { truth } else { !truth };
             if let Some(divisor) = modulo_divisor(left) {
-                let Some(symbol) = match left.as_ref() {
+                let Some(symbol) = (match left.as_ref() {
                     Expr::Binary { left, .. } => variable_symbol(left, resolution),
                     _ => None,
-                } else {
+                }) else {
                     return true;
                 };
                 if integer_constant(right) != Some(0) {
@@ -640,7 +644,7 @@ fn assume_condition(
                 return true;
             }
             if let Some(divisor) = modulo_divisor(right) {
-                let Some(symbol) = match right.as_ref() {
+                let Some(symbol) = (match right.as_ref() {
                     Expr::Binary { left, .. } => variable_symbol(left, resolution),
                     _ => None,
                 } else {
@@ -816,13 +820,13 @@ fn analyze_cfg(
                 then_block,
                 else_block,
             } => {
-                let proven = prove_condition(condition, resolution, &output);
+                let proven = prove_condition(&condition, resolution, &output);
                 if proven != Some(false) {
                     let mut then_state = output.clone();
-                    if assume_condition(condition, true, resolution, &mut then_state) {
+                    if assume_condition(&condition, true, resolution, &mut then_state) {
                         propagate_state(
                             block_id,
-                            *then_block,
+                            then_block,
                             then_state,
                             &mut in_states,
                             &mut queue,
@@ -833,10 +837,10 @@ fn analyze_cfg(
                 }
                 if proven != Some(true) {
                     let mut else_state = output.clone();
-                    if assume_condition(condition, false, resolution, &mut else_state) {
+                    if assume_condition(&condition, false, resolution, &mut else_state) {
                         propagate_state(
                             block_id,
-                            *else_block,
+                            else_block,
                             else_state,
                             &mut in_states,
                             &mut queue,
