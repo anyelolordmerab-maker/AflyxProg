@@ -20,12 +20,14 @@ Uso:
   aflyx --version
   aflyx expr <archivo.aflyx>
   aflyx check <archivo.aflyx>
+  aflyx run <archivo.aflyx>
   aflyx verify <archivo.aflyx>
   aflyx vc <archivo.aflyx>
 
 Comandos:
   expr   Analiza una expresión e imprime su AST.
   check  Valida sintaxis, semántica y representaciones intermedias.
+  run    Ejecuta principal mediante el intérprete MIR seguro.
   verify Verifica contratos; UNKNOWN no se considera éxito.
   vc     Genera obligaciones MIR por ruta; no las demuestra.
 
@@ -207,12 +209,14 @@ fn main() {
     enum Command {
         Expr,
         Check,
+        Run,
         Verify,
         Vc,
     }
     let command = match args[1].as_str() {
         "expr" => Command::Expr,
         "check" => Command::Check,
+        "run" => Command::Run,
         "verify" => Command::Verify,
         "vc" => Command::Vc,
         unknown => {
