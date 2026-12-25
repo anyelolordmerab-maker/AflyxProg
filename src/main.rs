@@ -21,11 +21,13 @@ Uso:
   aflyx expr <archivo.aflyx>
   aflyx check <archivo.aflyx>
   aflyx verify <archivo.aflyx>
+  aflyx vc <archivo.aflyx>
 
 Comandos:
   expr   Analiza una expresión e imprime su AST.
   check  Valida sintaxis, semántica y representaciones intermedias.
   verify Verifica contratos; UNKNOWN no se considera éxito.
+  vc     Genera obligaciones MIR por ruta; no las demuestra.
 
 Los archivos fuente deben utilizar la extensión .aflyx.";
 
@@ -206,11 +208,13 @@ fn main() {
         Expr,
         Check,
         Verify,
+        Vc,
     }
     let command = match args[1].as_str() {
         "expr" => Command::Expr,
         "check" => Command::Check,
         "verify" => Command::Verify,
+        "vc" => Command::Vc,
         unknown => {
             usage();
             fail(format!("Comando desconocido: '{unknown}'"), 2);
@@ -253,6 +257,50 @@ fn main() {
                 process::exit(1);
             }
         },
+        Command::Vc => {
+            let hir = match analyze_source(&source) {
+                Ok(hir) => hir,
+                Err(diagnostics) => {
+                    print_diagnostics(&source, &diagnostics);
+                    process::exit(1);
+                }
+            };
+            let mir = match aflyx::mir::lower::lower(&hir) {
+                Ok(mir) => mir,
+                Err(errors) => fail(
+                    format!("No se pudo bajar a MIR: {errors:?}"),
+                    1,
+                ),
+            };
+            let report = match aflyx::mir::vc::generate(&mir, 4096) {
+                Ok(report) => report,
+                Err(errors) => fail(format!("MIR inválida al generar VCs: {errors:?}"), 1),
+            };
+            if report.conditions.is_empty() {
+                println!("No hay postcondiciones que generen VCs.");
+            }
+            for condition in &report.conditions {
+                println!(
+                    "VC GENERATED (not proven) {} retorno {:?} cláusula {} ({}..{}): {}",
+                    condition.function,
+                    condition.return_block,
+                    condition.postcondition_index + 1,
+                    condition.clause_span.start,
+                    condition.clause_span.end,
+                    condition.formula
+                );
+            }
+            for incomplete in &report.incomplete_paths {
+                println!(
+                    "INCOMPLETE {} bloque {:?}: {:?}",
+                    incomplete.function, incomplete.block, incomplete.reason
+                );
+            }
+            if !report.incomplete_paths.is_empty() {
+                process::exit(2);
+            }
+            println!("Generación completa; ninguna obligación ha sido demostrada.");
+        }
         Command::Verify => {
             let hir = match analyze_source(&source) {
                 Ok(hir) => hir,
