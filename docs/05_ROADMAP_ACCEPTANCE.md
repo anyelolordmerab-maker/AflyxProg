@@ -122,6 +122,7 @@ Esta extensión es vinculante para el diseño y los contratos del lenguaje. No d
 - [ ] Validar equivalencia diferencial intérprete MIR ↔ ejecutable nativo para cada operación/tipo/conversión, incluyendo overflow, redondeo, traps, NaN, infinitos, intervalos y cuantización.
 - [ ] Ejecutar binarios generados en Linux y en Termux Android/Bionic nativo; el cross-compilation, el objeto ELF o el éxito del linker por sí solos no prueban ejecución correcta.
 - [ ] Validar NumericContract en cada operación y conversión: rango, overflow, división, finitud, traps/flags IEEE y decimal, redondeo, precisión, tolerancias y cotas de error.
+- [ ] Prevalidar el crecimiento de BigInt/Rational antes de asignaciones expansivas y demostrar que el presupuesto no produce falsos rechazos en operaciones dentro de los límites.
 - [ ] Validar y ampliar las teorías aritméticas conectadas al checker: SAT proposicional, DBM y congruencias/residuos; mantener SAT/UNSAT/UNKNOWN sound y sin optimizaciones basadas en UNKNOWN.
 - [ ] Validar intervalos vacíos/decorados, redondeo dirigido hacia fuera e inclusión garantizada; mantener funciones exp/ln/sin/cos conservadoras hasta disponer de cotas estrechas certificadas.
 - [ ] Validar cuantización con escala, zero-point, saturación checked/saturating, acumulación i64 y kernels CPU de referencia; cubrir escalas mixtas y requantización.
