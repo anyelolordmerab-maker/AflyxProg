@@ -1,7 +1,9 @@
 use aflyx::mir;
 use aflyx::numeric::{
-    NumericContract, NumericType, OverflowMode, parse_float_literal, parse_integer_literal,
+    NumericContract, NumericType, OverflowMode, RoundingMode, parse_float_literal,
+    parse_integer_literal,
 };
+use aflyx::numeric_runtime::float::{BinaryFloat, FloatFormat};
 use aflyx::numeric_runtime::{NumericOperator, NumericRuntimeError, NumericValue};
 use aflyx::program::parse_program;
 use num_bigint::BigInt;
@@ -200,6 +202,158 @@ fn seeded_numeric_frontend_fuzz_corpus_is_panic_free() {
     }
 }
 
+fn float_numeric_type(format: FloatFormat) -> NumericType {
+    match format {
+        FloatFormat::F16 => NumericType::F16,
+        FloatFormat::BF16 => NumericType::BF16,
+        FloatFormat::F32 => NumericType::F32,
+        FloatFormat::F64 => NumericType::F64,
+    }
+}
+
+fn float_bits(value: BinaryFloat) -> u64 {
+    match value {
+        BinaryFloat::F16(bits) | BinaryFloat::BF16(bits) => u64::from(bits),
+        BinaryFloat::F32(bits) => u64::from(bits),
+        BinaryFloat::F64(bits) => bits,
+    }
+}
+
+fn assert_float_binary(
+    format: FloatFormat,
+    left: f64,
+    right: f64,
+    operator: NumericOperator,
+    rounding: RoundingMode,
+    expected_bits: u64,
+) {
+    let ty = float_numeric_type(format);
+    let left = NumericValue::Float(BinaryFloat::from_f64(left, format));
+    let right = NumericValue::Float(BinaryFloat::from_f64(right, format));
+    let mut contract = NumericContract::checked(ty);
+    contract.rounding = rounding;
+    let result = left.binary(&right, operator, contract).unwrap();
+    let NumericValue::Float(result) = result else {
+        panic!("expected binary floating result");
+    };
+    assert_eq!(float_bits(result), expected_bits, "{format:?} {operator:?}");
+}
+
+#[test]
+fn ieee_ties_to_even_golden_vectors_cover_all_binary_formats() {
+    let cases = [
+        (
+            FloatFormat::F16,
+            11,
+            0x3c00,
+            0x3c02,
+            0x2e66,
+        ),
+        (
+            FloatFormat::BF16,
+            8,
+            0x3f80,
+            0x3f82,
+            0x3dcd,
+        ),
+        (
+            FloatFormat::F32,
+            24,
+            0x3f80_0000,
+            0x3f80_0002,
+            0x3dcc_cccd,
+        ),
+        (
+            FloatFormat::F64,
+            53,
+            0x3ff0_0000_0000_0000,
+            0x3ff0_0000_0000_0002,
+            0x3fb9_9999_9999_999a,
+        ),
+    ];
+
+    for (format, precision, one_bits, two_ulp_bits, tenth_bits) in cases {
+        let half_ulp = 2.0_f64.powi(-(precision as i32));
+        assert_float_binary(
+            format,
+            1.0,
+            half_ulp,
+            NumericOperator::Add,
+            RoundingMode::TiesToEven,
+            one_bits,
+        );
+        assert_float_binary(
+            format,
+            1.0,
+            3.0 * half_ulp,
+            NumericOperator::Add,
+            RoundingMode::TiesToEven,
+            two_ulp_bits,
+        );
+        assert_float_binary(
+            format,
+            1.0,
+            10.0,
+            NumericOperator::Divide,
+            RoundingMode::TiesToEven,
+            tenth_bits,
+        );
+    }
+}
+
+#[test]
+fn ieee_directed_rounding_golden_vectors_cover_all_binary_formats() {
+    let cases = [
+        (FloatFormat::F16, 11, -24, 0x3c00, 0x3c01),
+        (FloatFormat::BF16, 8, -133, 0x3f80, 0x3f81),
+        (FloatFormat::F32, 24, -149, 0x3f80_0000, 0x3f80_0001),
+        (
+            FloatFormat::F64,
+            53,
+            -1074,
+            0x3ff0_0000_0000_0000,
+            0x3ff0_0000_0000_0001,
+        ),
+    ];
+
+    for (format, precision, subnormal_exponent, one_bits, next_bits) in cases {
+        let half_ulp = 2.0_f64.powi(-(precision as i32));
+        assert_float_binary(
+            format,
+            1.0,
+            half_ulp,
+            NumericOperator::Add,
+            RoundingMode::TowardPositive,
+            next_bits,
+        );
+        assert_float_binary(
+            format,
+            1.0,
+            half_ulp,
+            NumericOperator::Add,
+            RoundingMode::TowardNegative,
+            one_bits,
+        );
+
+        let minimum_subnormal = 2.0_f64.powi(subnormal_exponent);
+        assert_float_binary(
+            format,
+            minimum_subnormal,
+            2.0,
+            NumericOperator::Divide,
+            RoundingMode::TowardPositive,
+            1,
+        );
+        assert_float_binary(
+            format,
+            minimum_subnormal,
+            2.0,
+            NumericOperator::Divide,
+            RoundingMode::TowardNegative,
+            0,
+        );
+    }
+}
 
 #[test]
 fn numeric_golden_corpus_matches_fixed_width_runtime_semantics() {
