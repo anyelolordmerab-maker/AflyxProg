@@ -893,6 +893,40 @@ pub enum ContractError {
     InvalidQuantizedOutputZeroPoint,
 }
 
+/// Source-level numeric policy. It is type-independent until semantic lowering
+/// knows the concrete result type of each arithmetic operation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct NumericPolicy {
+    pub overflow: Option<OverflowMode>,
+    pub rounding: Option<RoundingMode>,
+    pub division: Option<DivisionMode>,
+    pub require_finite: Option<bool>,
+    pub trap_fp_exceptions: Option<bool>,
+}
+
+impl NumericPolicy {
+    pub fn apply(self, value_type: NumericType) -> Result<NumericContract, ContractError> {
+        let mut contract = NumericContract::checked(value_type);
+        if let Some(overflow) = self.overflow {
+            contract.overflow = overflow;
+        }
+        if let Some(rounding) = self.rounding {
+            contract.rounding = rounding;
+        }
+        if let Some(division) = self.division {
+            contract.division = division;
+        }
+        if let Some(require_finite) = self.require_finite {
+            contract.require_finite = require_finite;
+        }
+        if let Some(trap_fp_exceptions) = self.trap_fp_exceptions {
+            contract.trap_fp_exceptions = trap_fp_exceptions;
+        }
+        contract.validate()?;
+        Ok(contract)
+    }
+}
+
 /// Inclusive range (minimum, maximum); unsigned 128-bit uses u128::MAX.
 pub const fn integer_bounds(bits: u16, signed: bool) -> Option<(i128, u128)> {
     match (bits, signed) {
