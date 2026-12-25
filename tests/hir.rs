@@ -275,7 +275,7 @@ fn hir_rejects_negation_of_unsigned_natural_variables() {
     assert!(
         errors
             .iter()
-            .any(|error| error.message.contains("entero con signo")),
+            .any(|error| error.message.contains("negación definida")),
         "{errors:#?}"
     );
 }
@@ -499,20 +499,13 @@ fn verifier_accepts_non_fallthrough_loop_from_symbol_identity() {
 }
 
 #[test]
-fn lowering_reports_decimal_type_adr_requirement() {
-    let errors = lower(concat!(
-        "funcion calcular() -> Decimal64:\n",
-        "    retornar 1\n",
+fn lowering_supports_explicit_decimal_precision_casts() {
+    let hir = lower(concat!(
+        "funcion calcular(valor: Real64) -> Decimal64:\n",
+        "    retornar Decimal64(valor)\n",
     ))
-    .unwrap_err();
-    assert!(
-        errors.iter().any(|error| {
-            error
-                .message
-                .contains("requiere un ADR de representación y precisión")
-        }),
-        "{errors:#?}"
-    );
+    .unwrap();
+    hir.validate().unwrap();
 }
 
 #[test]

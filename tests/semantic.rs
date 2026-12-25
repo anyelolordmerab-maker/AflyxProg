@@ -591,13 +591,16 @@ fn constant_evaluation_division_by_zero_is_conservative() {
 }
 
 #[test]
-fn rejects_decimal_literals_until_decimal_types_are_implemented() {
-    let errors = check("principal:\n    let x = 1.5\n");
+fn rejects_implicit_real_literals_in_decimal_contexts() {
+    let errors = check(concat!(
+        "funcion decimal() -> Decimal64:\n",
+        "    retornar 1.5\n",
+    ));
     assert!(
         errors
             .iter()
-            .any(|e| e.contains("requiere un ADR de representación y precisión")),
-        "{errors:?}"
+            .any(|error| error.contains("requiere un destino Real32 o Real64")),
+        "{errors:#?}"
     );
 }
 
@@ -918,7 +921,7 @@ fn unary_negation_rejects_unsigned_natural_values() {
     assert!(
         errors
             .iter()
-            .any(|error| error.contains("entero con signo")),
+            .any(|error| error.contains("incompatible con Natural")),
         "{errors:#?}"
     );
 }
@@ -1092,17 +1095,14 @@ fn identical_symbol_loop_condition_proves_non_fallthrough() {
 }
 
 #[test]
-fn decimal_types_are_rejected_until_representation_and_precision_are_specified() {
+fn supports_decimal_types_with_explicit_precision_conversion() {
     let errors = check(concat!(
-        "funcion calcular(importe: Decimal32):\n",
-        "    retornar\n",
+        "funcion calcular(importe: Real64) -> Decimal32:\n",
+        "    retornar Decimal32(importe)\n",
+        "funcion identidad(valor: Decimal64) -> Decimal64:\n",
+        "    retornar valor\n",
     ));
-    assert!(
-        errors
-            .iter()
-            .any(|error| { error.contains("requiere un ADR de representación y precisión") }),
-        "{errors:#?}"
-    );
+    assert!(errors.is_empty(), "{errors:#?}");
 }
 
 #[test]
@@ -1128,8 +1128,8 @@ fn rejects_mixed_text_and_integer_addition() {
 #[test]
 fn promotes_mixed_signed_integer_addition_safely() {
     let errors = check(concat!(
-        "funcion sumar(x: Entero8, y: Entero16) -> Entero16:\n",
-        "    retornar x + y\n",
+        "funcion sumar(x: Entero8, b: Entero16) -> Entero16:\n",
+        "    retornar x + b\n",
     ));
     assert!(errors.is_empty(), "{errors:#?}");
 }
@@ -1137,14 +1137,14 @@ fn promotes_mixed_signed_integer_addition_safely() {
 #[test]
 fn supports_rational_real_and_decimal_arithmetic() {
     let errors = check(concat!(
-        "funcion sumar_arbitrario(x: EnteroArbitrario, y: EnteroArbitrario) -> EnteroArbitrario:\n",
-        "    retornar x + y\n",
-        "funcion sumar_racional(x: Racional, y: Racional) -> Racional:\n",
-        "    retornar x + y\n",
-        "funcion sumar_real(x: Real32, y: Real64) -> Real64:\n",
-        "    retornar x + y\n",
-        "funcion sumar_decimal(x: Decimal32, y: Entero16) -> Decimal32:\n",
-        "    retornar x + y\n",
+        "funcion sumar_arbitrario(x: EnteroArbitrario, b: EnteroArbitrario) -> EnteroArbitrario:\n",
+        "    retornar x + b\n",
+        "funcion sumar_racional(x: Racional, b: Racional) -> Racional:\n",
+        "    retornar x + b\n",
+        "funcion sumar_real(x: Real32, b: Real64) -> Real64:\n",
+        "    retornar x + b\n",
+        "funcion sumar_decimal(x: Decimal32, b: Entero16) -> Decimal32:\n",
+        "    retornar x + b\n",
     ));
     assert!(errors.is_empty(), "{errors:#?}");
 }
@@ -1152,10 +1152,10 @@ fn supports_rational_real_and_decimal_arithmetic() {
 #[test]
 fn rejects_implicit_float_integer_and_quantized_arithmetic() {
     let errors = check(concat!(
-        "funcion sumar_real(x: Real64, y: Entero64) -> Real64:\n",
-        "    retornar x + y\n",
-        "funcion sumar_cuantizado(x: CuantizadoInt8, y: CuantizadoInt8) -> CuantizadoInt8:\n",
-        "    retornar x + y\n",
+        "funcion sumar_real(x: Real64, b: Entero64) -> Real64:\n",
+        "    retornar x + b\n",
+        "funcion sumar_cuantizado(x: CuantizadoInt8, b: CuantizadoInt8) -> CuantizadoInt8:\n",
+        "    retornar x + b\n",
     ));
     assert_eq!(
         errors
@@ -1170,10 +1170,10 @@ fn rejects_implicit_float_integer_and_quantized_arithmetic() {
 #[test]
 fn supports_real_ordering_and_rejects_complex_ordering() {
     let errors = check(concat!(
-        "funcion mayor_real(x: Real64, y: Real64) -> Booleano:\n",
-        "    retornar x > y\n",
-        "funcion mayor_complejo(x: Complejo64, y: Complejo64) -> Booleano:\n",
-        "    retornar x > y\n",
+        "funcion mayor_real(x: Real64, b: Real64) -> Booleano:\n",
+        "    retornar x > b\n",
+        "funcion mayor_complejo(x: Complejo64, b: Complejo64) -> Booleano:\n",
+        "    retornar x > b\n",
     ));
     assert_eq!(
         errors

@@ -1120,10 +1120,10 @@ mod tests {
     #[test]
     fn checker_rejects_unsafe_numeric_promotions_and_quantized_arithmetic() {
         let (program, parse_diagnostics) = parse_program(concat!(
-            "funcion sumar_real_entero(x: Real64, y: Entero64) -> Real64:\n",
-            "    retornar x + y\n",
-            "funcion sumar_cuantizado(x: CuantizadoInt8, y: CuantizadoInt8) -> CuantizadoInt8:\n",
-            "    retornar x + y\n",
+            "funcion sumar_real_entero(x: Real64, b: Entero64) -> Real64:\n",
+            "    retornar x + b\n",
+            "funcion sumar_cuantizado(x: CuantizadoInt8, b: CuantizadoInt8) -> CuantizadoInt8:\n",
+            "    retornar x + b\n",
             "principal:\n",
             "    let dummy = 0\n",
         ));
@@ -1142,20 +1142,20 @@ mod tests {
     #[test]
     fn lowers_promoted_numeric_arithmetic_to_typed_mir() {
         let program = lower_source(concat!(
-            "funcion sumar_real(x: Real32, y: Real64) -> Real64:\n",
-            "    retornar x + y\n",
-            "funcion sumar_arbitrario(x: EnteroArbitrario, y: EnteroArbitrario) -> EnteroArbitrario:\n",
-            "    retornar x + y\n",
-            "funcion sumar_racional(x: Racional, y: Racional) -> Racional:\n",
-            "    retornar x + y\n",
-            "funcion sumar_intervalos(x: Intervalo32, y: Intervalo64) -> Intervalo64:\n",
-            "    retornar x + y\n",
-            "funcion sumar_complejos(x: Complejo64, y: Complejo128) -> Complejo128:\n",
-            "    retornar x + y\n",
-            "funcion sumar_decimal(x: Decimal32, y: Entero16) -> Decimal32:\n",
-            "    retornar x + y\n",
-            "funcion sumar_enteros(x: Entero8, y: Entero16) -> Entero16:\n",
-            "    retornar x + y\n",
+            "funcion sumar_real(x: Real32, b: Real64) -> Real64:\n",
+            "    retornar x + b\n",
+            "funcion sumar_arbitrario(x: EnteroArbitrario, b: EnteroArbitrario) -> EnteroArbitrario:\n",
+            "    retornar x + b\n",
+            "funcion sumar_racional(x: Racional, b: Racional) -> Racional:\n",
+            "    retornar x + b\n",
+            "funcion sumar_intervalos(x: Intervalo32, b: Intervalo64) -> Intervalo64:\n",
+            "    retornar x + b\n",
+            "funcion sumar_complejos(x: Complejo64, b: Complejo128) -> Complejo128:\n",
+            "    retornar x + b\n",
+            "funcion sumar_decimal(x: Decimal32, b: Entero16) -> Decimal32:\n",
+            "    retornar x + b\n",
+            "funcion sumar_enteros(x: Entero8, b: Entero16) -> Entero16:\n",
+            "    retornar x + b\n",
             "principal:\n",
             "    let dummy = 0\n",
         ));

@@ -795,7 +795,7 @@ pub fn is_valid_integer_literal(source: &str) -> bool {
         && digits
             .chars()
             .filter(|character| *character != '_')
-            .all(|character| character.to_digit(radix).is_some())
+            .all(|character| character.is_digit(radix))
 }
 
 pub fn parse_float_literal(source: &str) -> Option<f64> {
