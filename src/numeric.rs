@@ -720,8 +720,14 @@ impl NumericContract {
             || same_quantized
             || self.accumulation_type.is_float()
             || self.accumulation_type.is_complex()
+            || self.result_type.is_float()
+            || self.result_type.is_complex()
             || matches!(
                 self.accumulation_type,
+                NumericType::Decimal32 | NumericType::Decimal64
+            )
+            || matches!(
+                self.result_type,
                 NumericType::Decimal32 | NumericType::Decimal64
             );
         if (self.overflow == OverflowMode::Wrapping && !fixed_integer_result)
