@@ -201,7 +201,7 @@ mod tests {
         let b = Quantized::new(QuantizedDType::QInt8, 8, 0.25, 0).unwrap();
         assert_eq!(a.dequantize(), 5.0);
         assert_eq!(b.dequantize(), 2.0);
-        let sum = a.add(b, 0.5, 0, RoundingMode::TiesToEven).unwrap();
+        let sum = a.checked_add(b, 0.5, 0, RoundingMode::TiesToEven).unwrap();
         assert_eq!(sum.value.raw, 14);
     }
 
