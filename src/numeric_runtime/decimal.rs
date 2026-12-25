@@ -560,6 +560,12 @@ impl DecimalValue {
         value
     }
 
+    pub fn abs(&self) -> Self {
+        let mut value = self.clone();
+        value.negative = false;
+        value
+    }
+
     pub fn is_finite(&self) -> bool {
         self.special == DecimalSpecial::Finite
     }
