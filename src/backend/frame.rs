@@ -148,7 +148,7 @@ fn plan_function(
 }
 
 /// Plans aligned frames for both declared backend targets. Argument classification,
-/// local-variable layout, outgoing call areas and emitted prologue bytes remain later work.
+/// local-variable layout, outgoing call areas, spill/reload insertion and unwind remain later work.
 pub fn plan_stack_frames(
     program: &AllocatedProgram,
     target: &TargetSpec,
