@@ -1,7 +1,7 @@
 # Aflyx v6 — contrato de HIR, THIR, MIR, LIR y backend
 
-**Propiedad:** Aflyx.  
-**Estado:** diseño normativo y criterios de aceptación; implementación parcial descrita por separado en `docs/13_IR_ARCHITECTURE.md` y `docs/11_NATIVE_CODEGEN.md`.  
+**Propiedad:** Aflyx.
+**Estado:** diseño normativo y criterios de aceptación; implementación parcial descrita por separado en `docs/13_IR_ARCHITECTURE.md` y `docs/11_NATIVE_CODEGEN.md`.
 **Base auditada:** `work/b09-foundation`, HEAD `db2cee4e23ff74a36a489b607d53d83e9bf0fd20`.
 
 ## 1. Investigación comparativa y decisiones
@@ -258,4 +258,3 @@ B09 sólo cierra cuando los ocho subbloques pasan sus gates sobre SHA exacto; se
 - **Security:** core Rust safe, parser/IR defensivos y no trust en artefactos externos.
 - **Maintainability:** módulos por responsabilidad, enums tipados, docs y tests junto a cada feature.
 - **Compatibility:** versionar IR serializada, runtime ABI y object metadata.
-
