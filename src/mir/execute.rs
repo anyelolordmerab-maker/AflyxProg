@@ -16,7 +16,7 @@ use crate::numeric::{NumericContract, NumericType, OverflowMode, RoundingMode};
 use crate::numeric_runtime::{
     BigInteger, NumericOperator, NumericRuntimeError, NumericValue,
     complex::{Complex64, Complex128},
-    decimal::{DecimalContext, DecimalFormat, DecimalValue},
+    decimal::{DecimalContext, DecimalFormat, DecimalRounding, DecimalStatus, DecimalValue},
     float::BinaryFloat,
     quantized::{Quantized, QuantizedDType},
 };
@@ -28,6 +28,12 @@ pub enum RuntimeValue {
     Boolean(bool),
     Text(String),
     Numeric(NumericValue),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExecutionReport {
+    pub value: RuntimeValue,
+    pub decimal_status: DecimalStatus,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,6 +77,7 @@ struct Interpreter<'a> {
     program: &'a MirProgram,
     remaining_steps: u64,
     limits: ExecutionLimits,
+    decimal_status: DecimalStatus,
 }
 
 impl<'a> Interpreter<'a> {
@@ -427,6 +434,7 @@ impl<'a> Interpreter<'a> {
                     DecimalFormat::Decimal64 => DecimalContext::decimal64(),
                 };
                 let parsed = DecimalValue::parse(value, context).map_err(numeric_error)?;
+                self.record_decimal_status(parsed.status);
                 Ok(RuntimeValue::Numeric(NumericValue::Decimal {
                     format,
                     value: parsed.value,
@@ -479,7 +487,7 @@ impl<'a> Interpreter<'a> {
             } => {
                 let left = Self::lookup(values, *left, name, block, span)?;
                 let right = Self::lookup(values, *right, name, block, span)?;
-                eval_binary(left, right, operator, result_type).map_err(numeric_error)
+                self.eval_binary(left, right, operator, result_type).map_err(numeric_error)
             }
             MirOperation::Call {
                 function: callee,
@@ -491,6 +499,73 @@ impl<'a> Interpreter<'a> {
                 self.execute_function(callee, arguments, depth + 1)
             }
         }
+    }
+
+    fn record_decimal_status(&mut self, status: DecimalStatus) {
+        self.decimal_status.invalid |= status.invalid;
+        self.decimal_status.division_by_zero |= status.division_by_zero;
+        self.decimal_status.overflow |= status.overflow;
+        self.decimal_status.underflow |= status.underflow;
+        self.decimal_status.inexact |= status.inexact;
+        self.decimal_status.rounded |= status.rounded;
+        self.decimal_status.subnormal |= status.subnormal;
+    }
+
+    fn eval_binary(
+        &mut self,
+        left: RuntimeValue,
+        right: RuntimeValue,
+        operator: &str,
+        result_type: MirType,
+    ) -> Result<RuntimeValue, NumericRuntimeError> {
+        if let Some(target) = result_type.numeric_type()
+            && matches!(target, NumericType::Decimal32 | NumericType::Decimal64)
+            && let (RuntimeValue::Numeric(left), RuntimeValue::Numeric(right)) = (&left, &right)
+        {
+            let left = convert_numeric(left.clone(), target)?;
+            let right = convert_numeric(right.clone(), target)?;
+            if let (
+                NumericValue::Decimal { format, value: left },
+                NumericValue::Decimal { format: rhs_format, value: right },
+            ) = (left, right)
+            {
+                if format != rhs_format {
+                    return Err(NumericRuntimeError::UnsupportedOperation);
+                }
+                let mut context = match format {
+                    DecimalFormat::Decimal32 => DecimalContext::decimal32(),
+                    DecimalFormat::Decimal64 => DecimalContext::decimal64(),
+                };
+                context.rounding = decimal_rounding(RoundingMode::TiesToEven)?;
+                let operation = if operator == "%%" {
+                    NumericOperator::EuclideanRemainder
+                } else {
+                    NumericOperator::from_source(operator)
+                        .ok_or(NumericRuntimeError::UnsupportedOperation)?
+                };
+                let result = match operation {
+                    NumericOperator::Add => left.checked_add(&right, context)?,
+                    NumericOperator::Subtract => left.checked_sub(&right, context)?,
+                    NumericOperator::Multiply => left.checked_mul(&right, context)?,
+                    NumericOperator::Divide => left.checked_div(&right, context)?,
+                    NumericOperator::FloorDivide => left.checked_floor_div(&right, context)?,
+                    NumericOperator::Remainder => left.checked_rem(&right, context)?,
+                    NumericOperator::EuclideanRemainder => {
+                        left.checked_euclidean_rem(&right, context)?
+                    }
+                    NumericOperator::Power => {
+                        left.checked_pow(right.to_i32_exact()?, context)?
+                    }
+                    _ => return Err(NumericRuntimeError::UnsupportedOperation),
+                };
+                self.record_decimal_status(result.status);
+                return Ok(RuntimeValue::Numeric(NumericValue::Decimal {
+                    format,
+                    value: result.value,
+                }));
+            }
+        }
+        eval_binary_value(left, right, operator, result_type)
     }
 
     fn eval_contract(
@@ -535,6 +610,7 @@ impl<'a> Interpreter<'a> {
                     DecimalFormat::Decimal64 => DecimalContext::decimal64(),
                 };
                 let parsed = DecimalValue::parse(value, context).map_err(numeric_error)?;
+                self.record_decimal_status(parsed.status);
                 Ok(RuntimeValue::Numeric(NumericValue::Decimal {
                     format,
                     value: parsed.value,
@@ -561,7 +637,7 @@ impl<'a> Interpreter<'a> {
             MirContractExprKind::Binary { left, operator, right } => {
                 let left = self.eval_contract(function, left, arguments, result, depth)?;
                 let right = self.eval_contract(function, right, arguments, result, depth)?;
-                eval_binary(left, right, operator, expression.ty).map_err(numeric_error)
+                self.eval_binary(left, right, operator, expression.ty).map_err(numeric_error)
             }
             MirContractExprKind::Call { function: callee, arguments: call_args } => {
                 let call_args = call_args.iter()
@@ -686,7 +762,7 @@ fn eval_unary(
     }
 }
 
-fn eval_binary(
+fn eval_binary_value(
     left: RuntimeValue,
     right: RuntimeValue,
     operator: &str,
@@ -786,6 +862,17 @@ fn eval_binary(
     }
 }
 
+fn decimal_rounding(rounding: RoundingMode) -> Result<DecimalRounding, NumericRuntimeError> {
+    match rounding {
+        RoundingMode::TiesToEven => Ok(DecimalRounding::TiesToEven),
+        RoundingMode::TiesAway => Ok(DecimalRounding::TiesAway),
+        RoundingMode::TowardZero => Ok(DecimalRounding::TowardZero),
+        RoundingMode::TowardPositive => Ok(DecimalRounding::TowardPositive),
+        RoundingMode::TowardNegative => Ok(DecimalRounding::TowardNegative),
+        RoundingMode::Outward => Err(NumericRuntimeError::UnsupportedOperation),
+    }
+}
+
 fn numeric_to_f64(value: NumericValue) -> Result<f64, NumericRuntimeError> {
     let converted = convert_numeric(value, NumericType::F64)?;
     match converted {
@@ -801,6 +888,16 @@ pub fn execute(
     arguments: Vec<RuntimeValue>,
     limits: ExecutionLimits,
 ) -> Result<RuntimeValue, ExecutionError> {
+    execute_detailed(program, function, arguments, limits).map(|report| report.value)
+}
+
+/// Executes MIR and returns the decimal status flags raised by all nested calls.
+pub fn execute_detailed(
+    program: &MirProgram,
+    function: &str,
+    arguments: Vec<RuntimeValue>,
+    limits: ExecutionLimits,
+) -> Result<ExecutionReport, ExecutionError> {
     program.verify().map_err(|errors| {
         let first = &errors[0];
         ExecutionError {
@@ -814,8 +911,13 @@ pub fn execute(
         program,
         remaining_steps: limits.max_steps,
         limits,
+        decimal_status: DecimalStatus::default(),
     };
-    interpreter.execute_function(function, arguments, 0)
+    let value = interpreter.execute_function(function, arguments, 0)?;
+    Ok(ExecutionReport {
+        value,
+        decimal_status: interpreter.decimal_status,
+    })
 }
 
 #[cfg(test)]
@@ -1199,6 +1301,34 @@ mod tests {
         assert_eq!(saturated.value.raw(), 7);
 
         let _ = Interval64::point(1.5).unwrap();
+    }
+
+    #[test]
+    fn decimal_status_flags_survive_mir_execution_and_nested_calls() {
+        use crate::numeric_runtime::decimal::{DecimalContext, DecimalFormat, DecimalValue};
+
+        let context = DecimalContext::decimal32();
+        let one = DecimalValue::parse("1", context).unwrap().value;
+        let three = DecimalValue::parse("3", context).unwrap().value;
+        let program = numeric_binary_program(NumericType::Decimal32, "/");
+        let report = execute_detailed(
+            &program,
+            "operar",
+            vec![
+                RuntimeValue::Numeric(NumericValue::Decimal {
+                    format: DecimalFormat::Decimal32,
+                    value: one,
+                }),
+                RuntimeValue::Numeric(NumericValue::Decimal {
+                    format: DecimalFormat::Decimal32,
+                    value: three,
+                }),
+            ],
+            ExecutionLimits::default(),
+        ).unwrap();
+        assert!(report.decimal_status.inexact);
+        assert!(report.decimal_status.rounded);
+        assert!(matches!(report.value, RuntimeValue::Numeric(NumericValue::Decimal { .. })));
     }
 
     #[test]
