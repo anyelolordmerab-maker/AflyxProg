@@ -2,8 +2,8 @@
 **Versión:** 2.0
 **Fecha de auditoría:** 2026-12-25 (S1 cerrada y validada en CI #876)
 **Rama auditada:** `work/congruence-analysis` (PR #11; HEAD final S1 validado)
-**Último SHA con CI:** `a351de9ac42d0725dc743b03888350385ebcd02f` (run #876 SUCCESS)
-**Último SHA con CI verde:** `a351de9ac42d0725dc743b03888350385ebcd02f` (run #876 SUCCESS). **S1:** cerrada en ese SHA; PR #11 apunta a `work/congruence-analysis` y queda lista para merge tras esta actualización documental y su CI.
+**SHA de código S1 validado:** `a351de9ac42d0725dc743b03888350385ebcd02f` (run #876 SUCCESS)
+**Último SHA de código S1 con CI verde:** `a351de9ac42d0725dc743b03888350385ebcd02f` (run #876 SUCCESS). **S1:** cerrada en ese SHA; PR #11 apunta a `work/congruence-analysis` y queda lista para merge tras esta actualización documental y su CI.
 **Blob del roadmap antes de esta actualización:** 132f505fe250311394c6cbab1f7a91380077d0c3
 **HEAD del candidato S1 validado:** `a351de9ac42d0725dc743b03888350385ebcd02f`
 **CI de evidencia más reciente:** [run #876 — SUCCESS](https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/51834727939) en SHA `a351de9ac42d0725dc743b03888350385ebcd02f`. Linux x86_64 y Android ARM64/Bionic pasaron todos sus gates. Esto valida el compilador/intérprete para el target Android por compilación cruzada; no afirma ejecución nativa de programas Aflyx en Termux.
@@ -1510,4 +1510,3 @@ CI #867 found one missing argument in the unary numeric-conversion path after ad
 S1 no incluye runtime ABI para AOT, codegen AOT, objeto ELF de programas Aflyx, backend propio de máquina ni ejecución nativa de programas Aflyx en Termux. S1.14–S1.17 y esos hitos pertenecen a B09/B13/B21. El CI Android valida compilación cruzada ARM64/Bionic del compilador/intérprete, no ejecución nativa del lenguaje.
 
 **Decisión:** S1 queda CERRADA en el SHA indicado. El siguiente bloque técnico es B09 (AOT), sin reabrir ni mezclar el alcance de S1.
-
