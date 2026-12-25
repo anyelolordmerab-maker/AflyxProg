@@ -943,6 +943,7 @@ pub enum ContractError {
     QuantizedConversionRequiresParameters,
     UnsafeAccumulationType,
     UnsupportedResultConversion,
+    ResultTypePolicyNotApplicable,
     OverflowPolicyNotApplicable,
     RoundingPolicyNotApplicable,
     DivisionPolicyNotApplicable,
@@ -978,6 +979,12 @@ pub struct NumericPolicy {
 
 impl NumericPolicy {
     pub fn apply(self, value_type: NumericType) -> Result<NumericContract, ContractError> {
+        if self
+            .result_type
+            .is_some_and(|result_type| result_type != value_type)
+        {
+            return Err(ContractError::ResultTypePolicyNotApplicable);
+        }
         let mut contract = NumericContract::checked(value_type);
         if let Some(overflow) = self.overflow {
             contract.overflow = overflow;
@@ -1806,5 +1813,18 @@ mod tests {
             NumericContract::checked(NumericType::QUInt8).with_quantized_output(1.0, -1),
             Err(ContractError::InvalidQuantizedOutputZeroPoint)
         );
+    }
+
+    #[test]
+    fn source_numeric_result_type_policy_must_match_inferred_operation_type() {
+        let policy = NumericPolicy {
+            result_type: Some(NumericType::F64),
+            ..NumericPolicy::default()
+        };
+        assert_eq!(
+            policy.apply(NumericType::F32),
+            Err(ContractError::ResultTypePolicyNotApplicable)
+        );
+        assert_eq!(policy.apply(NumericType::F64), Ok(NumericContract::checked(NumericType::F64)));
     }
 }
