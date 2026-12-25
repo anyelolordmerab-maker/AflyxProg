@@ -171,8 +171,9 @@ impl PartialEq for DecimalValue {
                 let normalize = |value: &Self| {
                     let mut coefficient = value.coefficient.clone();
                     let mut exponent = value.exponent;
-                    while !coefficient.is_zero() && (&coefficient % 10_u8).is_zero() {
-                        coefficient /= 10_u8;
+                    let ten = BigInt::from(10_u8);
+                    while !coefficient.is_zero() && (&coefficient % &ten).is_zero() {
+                        coefficient /= &ten;
                         exponent += 1;
                     }
                     (coefficient, exponent)
