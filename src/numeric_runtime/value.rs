@@ -1227,6 +1227,52 @@ mod tests {
     }
 
     #[test]
+    fn floor_division_and_remainder_have_distinct_source_semantics() {
+        assert_eq!(
+            NumericOperator::from_source("//"),
+            Some(NumericOperator::FloorDivide)
+        );
+        let left = NumericValue::integer(NumericType::I32, BigInt::from(-7)).unwrap();
+        let right = NumericValue::integer(NumericType::I32, BigInt::from(3)).unwrap();
+        assert_eq!(
+            left.binary(&right, NumericOperator::FloorDivide, contract(NumericType::I32)),
+            Ok(NumericValue::Integer {
+                ty: NumericType::I32,
+                value: BigInt::from(-3),
+            })
+        );
+    }
+
+    #[test]
+    fn bigint_bitwise_and_shift_operators_execute() {
+        let left = NumericValue::BigInt(BigInteger::from(0b1100_i128));
+        let right = NumericValue::BigInt(BigInteger::from(0b1010_i128));
+        assert_eq!(
+            left.binary(&right, NumericOperator::BitAnd, contract(NumericType::BigInt)),
+            Ok(NumericValue::BigInt(BigInteger::from(0b1000_i128)))
+        );
+        assert_eq!(
+            left.binary(&right, NumericOperator::BitXor, contract(NumericType::BigInt)),
+            Ok(NumericValue::BigInt(BigInteger::from(0b0110_i128)))
+        );
+        let shift = NumericValue::BigInt(BigInteger::from(2_i128));
+        assert_eq!(
+            left.binary(&shift, NumericOperator::ShiftLeft, contract(NumericType::BigInt)),
+            Ok(NumericValue::BigInt(BigInteger::from(48_i128)))
+        );
+    }
+
+    #[test]
+    fn rational_power_is_available_through_numeric_dispatch() {
+        let base = NumericValue::Rational(Rational::new(2, 3).unwrap());
+        let exponent = NumericValue::Rational(Rational::integer(-2));
+        assert_eq!(
+            base.binary(&exponent, NumericOperator::Power, contract(NumericType::Rational)),
+            Ok(NumericValue::Rational(Rational::new(9, 4).unwrap()))
+        );
+    }
+
+    #[test]
     fn integer_euclidean_remainder_is_nonnegative() {
         let left = NumericValue::integer(NumericType::I32, BigInt::from(-7)).unwrap();
         let right = NumericValue::integer(NumericType::I32, BigInt::from(3)).unwrap();
