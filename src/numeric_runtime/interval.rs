@@ -80,6 +80,44 @@ fn next_down_f32(value: f32) -> f32 {
     f32::from_bits(if value > 0.0 { bits - 1 } else { bits + 1 })
 }
 
+fn outward_lower_f64(value: f64, exact_open: bool) -> (f64, bool) {
+    if value == 0.0 || value == f64::NEG_INFINITY {
+        (value, exact_open)
+    } else {
+        let rounded = next_down_f64(value);
+        (rounded, rounded != value || exact_open)
+    }
+}
+
+fn outward_upper_f64(value: f64, exact_open: bool) -> (f64, bool) {
+    if value == 0.0 || value == f64::INFINITY {
+        (value, exact_open)
+    } else {
+        let rounded = next_up_f64(value);
+        (rounded, rounded != value || exact_open)
+    }
+}
+
+fn outward_lower_f32(value: f64, exact_open: bool) -> (f32, bool) {
+    if value == 0.0 || value == f64::NEG_INFINITY {
+        (value as f32, exact_open)
+    } else {
+        let rounded = value as f32;
+        let lower = next_down_f32(rounded);
+        (lower, lower != rounded || exact_open)
+    }
+}
+
+fn outward_upper_f32(value: f64, exact_open: bool) -> (f32, bool) {
+    if value == 0.0 || value == f64::INFINITY {
+        (value as f32, exact_open)
+    } else {
+        let rounded = value as f32;
+        let upper = next_up_f32(rounded);
+        (upper, upper != rounded || exact_open)
+    }
+}
+
 impl Interval64 {
     pub fn new(lower: f64, upper: f64) -> Result<Self, NumericRuntimeError> {
         Self::new_with_bounds(lower, upper, false, false)
@@ -218,7 +256,8 @@ impl Interval64 {
             }
         }
         if exponent % 2 == 0 && self.contains_zero() {
-            result = Self::new(0.0, result.upper)?.with_decoration(result.decoration);
+            result = Self::new_with_bounds(0.0, result.upper, false, result.upper_open)?
+                .with_decoration(result.decoration);
         }
         Ok(result)
     }
@@ -227,18 +266,23 @@ impl Interval64 {
         if self.is_empty() || rhs.is_empty() {
             return Ok(Self::empty());
         }
-        let lower = self.lower + rhs.lower;
-        let upper = self.upper + rhs.upper;
-        if lower.is_nan() || upper.is_nan() {
+        let lower_exact = self.lower + rhs.lower;
+        let upper_exact = self.upper + rhs.upper;
+        if lower_exact.is_nan() || upper_exact.is_nan() {
             return Ok(
-                Self::new(f64::NEG_INFINITY, f64::INFINITY)?.with_decoration(
-                    self.decoration
-                        .combine(rhs.decoration)
-                        .combine(Decoration::Trv),
-                ),
+                Self::new_with_bounds(f64::NEG_INFINITY, f64::INFINITY, true, true)?
+                    .with_decoration(
+                        self.decoration
+                            .combine(rhs.decoration)
+                            .combine(Decoration::Trv),
+                    ),
             );
         }
-        Ok(Self::new(next_down_f64(lower), next_up_f64(upper))?
+        let (lower, lower_open) =
+            outward_lower_f64(lower_exact, self.lower_open || rhs.lower_open);
+        let (upper, upper_open) =
+            outward_upper_f64(upper_exact, self.upper_open || rhs.upper_open);
+        Ok(Self::new_with_bounds(lower, upper, lower_open, upper_open)?
             .with_decoration(self.decoration.combine(rhs.decoration)))
     }
 
@@ -246,18 +290,23 @@ impl Interval64 {
         if self.is_empty() || rhs.is_empty() {
             return Ok(Self::empty());
         }
-        let lower = self.lower - rhs.upper;
-        let upper = self.upper - rhs.lower;
-        if lower.is_nan() || upper.is_nan() {
+        let lower_exact = self.lower - rhs.upper;
+        let upper_exact = self.upper - rhs.lower;
+        if lower_exact.is_nan() || upper_exact.is_nan() {
             return Ok(
-                Self::new(f64::NEG_INFINITY, f64::INFINITY)?.with_decoration(
-                    self.decoration
-                        .combine(rhs.decoration)
-                        .combine(Decoration::Trv),
-                ),
+                Self::new_with_bounds(f64::NEG_INFINITY, f64::INFINITY, true, true)?
+                    .with_decoration(
+                        self.decoration
+                            .combine(rhs.decoration)
+                            .combine(Decoration::Trv),
+                    ),
             );
         }
-        Ok(Self::new(next_down_f64(lower), next_up_f64(upper))?
+        let (lower, lower_open) =
+            outward_lower_f64(lower_exact, self.lower_open || rhs.upper_open);
+        let (upper, upper_open) =
+            outward_upper_f64(upper_exact, self.upper_open || rhs.lower_open);
+        Ok(Self::new_with_bounds(lower, upper, lower_open, upper_open)?
             .with_decoration(self.decoration.combine(rhs.decoration)))
     }
 
@@ -269,40 +318,62 @@ impl Interval64 {
             return Ok(Self::point(0.0)?.with_decoration(self.decoration.combine(rhs.decoration)));
         }
         let products = [
-            self.lower * rhs.lower,
-            self.lower * rhs.upper,
-            self.upper * rhs.lower,
-            self.upper * rhs.upper,
+            (self.lower * rhs.lower, self.lower_open || rhs.lower_open),
+            (self.lower * rhs.upper, self.lower_open || rhs.upper_open),
+            (self.upper * rhs.lower, self.upper_open || rhs.lower_open),
+            (self.upper * rhs.upper, self.upper_open || rhs.upper_open),
         ];
-        let mut lower = products
-            .iter()
-            .copied()
-            .filter(|value| !value.is_nan())
-            .fold(f64::INFINITY, f64::min);
-        let mut upper = products
-            .iter()
-            .copied()
-            .filter(|value| !value.is_nan())
-            .fold(f64::NEG_INFINITY, f64::max);
-        if self.contains_zero() || rhs.contains_zero() {
-            lower = lower.min(0.0);
-            upper = upper.max(0.0);
+        let mut lower = f64::INFINITY;
+        let mut upper = f64::NEG_INFINITY;
+        let mut lower_attained = false;
+        let mut upper_attained = false;
+        for (value, open) in products {
+            if value.is_nan() {
+                continue;
+            }
+            if value < lower {
+                lower = value;
+                lower_attained = !open;
+            } else if value == lower && !open {
+                lower_attained = true;
+            }
+            if value > upper {
+                upper = value;
+                upper_attained = !open;
+            } else if value == upper && !open {
+                upper_attained = true;
+            }
+        }
+        let zero_attained = self.contains_zero() || rhs.contains_zero();
+        if zero_attained {
+            if lower > 0.0 {
+                lower = 0.0;
+                lower_attained = true;
+            } else if lower == 0.0 {
+                lower_attained = true;
+            }
+            if upper < 0.0 {
+                upper = 0.0;
+                upper_attained = true;
+            } else if upper == 0.0 {
+                upper_attained = true;
+            }
         }
         if lower == f64::INFINITY && upper == f64::NEG_INFINITY {
-            lower = 0.0;
-            upper = 0.0;
+            return Err(NumericRuntimeError::InvalidInterval);
         }
-        let lower = if lower == 0.0 {
-            0.0
+        let (lower, lower_open) = if lower == 0.0 {
+            (0.0, !lower_attained)
         } else {
-            next_down_f64(lower)
+            outward_lower_f64(lower, !lower_attained)
         };
-        let upper = if upper == 0.0 {
-            0.0
+        let (upper, upper_open) = if upper == 0.0 {
+            (0.0, !upper_attained)
         } else {
-            next_up_f64(upper)
+            outward_upper_f64(upper, !upper_attained)
         };
-        Ok(Self::new(lower, upper)?.with_decoration(self.decoration.combine(rhs.decoration)))
+        Ok(Self::new_with_bounds(lower, upper, lower_open, upper_open)?
+            .with_decoration(self.decoration.combine(rhs.decoration)))
     }
 
     pub fn checked_sqrt(self) -> Result<Self, NumericRuntimeError> {
@@ -376,7 +447,9 @@ impl Interval64 {
         if rhs.contains_zero() {
             return Err(NumericRuntimeError::IntervalContainsZero);
         }
-        let reciprocal = Self::new(next_down_f64(1.0 / rhs.upper), next_up_f64(1.0 / rhs.lower))?
+        let (lower, lower_open) = outward_lower_f64(1.0 / rhs.upper, rhs.upper_open);
+        let (upper, upper_open) = outward_upper_f64(1.0 / rhs.lower, rhs.lower_open);
+        let reciprocal = Self::new_with_bounds(lower, upper, lower_open, upper_open)?
             .with_decoration(rhs.decoration);
         self.checked_mul(reciprocal)
     }
@@ -670,49 +743,48 @@ impl Interval32 {
         if self.is_empty() || rhs.is_empty() {
             return Ok(Self::empty());
         }
-        let lower = f64::from(self.lower) + f64::from(rhs.lower);
-        let upper = f64::from(self.upper) + f64::from(rhs.upper);
-        if lower.is_nan() || upper.is_nan() {
+        let lower_exact = f64::from(self.lower) + f64::from(rhs.lower);
+        let upper_exact = f64::from(self.upper) + f64::from(rhs.upper);
+        if lower_exact.is_nan() || upper_exact.is_nan() {
             return Ok(
-                Self::new(f32::NEG_INFINITY, f32::INFINITY)?.with_decoration(
-                    self.decoration
-                        .combine(rhs.decoration)
-                        .combine(Decoration::Trv),
-                ),
+                Self::new_with_bounds(f32::NEG_INFINITY, f32::INFINITY, true, true)?
+                    .with_decoration(
+                        self.decoration
+                            .combine(rhs.decoration)
+                            .combine(Decoration::Trv),
+                    ),
             );
         }
-        let lower = if lower == 0.0 {
-            0.0
-        } else {
-            next_down_f32(lower as f32)
-        };
-        let upper = if upper == 0.0 {
-            0.0
-        } else {
-            next_up_f32(upper as f32)
-        };
-        Ok(Self::new(lower, upper)?.with_decoration(self.decoration.combine(rhs.decoration)))
+        let (lower, lower_open) =
+            outward_lower_f32(lower_exact, self.lower_open || rhs.lower_open);
+        let (upper, upper_open) =
+            outward_upper_f32(upper_exact, self.upper_open || rhs.upper_open);
+        Ok(Self::new_with_bounds(lower, upper, lower_open, upper_open)?
+            .with_decoration(self.decoration.combine(rhs.decoration)))
     }
 
     pub fn checked_sub(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
         if self.is_empty() || rhs.is_empty() {
             return Ok(Self::empty());
         }
-        let lower = f64::from(self.lower) - f64::from(rhs.upper);
-        let upper = f64::from(self.upper) - f64::from(rhs.lower);
-        if lower.is_nan() || upper.is_nan() {
+        let lower_exact = f64::from(self.lower) - f64::from(rhs.upper);
+        let upper_exact = f64::from(self.upper) - f64::from(rhs.lower);
+        if lower_exact.is_nan() || upper_exact.is_nan() {
             return Ok(
-                Self::new(f32::NEG_INFINITY, f32::INFINITY)?.with_decoration(
-                    self.decoration
-                        .combine(rhs.decoration)
-                        .combine(Decoration::Trv),
-                ),
+                Self::new_with_bounds(f32::NEG_INFINITY, f32::INFINITY, true, true)?
+                    .with_decoration(
+                        self.decoration
+                            .combine(rhs.decoration)
+                            .combine(Decoration::Trv),
+                    ),
             );
         }
-        Ok(
-            Self::new(next_down_f32(lower as f32), next_up_f32(upper as f32))?
-                .with_decoration(self.decoration.combine(rhs.decoration)),
-        )
+        let (lower, lower_open) =
+            outward_lower_f32(lower_exact, self.lower_open || rhs.upper_open);
+        let (upper, upper_open) =
+            outward_upper_f32(upper_exact, self.upper_open || rhs.lower_open);
+        Ok(Self::new_with_bounds(lower, upper, lower_open, upper_open)?
+            .with_decoration(self.decoration.combine(rhs.decoration)))
     }
 
     pub fn checked_mul(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
@@ -723,40 +795,74 @@ impl Interval32 {
             return Ok(Self::point(0.0)?.with_decoration(self.decoration.combine(rhs.decoration)));
         }
         let products = [
-            f64::from(self.lower) * f64::from(rhs.lower),
-            f64::from(self.lower) * f64::from(rhs.upper),
-            f64::from(self.upper) * f64::from(rhs.lower),
-            f64::from(self.upper) * f64::from(rhs.upper),
+            (
+                f64::from(self.lower) * f64::from(rhs.lower),
+                self.lower_open || rhs.lower_open,
+            ),
+            (
+                f64::from(self.lower) * f64::from(rhs.upper),
+                self.lower_open || rhs.upper_open,
+            ),
+            (
+                f64::from(self.upper) * f64::from(rhs.lower),
+                self.upper_open || rhs.lower_open,
+            ),
+            (
+                f64::from(self.upper) * f64::from(rhs.upper),
+                self.upper_open || rhs.upper_open,
+            ),
         ];
-        let mut lower = products
-            .iter()
-            .copied()
-            .filter(|value| !value.is_nan())
-            .fold(f64::INFINITY, f64::min);
-        let mut upper = products
-            .iter()
-            .copied()
-            .filter(|value| !value.is_nan())
-            .fold(f64::NEG_INFINITY, f64::max);
-        if self.contains_zero() || rhs.contains_zero() {
-            lower = lower.min(0.0);
-            upper = upper.max(0.0);
+        let mut lower = f64::INFINITY;
+        let mut upper = f64::NEG_INFINITY;
+        let mut lower_attained = false;
+        let mut upper_attained = false;
+        for (value, open) in products {
+            if value.is_nan() {
+                continue;
+            }
+            if value < lower {
+                lower = value;
+                lower_attained = !open;
+            } else if value == lower && !open {
+                lower_attained = true;
+            }
+            if value > upper {
+                upper = value;
+                upper_attained = !open;
+            } else if value == upper && !open {
+                upper_attained = true;
+            }
+        }
+        let zero_attained = self.contains_zero() || rhs.contains_zero();
+        if zero_attained {
+            if lower > 0.0 {
+                lower = 0.0;
+                lower_attained = true;
+            } else if lower == 0.0 {
+                lower_attained = true;
+            }
+            if upper < 0.0 {
+                upper = 0.0;
+                upper_attained = true;
+            } else if upper == 0.0 {
+                upper_attained = true;
+            }
         }
         if lower == f64::INFINITY && upper == f64::NEG_INFINITY {
-            lower = 0.0;
-            upper = 0.0;
+            return Err(NumericRuntimeError::InvalidInterval);
         }
-        let lower = if lower == 0.0 {
-            0.0
+        let (lower, lower_open) = if lower == 0.0 {
+            (0.0, !lower_attained)
         } else {
-            next_down_f32(lower as f32)
+            outward_lower_f32(lower, !lower_attained)
         };
-        let upper = if upper == 0.0 {
-            0.0
+        let (upper, upper_open) = if upper == 0.0 {
+            (0.0, !upper_attained)
         } else {
-            next_up_f32(upper as f32)
+            outward_upper_f32(upper, !upper_attained)
         };
-        Ok(Self::new(lower, upper)?.with_decoration(self.decoration.combine(rhs.decoration)))
+        Ok(Self::new_with_bounds(lower, upper, lower_open, upper_open)?
+            .with_decoration(self.decoration.combine(rhs.decoration)))
     }
 
     pub fn checked_sqrt(self) -> Result<Self, NumericRuntimeError> {
@@ -828,11 +934,12 @@ impl Interval32 {
         if rhs.contains_zero() {
             return Err(NumericRuntimeError::IntervalContainsZero);
         }
-        let reciprocal = Self::new(
-            next_down_f32((1.0_f64 / f64::from(rhs.upper)) as f32),
-            next_up_f32((1.0_f64 / f64::from(rhs.lower)) as f32),
-        )?
-        .with_decoration(rhs.decoration);
+        let (lower, lower_open) =
+            outward_lower_f32(1.0_f64 / f64::from(rhs.upper), rhs.upper_open);
+        let (upper, upper_open) =
+            outward_upper_f32(1.0_f64 / f64::from(rhs.lower), rhs.lower_open);
+        let reciprocal = Self::new_with_bounds(lower, upper, lower_open, upper_open)?
+            .with_decoration(rhs.decoration);
         self.checked_mul(reciprocal)
     }
 }
