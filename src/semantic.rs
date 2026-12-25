@@ -1990,14 +1990,15 @@ fn analyze_expr_expected(
 
             match operator.as_str() {
                 "+" if left_type == Type::String && right_type == Type::String => Type::String,
-                "+" | "-" | "*" | "/" => {
+                "+" | "-" | "*" | "/" | "//" | "%" | "**" => {
                     let promoted = left_type
                         .numeric_type()
                         .zip(right_type.numeric_type())
                         .filter(|(left, right)| {
                             left.supports_arithmetic() && right.supports_arithmetic()
                         })
-                        .and_then(|(left, right)| left.promote(right).ok());
+                        .and_then(|(left, right)| left.promote(right).ok())
+                        .filter(|promoted| promoted.supports_binary_operator(operator));
                     if let Some(promoted) = promoted {
                         let result_type = Type::from_numeric_type(promoted);
                         if result_type.is_integer() {
@@ -2013,14 +2014,16 @@ fn analyze_expr_expected(
                         diagnostic(
                             diagnostics,
                             format!(
-                                "El operador '{operator}' requiere dominios compatibles y promoción numérica segura"
+                                "El operador '{operator}' no está soportado para {} y {}",
+                                left_type.name(),
+                                right_type.name()
                             ),
                             *span,
                         );
                         Type::Unknown
                     }
                 }
-                "//" | "%" | "**" | "&" | "|" | "^" | "<<" | ">>" => {
+                "&" | "|" | "^" | "<<" | ">>" => {
                     if !left_type.is_integer() || left_type != right_type {
                         diagnostic(
                             diagnostics,
