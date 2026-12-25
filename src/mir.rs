@@ -1232,6 +1232,9 @@ fn verify_operation(
                 operator.as_str(),
                 "complex"
                     | "interval"
+                    | "interval_open"
+                    | "interval_open_lower"
+                    | "interval_open_upper"
                     | "rational"
                     | "+"
                     | "-"
