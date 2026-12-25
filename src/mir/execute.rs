@@ -14,7 +14,7 @@ use super::{
 };
 use crate::numeric::{NumericContract, NumericType, OverflowMode, RoundingMode};
 use crate::numeric_runtime::{
-    BigInteger, NumericOperator, NumericRuntimeError, NumericValue, Rational,
+    BigInteger, FloatStatus, NumericOperator, NumericRuntimeError, NumericValue, Rational,
     complex::{Complex64, Complex128},
     decimal::{DecimalContext, DecimalFormat, DecimalRounding, DecimalStatus, DecimalValue},
     float::BinaryFloat,
@@ -34,6 +34,7 @@ pub enum RuntimeValue {
 pub struct ExecutionReport {
     pub value: RuntimeValue,
     pub decimal_status: DecimalStatus,
+    pub float_status: FloatStatus,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -78,6 +79,7 @@ struct Interpreter<'a> {
     remaining_steps: u64,
     limits: ExecutionLimits,
     decimal_status: DecimalStatus,
+    float_status: FloatStatus,
 }
 
 impl<'a> Interpreter<'a> {
@@ -525,6 +527,10 @@ impl<'a> Interpreter<'a> {
         self.decimal_status.subnormal |= status.subnormal;
     }
 
+    fn record_float_status(&mut self, status: FloatStatus) {
+        self.float_status.merge(status);
+    }
+
     fn eval_unary_with_status(
         &mut self,
         operand: RuntimeValue,
@@ -566,6 +572,17 @@ impl<'a> Interpreter<'a> {
         operator: &str,
         result_type: MirType,
     ) -> Result<RuntimeValue, NumericRuntimeError> {
+        if let Some(target) = result_type.numeric_type()
+            && (target.is_float() || target.is_complex())
+            && let Some(numeric_operator) = NumericOperator::from_source(operator)
+            && let (RuntimeValue::Numeric(left), RuntimeValue::Numeric(right)) = (&left, &right)
+        {
+            let contract = NumericContract::checked(target);
+            let (result, status) = left.binary_with_status(right, numeric_operator, contract)?;
+            self.record_float_status(status);
+            return Ok(RuntimeValue::Numeric(result));
+        }
+
         if let Some(target) = result_type.numeric_type()
             && matches!(target, NumericType::Decimal32 | NumericType::Decimal64)
             && let (RuntimeValue::Numeric(left), RuntimeValue::Numeric(right)) = (&left, &right)
@@ -1102,11 +1119,13 @@ pub fn execute_detailed(
         remaining_steps: limits.max_steps,
         limits,
         decimal_status: DecimalStatus::default(),
+        float_status: FloatStatus::default(),
     };
     let value = interpreter.execute_function(function, arguments, 0)?;
     Ok(ExecutionReport {
         value,
         decimal_status: interpreter.decimal_status,
+        float_status: interpreter.float_status,
     })
 }
 
@@ -1779,6 +1798,66 @@ mod tests {
         ).unwrap();
         assert!(report.decimal_status.inexact);
         assert!(report.decimal_status.rounded);
+    }
+
+    #[test]
+    fn floating_status_reports_ieee_exceptions_and_exact_subnormals() {
+        use crate::numeric_runtime::float::FloatFormat;
+
+        let divide = |left: f64, right: f64| {
+            NumericValue::Float(BinaryFloat::from_f64(left, FloatFormat::F64))
+                .binary_with_status(
+                    &NumericValue::Float(BinaryFloat::from_f64(right, FloatFormat::F64)),
+                    NumericOperator::Divide,
+                    NumericContract::checked(NumericType::F64),
+                )
+                .unwrap()
+        };
+        let (_, inexact) = divide(1.0, 3.0);
+        assert!(inexact.inexact && inexact.rounded);
+
+        let (_, division_by_zero) = divide(1.0, 0.0);
+        assert!(division_by_zero.division_by_zero);
+
+        let (_, invalid) = divide(0.0, 0.0);
+        assert!(invalid.invalid);
+
+        let (overflow_value, overflow) = NumericValue::Float(BinaryFloat::from_f64(
+            f64::from(f32::MAX),
+            FloatFormat::F32,
+        )).binary_with_status(
+            &NumericValue::Float(BinaryFloat::from_f64(2.0, FloatFormat::F32)),
+            NumericOperator::Multiply,
+            NumericContract::checked(NumericType::F32),
+        ).unwrap();
+        assert!(overflow.overflow);
+        assert!(matches!(overflow_value, NumericValue::Float(value) if value.to_f64().is_infinite()));
+
+        let min_subnormal = f64::from(f32::from_bits(1));
+        let (_, underflow) = NumericValue::Float(BinaryFloat::from_f64(
+            min_subnormal,
+            FloatFormat::F32,
+        )).binary_with_status(
+            &NumericValue::Float(BinaryFloat::from_f64(0.5, FloatFormat::F32)),
+            NumericOperator::Multiply,
+            NumericContract::checked(NumericType::F32),
+        ).unwrap();
+        assert!(underflow.underflow && underflow.inexact);
+
+        let (_, exact_subnormal) = NumericValue::Float(BinaryFloat::from_f64(
+            min_subnormal,
+            FloatFormat::F32,
+        )).binary_with_status(
+            &NumericValue::Float(BinaryFloat::from_f64(1.0, FloatFormat::F32)),
+            NumericOperator::Multiply,
+            {
+                let mut contract = NumericContract::checked(NumericType::F32);
+                contract.trap_fp_exceptions = true;
+                contract
+            },
+        ).unwrap();
+        assert!(exact_subnormal.subnormal);
+        assert!(!exact_subnormal.any());
     }
 
     #[test]
