@@ -51,3 +51,13 @@ Esto no significa que Aflyx ya entrene modelos, ejecute tensores, genere kernels
 
 - [Estado de implementación](IMPLEMENTATION_STATUS.md) — capacidades conectadas, experimentales y pendientes.
 - [ADR-001: modelo numérico](docs/adr/ADR-001-numeric-model.md) — dominios, promociones, conversiones y contratos.
+
+### Benchmarks numéricos
+
+El harness reproducible compara enteros fijos, BigInt, racionales, F64, Decimal64, Interval64 y QInt8 sin dependencias externas:
+
+```sh
+cargo bench --bench numeric_runtime
+```
+
+Los resultados dependen del dispositivo, compilador y perfil release; deben guardarse junto con la versión de Rust, SHA y arquitectura. No se usan como umbrales de CI hasta disponer de una línea base por plataforma.
