@@ -1571,15 +1571,24 @@ fn encode_function(
                 else_arguments,
                 ..
             } if then_arguments.is_empty() && else_arguments.is_empty() => {
-                let (branch_allocation, loads, _) = remap_spilled_values(
-                    &function.name,
-                    &[*condition],
-                    None,
-                    allocation,
-                    frame,
-                    architecture,
-                )?;
-                emit_spill_loads(&function.name, &mut bytes, &loads, architecture)?;
+                let branch_allocation = if matches!(
+                    allocation.locations.get(condition),
+                    Some(Location::Spill { .. })
+                ) {
+                    let (remapped, loads, _) = remap_spilled_values(
+                        &function.name,
+                        &[*condition],
+                        None,
+                        allocation,
+                        frame,
+                        architecture,
+                    )?;
+                    emit_spill_loads(&function.name, &mut bytes, &loads, architecture)?;
+                    Some(remapped)
+                } else {
+                    None
+                };
+                let branch_allocation = branch_allocation.as_ref().unwrap_or(allocation);
                 match architecture {
                     Architecture::X86_64 => emit_x86_branch(
                         &function.name,
@@ -1587,12 +1596,12 @@ fn encode_function(
                         *condition,
                         *then_target,
                         *else_target,
-                        &branch_allocation,
+                        branch_allocation,
                         &mut patches,
                     )?,
                     Architecture::Aarch64 => {
                         let condition_name =
-                            value_register(&function.name, &branch_allocation, *condition)?;
+                            value_register(&function.name, branch_allocation, *condition)?;
                         let condition_register =
                             register_index(Architecture::Aarch64, condition_name).ok_or(
                                 EncodingError::InvalidRegister {
@@ -1619,17 +1628,26 @@ fn encode_function(
             }
             SelectedTerminator::Return { value, .. } => {
                 if let Some(value) = value {
-                    let (return_allocation, loads, _) = remap_spilled_values(
-                        &function.name,
-                        &[*value],
-                        None,
-                        allocation,
-                        frame,
-                        architecture,
-                    )?;
-                    emit_spill_loads(&function.name, &mut bytes, &loads, architecture)?;
+                    let return_allocation = if matches!(
+                        allocation.locations.get(value),
+                        Some(Location::Spill { .. })
+                    ) {
+                        let (remapped, loads, _) = remap_spilled_values(
+                            &function.name,
+                            &[*value],
+                            None,
+                            allocation,
+                            frame,
+                            architecture,
+                        )?;
+                        emit_spill_loads(&function.name, &mut bytes, &loads, architecture)?;
+                        Some(remapped)
+                    } else {
+                        None
+                    };
+                    let return_allocation = return_allocation.as_ref().unwrap_or(allocation);
                     let source_name =
-                        value_register(&function.name, &return_allocation, *value)?;
+                        value_register(&function.name, return_allocation, *value)?;
                     let source = register_index(architecture, source_name).ok_or(
                         EncodingError::InvalidRegister {
                             function: function.name.clone(),
@@ -2237,13 +2255,43 @@ mod tests {
     }
 
     #[test]
-    fn encoder_rejects_spills_and_non_leaf_functions() {
-        let (selected, mut allocated) = function(Architecture::X86_64, OverflowMode::Wrapping);
-        allocated.functions[0].spill_slots = 1;
-        assert!(matches!(
-            encode_leaf_program(&selected, &allocated, &TargetSpec::linux_x86_64()),
-            Err(EncodingError::UnsupportedFunctionShape { .. })
-        ));
+    fn encoder_emits_spill_stores_and_reloads_on_both_targets() {
+        for architecture in [Architecture::X86_64, Architecture::Aarch64] {
+            let (selected, mut allocated) = function(architecture, OverflowMode::Wrapping);
+            let allocation = &mut allocated.functions[0];
+            allocation.locations.insert(LirValueId(0), Location::Spill { slot: 0 });
+            allocation.locations.insert(LirValueId(1), Location::Spill { slot: 1 });
+            allocation.locations.insert(LirValueId(2), Location::Spill { slot: 2 });
+            allocation.spill_slots = 3;
+
+            let target = match architecture {
+                Architecture::X86_64 => TargetSpec::linux_x86_64(),
+                Architecture::Aarch64 => {
+                    TargetSpec::android_aarch64(28).expect("Android target")
+                }
+            };
+            let encoded = encode_leaf_program(&selected, &allocated, &target)
+                .expect("spilled leaf function must encode");
+            let bytes = &encoded.functions[0].bytes;
+            assert!(bytes.len() > 64, "spill frame and transfers must be emitted");
+
+            match architecture {
+                Architecture::X86_64 => {
+                    assert!(bytes.windows(2).any(|window| window == [0x4C, 0x8B]));
+                    assert!(bytes.windows(2).any(|window| window == [0x4C, 0x89]));
+                }
+                Architecture::Aarch64 => {
+                    let words = bytes
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .map(|chunk| u32::from_le_bytes(*chunk))
+                        .collect::<Vec<_>>();
+                    assert!(words.iter().any(|word| word & 0xFFC0_0000 == 0xF840_0000));
+                    assert!(words.iter().any(|word| word & 0xFFC0_0000 == 0xF800_0000));
+                }
+            }
+        }
     }
 
     #[test]
