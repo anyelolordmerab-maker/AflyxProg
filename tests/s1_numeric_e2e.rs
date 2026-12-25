@@ -63,6 +63,10 @@ fn s1_numeric_domains_execute_from_source_through_mir() {
         "    retornar abs(Complejo128(3.0, 4.0))\n",
         "funcion seno_real() -> Real64:\n",
         "    retornar sin(Real64(0.0))\n",
+        "funcion suma_cuantizada_exacta() -> CuantizadoInt8:\n",
+        "    let grande = CuantizadoInt8(5, 1.0, 0)\n",
+        "    let pequeno = CuantizadoInt8(1, 1.0e-30, 0)\n",
+        "    retornar grande + pequeno\n",
         "principal:\n",
         "    let listo = 1\n",
     ));
@@ -134,6 +138,12 @@ fn s1_numeric_domains_execute_from_source_through_mir() {
         sine.value,
         RuntimeValue::Numeric(NumericValue::Float(value))
             if value.to_f64().abs() < 1e-12
+    ));
+
+    let quantized_sum = run(&program, "suma_cuantizada_exacta");
+    assert!(matches!(
+        quantized_sum.value,
+        RuntimeValue::Numeric(NumericValue::Quantized(value)) if value.raw() == 3
     ));
 
 #[test]
