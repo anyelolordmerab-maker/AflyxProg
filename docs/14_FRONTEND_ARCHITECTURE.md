@@ -121,7 +121,7 @@ El compilador ya tiene `Span` byte-based y `Diagnostic { message, span }`, y `ma
 
 **Brechas**
 - `src/types.rs` ahora define el tipo canónico compartido; `hir::HirType` es un re-export y `semantic.rs` consume el mismo tipo. La duplicación de enums quedó eliminada en esta rama.
-- El resolver `symbols.rs` produce `SymbolId`, y HIR lo consume. `semantic.rs` ya publica `SemanticModel` con firmas y tipos de declaraciones indexados por SymbolId, pero sus scopes internos aún usan `HashMap<String, Binding>` y funciones por nombre. Falta migrar cada lookup y publicar tipos por expresión/HIR ID.
+- El resolver `symbols.rs` produce `SymbolId`; `semantic.rs` publica firmas y tipos de declaraciones por identidad, y `hir::lower_program_with_semantic_model` verifica que HIR no diverja. Los scopes internos del checker aún usan `HashMap<String, Binding>` y funciones por nombre; falta migrar cada lookup y publicar tipos por expresión/HIR ID.
 - `Unknown` es útil para recuperación, pero debe distinguirse de error, inferencia pendiente y tipo dinámico. Nunca debe atravesar una frontera validada como si fuera un tipo normal.
 - La resolución actual no equivale a un sistema completo de módulos, imports, visibilidad, namespaces, reexports, interfaces o ciclos de dependencia.
 - Faltan tipos algebraicos/compuestos, genéricos, traits/interfaces, funciones como valores, closures, referencias, lifetimes, coerciones, overload resolution y un algoritmo de inferencia especificado.
