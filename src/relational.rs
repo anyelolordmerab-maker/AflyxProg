@@ -400,7 +400,6 @@ mod tests {
     }
 }
 
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RelationalAnalysis {
     pub name: String,
@@ -498,8 +497,9 @@ fn difference_form(
             operator,
             right,
             ..
-        } if operator == "-" => difference_form(left, resolution)?
-            .add(difference_form(right, resolution)?.negate()?),
+        } if operator == "-" => {
+            difference_form(left, resolution)?.add(difference_form(right, resolution)?.negate()?)
+        }
         _ => None,
     }
 }
@@ -567,12 +567,8 @@ fn entails_operator(
         "<=" => entails_form(state, forward, false),
         ">" => entails_form(state, reverse, true),
         ">=" => entails_form(state, reverse, false),
-        "==" => {
-            entails_form(state, forward, false) && entails_form(state, reverse, false)
-        }
-        "!=" => {
-            entails_form(state, forward, true) || entails_form(state, reverse, true)
-        }
+        "==" => entails_form(state, forward, false) && entails_form(state, reverse, false),
+        "!=" => entails_form(state, forward, true) || entails_form(state, reverse, true),
         _ => false,
     }
 }
@@ -593,9 +589,7 @@ pub fn prove_condition(
         Expr::Bool(value, _) => Some(*value),
         Expr::Unary {
             operator, operand, ..
-        } if operator == "!" => {
-            prove_condition(operand, resolution, state).map(|value| !value)
-        }
+        } if operator == "!" => prove_condition(operand, resolution, state).map(|value| !value),
         Expr::Binary {
             left,
             operator,
@@ -985,12 +979,11 @@ pub fn analyze_program(
         .collect()
 }
 
-
 #[cfg(test)]
 mod analysis_tests {
     use super::*;
-    use crate::parser::Expr;
     use crate::cfg::Terminator;
+    use crate::parser::Expr;
     use crate::program::parse_program;
     use crate::symbols::resolve;
 
@@ -1043,9 +1036,9 @@ mod analysis_tests {
     fn nested_contradictory_order_branch_is_unreachable() {
         let (cfg, analysis) = analyze(
             "modulo prueba\n\
-             funcion ordenar(x: Entero64, y: Entero64) -> Entero64:\n\
-             \x20   si x < y:\n\
-             \x20       si x >= y:\n\
+             funcion ordenar(x: Entero64, limite: Entero64) -> Entero64:\n\
+             \x20   si x < limite:\n\
+             \x20       si x >= limite:\n\
              \x20           retornar 1\n\
              \x20       retornar 2\n\
              \x20   retornar 3\n\
