@@ -763,7 +763,10 @@ mod tests {
             .find(|function| function.name == "elegir")
             .expect("function must be lowered");
         assert!(
-            function.blocks.iter().any(|block| !block.parameters.is_empty()),
+            function
+                .blocks
+                .iter()
+                .any(|block| block.parameters.len() >= 2),
             "branch merge must carry SSA block parameters"
         );
         assert!(program.verify().is_ok());
