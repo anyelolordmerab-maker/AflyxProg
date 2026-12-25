@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::parser::Expr;
 use crate::program::{Block, Function, Item, Program, Statement};
+use crate::symbols::{Resolution, SymbolId};
 use crate::types::Type;
 use crate::{Diagnostic, Span};
 
@@ -20,6 +21,40 @@ impl Flow {
 
     fn union(self, other: Self) -> Self {
         Self(self.0 | other.0)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FunctionSignature {
+    pub parameters: Vec<Type>,
+    pub return_type: Option<Type>,
+}
+
+#[derive(Debug, Clone)]
+pub struct SemanticModel {
+    pub resolution: Resolution,
+    pub symbol_types: HashMap<SymbolId, Type>,
+    pub function_signatures: HashMap<SymbolId, FunctionSignature>,
+}
+
+impl SemanticModel {
+    pub fn type_of_symbol(&self, symbol: SymbolId) -> Option<Type> {
+        self.symbol_types.get(&symbol).copied()
+    }
+
+    pub fn function_signature(&self, symbol: SymbolId) -> Option<&FunctionSignature> {
+        self.function_signatures.get(&symbol)
+    }
+}
+
+fn record_symbol_type(
+    resolution: &Resolution,
+    symbol_types: &mut HashMap<SymbolId, Type>,
+    declaration_span: Span,
+    ty: Type,
+) {
+    if let Some(symbol) = resolution.declaration_at(declaration_span.start) {
+        symbol_types.insert(symbol, ty);
     }
 }
 
@@ -390,9 +425,19 @@ pub fn analyze(program: &Program) -> Vec<Diagnostic> {
 /// Run semantic, effect and initialization checks with a shared name resolution.
 pub fn analyze_with_resolution(
     program: &Program,
-    resolution: &crate::symbols::Resolution,
+    resolution: &Resolution,
 ) -> Vec<Diagnostic> {
+    analyze_with_results(program, resolution).1
+}
+
+/// Analyze a program and publish type metadata keyed by the resolver's stable SymbolIds.
+pub fn analyze_with_results(
+    program: &Program,
+    resolution: &Resolution,
+) -> (SemanticModel, Vec<Diagnostic>) {
     let mut diagnostics = Vec::new();
+    let mut symbol_types = HashMap::new();
+    let mut function_signatures = HashMap::new();
     let mut functions = HashMap::<String, FunctionInfo>::new();
     let mut principal_seen = false;
 
@@ -453,12 +498,39 @@ pub fn analyze_with_resolution(
     diagnostics.extend(infer_unannotated_return_types(program, &mut functions));
 
     for item in &program.items {
+        if let Item::Function(function) = item
+            && let Some(symbol) = resolution.declaration_at(function.span.start)
+            && let Some(info) = functions.get(&function.name)
+        {
+            function_signatures.insert(
+                symbol,
+                FunctionSignature {
+                    parameters: info.parameters.clone(),
+                    return_type: info.return_type,
+                },
+            );
+        }
+    }
+
+    for item in &program.items {
         match item {
             Item::Function(function) => {
-                analyze_function(function, &functions, &mut diagnostics);
+                analyze_function(
+                    function,
+                    &functions,
+                    resolution,
+                    &mut symbol_types,
+                    &mut diagnostics,
+                );
             }
             Item::Principal(block) => {
-                analyze_block(block, &functions, &mut diagnostics);
+                analyze_block(
+                    block,
+                    &functions,
+                    resolution,
+                    &mut symbol_types,
+                    &mut diagnostics,
+                );
             }
         }
     }
@@ -494,12 +566,21 @@ pub fn analyze_with_resolution(
             diagnostics.push(diagnostic);
         }
     }
-    diagnostics
+    (
+        SemanticModel {
+            resolution: resolution.clone(),
+            symbol_types,
+            function_signatures,
+        },
+        diagnostics,
+    )
 }
 
 fn analyze_function(
     function: &Function,
     functions: &HashMap<String, FunctionInfo>,
+    resolution: &Resolution,
+    symbol_types: &mut HashMap<SymbolId, Type>,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     let mut scope = HashMap::new();
@@ -514,6 +595,7 @@ fn analyze_function(
             );
         } else {
             scope.insert(parameter.name.clone(), Binding { ty, mutable: false });
+            record_symbol_type(resolution, symbol_types, parameter.span, ty);
         }
     }
 
@@ -568,6 +650,8 @@ fn analyze_function(
         true,
         0,
         declared_here,
+        resolution,
+        symbol_types,
         diagnostics,
     );
 
@@ -589,6 +673,8 @@ fn analyze_function(
 fn analyze_block(
     block: &Block,
     functions: &HashMap<String, FunctionInfo>,
+    resolution: &Resolution,
+    symbol_types: &mut HashMap<SymbolId, Type>,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     let mut scope = HashMap::new();
@@ -600,6 +686,8 @@ fn analyze_block(
         false,
         0,
         HashSet::new(),
+        resolution,
+        symbol_types,
         diagnostics,
     );
 }
@@ -626,6 +714,8 @@ fn analyze_statements(
     allow_return: bool,
     loop_depth: usize,
     mut declared_here: HashSet<String>,
+    resolution: &Resolution,
+    symbol_types: &mut HashMap<SymbolId, Type>,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Flow {
     let mut outcomes = Flow(0);
@@ -684,6 +774,7 @@ fn analyze_statements(
                             mutable: *mutable,
                         },
                     );
+                    record_symbol_type(resolution, symbol_types, *span, ty);
                 }
                 Flow::FALLS
             }
@@ -697,6 +788,7 @@ fn analyze_statements(
                     diagnostic(diagnostics, format!("Variable duplicada '{name}'"), *span);
                 } else {
                     active_scope.insert(name.clone(), Binding { ty, mutable: true });
+                    record_symbol_type(resolution, symbol_types, *span, ty);
                 }
                 Flow::FALLS
             }
@@ -840,6 +932,8 @@ fn analyze_statements(
                         allow_return,
                         loop_depth,
                         HashSet::new(),
+                        resolution,
+                        symbol_types,
                         diagnostics,
                     );
 
@@ -896,6 +990,8 @@ fn analyze_statements(
                     allow_return,
                     loop_depth + 1,
                     HashSet::new(),
+                    resolution,
+                    symbol_types,
                     diagnostics,
                 );
 
@@ -1242,6 +1338,56 @@ fn eval_constant(expr: &Expr) -> Option<ConstValue> {
 }
 
 #[allow(clippy::items_after_test_module)]
+#[cfg(test)]
+mod semantic_model_tests {
+    use super::{Type, analyze_with_results};
+    use crate::program::{Item, Statement};
+    use crate::symbols::resolve;
+
+    #[test]
+    fn semantic_model_publishes_types_by_resolved_symbol_id() {
+        let source = "funcion doble(x: Entero64) -> Entero64:\n    let y = x * 2\n    retornar y\n\nprincipal:\n    let z = doble(3)\n";
+        let (program, parse_diagnostics) = crate::program::parse_program(source);
+        assert!(parse_diagnostics.is_empty(), "{parse_diagnostics:#?}");
+
+        let resolution = resolve(&program);
+        let (model, diagnostics) = analyze_with_results(&program, &resolution);
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+
+        let Item::Function(function) = &program.items[0] else {
+            panic!("expected function declaration");
+        };
+        let function_id = resolution
+            .declaration_at(function.span.start)
+            .expect("function SymbolId");
+        let signature = model
+            .function_signature(function_id)
+            .expect("function signature");
+        let integer = Type::Integer {
+            bits: 64,
+            signed: true,
+        };
+        assert_eq!(signature.parameters, vec![integer]);
+        assert_eq!(signature.return_type, Some(integer));
+
+        let parameter_id = resolution
+            .declaration_at(function.parameters[0].span.start)
+            .expect("parameter SymbolId");
+        assert_eq!(model.type_of_symbol(parameter_id), Some(integer));
+
+        let Statement::Let {
+            span: local_span, ..
+        } = function.body.statements[0]
+        else {
+            panic!("expected local declaration");
+        };
+        let local_id = resolution
+            .declaration_at(local_span.start)
+            .expect("local SymbolId");
+        assert_eq!(model.type_of_symbol(local_id), Some(integer));
+    }
+}
+
 #[cfg(test)]
 mod constant_evaluation_tests {
     use super::{ConstValue, eval_constant};
