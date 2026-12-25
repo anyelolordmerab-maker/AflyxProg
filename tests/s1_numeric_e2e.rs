@@ -3,10 +3,10 @@ use aflyx::mir::execute::{execute_detailed, ExecutionLimits, RuntimeValue};
 use aflyx::mir::{self, MirProgram};
 use aflyx::numeric::NumericType;
 use aflyx::numeric_runtime::{
-    BigInteger, NumericValue, Rational,
+    NumericValue, Rational,
     complex::Complex128,
     interval::Interval64,
-    quantized::{Quantized, QuantizedDType},
+    quantized::QuantizedDType,
 };
 use aflyx::program::parse_program;
 use aflyx::symbols;
@@ -101,8 +101,4 @@ fn s1_numeric_domains_execute_from_source_through_mir() {
             if value.dtype() == QuantizedDType::QInt8 && value.raw() == 12
     ));
 
-    let _ = (
-        BigInteger::from(1_i128),
-        Quantized::new(QuantizedDType::QInt8, 1, 0.5, 0).unwrap(),
-    );
 }
