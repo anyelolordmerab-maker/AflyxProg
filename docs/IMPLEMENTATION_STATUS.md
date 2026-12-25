@@ -389,7 +389,7 @@ Este bloque completa y conecta capacidades que ya existían parcialmente; no int
 
 ## Bloque 1.8 — Dominio abstracto de congruencias
 
-**Estado: implementado en la rama `work/congruence-analysis`; pendiente de CI del SHA de esta rama. No está integrado todavía en el análisis del CFG.**
+**Estado: implementado y validado en GitHub Actions #368 sobre el SHA exacto `8f0a9bc8a8b43b0d97e8eefc1b401bd8f33e6ede`.**
 
 - Añade `src/congruence.rs`, un dominio abstracto de congruencias enteras (x \equiv r \pmod m).
 - `m = 0` representa una constante exacta y `m = 1` representa TOP.
@@ -398,4 +398,6 @@ Este bloque completa y conecta capacidades que ya existían parcialmente; no int
 - Las pruebas comprueban inclusión de resultados concretos en resultados abstractos para muestras finitas, join y casos límite.
 - Este dominio permite expresar propiedades de paridad y divisibilidad que los intervalos no representan.
 
-**Límite:** es un dominio independiente con tests unitarios; aún no forma un producto reducido con intervalos, no refina ramas del CFG y no demuestra contratos. No se afirma integración en `aflyx check` hasta completar esa conexión y validarla.
+**Validación #368:** 254 pruebas Rust superadas; formato, Clippy con `-D warnings`, build release, smoke CLI, artefacto Linux, `git diff --check` y compilación cruzada Android ARM64/Bionic correctos. La validación Android es cross-check, no ejecución nativa en Termux.
+
+**Límite:** es un dominio independiente con tests unitarios; aún no forma un producto reducido con intervalos, no refina ramas del CFG y no demuestra contratos. No está integrado en `aflyx check`.
