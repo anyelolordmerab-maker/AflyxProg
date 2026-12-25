@@ -1164,7 +1164,7 @@ fn eval_constant(expr: &Expr) -> Option<ConstValue> {
                     let shifted = a.checked_shl(shift)?;
                     (shifted >> shift == a).then_some(ConstValue::Int(shifted))
                 }),
-                (ConstValue::Int(a), ">>", ConstValue::Int(b)) => u32::try_from(b).ok().filter(|shift| *shift < 128).map(|shift| ConstValue::Int(a >> shift))
+                (ConstValue::Int(a), ">>", ConstValue::Int(b)) => u32::try_from(b).ok().filter(|shift| *shift < 128).map(|shift| ConstValue::Int(a >> shift)),
                 (ConstValue::Int(a), "%", ConstValue::Int(b)) => {
                     a.checked_rem(b).map(ConstValue::Int)
                 }
@@ -1187,7 +1187,7 @@ fn eval_constant(expr: &Expr) -> Option<ConstValue> {
                     let shifted = a.checked_shl(shift)?;
                     (shifted >> shift == a).then_some(ConstValue::UInt(shifted))
                 }),
-                (ConstValue::UInt(a), ">>", ConstValue::UInt(b)) => u32::try_from(b).ok().filter(|shift| *shift < 128).map(|shift| ConstValue::UInt(a >> shift))
+                (ConstValue::UInt(a), ">>", ConstValue::UInt(b)) => u32::try_from(b).ok().filter(|shift| *shift < 128).map(|shift| ConstValue::UInt(a >> shift)),
                 (ConstValue::UInt(a), "%", ConstValue::UInt(b)) => {
                     a.checked_rem(b).map(ConstValue::UInt)
                 }
@@ -1197,7 +1197,7 @@ fn eval_constant(expr: &Expr) -> Option<ConstValue> {
                     eval_unsigned_arithmetic(a as u128, op, b)
                 }
                 (ConstValue::UInt(a), op, ConstValue::Int(b))
-                    if b >= 0 && matches!(op, "+" | "-" | "*" | "/" | "%") =>
+                    if b >= 0 && matches!(op, "+" | "-" | "*" | "/" | "//" | "%" | "**" | "&" | "|" | "^" | "<<" | ">>") =>
                 {
                     eval_unsigned_arithmetic(a, op, b as u128)
                 }
