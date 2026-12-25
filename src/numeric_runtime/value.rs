@@ -1861,6 +1861,29 @@ mod tests {
     }
 
     #[test]
+    fn promoted_float_accumulators_execute_at_the_declared_precision() {
+        let left = NumericValue::Float(BinaryFloat::from_f64(
+            16_777_216.0,
+            super::super::float::FloatFormat::F32,
+        ));
+        let right = NumericValue::Float(BinaryFloat::from_f64(
+            1.0,
+            super::super::float::FloatFormat::F32,
+        ));
+        let mut contract = contract(NumericType::F32);
+        contract.accumulation_type = NumericType::F64;
+        contract.result_type = NumericType::F64;
+        let result = left
+            .binary(&right, NumericOperator::Add, contract)
+            .unwrap();
+        let NumericValue::Float(result) = result else {
+            panic!("expected float result");
+        };
+        assert_eq!(result.format(), super::super::float::FloatFormat::F64);
+        assert_eq!(result.to_f64(), 16_777_217.0);
+    }
+
+    #[test]
     fn floating_remainder_floor_and_euclidean_remainder_are_distinct() {
         let left = NumericValue::Float(BinaryFloat::from_f64(
             -7.5,
