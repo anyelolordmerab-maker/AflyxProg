@@ -1013,6 +1013,28 @@ fn numeric_transcendental(
             };
             Ok(NumericValue::Complex64(result))
         }
+        NumericValue::Interval32(value) => {
+            let result = match operator {
+                "sqrt" => value.checked_sqrt()?,
+                "exp" => value.checked_exp()?,
+                "ln" => value.checked_ln()?,
+                "sin" => value.checked_sin()?,
+                "cos" => value.checked_cos()?,
+                _ => return Err(NumericRuntimeError::UnsupportedOperation),
+            };
+            Ok(NumericValue::Interval32(result))
+        }
+        NumericValue::Interval64(value) => {
+            let result = match operator {
+                "sqrt" => value.checked_sqrt()?,
+                "exp" => value.checked_exp()?,
+                "ln" => value.checked_ln()?,
+                "sin" => value.checked_sin()?,
+                "cos" => value.checked_cos()?,
+                _ => return Err(NumericRuntimeError::UnsupportedOperation),
+            };
+            Ok(NumericValue::Interval64(result))
+        }
         NumericValue::Complex128(value) => {
             let result = match operator {
                 "conjugado" | "conj" => value.conjugate(),
@@ -1937,6 +1959,34 @@ mod tests {
         assert_eq!(saturated.value.raw(), 7);
 
         let _ = Interval64::point(1.5).unwrap();
+    }
+
+    #[test]
+    fn interval_elementary_operations_execute_through_mir_unary_dispatch() {
+        let interval = RuntimeValue::Numeric(NumericValue::Interval64(
+            Interval64::new(1.0, 4.0).unwrap(),
+        ));
+        let sqrt = eval_unary(
+            interval.clone(),
+            "sqrt",
+            MirType::Numeric(NumericType::Interval64),
+        ).unwrap();
+        assert!(matches!(
+            sqrt,
+            RuntimeValue::Numeric(NumericValue::Interval64(value))
+                if value.contains(1.0) && value.contains(2.0)
+        ));
+
+        let sine = eval_unary(
+            interval,
+            "sin",
+            MirType::Numeric(NumericType::Interval64),
+        ).unwrap();
+        assert!(matches!(
+            sine,
+            RuntimeValue::Numeric(NumericValue::Interval64(value))
+                if value.lower() <= -1.0 && value.upper() >= 1.0
+        ));
     }
 
     #[test]
