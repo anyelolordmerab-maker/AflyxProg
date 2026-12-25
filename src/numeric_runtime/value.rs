@@ -941,6 +941,35 @@ fn enforce_error_bounds(
         NumericOperator::Subtract => left.checked_sub(&right),
         NumericOperator::Multiply => left.checked_mul(&right),
         NumericOperator::Divide => left.checked_div(&right)?,
+        NumericOperator::FloorDivide => {
+            Rational::integer(left.checked_div(&right)?.floor())
+        }
+        NumericOperator::Remainder | NumericOperator::EuclideanRemainder => {
+            if !left.is_integer() || !right.is_integer() || right.is_zero() {
+                return Err(NumericRuntimeError::UnsupportedOperation);
+            }
+            if operator == NumericOperator::EuclideanRemainder
+                || contract.division == crate::numeric::DivisionMode::Euclidean
+            {
+                Rational::integer(
+                    left.numerator()
+                        .mod_floor(&right.numerator().abs()),
+                )
+            } else {
+                let quotient = left.checked_div(&right)?.trunc();
+                left.checked_sub(&right.checked_mul(&Rational::integer(quotient)))
+            }
+        }
+        NumericOperator::Power => {
+            if !right.is_integer() {
+                return Err(NumericRuntimeError::UnsupportedOperation);
+            }
+            let exponent = right
+                .numerator()
+                .to_i32()
+                .ok_or(NumericRuntimeError::InvalidPrecision)?;
+            left.checked_pow(exponent)?
+        }
         _ => return Err(NumericRuntimeError::UnsupportedOperation),
     };
     let actual = actual.exact_real_rational()?;
