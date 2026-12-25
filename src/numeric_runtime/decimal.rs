@@ -228,6 +228,12 @@ impl DecimalValue {
         }
     }
 
+    pub fn negated(&self) -> Self {
+        let mut value = self.clone();
+        value.negative = !value.negative;
+        value
+    }
+
     pub fn is_finite(&self) -> bool {
         self.special == DecimalSpecial::Finite
     }
