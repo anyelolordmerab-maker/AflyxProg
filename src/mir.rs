@@ -8,6 +8,8 @@ pub mod lower;
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
+use crate::Span;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ValueId(pub u32);
 
@@ -41,6 +43,49 @@ pub struct MirSignature {
     pub result: MirType,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MirContractKind {
+    Precondition,
+    Postcondition,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MirContract {
+    pub kind: MirContractKind,
+    pub clause_index: usize,
+    pub expression: MirContractExpr,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MirContractExpr {
+    pub ty: MirType,
+    pub kind: MirContractExprKind,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MirContractExprKind {
+    Integer(i128),
+    Natural(u128),
+    Boolean(bool),
+    Text(String),
+    Parameter(usize),
+    Result,
+    Unary {
+        operator: String,
+        operand: Box<MirContractExpr>,
+    },
+    Binary {
+        left: Box<MirContractExpr>,
+        operator: String,
+        right: Box<MirContractExpr>,
+    },
+    Call {
+        function: String,
+        arguments: Vec<MirContractExpr>,
+    },
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MirProgram {
     pub functions: Vec<MirFunction>,
@@ -52,6 +97,8 @@ pub struct MirFunction {
     pub signature: MirSignature,
     pub entry: BlockId,
     pub blocks: Vec<MirBlock>,
+    /// Typed contract expressions, lowered independently from executable SSA.
+    pub contracts: Vec<MirContract>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -339,6 +386,151 @@ fn verify_function(
                 }
             }
             MirTerminator::Return(_) | MirTerminator::Unreachable => {}
+        }
+    }
+
+    for contract in &f.contracts {
+        if contract.expression.ty != MirType::Bool {
+            errors.push(error(
+                f,
+                None,
+                None,
+                format!(
+                    "la cláusula de contrato {} no tiene tipo Booleano ({}..{})",
+                    contract.clause_index + 1,
+                    contract.expression.span.start,
+                    contract.expression.span.end
+                ),
+            ));
+        }
+        verify_contract_expression(
+            f,
+            contract.kind,
+            &contract.expression,
+            signatures,
+            errors,
+        );
+    }
+}
+
+fn verify_contract_expression(
+    function: &MirFunction,
+    contract_kind: MirContractKind,
+    expression: &MirContractExpr,
+    signatures: &HashMap<&str, &MirSignature>,
+    errors: &mut Vec<MirValidationError>,
+) {
+    let report = |errors: &mut Vec<MirValidationError>, message: String| {
+        errors.push(error(
+            function,
+            None,
+            None,
+            format!(
+                "{} ({}..{})",
+                message, expression.span.start, expression.span.end
+            ),
+        ));
+    };
+
+    if !expression.ty.valid() {
+        report(errors, "tipo inválido en expresión de contrato".into());
+        return;
+    }
+
+    match &expression.kind {
+        MirContractExprKind::Integer(_) => {
+            if !matches!(expression.ty, MirType::Integer { signed: true, .. }) {
+                report(errors, "literal entero con tipo MIR incompatible".into());
+            }
+        }
+        MirContractExprKind::Natural(_) => {
+            if !matches!(expression.ty, MirType::Integer { signed: false, .. }) {
+                report(errors, "literal Natural con tipo MIR incompatible".into());
+            }
+        }
+        MirContractExprKind::Boolean(_) => {
+            if expression.ty != MirType::Bool {
+                report(errors, "literal Booleano con tipo MIR incompatible".into());
+            }
+        }
+        MirContractExprKind::Text(_) => {
+            if expression.ty != MirType::Text {
+                report(errors, "literal Texto con tipo MIR incompatible".into());
+            }
+        }
+        MirContractExprKind::Parameter(index) => {
+            if function.signature.parameters.get(*index).copied() != Some(expression.ty) {
+                report(errors, "referencia de parámetro de contrato inválida".into());
+            }
+        }
+        MirContractExprKind::Result => {
+            if contract_kind != MirContractKind::Postcondition
+                || expression.ty != function.signature.result
+            {
+                report(errors, "resultado solo es válido en postcondiciones con el tipo de retorno".into());
+            }
+        }
+        MirContractExprKind::Unary { operator, operand } => {
+            verify_contract_expression(function, contract_kind, operand, signatures, errors);
+            let valid = match operator.as_str() {
+                "!" => operand.ty == MirType::Bool && expression.ty == MirType::Bool,
+                "-" => {
+                    matches!(operand.ty, MirType::Integer { signed: true, .. })
+                        && expression.ty == operand.ty
+                }
+                _ => false,
+            };
+            if !valid {
+                report(errors, "operación unaria inválida en contrato".into());
+            }
+        }
+        MirContractExprKind::Binary { left, operator, right } => {
+            verify_contract_expression(function, contract_kind, left, signatures, errors);
+            verify_contract_expression(function, contract_kind, right, signatures, errors);
+            let valid = match operator.as_str() {
+                "y" | "o" => {
+                    left.ty == MirType::Bool
+                        && right.ty == MirType::Bool
+                        && expression.ty == MirType::Bool
+                }
+                "+" | "-" | "*" | "/" | "%" => {
+                    left.ty.is_integer()
+                        && left.ty == right.ty
+                        && expression.ty == left.ty
+                }
+                "==" | "!=" => {
+                    left.ty == right.ty
+                        && matches!(left.ty, MirType::Bool | MirType::Text)
+                            || (left.ty == right.ty && left.ty.is_integer())
+                }
+                "<" | "<=" | ">" | ">=" => {
+                    left.ty.is_integer()
+                        && left.ty == right.ty
+                        && expression.ty == MirType::Bool
+                }
+                _ => false,
+            };
+            if !valid {
+                report(errors, "operación binaria inválida en contrato".into());
+            }
+        }
+        MirContractExprKind::Call { function: callee, arguments } => {
+            for argument in arguments {
+                verify_contract_expression(function, contract_kind, argument, signatures, errors);
+            }
+            match signatures.get(callee.as_str()) {
+                Some(signature) => {
+                    let types_match = arguments.len() == signature.parameters.len()
+                        && arguments
+                            .iter()
+                            .zip(&signature.parameters)
+                            .all(|(argument, expected)| argument.ty == *expected);
+                    if !types_match || expression.ty != signature.result {
+                        report(errors, "llamada con firma incompatible en contrato".into());
+                    }
+                }
+                None => report(errors, "llamada a función inexistente en contrato".into()),
+            }
         }
     }
 }
@@ -743,6 +935,7 @@ mod tests {
                 signature: signature(result),
                 entry: BlockId(0),
                 blocks,
+                contracts: Vec::new(),
             }],
         }
     }
