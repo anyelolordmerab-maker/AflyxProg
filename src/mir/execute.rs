@@ -1810,6 +1810,30 @@ mod tests {
         assert!(NumericValue::Rational(Rational::new(i128::MAX, 1).unwrap())
             .convert_to(NumericType::I8, RoundingMode::TiesToEven, OverflowMode::Checked)
             .is_err());
+
+        let binary_float = NumericValue::Float(BinaryFloat::from_f64(0.1, FloatFormat::F64));
+        let exact_rational = binary_float.convert_to(
+            NumericType::Rational,
+            RoundingMode::TiesToEven,
+            OverflowMode::Checked,
+        ).unwrap();
+        assert_eq!(
+            exact_rational,
+            NumericValue::Rational(
+                Rational::new(3_602_879_701_896_397_i64, 36_028_797_018_963_968_i64).unwrap(),
+            ),
+        );
+
+        let decimal = DecimalValue::parse("2.5", DecimalContext::decimal32()).unwrap().value;
+        let rounded_decimal = NumericValue::Decimal {
+            format: DecimalFormat::Decimal32,
+            value: decimal,
+        }.convert_to(
+            NumericType::I32,
+            RoundingMode::TiesToEven,
+            OverflowMode::Checked,
+        ).unwrap();
+        assert_eq!(rounded_decimal, integer(2));
     }
 
     #[test]
