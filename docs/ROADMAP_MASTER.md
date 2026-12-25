@@ -3,7 +3,7 @@
 **Fecha de auditoría:** 2026-12-25
 **Rama auditada:** work/congruence-analysis
 **Último SHA con CI:** 08bc9810d03b90f1ff6ce755877250e5cf499a07
-**HEAD actual sin CI:** e6db8ce77211b2df31c311131ddf2bb55b757f99
+**HEAD actual sin CI:** c809c889be7dcb917c644d6fbcd4d97ca67ed9e2
 **CI de evidencia:** run #834 — FAILED (https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/51811817593)
 **Estado global:** EN DESARROLLO. Aflyx todavía no es un lenguaje de uso general funcional de extremo a extremo.
 **Autoridad:** este documento es la única fuente de verdad para alcance, orden, criterios de cierre y estado de bloques.
@@ -585,9 +585,9 @@ Cierre: releases mantenibles, soporte y migración sin romper usuarios arbitrari
 - Aflyx debe adoptar semántica formal de MIR, VCs explícitas, un kernel pequeño de confianza por niveles, preservación de optimizaciones/backend y bootstrap reproducible. No debe afirmar equivalencia con la verificación de Rattle sin pruebas equivalentes.
 
 **Blood (Anomaly):**
-- La release pública más reciente encontrada es 0.0.22 (24-12-2026), todavía pre-alpha y sin garantía de compatibilidad antes de 1.0.
-- Su compilador está escrito en Blood y documenta un pipeline amplio: frontend/resolución; tipos, derives y comptime; ownership/CFG/BIR verification; codegen/emit/LLVM/asm/link; store/query/codec; driver, diagnósticos, lint, LSP y runner.
-- El lenguaje documenta efectos needs/fails, ownership por origen de vistas sin sintaxis explícita de lifetimes, tipos lineales, concurrencia estructurada, cancelación, canales/locks/atomics, tests basados en propiedades y model checking.
+- La release pública más reciente encontrada es 0.0.23 (25-12-2026 08:48 UTC), todavía pre-alpha y sin garantía de compatibilidad antes de 1.0.
+- Desde 0.0.23 añade CLI con salida estilizada y cinco pases idempotentes nativos de rewrite; corrige miscompiles de bucles triangulares, overflow SIMD checked-int en ARM64 con LLVM antiguo, FMA SIMD f16 en wasm32, símbolos move-twin, retornos borrow-free y promoción de vistas; endurece caché/symlinks, dependencias Git y syscalls Android; añade breakpoint debugging de VS Code y mejoras LSP/Neovim. Publica binarios Linux x86_64/ARM64 y macOS ARM64; Windows x86_64 es experimental y pasó cold-bootstrap en CI. Su compilador está escrito en Blood y documenta un pipeline amplio: frontend/resolución; tipos, derives y comptime; ownership/CFG/BIR verification; codegen/emit/LLVM/asm/link; store/query/codec; driver, diagnósticos, lint, LSP y runner.
+- El lenguaje documenta efectos needs/fails, ownership por origen de vistas sin sintaxis explícita de lifetimes, tipos lineales, concurrencia estructurada, cancelación, canales/locks/atomics, tests basados en propiedades y model checking. Sigue siendo pre-alpha: no hay compatibilidad antes de 1.0 y sus paquetes criptográficos/TLS no están auditados.
 - Su ingeniería incremental (rechequeo de funciones afectadas, test selection y store/query) es una ventaja que Aflyx debe igualar o superar con dependencias explícitas, invalidación correcta y resultados reproducibles.
 - Blood ofrece codegen nativo y WebAssembly, rutas LLVM/asm y targets x64/ARM64; Windows x86-64 sigue experimental según su documentación. Las capacidades no implican madurez estable: la release es pre-alpha y el propio proyecto advierte sobre criptografía/TLS no auditadas.
 
@@ -600,7 +600,7 @@ Cierre: releases mantenibles, soporte y migración sin romper usuarios arbitrari
 6. Compilación incremental reproducible, package manager, stdlib y tooling de producto.
 7. Targets Linux y Android/Bionic probados con ejecución real, no solo cross-compilation.
 
-Fuentes primarias: Rattle repository https://github.com/anthropics/rattle ; Rattle language README https://github.com/anthropics/rattle/blob/main/rattle/README.md ; Rattle bootstrap https://github.com/anthropics/rattle/blob/main/rattle/bootstrap/README.md ; Blood repository https://github.com/anomalyco/blood ; Blood 0.0.22 releases https://github.com/anomalyco/blood/releases ; Blood compiler pipeline https://github.com/anomalyco/blood/blob/dev/compiler/README.md ; Blood language guide https://github.com/anomalyco/blood/blob/dev/docs/guide/language.md ; Blood ownership guide https://github.com/anomalyco/blood/blob/dev/docs/guide/ownership.md.
+Fuentes primarias: Rattle repository https://github.com/anthropics/rattle ; Rattle language README https://github.com/anthropics/rattle/blob/main/rattle/README.md ; Rattle bootstrap https://github.com/anthropics/rattle/blob/main/rattle/bootstrap/README.md ; Blood repository https://github.com/anomalyco/blood ; Blood 0.0.23 release https://github.com/anomalyco/blood/releases/tag/v0.0.23 ; Blood compiler pipeline https://github.com/anomalyco/blood/blob/dev/compiler/README.md ; Blood language guide https://github.com/anomalyco/blood/blob/dev/docs/guide/language.md ; Blood ownership guide https://github.com/anomalyco/blood/blob/dev/docs/guide/ownership.md.
 
 Aflyx no será “mejor” por acumular más features. Debe demostrar ventajas medibles: seguridad y diagnósticos, corrección de contratos, tiempo de compilación, rendimiento, uso de memoria, tamaño de binarios, portabilidad y experiencia de desarrollo. Comparaciones deben usar benchmarks equivalentes, versiones fijadas y código reproducible.
 
@@ -690,7 +690,7 @@ Registrar en esta misma hoja:
 
 **Último CI observado:** HEAD 08bc9810d03b90f1ff6ce755877250e5cf499a07, run #834 FAILED.
 **Actualizaciones posteriores sin CI:** commits 69d1907f2a5f57f695a2cdb5bef70fc33ea13298 (auditoría incremental), 89d72a4f3bdb7a3a0d400d735b6967eee94bbc55 (formato y compilación de pruebas) y 80d36851d907a374dd4b6988ceef3886e98ac963 (IDs/roadmap).
-**HEAD de trabajo:** e6db8ce77211b2df31c311131ddf2bb55b757f99. No tiene validación CI.
+**HEAD de trabajo:** c809c889be7dcb917c644d6fbcd4d97ca67ed9e2. No tiene validación CI.
 **Run #834:** https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/51811817593 — FAILED.
 - Linux Format: FAILED por 78 diferencias rustfmt en 14 archivos de código/test/benchmark.
 - Linux Clippy: FAILED por dos literales f32 con precisión excesiva y dos llamadas del benchmark que pasaban BigInteger donde la API exige BigInt.
