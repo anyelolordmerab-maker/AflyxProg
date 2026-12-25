@@ -491,7 +491,12 @@ impl NumericValue {
 
     pub fn negate(&self, overflow: OverflowMode) -> Result<Self, NumericRuntimeError> {
         Ok(match self {
-            Self::Integer { ty, value } => Self::integer(*ty, apply_overflow(-value, *ty, overflow)?)?,
+            Self::Integer { ty, value } => {
+                if !ty.is_signed_integer() {
+                    return Err(NumericRuntimeError::UnsupportedOperation);
+                }
+                Self::integer(*ty, apply_overflow(-value, *ty, overflow)?)?
+            },
             Self::BigInt(value) => Self::BigInt(BigInteger::parse(&(-value.as_inner().clone()).to_str_radix(10), 10)?),
             Self::Rational(value) => Self::Rational(Rational::new(
                 -value.numerator().clone(),
@@ -776,7 +781,7 @@ impl NumericValue {
             (Self::Integer { ty: a_ty, value: a }, Self::Integer { ty: b_ty, value: b }) if a_ty == b_ty => Some(a.cmp(b)),
             (Self::BigInt(a), Self::BigInt(b)) => Some(a.cmp_exact(b)),
             (Self::Rational(a), Self::Rational(b)) => Some(a.cmp_exact(b)),
-            (Self::Decimal { format: a_format, value: a }, Self::Decimal { format: b_format, value: b }) if a_format == b_format => Some(a.cmp_exact(b)?),
+            (Self::Decimal { format: a_format, value: a }, Self::Decimal { format: b_format, value: b }) if a_format == b_format => a.partial_cmp_numeric(b),
             (Self::Float(a), Self::Float(b)) if a.format() == b.format() => a.to_f64().partial_cmp(&b.to_f64()),
             (Self::Complex64(a), Self::Complex64(b)) => if a == b { Some(Ordering::Equal) } else { None },
             (Self::Complex128(a), Self::Complex128(b)) => if a == b { Some(Ordering::Equal) } else { None },
