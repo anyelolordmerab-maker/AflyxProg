@@ -283,6 +283,106 @@ impl DecimalValue {
         left.checked_div(&right, context)
     }
 
+    /// Rounds to the requested decimal quantum without changing that quantum.
+    pub fn quantize(
+        &self,
+        exponent: i64,
+        context: DecimalContext,
+    ) -> Result<DecimalResult, NumericRuntimeError> {
+        if exponent < context.format.min_quantum()
+            || exponent > context.format.max_quantum()
+        {
+            return Err(NumericRuntimeError::InvalidPrecision);
+        }
+        if !self.is_finite() {
+            let status = DecimalStatus {
+                invalid: true,
+                ..DecimalStatus::default()
+            };
+            context.trap(status)?;
+            return Ok(DecimalResult {
+                value: Self {
+                    negative: false,
+                    coefficient: BigInt::zero(),
+                    exponent: 0,
+                    special: DecimalSpecial::NaN,
+                },
+                status,
+            });
+        }
+        if self.is_zero() {
+            return Ok(DecimalResult {
+                value: Self {
+                    negative: self.negative,
+                    coefficient: BigInt::zero(),
+                    exponent,
+                    special: DecimalSpecial::Finite,
+                },
+                status: DecimalStatus::default(),
+            });
+        }
+
+        let mut coefficient = self.coefficient.clone();
+        let mut status = DecimalStatus::default();
+        if exponent > self.exponent {
+            let drop = usize::try_from(exponent - self.exponent)
+                .map_err(|_| NumericRuntimeError::InvalidPrecision)?;
+            let digits = coefficient.to_str_radix(10).len();
+            status.rounded = true;
+            if drop > digits {
+                status.inexact = true;
+                let increment = match context.rounding {
+                    DecimalRounding::TowardPositive => !self.negative,
+                    DecimalRounding::TowardNegative => self.negative,
+                    _ => false,
+                };
+                coefficient = BigInt::from(u8::from(increment));
+            } else {
+                let divisor = BigInt::from(10_u8).pow(
+                    u32::try_from(drop).map_err(|_| NumericRuntimeError::InvalidPrecision)?,
+                );
+                let (mut quotient, remainder) = coefficient.div_rem(&divisor);
+                status.inexact = !remainder.is_zero();
+                if should_increment(
+                    &quotient,
+                    &remainder,
+                    &divisor,
+                    self.negative,
+                    context.rounding,
+                ) {
+                    quotient += 1;
+                }
+                coefficient = quotient;
+            }
+        } else if exponent < self.exponent {
+            let append = usize::try_from(self.exponent - exponent)
+                .map_err(|_| NumericRuntimeError::InvalidPrecision)?;
+            let digits = coefficient.to_str_radix(10).len();
+            if digits.saturating_add(append) > context.format.precision() as usize {
+                return Err(NumericRuntimeError::InvalidPrecision);
+            }
+            coefficient *= BigInt::from(10_u8).pow(
+                u32::try_from(append).map_err(|_| NumericRuntimeError::InvalidPrecision)?,
+            );
+        }
+
+        let mut result = Self::finish(self.negative, coefficient, exponent, context)?;
+        result.status.inexact |= status.inexact;
+        result.status.rounded |= status.rounded;
+        if result.value.exponent != exponent {
+            return Err(NumericRuntimeError::InvalidPrecision);
+        }
+        context.trap(result.status)?;
+        Ok(result)
+    }
+
+    pub fn to_integral_value(
+        &self,
+        context: DecimalContext,
+    ) -> Result<DecimalResult, NumericRuntimeError> {
+        self.quantize(0, context)
+    }
+
     pub fn negated(&self) -> Self {
         let mut value = self.clone();
         value.negative = !value.negative;
