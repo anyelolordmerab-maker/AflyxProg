@@ -682,7 +682,11 @@ fn eval_binary(
                 (RuntimeValue::Unit, RuntimeValue::Unit) => true,
                 (RuntimeValue::Boolean(a), RuntimeValue::Boolean(b)) => a == b,
                 (RuntimeValue::Text(a), RuntimeValue::Text(b)) => a == b,
-                (RuntimeValue::Numeric(a), RuntimeValue::Numeric(b)) => a == b,
+                (RuntimeValue::Numeric(a), RuntimeValue::Numeric(b)) => {
+                    let target = a.numeric_type().promote(b.numeric_type())
+                        .map_err(|_| NumericRuntimeError::UnsupportedOperation)?;
+                    convert_numeric(a.clone(), target)? == convert_numeric(b.clone(), target)?
+                }
                 _ => return Err(NumericRuntimeError::UnsupportedOperation),
             };
             Ok(RuntimeValue::Boolean(if operator == "==" { equal } else { !equal }))
@@ -858,6 +862,73 @@ mod tests {
             ExecutionLimits::default(),
         );
         assert!(result.unwrap_err().message.contains("argument type"));
+    }
+
+    fn lower_source(source: &str) -> MirProgram {
+        let (program, diagnostics) = crate::program::parse_program(source);
+        assert!(diagnostics.is_empty(), "parse: {diagnostics:#?}");
+        let resolution = crate::symbols::resolve(&program);
+        assert!(resolution.is_valid(), "resolve: {:#?}", resolution.diagnostics);
+        let hir = crate::hir::lower_program(&program, &resolution).expect("HIR lowering");
+        crate::mir::lower::lower(&hir).expect("MIR lowering")
+    }
+
+    #[test]
+    fn executes_source_to_mir_with_preconditions_postconditions_and_calls() {
+        let program = lower_source(concat!(
+            "funcion sumar(x: Entero64, y: Entero64) -> Entero64:\\n",
+            "    requiere x >= 0\\n",
+            "    garantiza resultado == x + y\\n",
+            "    retornar x + y\\n",
+            "principal:\\n",
+            "    let salida = sumar(20, 22)\\n",
+        ));
+        let result = execute(
+            &program,
+            "sumar",
+            vec![i64_value(20), i64_value(22)],
+            ExecutionLimits::default(),
+        ).unwrap();
+        assert_eq!(result, i64_value(42));
+        let rejected = execute(
+            &program,
+            "sumar",
+            vec![i64_value(-1), i64_value(22)],
+            ExecutionLimits::default(),
+        );
+        assert!(rejected.unwrap_err().message.contains("precondition"));
+    }
+
+    #[test]
+    fn executes_branch_ssa_and_loop_backedges() {
+        let program = lower_source(concat!(
+            "funcion maximo(x: Entero64, y: Entero64) -> Entero64:\\n",
+            "    si x > y:\\n",
+            "        retornar x\\n",
+            "    sino:\\n",
+            "        retornar y\\n",
+            "funcion contar(n: Entero64) -> Entero64:\\n",
+            "    var i: Entero64 = 0\\n",
+            "    mientras i < n:\\n",
+            "        i = i + 1\\n",
+            "    retornar i\\n",
+            "principal:\\n",
+            "    let salida = contar(5)\\n",
+        ));
+        let max = execute(
+            &program,
+            "maximo",
+            vec![i64_value(9), i64_value(4)],
+            ExecutionLimits::default(),
+        ).unwrap();
+        assert_eq!(max, i64_value(9));
+        let count = execute(
+            &program,
+            "contar",
+            vec![i64_value(5)],
+            ExecutionLimits::default(),
+        ).unwrap();
+        assert_eq!(count, i64_value(5));
     }
 
     #[test]
