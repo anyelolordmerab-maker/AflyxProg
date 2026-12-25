@@ -1011,7 +1011,7 @@ impl<'a> Interpreter<'a> {
             }),
             MirContractExprKind::Unary { operator, operand } => {
                 let operand = self.eval_contract(function, operand, arguments, result, depth)?;
-                self.eval_unary_with_status(operand, operator, expression.ty)
+                self.eval_unary_with_status(operand, operator, expression.ty, None)
                     .map_err(numeric_error)
             }
             MirContractExprKind::Binary {

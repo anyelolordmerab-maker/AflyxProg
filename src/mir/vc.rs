@@ -250,6 +250,7 @@ fn operation_expression(
         MirOperation::Unary {
             operator,
             operand: id,
+            ..
         } => VcExprKind::Unary {
             operator: operator.clone(),
             operand: Box::new(operand(*id)),
@@ -258,6 +259,7 @@ fn operation_expression(
             operator,
             left,
             right,
+            ..
         } => VcExprKind::Binary {
             left: Box::new(operand(*left)),
             operator: operator.clone(),

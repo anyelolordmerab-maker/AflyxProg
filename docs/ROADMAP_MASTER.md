@@ -1339,9 +1339,9 @@ B21 es el bloque de plataformas y conserva sus IDs: B21.1 Linux, B21.2 Android, 
 
 ## Auditoría de continuidad — CI #846 (2026-12-25)
 
-**SHA de código auditado:** `6892557a80690f767c8b56d2db527d11a4e8edfb`  
-**Commits documentales posteriores:** actualizaciones de roadmap con `[skip ci]`; no modifican código fuente ni quedan cubiertos por CI #846.  
-**PR:** [#11](https://github.com/anyelolordmerab-maker/AflyxProg/pull/11), rama `work/congruence-analysis` → `main`.  
+**SHA de código auditado:** `6892557a80690f767c8b56d2db527d11a4e8edfb`
+**Commits documentales posteriores:** actualizaciones de roadmap con `[skip ci]`; no modifican código fuente ni quedan cubiertos por CI #846.
+**PR:** [#11](https://github.com/anyelolordmerab-maker/AflyxProg/pull/11), rama `work/congruence-analysis` → `main`.
 **Run:** [CI #846](https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/51817807979), SUCCESS.
 
 ### Estado que sí demuestra CI
