@@ -898,6 +898,7 @@ pub enum ContractError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct NumericPolicy {
     pub overflow: Option<OverflowMode>,
+    pub accumulation_type: Option<NumericType>,
     pub rounding: Option<RoundingMode>,
     pub division: Option<DivisionMode>,
     pub require_finite: Option<bool>,
@@ -909,6 +910,9 @@ impl NumericPolicy {
         let mut contract = NumericContract::checked(value_type);
         if let Some(overflow) = self.overflow {
             contract.overflow = overflow;
+        }
+        if let Some(accumulation_type) = self.accumulation_type {
+            contract.accumulation_type = accumulation_type;
         }
         if let Some(rounding) = self.rounding {
             contract.rounding = rounding;
