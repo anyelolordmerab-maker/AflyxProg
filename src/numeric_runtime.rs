@@ -244,6 +244,43 @@ impl Rational {
         self.denominator.is_one()
     }
 
+    pub fn reciprocal(&self) -> Result<Self, NumericRuntimeError> {
+        if self.numerator.is_zero() {
+            return Err(NumericRuntimeError::DivisionByZero);
+        }
+        Self::new(self.denominator.clone(), self.numerator.clone())
+    }
+
+    pub fn checked_pow(&self, exponent: i32) -> Result<Self, NumericRuntimeError> {
+        let power = exponent.unsigned_abs();
+        if exponent < 0 && self.numerator.is_zero() {
+            return Err(NumericRuntimeError::DivisionByZero);
+        }
+        if exponent >= 0 {
+            Self::new(
+                self.numerator.pow(power),
+                self.denominator.pow(power),
+            )
+        } else {
+            Self::new(
+                self.denominator.pow(power),
+                self.numerator.pow(power),
+            )
+        }
+    }
+
+    pub fn trunc(&self) -> InnerBigInt {
+        &self.numerator / &self.denominator
+    }
+
+    pub fn floor(&self) -> InnerBigInt {
+        self.numerator.div_floor(&self.denominator)
+    }
+
+    pub fn ceil(&self) -> InnerBigInt {
+        -(-&self.numerator).div_floor(&self.denominator)
+    }
+
     pub fn is_zero(&self) -> bool {
         self.numerator.is_zero()
     }
