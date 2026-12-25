@@ -1832,6 +1832,34 @@ mod tests {
     }
 
     #[test]
+    fn bigint_division_modes_distinguish_truncation_euclidean_and_exactness() {
+        let left = NumericValue::BigInt(BigInteger::from(-7_i128));
+        let right = NumericValue::BigInt(BigInteger::from(-3_i128));
+        let mut truncating = contract(NumericType::BigInt);
+        truncating.division = crate::numeric::DivisionMode::Truncating;
+        assert_eq!(
+            left.binary(&right, NumericOperator::Divide, truncating),
+            Ok(NumericValue::BigInt(BigInteger::from(2_i128)))
+        );
+        let mut euclidean = contract(NumericType::BigInt);
+        euclidean.division = crate::numeric::DivisionMode::Euclidean;
+        assert_eq!(
+            left.binary(&right, NumericOperator::Divide, euclidean),
+            Ok(NumericValue::BigInt(BigInteger::from(3_i128)))
+        );
+        assert_eq!(
+            left.binary(&right, NumericOperator::EuclideanRemainder, euclidean),
+            Ok(NumericValue::BigInt(BigInteger::from(2_i128)))
+        );
+        let mut exact = contract(NumericType::BigInt);
+        exact.division = crate::numeric::DivisionMode::Exact;
+        assert_eq!(
+            left.binary(&right, NumericOperator::Divide, exact),
+            Err(NumericRuntimeError::InexactDivision)
+        );
+    }
+
+    #[test]
     fn rational_floor_and_remainder_operations_are_exact() {
         let left = NumericValue::Rational(Rational::new(-7, 2).unwrap());
         let right = NumericValue::Rational(Rational::new(2, 3).unwrap());
