@@ -131,7 +131,9 @@ impl NumericValue {
         contract: NumericContract,
     ) -> Result<(Self, FloatStatus), NumericRuntimeError> {
         let mut relaxed = contract.clone();
-        relaxed.trap_fp_exceptions = false;
+        if contract.result_type.is_float() || contract.result_type.is_complex() {
+            relaxed.trap_fp_exceptions = false;
+        }
         let result = self.binary(rhs, operator, relaxed)?;
         let mut status = FloatStatus::default();
         let target = result.numeric_type();
