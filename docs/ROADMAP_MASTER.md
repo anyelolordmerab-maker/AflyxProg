@@ -1619,3 +1619,39 @@ Las secciones históricas que mencionan S1 abierta, PR #11 abierta o CI #868/#87
 
 ### 15.4 Estado
 La rama B09 incorpora cuatro optimizaciones estructurales (cursor lineal, menos asignaciones de palabras clave, movimiento de tokens y reutilización MIR) y compiler_pipeline; faltan CI del SHA y medición local Termux/Linux. No hay cifras comparativas ni compilación incremental terminada. B14 sigue pendiente en su alcance completo.
+
+
+## 24. Madurez profesional del frontend e IR (auditoría 2026-12-25)
+
+**Base inspeccionada:** rama `work/b09-foundation`, HEAD `db2cee4e23ff74a36a489b607d53d83e9bf0fd20`. Esta auditoría de código/documentación no es validación Rust ni CI.
+
+Documentos normativos añadidos:
+- `docs/14_FRONTEND_ARCHITECTURE.md`: comparación con rustc, Swift, Go, Clang y LLVM; auditoría de lexer/parser/diagnósticos/resolución/semántica; invariantes y gates medibles.
+- `docs/15_IR_DESIGN_AND_ACCEPTANCE.md`: responsabilidades y contratos de HIR, THIR opcional, MIR, LIR, Machine IR, pass manager y criterios de cierre B09.
+
+### Dictamen vigente
+
+| Componente | Dictamen | Brecha prioritaria |
+|---|---|---|
+| Lexer | Base competente del subconjunto; no nivel líder todavía. | Unicode XID/NFC, caracteres invisibles/bidi/confusables, fidelidad raw/cooked, fuzzing y límites. |
+| Parser | Base manual de expresiones/programa; no gramática general completa. | Alinear tokens con AST/gramática, recuperación probada, golden AST/diagnósticos y fuzzing. |
+| Diagnósticos | Spans y mensajes básicos disponibles. | SourceId, labels, notes/help, codes, fix-its y columnas Unicode/display correctas. |
+| Semántica | Checker real con tipos numéricos, flujo, efectos y contratos. | Canonicalizar tipos; módulos, genéricos, ADTs, coerciones, CFG global y reglas composicionales. |
+| HIR | Tipada y resuelta por SymbolId para el subset. | Tipos completos, módulos, error/inference types separados y verifier de frontera. |
+| MIR | CFG/SSA y verifier existente. | Places, memoria, inicialización, ownership/moves/borrows/drops, efectos y calls con edges de error. |
+| LIR | Todavía espejo de MIR; verify reutiliza MIR verifier mediante adaptador. | LIR primitiva tipada, verifier propio, legalizer y separación Machine IR. |
+| THIR | No implementada; no necesaria para el subset actual. | Crear sólo al introducir patrones/coerciones/métodos/closures/async que exijan typed desugaring. |
+
+### Orden de ejecución en paralelo
+
+1. **B09:** mantener B09.1–B09.6 y avanzar primero spill/reload real, parallel copies, ABI calls/relocations y validación de frames. B09.7–B09.8 siguen posteriores según dependencias.
+2. **LIR:** definir opcodes tipados y etapas neutral/legalized; retirar el espejo de MIR sin perder NumericContract, efectos ni source provenance.
+3. **MIR:** diseñar Places/projections y operaciones de memoria/ownership antes de añadir borrow checker; construir verifier y dataflow analyses en incrementos independientes.
+4. **HIR:** unificar tipos y símbolos; completar módulo/type model y mantener control estructurado y spans.
+5. **THIR:** preparar traits/interfaces de lowering por body y source mapping, pero no añadir representación redundante hasta que una feature concreta lo requiera.
+6. **Frontend:** gates de Unicode, recuperación, diagnósticos, gramática y fuzzing antes de ampliar sintaxis.
+
+### Regla de aceptación
+
+Cada cambio debe actualizar el documento de su capa, tests y corpus; indicar evidencia, SHA, límites y criterios que faltan. Ninguna capa se etiqueta como profesional/completa por similitud de diseño. Se requiere verifier, pruebas positivas/negativas, fuzz/property tests, determinismo, benchmarks y CI del SHA exacto. No se inicia CI mientras el candidato no haya pasado validación local con Rust toolchain disponible.
+

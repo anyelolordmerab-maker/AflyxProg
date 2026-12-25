@@ -31,6 +31,9 @@ El comando `aflyx obj archivo.aflyx linux-x86_64 salida.o` o `aflyx obj archivo.
 
 ## Arquitectura
 
+- Auditoría profesional del frontend y sus gates: [docs/14_FRONTEND_ARCHITECTURE.md](docs/14_FRONTEND_ARCHITECTURE.md).
+- Contratos y aceptación de HIR/THIR/MIR/LIR/backend: [docs/15_IR_DESIGN_AND_ACCEPTANCE.md](docs/15_IR_DESIGN_AND_ACCEPTANCE.md).
+
 - El compilador inicial está escrito en Rust.
 - Pipeline propio: lexer/parser → AST → semántica → CFG → HIR → MIR/SSA → verificación → optimización → LIR → backend → objeto → linker/runtime.
 - HIR y MIR son capas distintas y permanentes; el backend consume MIR verificada o LIR derivada, nunca sustituye las IR ni genera directamente desde AST.
