@@ -2,6 +2,7 @@
 name = "aflyx"
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.98"
 description = "Aflyx programming language compiler"
 license-file = "LICENSE"
 publish = false
@@ -13,3 +14,12 @@ path = "src/lib.rs"
 [[bin]]
 name = "aflyx"
 path = "src/main.rs"
+
+[dependencies]
+num-bigint = "=0.4.6"
+num-integer = "=0.1.46"
+num-traits = "=0.2.19"
+
+[[bench]]
+name = "numeric_runtime"
+harness = false

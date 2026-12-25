@@ -1,4 +1,6 @@
-# Aflyx v6 — Especificación maestra del lenguaje y del compilador
+# Aflyx v6 — Especificación maestra
+
+> Gobierno documental: el alcance, el orden de dependencias y los estados reales viven únicamente en [ROADMAP_MASTER.md](ROADMAP_MASTER.md). Esta especificación define semántica y requisitos técnicos; no mantiene un estado paralelo. del lenguaje y del compilador
 
 **Estado:** documento normativo de dirección del proyecto.  
 **Versión:** 1.0-draft  
@@ -50,39 +52,31 @@ Las referencias son fuentes de ideas, no contratos de compatibilidad ni promesas
 
 No se incorporará una característica solo por estar de moda. Cada característica debe tener semántica definida, interacción con seguridad/efectos, pruebas y justificación de coste.
 
-## 3. Arquitectura del compilador: Rust donante, C backend
+## 3. Arquitectura del compilador: frontend/IR/backend propios
 
-Esta distinción es permanente salvo una decisión arquitectónica futura documentada:
+La arquitectura final de Aflyx es independiente del proveedor de código máquina:
 
-- **Compilador anfitrión:** escrito inicialmente en Rust.
-- **Frontend:** lexer, parser, AST, resolución de nombres, tipos y checker, implementados en Rust.
-- **IR:** HIR/MIR propias, tipadas e independientes de cualquier backend.
-- **Optimizador:** conjunto propio de pases sobre IR de Aflyx, implementado en Rust.
-- **Primer backend:** generación de C portable desde MIR.
-- **Compilador C externo:** toolchain del target (por ejemplo Clang o GCC compatible) convierte C a binario.
-- **Runtime y biblioteca estándar:** propios de Aflyx, con código C portable cuando sea necesario.
-- **Backends futuros:** podrán añadirse sin acoplar la semántica del lenguaje a C.
+- Compilador anfitrión: inicialmente Rust.
+- Frontend, AST, resolución, tipos, checker y diagnósticos: propios de Aflyx.
+- IR: HIR/MIR tipadas y propias; LIR propia y neutral respecto al target.
+- Optimizador: pases propios sobre MIR, con invariantes y pruebas de preservación.
+- Backend final: selección/emisión de instrucciones, asignación de registros, frames, ABI, relocations y objetos nativos implementados en Rust por Aflyx.
+- Proveedor temporal: Cranelift AOT puede acelerar el primer ejecutable nativo y servir de referencia diferencial, pero no define la semántica ni cuenta como backend Aflyx propio.
+- Linker: LLD/linker del target como herramienta externa; no se reimplementa en el primer hito.
+- Runtime: propio y modular; helpers externos solo mediante ABI explícita y versionada.
+- C: frontera de interoperabilidad ABI cuando se necesite; no es el backend normativo.
 
-Rust NO sustituye al backend C. Que el compilador esté escrito en Rust no significa que Aflyx genere Rust.
-
-Pipeline objetivo:
+Pipeline definitivo:
 
 ```text
-Aflyx source
-  -> Lexer / Parser / AST
-  -> Name & module resolution
-  -> Type checker + effect checker + contract checker
-  -> HIR
-  -> MIR typed, explicit CFG, SSA/value model
-  -> data-flow, range, alias and effect analyses
-  -> Aflyx optimizer
-  -> verified optimized MIR
-  -> portable C backend
-  -> target C compiler + Aflyx runtime
-  -> native executable
+Aflyx source → Lexer/Parser/AST → resolución/tipos/efectos/contratos
+             → CFG/HIR → MIR tipada + SSA → verificador
+             → VCs/análisis → optimizador Aflyx → MIR re-verificada
+             → LIR propia → backend Aflyx del target
+             → objeto ELF → linker + runtime Aflyx → ejecutable nativo
 ```
 
-El AST no será el destino permanente de optimizaciones. El backend no debe generar C directamente desde AST.
+HIR conserva estructura semántica de alto nivel; MIR expresa flujo de control, valores, operaciones y efectos para análisis/verificación; LIR prepara instrucciones del target. El codegen consume LIR/MIR verificada. Ninguna IR se reemplaza por otra.
 
 ## 4. Núcleo del lenguaje: objetivos semánticos
 
@@ -231,12 +225,12 @@ El constructor, parseo, FFI y mutaciones deben preservar el refinamiento. No bas
 - Efectos/capacidades explícitos para I/O y recursos.
 - Diagnósticos accionables, no solo “tipo incorrecto”.
 - El checker separa errores del programa de propiedades no demostradas.
-- La generación C no puede introducir UB que no exista en la semántica de Aflyx.
+- El codegen Aflyx no puede introducir comportamiento distinto de la semántica del lenguaje ni depender de UB del host.
 - No se afirma verificación formal completa del compilador ni del runtime sin pruebas específicas.
 
 ## 7. Optimizador propio de Aflyx
 
-Aflyx debe tener optimizaciones propias antes del backend C. No delegará toda la inteligencia a GCC/Clang. El compilador C externo será una segunda capa.
+Aflyx debe tener optimizaciones propias sobre MIR. No delegará toda la inteligencia al proveedor de codegen; Cranelift/LLVM son puentes o referencias, no el diseño semántico.
 
 ### 7.1 Requisitos de la IR
 
@@ -307,22 +301,13 @@ Objetivos CLI:
 
 Una optimización solo se considera implementada con pruebas de preservación semántica, tests negativos, pruebas diferenciales y benchmarks reproducibles. No anunciar mejoras de velocidad sin mediciones.
 
-## 8. Backend C y runtime
+## 8. Backend nativo Aflyx y runtime
 
-El backend C:
-- consume MIR, no AST;
-- emite C portable y determinista;
-- mantiene nombres y símbolos únicos;
-- define mapping exacto de tipos Aflyx;
-- evita extensiones no estándar salvo detección explícita;
-- evita UB de C;
-- representa resultados, errores, strings, colecciones y tareas con ABI documentada;
-- valida asignaciones y errores de runtime;
-- ofrece FFI C con reglas explícitas.
+El backend final es propio de Aflyx, implementado en Rust y alimentado por MIR verificada mediante LIR propia. No genera directamente desde AST y no sustituye HIR/MIR. Debe implementar selección de instrucciones, asignación de registros, stack frames, ABI, relocations y emisión de objetos ELF. El linker del target/LLD se usa como herramienta externa.
 
-El estándar C y subconjunto exactos se fijarán mediante toolchains CI para Linux y Android. No prometer que el código C generado es portable solo porque compila en una máquina.
+Cranelift puede actuar como proveedor AOT temporal y referencia diferencial, detrás de una interfaz Aflyx estable. No será la semántica ni el backend final. El código C solo se permite como frontera ABI explícita de interoperabilidad o helpers externos, nunca como backend normativo.
 
-El runtime debe ser pequeño por defecto y modular; capacidades no usadas no deben añadir dependencias obligatorias. Las bibliotecas de UI, red, multimedia, IA y otras se añadirán por módulos.
+El runtime debe ser modular, seguro por defecto y preservar NumericContract. Los helpers numéricos usan ABI versionada, handles opacos o layouts repr(C) documentados; no exponen layouts internos de Rust ni permiten unwinding a través de FFI.
 
 ## 9. Compilación incremental y experiencia de desarrollo
 
@@ -406,23 +391,7 @@ Benchmarks compararán builds equivalentes y medirán tiempo, memoria, tamaño b
 
 ## 13. Roadmap maestro
 
-Orden de dependencias (puede haber trabajo paralelo documental, pero no saltar prerequisitos semánticos):
-
-1. **Frontend robusto:** lexer/parser, recuperación de errores, AST, spans y gramática versionada.
-2. **Semántica:** símbolos, scopes, tipos, flujo de control y errores.
-3. **CFG y dataflow:** dominadores, liveness, reaching definitions, inicialización definida con identidad de símbolo.
-4. **HIR:** lowering explícito, módulos y tipos resueltos.
-5. **MIR:** CFG tipado, SSA/modelo de valores, operaciones y efectos explícitos, verificador MIR.
-6. **Checker:** intervalos/rangos, contratos, refinamientos, verification conditions y contraejemplos.
-7. **Ownership/borrowing y efectos:** seguridad de memoria y capacidades.
-8. **Backend C + runtime mínimo:** emitir C desde MIR y ejecutar programas reales.
-9. **Optimizador propio:** O1, O2, O3, size, explain y benchmarks.
-10. **Biblioteca estándar y tooling:** módulos, paquetes, formatter, tests, LSP/debugger.
-11. **Concurrencia estructurada y UI/UX:** runtimes y renderers por etapas.
-12. **Targets adicionales:** Windows y otros según validación.
-13. **Auto-hospedaje:** bootstrap reproducible y comparación de artefactos.
-
-El orden puede ajustarse solo documentando dependencias y por qué no compromete la semántica.
+El orden determinista, los alcances por bloque/subbloque y los criterios de aceptación están centralizados en [ROADMAP_MASTER.md](ROADMAP_MASTER.md). Esta especificación no mantiene una lista alternativa de fases ni estados.
 
 ## 14. Estado actual verificado del repositorio (snapshot revisado)
 
@@ -442,12 +411,12 @@ Límites expresamente pendientes en el snapshot:
 - ownership/borrowing;
 - módulos/imports completos;
 - structs/enums/traits/generics;
-- backend C y runtime;
+- backend nativo Aflyx y runtime; objeto ELF, ABI, linker y ejecución real pendientes;
 - optimizador;
 - UI runtime/IDE;
 - compilación incremental y self-hosting.
 
-El estado exacto y los últimos resultados deben actualizarse en `docs/IMPLEMENTATION_STATUS.md`. Este apartado es una instantánea y no reemplaza CI ni una inspección del HEAD actual.
+Este apartado es una instantánea histórica del branch base; el estado actual y sus evidencias se mantienen exclusivamente en `docs/ROADMAP_MASTER.md`.
 
 ## 15. Criterios para declarar algo terminado
 
@@ -479,4 +448,84 @@ No inventar respuestas silenciosamente. Crear Architecture Decision Record con a
 
 ---
 
-**Resumen vinculante:** Aflyx será un lenguaje generalista, seguro por defecto, verificable, con efectos tipados y concurrencia estructurada; su compilador inicial estará escrito en Rust, su primer backend generará C portable, su MIR será independiente del backend y contará con optimizaciones propias. GitHub es el entorno de desarrollo y fuente de verdad; Android ARM64/Bionic es una compatibilidad que debemos preservar, no un requisito para ejecutar el flujo de trabajo. Ninguna capacidad se anunciará como implementada sin código, pruebas y CI del commit exacto.
+**Resumen vinculante:** Aflyx será un lenguaje generalista, seguro por defecto, verificable, con efectos tipados y concurrencia estructurada; su compilador inicial estará escrito en Rust, el backend final generará código máquina desde LIR propia, su MIR será independiente del backend y contará con optimizaciones propias. Cranelift solo podrá ser puente temporal; C queda restringido a interoperabilidad ABI explícita. GitHub es el entorno de desarrollo y fuente de verdad; Android ARM64/Bionic es una compatibilidad que debemos preservar, no un requisito para ejecutar el flujo de trabajo. Ninguna capacidad se anunciará como implementada sin código, pruebas y CI del commit exacto.
+
+
+## 17. Plataforma matemática y científica — requisito normativo
+
+Aflyx debe evolucionar hacia una plataforma general para expresar, analizar y ejecutar matemáticas, física, ingeniería, estadística y computación científica. Este objetivo amplía el lenguaje y su biblioteca; **no obliga a introducir todos los algoritmos, solvers o runtimes en el núcleo ni en cada ejecutable**. La cobertura se implementará por capas y fases, con semántica y coste explícitos.
+
+### 17.1 Separación obligatoria por capas
+
+1. **Núcleo semántico:** tipos numéricos fundamentales, operadores con semántica definida, conversiones explícitas, genéricos/traits, efectos, contratos y mecanismos de representación de restricciones. No dependerá de bibliotecas científicas externas.
+2. **Biblioteca matemática estándar:** operaciones comunes y portables; módulos independientes para números exactos, complejos, funciones elementales, colecciones matemáticas, unidades y álgebra lineal básica.
+3. **Bibliotecas científicas especializadas:** análisis simbólico, cálculo avanzado, probabilidad/inferencia, optimización, física, geometría, señales, simulación, tensores, IA y solucionadores. Serán seleccionables y componibles.
+4. **Runtime y backends:** implementaciones CPU, SIMD, paralelas y aceleradores por separado. CUDA, ROCm, Metal, Vulkan y WebGPU son proveedores opcionales, nunca dependencias universales del lenguaje.
+
+El compilador debe poder comprobar y compilar programas que no importen módulos científicos sin cargar sus runtimes ni enlazar sus dependencias. El linker debe incluir únicamente módulos alcanzables y dependencias requeridas, salvo opciones explícitas del usuario. La compilación incremental debe cachear por módulo, versión, target y opciones relevantes.
+
+### 17.2 Dominios matemáticos objetivo
+
+La cobertura se desarrollará progresivamente, sin prometer decidibilidad universal:
+
+- **Fundamentos y discreta:** aritmética, lógica, conjuntos, relaciones, funciones, combinatoria, recurrencias, grafos, árboles, algoritmos, teoría de números, congruencias, álgebra booleana e información.
+- **Álgebra:** elemental, polinómica, abstracta (grupos, anillos, cuerpos, espacios vectoriales y módulos), lineal y multilineal; matrices, determinantes, rango, espacios nulos, factorizaciones LU/QR/Cholesky/SVD, autovalores, tensores y productos tensoriales.
+- **Geometría:** euclidiana, analítica, computacional, diferencial, discreta y topología computacional; coordenadas, transformaciones, mallas y geometría de sólidos.
+- **Análisis y cálculo:** límites, continuidad, sucesiones, series, cálculo diferencial e integral de una y varias variables, cálculo vectorial, análisis real y complejo, ecuaciones diferenciales ordinarias/parciales, Fourier/Laplace y análisis funcional por bibliotecas.
+- **Numérico y optimización:** estabilidad, condicionamiento, error y redondeo, métodos iterativos/adaptativos, intervalos certificados, optimización convexa/no convexa, lineal/cuadrática/combinatoria, métodos de gradiente, Newton y proximales.
+- **Probabilidad y estadística:** variables y procesos aleatorios, distribuciones, muestreo, inferencia, estimación, contrastes, regresión, diseño experimental, Monte Carlo e información.
+- **Lógica y verificación:** proposicional, primer orden y teorías especializadas (aritmética, bit-vectors, arrays, reales, conjuntos y tipos algebraicos); SAT/SMT, invariantes, terminación y certificados verificados por un kernel pequeño cuando exista soporte.
+
+### 17.3 Tipos numéricos y precisión
+
+La especificación debe distinguir, sin promociones silenciosas:
+
+- enteros fijos con signo/sin signo, big integers y bit-vectors;
+- racionales exactos y decimales fijos/arbitrarios con contexto de precisión y redondeo;
+- IEEE-754 binarios (incluidos NaN, infinitos, signed zero, subnormales y modos de redondeo definidos);
+- complejos, intervalos, duales, simbólicos y tipos cuantizados;
+- magnitudes físicas y cantidades con unidades;
+- tipos de almacenamiento, acumulación y resultado cuando sean diferentes.
+
+Cada conversión debe declarar si es exacta, checked, redondeada o potencialmente pérdida. La semántica de overflow, división, excepciones flotantes, NaN y comparación debe estar definida por tipo/operación. El compilador no puede aplicar identidades algebraicas que no sean válidas bajo el modelo numérico elegido.
+
+### 17.4 Física y magnitudes dimensionales
+
+Las magnitudes físicas tendrán dimensión, unidad, escala y, cuando corresponda, origen afín. Se comprobarán dimensionalmente operaciones, funciones y contratos. Deben distinguirse temperatura absoluta e intervalo térmico; conversiones Celsius/Fahrenheit no son conversiones lineales ordinarias. Se cubrirán por bibliotecas mecánica, fluidos, termodinámica, electromagnetismo, ondas/óptica, relatividad, cuántica, química computacional, control y simulación multiphysics.
+
+Los nombres de disciplinas no equivalen a modelos físicos implementados. Cada modelo debe declarar supuestos, sistema de unidades, dominio de validez, tolerancias, solver y error estimado.
+
+### 17.5 Tensores, autodiferenciación e IA
+
+Los tipos tensoriales deberán modelar rango, dimensiones estáticas/simbólicas/dinámicas, dtype, layout/strides, dispositivo, mutabilidad, aliasing, ownership y efectos. Las dimensiones dinámicas generan restricciones verificables o comprobaciones runtime; nunca se interpretan como cero ni se omiten.
+
+La diferenciación automática debe distinguir forward/reverse, JVP/VJP, reglas de gradiente, puntos no diferenciables, subgradientes, acumulación y checkpointing. Los sistemas de entrenamiento requerirán además datasets, batching, pérdidas, optimizadores, métricas, reproducibilidad, checkpoints y evaluación. Una primitiva escalar no se presentará como entrenamiento de redes.
+
+### 17.6 Contratos matemáticos y científicos
+
+Además de `requiere`, `garantiza` e `invariante`, los contratos y manifiestos de bibliotecas científicas deben poder expresar, cuando aplique:
+
+- **dominio y precondiciones numéricas:** rangos, no-cero, positividad, finitud, invertibilidad, simetría y condiciones de convergencia;
+- **dimensiones y unidades:** compatibilidad dimensional, formas tensoriales, ejes, restricciones estáticas y dinámicas;
+- **precisión y error:** dtype, precisión de acumulación, tolerancia absoluta/relativa, cota de error y condición de determinismo;
+- **propiedades algebraicas:** orden, asociatividad solo cuando sea válida, simetría, positividad definida/semidefinida, ortogonalidad y conservación;
+- **diferenciabilidad:** variables diferenciables, regla JVP/VJP disponible, dominio y comportamiento en puntos no diferenciables;
+- **efectos y recursos:** asignación, mutación, dispositivo, sincronización, aleatoriedad/semilla, I/O y posibles fallos;
+- **resultado científico:** unidades/formas de salida, invariantes preservados, estimación de error y supuestos del modelo.
+
+Los contratos serán verificables solo en las teorías soportadas. Si una propiedad no se demuestra, el resultado será DESCONOCIDO y se conservarán las comprobaciones necesarias. Un solver numérico que converge dentro de una tolerancia no constituye por sí solo una prueba matemática exacta. Los certificados y cotas solo se anunciarán cuando un verificador independiente los valide.
+
+### 17.7 Presupuesto de coste y portabilidad
+
+La profundidad científica no puede convertir el núcleo ni los programas ordinarios en artefactos pesados por defecto. Se exigirán:
+- imports y módulos explícitos, dependencias opcionales y linking por uso;
+- separación entre compilación del checker y ejecución de bibliotecas;
+- límites configurables de tiempo/memoria para análisis simbólico y solvers;
+- perfiles de compilación mínima, estándar y científica;
+- mediciones de tiempo de compilación, memoria pico, tamaño de binario y dependencias transitivas;
+- fallback CPU correcto cuando un acelerador no exista, sin cambiar silenciosamente la semántica;
+- soporte nativo Android ARM64/Bionic como target obligatorio, sin proot/glibc sustitutos.
+
+### 17.8 Regla de aceptación
+
+Una capacidad científica solo se considera implementada cuando posee especificación matemática, tipos y diagnósticos, integración fuente→HIR/MIR→runtime/backend (cuando aplique), pruebas positivas/negativas/de borde, pruebas diferenciales o de propiedades, análisis de estabilidad/error, benchmark reproducible y validación de los targets declarados. Los metadatos, tokens, nombres de API y shape inference aislado no bastan.

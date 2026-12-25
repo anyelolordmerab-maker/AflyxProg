@@ -275,7 +275,7 @@ fn hir_rejects_negation_of_unsigned_natural_variables() {
     assert!(
         errors
             .iter()
-            .any(|error| error.message.contains("entero con signo")),
+            .any(|error| error.message.contains("negación definida")),
         "{errors:#?}"
     );
 }
@@ -499,20 +499,13 @@ fn verifier_accepts_non_fallthrough_loop_from_symbol_identity() {
 }
 
 #[test]
-fn lowering_reports_decimal_type_adr_requirement() {
-    let errors = lower(concat!(
-        "funcion calcular() -> Decimal64:\n",
-        "    retornar 1\n",
+fn lowering_supports_explicit_decimal_precision_casts() {
+    let hir = lower(concat!(
+        "funcion calcular(valor: Real64) -> Decimal64:\n",
+        "    retornar Decimal64(valor)\n",
     ))
-    .unwrap_err();
-    assert!(
-        errors.iter().any(|error| {
-            error
-                .message
-                .contains("requiere un ADR de representación y precisión")
-        }),
-        "{errors:#?}"
-    );
+    .unwrap();
+    hir.validate().unwrap();
 }
 
 #[test]
@@ -697,4 +690,52 @@ fn verifier_keeps_principal_as_the_host_authority_boundary() {
     ))
     .unwrap();
     hir.validate().unwrap();
+}
+
+#[test]
+fn lowers_function_contracts_and_result_placeholder_into_hir() {
+    let hir = lower(concat!(
+        "modulo contratos\n",
+        "funcion positivo(x: Entero64) -> Entero64:\n",
+        "    requiere x > 0\n",
+        "    garantiza resultado > 0\n",
+        "    retornar x\n",
+        "principal:\n",
+        "    let salida = positivo(1)\n",
+    ))
+    .unwrap();
+
+    let function = &hir.functions[0];
+    assert_eq!(function.preconditions.len(), 1);
+    assert_eq!(function.postconditions.len(), 1);
+    let HirExprKind::Binary { left, .. } = &function.postconditions[0].kind else {
+        panic!("expected postcondition comparison");
+    };
+    assert!(matches!(&left.kind, HirExprKind::Result));
+    assert_eq!(
+        left.ty,
+        HirType::Integer {
+            bits: 64,
+            signed: true
+        }
+    );
+    hir.validate().unwrap();
+}
+
+#[test]
+fn verifier_rejects_result_placeholder_outside_postconditions() {
+    let mut hir = lower(concat!(
+        "funcion positivo(x: Entero64) -> Entero64:\n",
+        "    garantiza resultado > 0\n",
+        "    retornar x\n",
+    ))
+    .unwrap();
+    let HirStatement::Return {
+        value: Some(value), ..
+    } = &mut hir.functions[0].body.statements[0]
+    else {
+        panic!("expected function return");
+    };
+    value.kind = HirExprKind::Result;
+    assert!(hir.validate().is_err());
 }

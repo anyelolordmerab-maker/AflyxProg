@@ -2,9 +2,10 @@ name: Aflyx CI
 
 on:
   push:
-    branches: [main, "work/**"]
-  pull_request:
     branches: [main]
+  pull_request:
+    # Work branches are validated by their PR event, avoiding duplicate runs.
+    branches: [main, "work/**"]
   workflow_dispatch:
 
 permissions:
@@ -12,60 +13,81 @@ permissions:
 
 concurrency:
   group: aflyx-ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  queue: max
 
 env:
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: 1
+  TESTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
 
 jobs:
   linux:
     name: Linux x86_64 tests
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Record tested revision
+        id: revision
+        run: |
+          ACTUAL_SHA="$(git rev-parse HEAD)"
+          test "$ACTUAL_SHA" = "$TESTED_SHA"
+          {
+            echo "## Tested revision"
+            echo "- SHA: $ACTUAL_SHA"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Install Rust toolchain
         id: toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: 1.101.0
+          toolchain: 1.98.1
           components: rustfmt, clippy
 
       - name: Cache Cargo registry and build
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: linux-x86_64-rust-1.101-cargo-${{ hashFiles('**/Cargo.lock') }}
+          key: linux-x86_64-rust-1.98.1-cargo-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
-            linux-x86_64-rust-1.101-cargo-
+            linux-x86_64-rust-1.98.1-cargo-
 
       - name: Format
-        if: steps.toolchain.outcome == 'success'
+        id: format
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
         run: cargo fmt --all -- --check
 
       - name: Clippy (warnings are errors)
-        if: always() && steps.toolchain.outcome == 'success'
-        run: cargo clippy --all-targets --locked -- -D warnings
+        id: clippy
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
+        run: cargo clippy --all-targets --locked --keep-going -- -D warnings
+
+      - name: Compile every test target (collect all build errors)
+        id: test_build
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
+        run: cargo build --tests --locked --keep-going
 
       - name: Tests (collect all failures)
-        if: always() && steps.toolchain.outcome == 'success'
+        id: tests
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
         run: cargo test --locked --no-fail-fast
 
       - name: Release build
         id: build
-        if: always() && steps.toolchain.outcome == 'success'
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
         run: cargo build --release --locked
 
       - name: CLI smoke tests
         id: smoke
-        if: always() && steps.build.outcome == 'success'
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           test -x target/release/aflyx
           ./target/release/aflyx --version
@@ -73,49 +95,90 @@ jobs:
           sha256sum target/release/aflyx
 
       - name: Upload Linux executable
-        if: steps.build.outcome == 'success' && steps.smoke.outcome == 'success'
-        uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.smoke.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
         with:
           name: aflyx-linux-x86_64
           path: target/release/aflyx
           if-no-files-found: error
 
       - name: Diff whitespace
-        if: always()
+        id: diff
+        if: ${{ !cancelled() }}
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           if [ -n "$BASE_SHA" ] && git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
-            git diff --check "$BASE_SHA...$GITHUB_SHA"
+            git diff --check "$BASE_SHA...$TESTED_SHA"
           else
             git diff --check HEAD^ HEAD
           fi
+
+      - name: Consolidated Linux gate summary
+        if: ${{ always() }}
+        run: |
+          {
+            echo "## Linux gate summary"
+            echo "| Gate | Result |"
+            echo "|---|---|"
+            echo "| Exact tested SHA | ${{ steps.revision.outcome }} |"
+            echo "| Format | ${{ steps.format.outcome }} |"
+            echo "| Clippy | ${{ steps.clippy.outcome }} |"
+            echo "| Test-target build | ${{ steps.test_build.outcome }} |"
+            echo "| Tests | ${{ steps.tests.outcome }} |"
+            echo "| Release build | ${{ steps.build.outcome }} |"
+            echo "| CLI smoke | ${{ steps.smoke.outcome }} |"
+            echo "| Diff whitespace | ${{ steps.diff.outcome }} |"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   android-target:
     name: Android ARM64 Bionic target check
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Record tested revision
+        id: revision
+        run: |
+          ACTUAL_SHA="$(git rev-parse HEAD)"
+          test "$ACTUAL_SHA" = "$TESTED_SHA"
+          {
+            echo "## Tested revision"
+            echo "- SHA: $ACTUAL_SHA"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Install Rust Android target
         id: toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: 1.101.0
+          toolchain: 1.98.1
           targets: aarch64-linux-android
 
       - name: Cache Cargo registry and Android build
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: android-aarch64-rust-1.101-cargo-${{ hashFiles('**/Cargo.lock') }}
+          key: android-aarch64-rust-1.98.1-cargo-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
-            android-aarch64-rust-1.101-cargo-
+            android-aarch64-rust-1.98.1-cargo-
 
       - name: Check Android ARM64 compilation
-        if: steps.toolchain.outcome == 'success'
+        id: android_check
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
         run: cargo check --target aarch64-linux-android --locked
+
+      - name: Android gate summary
+        if: ${{ always() }}
+        run: |
+          {
+            echo "## Android ARM64/Bionic gate summary"
+            echo "- Exact tested SHA: ${{ steps.revision.outcome }}"
+            echo "- Result: ${{ steps.android_check.outcome }}"
+          } >> "$GITHUB_STEP_SUMMARY"

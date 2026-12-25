@@ -13,6 +13,7 @@ enum Type {
     Int64,
     Int128,
     Natural,
+    Numeric(crate::numeric::NumericType),
     String,
     Bool,
     Unknown,
@@ -30,7 +31,7 @@ impl Type {
             "Natural" => Some(Self::Natural),
             "Cadena" | "Texto" => Some(Self::String),
             "Booleano" => Some(Self::Bool),
-            _ => None,
+            _ => crate::numeric::NumericType::from_source_name(name).map(Self::Numeric),
         }
     }
 
@@ -43,36 +44,55 @@ impl Type {
             Self::Int64 => "Entero64",
             Self::Int128 => "Entero128",
             Self::Natural => "Natural",
+            Self::Numeric(ty) => ty.source_name(),
             Self::String => "Cadena",
             Self::Bool => "Booleano",
             Self::Unknown => "desconocido",
         }
     }
 
+    fn numeric_type(self) -> Option<crate::numeric::NumericType> {
+        use crate::numeric::NumericType as N;
+        match self {
+            Self::Int8 => Some(N::I8),
+            Self::Int16 => Some(N::I16),
+            Self::Int32 => Some(N::I32),
+            Self::Int64 => Some(N::I64),
+            Self::Int128 => Some(N::I128),
+            Self::Natural => Some(N::U128),
+            Self::Numeric(ty) => Some(ty),
+            _ => None,
+        }
+    }
+
+    fn from_numeric_type(ty: crate::numeric::NumericType) -> Self {
+        use crate::numeric::NumericType as N;
+        match ty {
+            N::I8 => Self::Int8,
+            N::I16 => Self::Int16,
+            N::I32 => Self::Int32,
+            N::I64 => Self::Int64,
+            N::I128 => Self::Int128,
+            N::U128 => Self::Natural,
+            N::Bool => Self::Bool,
+            _ => Self::Numeric(ty),
+        }
+    }
+
     fn is_integer(self) -> bool {
-        matches!(
-            self,
-            Self::Int8 | Self::Int16 | Self::Int32 | Self::Int64 | Self::Int128 | Self::Natural
-        )
+        self.numeric_type()
+            .is_some_and(crate::numeric::NumericType::is_integer)
     }
 
     fn is_signed_integer(self) -> bool {
-        matches!(
-            self,
-            Self::Int8 | Self::Int16 | Self::Int32 | Self::Int64 | Self::Int128
-        )
+        self.numeric_type()
+            .is_some_and(crate::numeric::NumericType::is_signed_integer)
     }
 
     fn integer_range(self) -> Option<(i128, u128)> {
-        match self {
-            Self::Int8 => Some((i8::MIN as i128, i8::MAX as u128)),
-            Self::Int16 => Some((i16::MIN as i128, i16::MAX as u128)),
-            Self::Int32 => Some((i32::MIN as i128, i32::MAX as u128)),
-            Self::Int64 => Some((i64::MIN as i128, i64::MAX as u128)),
-            Self::Int128 => Some((i128::MIN, i128::MAX as u128)),
-            Self::Natural => Some((0, u128::MAX)),
-            _ => None,
-        }
+        let ty = self.numeric_type()?;
+        let bits = ty.integer_bits()?;
+        crate::numeric::integer_bounds(bits, ty.is_signed_integer())
     }
 }
 
@@ -439,7 +459,7 @@ fn declared_type(name: &str, span: Span, context: &str, diagnostics: &mut Vec<Di
         None => {
             diagnostic(
                 diagnostics,
-                if matches!(name, "Decimal" | "Decimal32" | "Decimal64") {
+                if name == "Decimal" {
                     format!(
                         "El tipo decimal '{name}' requiere un ADR de representación y precisión antes de poder usarse en {context}"
                     )
@@ -591,6 +611,44 @@ fn analyze_function(
     let expected_return = functions
         .get(&function.name)
         .and_then(|info| info.return_type);
+
+    for contract in &function.preconditions {
+        let actual = analyze_expr(contract, functions, &scope, diagnostics);
+        if actual != Type::Bool && actual != Type::Unknown {
+            diagnostic(
+                diagnostics,
+                "La cláusula 'requiere' debe producir Booleano",
+                contract.span(),
+            );
+        }
+    }
+
+    let mut postcondition_scope = scope.clone();
+    if !function.postconditions.is_empty() && postcondition_scope.contains_key("resultado") {
+        diagnostic(
+            diagnostics,
+            "El parámetro 'resultado' está reservado cuando se usa en 'garantiza'",
+            function.span,
+        );
+    }
+    postcondition_scope.insert(
+        "resultado".into(),
+        Binding {
+            ty: expected_return.unwrap_or(Type::Unit),
+            mutable: false,
+        },
+    );
+    for contract in &function.postconditions {
+        let actual = analyze_expr(contract, functions, &postcondition_scope, diagnostics);
+        if actual != Type::Bool && actual != Type::Unknown {
+            diagnostic(
+                diagnostics,
+                "La cláusula 'garantiza' debe producir Booleano",
+                contract.span(),
+            );
+        }
+    }
+
     let declared_here = scope.keys().cloned().collect();
 
     let falls_through = analyze_statements(
@@ -1017,8 +1075,26 @@ fn eval_unsigned_arithmetic(left: u128, operator: &str, right: u128) -> Option<C
         "+" => left.checked_add(right).map(ConstValue::UInt),
         "-" => left.checked_sub(right).map(ConstValue::UInt),
         "*" => left.checked_mul(right).map(ConstValue::UInt),
-        "/" => left.checked_div(right).map(ConstValue::UInt),
+        "/" | "//" => left.checked_div(right).map(ConstValue::UInt),
         "%" => left.checked_rem(right).map(ConstValue::UInt),
+        "**" => u32::try_from(right)
+            .ok()
+            .and_then(|power| left.checked_pow(power))
+            .map(ConstValue::UInt),
+        "&" => Some(ConstValue::UInt(left & right)),
+        "|" => Some(ConstValue::UInt(left | right)),
+        "^" => Some(ConstValue::UInt(left ^ right)),
+        "<<" => u32::try_from(right)
+            .ok()
+            .filter(|shift| *shift < 128)
+            .and_then(|shift| {
+                let shifted = left.checked_shl(shift)?;
+                (shifted >> shift == left).then_some(ConstValue::UInt(shifted))
+            }),
+        ">>" => u32::try_from(right)
+            .ok()
+            .filter(|shift| *shift < 128)
+            .map(|shift| ConstValue::UInt(left >> shift)),
         _ => None,
     }
 }
@@ -1045,12 +1121,41 @@ pub(crate) fn constant_boolean(expr: &Expr) -> Option<bool> {
     }
 }
 
+fn constant_integer_literal(expression: &Expr) -> Option<i128> {
+    match expression {
+        Expr::Number(value, _) => {
+            i128::try_from(crate::numeric::parse_integer_literal(value)?).ok()
+        }
+        Expr::Unary {
+            operator, operand, ..
+        } if operator == "-" => constant_integer_literal(operand)?.checked_neg(),
+        _ => None,
+    }
+}
+
+fn constant_real_literal(expression: &Expr) -> Option<f64> {
+    match expression {
+        Expr::Number(value, _) => crate::numeric::parse_float_literal(value),
+        Expr::Unary {
+            operator, operand, ..
+        } if operator == "-" => constant_real_literal(operand).map(|value| -value),
+        _ => None,
+    }
+}
+
+fn parse_u128_literal(value: &str) -> Option<u128> {
+    crate::numeric::parse_integer_literal(value)
+}
+
 fn eval_constant(expr: &Expr) -> Option<ConstValue> {
     match expr {
-        Expr::Number(value, _) => match value.parse::<i128>() {
-            Ok(number) => Some(ConstValue::Int(number)),
-            Err(_) => value.parse::<u128>().ok().map(ConstValue::UInt),
-        },
+        Expr::Number(value, _) => parse_u128_literal(value).map(|number| {
+            if number <= i128::MAX as u128 {
+                ConstValue::Int(number as i128)
+            } else {
+                ConstValue::UInt(number)
+            }
+        }),
         Expr::String(value, _) => Some(ConstValue::String(value.clone())),
         Expr::Bool(value, _) => Some(ConstValue::Bool(*value)),
         Expr::Name(..) | Expr::Call { .. } => None,
@@ -1098,6 +1203,27 @@ fn eval_constant(expr: &Expr) -> Option<ConstValue> {
                 (ConstValue::Int(a), "/", ConstValue::Int(b)) => {
                     a.checked_div(b).map(ConstValue::Int)
                 }
+                (ConstValue::Int(a), "//", ConstValue::Int(b)) => {
+                    a.checked_div_euclid(b).map(ConstValue::Int)
+                }
+                (ConstValue::Int(a), "**", ConstValue::Int(b)) => u32::try_from(b)
+                    .ok()
+                    .and_then(|power| a.checked_pow(power))
+                    .map(ConstValue::Int),
+                (ConstValue::Int(a), "&", ConstValue::Int(b)) => Some(ConstValue::Int(a & b)),
+                (ConstValue::Int(a), "|", ConstValue::Int(b)) => Some(ConstValue::Int(a | b)),
+                (ConstValue::Int(a), "^", ConstValue::Int(b)) => Some(ConstValue::Int(a ^ b)),
+                (ConstValue::Int(a), "<<", ConstValue::Int(b)) => u32::try_from(b)
+                    .ok()
+                    .filter(|shift| *shift < 128)
+                    .and_then(|shift| {
+                        let shifted = a.checked_shl(shift)?;
+                        (shifted >> shift == a).then_some(ConstValue::Int(shifted))
+                    }),
+                (ConstValue::Int(a), ">>", ConstValue::Int(b)) => u32::try_from(b)
+                    .ok()
+                    .filter(|shift| *shift < 128)
+                    .map(|shift| ConstValue::Int(a >> shift)),
                 (ConstValue::Int(a), "%", ConstValue::Int(b)) => {
                     a.checked_rem(b).map(ConstValue::Int)
                 }
@@ -1113,16 +1239,65 @@ fn eval_constant(expr: &Expr) -> Option<ConstValue> {
                 (ConstValue::UInt(a), "/", ConstValue::UInt(b)) => {
                     a.checked_div(b).map(ConstValue::UInt)
                 }
+                (ConstValue::UInt(a), "//", ConstValue::UInt(b)) => {
+                    a.checked_div(b).map(ConstValue::UInt)
+                }
+                (ConstValue::UInt(a), "**", ConstValue::UInt(b)) => u32::try_from(b)
+                    .ok()
+                    .and_then(|power| a.checked_pow(power))
+                    .map(ConstValue::UInt),
+                (ConstValue::UInt(a), "&", ConstValue::UInt(b)) => Some(ConstValue::UInt(a & b)),
+                (ConstValue::UInt(a), "|", ConstValue::UInt(b)) => Some(ConstValue::UInt(a | b)),
+                (ConstValue::UInt(a), "^", ConstValue::UInt(b)) => Some(ConstValue::UInt(a ^ b)),
+                (ConstValue::UInt(a), "<<", ConstValue::UInt(b)) => u32::try_from(b)
+                    .ok()
+                    .filter(|shift| *shift < 128)
+                    .and_then(|shift| {
+                        let shifted = a.checked_shl(shift)?;
+                        (shifted >> shift == a).then_some(ConstValue::UInt(shifted))
+                    }),
+                (ConstValue::UInt(a), ">>", ConstValue::UInt(b)) => u32::try_from(b)
+                    .ok()
+                    .filter(|shift| *shift < 128)
+                    .map(|shift| ConstValue::UInt(a >> shift)),
                 (ConstValue::UInt(a), "%", ConstValue::UInt(b)) => {
                     a.checked_rem(b).map(ConstValue::UInt)
                 }
                 (ConstValue::Int(a), op, ConstValue::UInt(b))
-                    if a >= 0 && matches!(op, "+" | "-" | "*" | "/" | "%") =>
+                    if a >= 0
+                        && matches!(
+                            op,
+                            "+" | "-"
+                                | "*"
+                                | "/"
+                                | "//"
+                                | "%"
+                                | "**"
+                                | "&"
+                                | "|"
+                                | "^"
+                                | "<<"
+                                | ">>"
+                        ) =>
                 {
                     eval_unsigned_arithmetic(a as u128, op, b)
                 }
                 (ConstValue::UInt(a), op, ConstValue::Int(b))
-                    if b >= 0 && matches!(op, "+" | "-" | "*" | "/" | "%") =>
+                    if b >= 0
+                        && matches!(
+                            op,
+                            "+" | "-"
+                                | "*"
+                                | "/"
+                                | "//"
+                                | "%"
+                                | "**"
+                                | "&"
+                                | "|"
+                                | "^"
+                                | "<<"
+                                | ">>"
+                        ) =>
                 {
                     eval_unsigned_arithmetic(a, op, b as u128)
                 }
@@ -1308,6 +1483,35 @@ mod constant_evaluation_tests {
         let expr = unary("!", Expr::Bool(false, Span::new(0, 0)));
         assert_eq!(eval_constant(&expr), Some(ConstValue::Bool(true)));
     }
+    #[test]
+    fn evaluates_radix_literals_and_extended_integer_operators() {
+        assert_eq!(eval_constant(&number("0xff")), Some(ConstValue::Int(255)));
+        assert_eq!(eval_constant(&number("0b1010")), Some(ConstValue::Int(10)));
+        assert_eq!(
+            eval_constant(&number("1_000")),
+            Some(ConstValue::Int(1_000))
+        );
+        assert_eq!(
+            eval_constant(&binary(unary("-", number("3")), "//", number("2"))),
+            Some(ConstValue::Int(-2))
+        );
+        assert_eq!(
+            eval_constant(&binary(number("2"), "**", number("10"))),
+            Some(ConstValue::Int(1_024))
+        );
+        assert_eq!(
+            eval_constant(&binary(number("12"), "&", number("10"))),
+            Some(ConstValue::Int(8))
+        );
+        assert_eq!(
+            eval_constant(&binary(number("3"), "<<", number("4"))),
+            Some(ConstValue::Int(48))
+        );
+        assert_eq!(
+            eval_constant(&binary(number("48"), ">>", number("4"))),
+            Some(ConstValue::Int(3))
+        );
+    }
 }
 
 fn validate_constant_integer_negation(
@@ -1375,8 +1579,10 @@ fn validate_constant_integer_arithmetic(
         return;
     };
 
-    if !matches!(operator.as_str(), "+" | "-" | "*" | "/" | "%")
-        || eval_constant(left).is_none()
+    if !matches!(
+        operator.as_str(),
+        "+" | "-" | "*" | "/" | "//" | "%" | "**" | "&" | "|" | "^" | "<<" | ">>"
+    ) || eval_constant(left).is_none()
         || eval_constant(right).is_none()
     {
         return;
@@ -1428,7 +1634,11 @@ fn is_contextual_integer_expr(expression: &Expr) -> bool {
             operator,
             right,
             ..
-        } if matches!(operator.as_str(), "+" | "-" | "*" | "/" | "%") => {
+        } if matches!(
+            operator.as_str(),
+            "+" | "-" | "*" | "/" | "//" | "%" | "**" | "&" | "|" | "^" | "<<" | ">>"
+        ) =>
+        {
             is_contextual_integer_expr(left) && is_contextual_integer_expr(right)
         }
         _ => false,
@@ -1453,19 +1663,74 @@ fn analyze_expr_expected(
 ) -> Type {
     match expr {
         Expr::Number(value, span) => {
-            if value.contains('.') {
+            if let Some(decimal_type) = crate::numeric::parse_decimal_literal(value) {
+                let ty = Type::Numeric(decimal_type);
+                if expected.is_some_and(|expected| expected != ty) {
+                    diagnostic(
+                        diagnostics,
+                        format!(
+                            "El literal decimal '{value}' tiene tipo {}; use una conversión explícita",
+                            ty.name()
+                        ),
+                        *span,
+                    );
+                    return Type::Unknown;
+                }
+                return ty;
+            }
+            if value.contains('.') || value.contains('e') || value.contains('E') {
+                let target = match expected {
+                    None => crate::numeric::NumericType::F64,
+                    Some(ty) => match ty.numeric_type() {
+                        Some(crate::numeric::NumericType::F32) => crate::numeric::NumericType::F32,
+                        Some(crate::numeric::NumericType::F64) => crate::numeric::NumericType::F64,
+                        _ => {
+                            diagnostic(
+                                diagnostics,
+                                format!(
+                                    "El literal real '{value}' requiere un destino Real32 o Real64"
+                                ),
+                                *span,
+                            );
+                            return Type::Unknown;
+                        }
+                    },
+                };
+                let Some(parsed) = crate::numeric::parse_float_literal(value) else {
+                    diagnostic(
+                        diagnostics,
+                        format!("Literal real no finito o inválido: '{value}'"),
+                        *span,
+                    );
+                    return Type::Unknown;
+                };
+                if target == crate::numeric::NumericType::F32 && !(parsed as f32).is_finite() {
+                    diagnostic(
+                        diagnostics,
+                        format!("Literal real fuera del rango de Real32: '{value}'"),
+                        *span,
+                    );
+                    return Type::Unknown;
+                }
+                return Type::Numeric(target);
+            }
+            if !crate::numeric::is_valid_integer_literal(value) {
                 diagnostic(
                     diagnostics,
-                    format!(
-                        "El literal decimal '{value}' requiere un ADR de representación y precisión"
-                    ),
+                    format!("Literal entero inválido: '{value}'"),
                     *span,
                 );
                 return Type::Unknown;
             }
+            let magnitude = parse_u128_literal(value);
+            let wants_big_integer =
+                expected == Some(Type::Numeric(crate::numeric::NumericType::BigInt));
+            if wants_big_integer {
+                return Type::Numeric(crate::numeric::NumericType::BigInt);
+            }
             let ty = expected.filter(|ty| ty.is_integer()).unwrap_or(Type::Int64);
-            match value.parse::<u128>() {
-                Ok(magnitude) if magnitude <= ty.integer_range().unwrap().1 => ty,
+            match magnitude {
+                Some(magnitude) if magnitude <= ty.integer_range().unwrap().1 => ty,
                 _ => {
                     diagnostic(
                         diagnostics,
@@ -1493,10 +1758,70 @@ fn analyze_expr_expected(
             span,
         } => {
             if operator == "-" {
+                if let Expr::Number(value, _) = operand.as_ref()
+                    && let Some(decimal_type) = crate::numeric::parse_decimal_literal(value)
+                {
+                    let ty = Type::Numeric(decimal_type);
+                    if expected.is_some_and(|expected| expected != ty) {
+                        diagnostic(
+                            diagnostics,
+                            format!(
+                                "El literal decimal negativo '-{value}' tiene tipo {}; use una conversión explícita",
+                                ty.name()
+                            ),
+                            *span,
+                        );
+                        return Type::Unknown;
+                    }
+                    return ty;
+                }
+                if let Expr::Number(value, _) = operand.as_ref()
+                    && (value.contains('.') || value.contains('e') || value.contains('E'))
+                {
+                    let target = match expected {
+                        None => crate::numeric::NumericType::F64,
+                        Some(ty) => match ty.numeric_type() {
+                            Some(crate::numeric::NumericType::F32) => {
+                                crate::numeric::NumericType::F32
+                            }
+                            Some(crate::numeric::NumericType::F64) => {
+                                crate::numeric::NumericType::F64
+                            }
+                            _ => {
+                                diagnostic(
+                                    diagnostics,
+                                    format!(
+                                        "El literal real negativo '-{value}' requiere Real32 o Real64"
+                                    ),
+                                    *span,
+                                );
+                                return Type::Unknown;
+                            }
+                        },
+                    };
+                    let Some(parsed) = crate::numeric::parse_float_literal(value) else {
+                        diagnostic(
+                            diagnostics,
+                            format!("Literal real negativo inválido: '-{value}'"),
+                            *span,
+                        );
+                        return Type::Unknown;
+                    };
+                    if target == crate::numeric::NumericType::F32 && !(parsed as f32).is_finite() {
+                        diagnostic(
+                            diagnostics,
+                            format!("Literal real fuera del rango de Real32: '-{value}'"),
+                            *span,
+                        );
+                        return Type::Unknown;
+                    }
+                    return Type::Numeric(target);
+                }
+
                 if expected == Some(Type::Natural)
                     && let Expr::Number(value, _) = operand.as_ref()
                 {
-                    if value.parse::<u128>().is_ok_and(|magnitude| magnitude == 0) {
+                    if parse_u128_literal(value).is_some_and(|magnitude| magnitude == 0) {
                         return Type::Natural;
                     }
                     diagnostic(
@@ -1507,11 +1832,18 @@ fn analyze_expr_expected(
                     return Type::Unknown;
                 }
                 if let Expr::Number(value, _) = operand.as_ref() {
+                    let wants_big_integer =
+                        expected == Some(Type::Numeric(crate::numeric::NumericType::BigInt));
+                    if crate::numeric::is_valid_integer_literal(value) && wants_big_integer {
+                        return Type::Numeric(crate::numeric::NumericType::BigInt);
+                    }
+                }
+                if let Expr::Number(value, _) = operand.as_ref() {
                     let required = expected
                         .filter(|ty| ty.is_signed_integer())
                         .unwrap_or(Type::Int64);
-                    match value.parse::<u128>() {
-                        Ok(magnitude) => {
+                    match parse_u128_literal(value) {
+                        Some(magnitude) => {
                             let minimum = required.integer_range().map(|range| range.0);
                             if minimum.is_some_and(|minimum| magnitude <= minimum.unsigned_abs()) {
                                 validate_constant_integer_negation(
@@ -1532,15 +1864,18 @@ fn analyze_expr_expected(
                             );
                             return Type::Unknown;
                         }
-                        Err(_) => {
+                        None => {
                             diagnostic(diagnostics, "Literal negativo inválido", *span);
                             return Type::Unknown;
                         }
                     }
                 }
 
-                let expected_signed = expected.filter(|ty| ty.is_signed_integer());
-                let actual = if let Some(required) = expected_signed {
+                let expected_numeric = expected.filter(|ty| {
+                    ty.numeric_type()
+                        .is_some_and(crate::numeric::NumericType::supports_negation)
+                });
+                let actual = if let Some(required) = expected_numeric {
                     analyze_expr_expected(operand, functions, scope, diagnostics, Some(required))
                 } else {
                     analyze_expr(operand, functions, scope, diagnostics)
@@ -1548,20 +1883,11 @@ fn analyze_expr_expected(
                 if actual == Type::Unknown {
                     return Type::Unknown;
                 }
-                let required =
-                    expected_signed.or_else(|| actual.is_signed_integer().then_some(actual));
-                let Some(required) = required else {
-                    diagnostic(
-                        diagnostics,
-                        format!(
-                            "Operador '-' requiere un entero con signo, se recibió {}",
-                            actual.name()
-                        ),
-                        *span,
-                    );
-                    return Type::Unknown;
-                };
-                if actual != required {
+                let supports_negation = actual
+                    .numeric_type()
+                    .is_some_and(crate::numeric::NumericType::supports_negation);
+                if !supports_negation || expected_numeric.is_some_and(|required| actual != required)
+                {
                     diagnostic(
                         diagnostics,
                         format!("Operador '-' incompatible con {}", actual.name()),
@@ -1569,8 +1895,10 @@ fn analyze_expr_expected(
                     );
                     return Type::Unknown;
                 }
-                validate_constant_integer_negation(expr, required, diagnostics, *span);
-                return required;
+                if actual.is_integer() {
+                    validate_constant_integer_negation(expr, actual, diagnostics, *span);
+                }
+                return actual;
             }
 
             if operator == "!" {
@@ -1604,7 +1932,10 @@ fn analyze_expr_expected(
             right,
             span,
         } => {
-            let arithmetic = matches!(operator.as_str(), "+" | "-" | "*" | "/" | "%");
+            let arithmetic = matches!(
+                operator.as_str(),
+                "+" | "-" | "*" | "/" | "//" | "%" | "**" | "&" | "|" | "^" | "<<" | ">>"
+            );
             let logical = matches!(operator.as_str(), "y" | "o");
             let contextual = if arithmetic {
                 expected.filter(|ty| ty.is_integer())
@@ -1659,7 +1990,40 @@ fn analyze_expr_expected(
 
             match operator.as_str() {
                 "+" if left_type == Type::String && right_type == Type::String => Type::String,
-                "+" | "-" | "*" | "/" | "%" => {
+                "+" | "-" | "*" | "/" | "//" | "%" | "**" => {
+                    let promoted = left_type
+                        .numeric_type()
+                        .zip(right_type.numeric_type())
+                        .filter(|(left, right)| {
+                            left.supports_arithmetic() && right.supports_arithmetic()
+                        })
+                        .and_then(|(left, right)| left.promote(right).ok())
+                        .filter(|promoted| promoted.supports_binary_operator(operator));
+                    if let Some(promoted) = promoted {
+                        let result_type = Type::from_numeric_type(promoted);
+                        if result_type.is_integer() {
+                            validate_constant_integer_arithmetic(
+                                expr,
+                                result_type,
+                                diagnostics,
+                                *span,
+                            );
+                        }
+                        result_type
+                    } else {
+                        diagnostic(
+                            diagnostics,
+                            format!(
+                                "El operador '{operator}' no está soportado para {} y {}",
+                                left_type.name(),
+                                right_type.name()
+                            ),
+                            *span,
+                        );
+                        Type::Unknown
+                    }
+                }
+                "&" | "|" | "^" | "<<" | ">>" => {
                     if !left_type.is_integer() || left_type != right_type {
                         diagnostic(
                             diagnostics,
@@ -1689,7 +2053,14 @@ fn analyze_expr_expected(
                     }
                 }
                 "==" | "!=" => {
-                    if left_type != right_type {
+                    let compatible = left_type == right_type
+                        || left_type
+                            .numeric_type()
+                            .zip(right_type.numeric_type())
+                            .is_some_and(|(left, right)| left.promote(right).is_ok());
+                    if compatible {
+                        Type::Bool
+                    } else {
                         diagnostic(
                             diagnostics,
                             format!(
@@ -1700,22 +2071,28 @@ fn analyze_expr_expected(
                             *span,
                         );
                         Type::Unknown
-                    } else {
-                        Type::Bool
                     }
                 }
                 "<" | "<=" | ">" | ">=" => {
-                    if !left_type.is_integer() || left_type != right_type {
+                    let compatible = left_type
+                        .numeric_type()
+                        .zip(right_type.numeric_type())
+                        .is_some_and(|(left, right)| {
+                            left.supports_ordering()
+                                && right.supports_ordering()
+                                && left.promote(right).is_ok()
+                        });
+                    if compatible {
+                        Type::Bool
+                    } else {
                         diagnostic(
                             diagnostics,
                             format!(
-                                "La comparación '{operator}' requiere operandos enteros del mismo tipo"
+                                "La comparación '{operator}' requiere tipos numéricos ordenables y promoción segura"
                             ),
                             *span,
                         );
                         Type::Unknown
-                    } else {
-                        Type::Bool
                     }
                 }
                 _ => Type::Unknown,
@@ -1727,7 +2104,408 @@ fn analyze_expr_expected(
             arguments,
             span,
         } => {
+            if let Expr::Name(name, _) = callee.as_ref()
+                && name == "finito"
+            {
+                if arguments.len() != 1 {
+                    diagnostic(
+                        diagnostics,
+                        "finito(valor) requiere exactamente un argumento",
+                        *span,
+                    );
+                    return Type::Unknown;
+                }
+                let value = analyze_expr(&arguments[0], functions, scope, diagnostics);
+                if value
+                    .numeric_type()
+                    .is_some_and(|numeric| numeric != crate::numeric::NumericType::Bool)
+                {
+                    return Type::Bool;
+                }
+                diagnostic(
+                    diagnostics,
+                    "finito(valor) requiere un argumento numérico",
+                    *span,
+                );
+                return Type::Unknown;
+            }
+            if let Expr::Name(name, _) = callee.as_ref()
+                && matches!(name.as_str(), "abs" | "valor_absoluto")
+            {
+                if arguments.len() != 1 {
+                    diagnostic(
+                        diagnostics,
+                        "abs(valor) requiere exactamente un argumento",
+                        *span,
+                    );
+                    return Type::Unknown;
+                }
+                let value = analyze_expr(&arguments[0], functions, scope, diagnostics);
+                let Some(numeric) = value.numeric_type() else {
+                    diagnostic(
+                        diagnostics,
+                        "abs(valor) requiere un argumento numérico",
+                        *span,
+                    );
+                    return Type::Unknown;
+                };
+                if !numeric.supports_arithmetic() {
+                    diagnostic(
+                        diagnostics,
+                        "abs(valor) no está definido para este dominio numérico",
+                        *span,
+                    );
+                    return Type::Unknown;
+                }
+                return match numeric {
+                    crate::numeric::NumericType::C64 => {
+                        Type::from_numeric_type(crate::numeric::NumericType::F32)
+                    }
+                    crate::numeric::NumericType::C128 => {
+                        Type::from_numeric_type(crate::numeric::NumericType::F64)
+                    }
+                    _ => value,
+                };
+            }
+            if let Expr::Name(name, _) = callee.as_ref()
+                && matches!(
+                    name.as_str(),
+                    "sqrt"
+                        | "exp"
+                        | "ln"
+                        | "sin"
+                        | "cos"
+                        | "tan"
+                        | "sinh"
+                        | "cosh"
+                        | "tanh"
+                        | "conjugado"
+                        | "conj"
+                )
+            {
+                if arguments.len() != 1 {
+                    diagnostic(
+                        diagnostics,
+                        format!("{name}(valor) requiere exactamente un argumento"),
+                        *span,
+                    );
+                    return Type::Unknown;
+                }
+                let value = analyze_expr(&arguments[0], functions, scope, diagnostics);
+                let Some(numeric) = value.numeric_type() else {
+                    diagnostic(
+                        diagnostics,
+                        format!("{name}(valor) requiere un argumento numérico"),
+                        *span,
+                    );
+                    return Type::Unknown;
+                };
+                let supported = match name.as_str() {
+                    "sqrt" | "exp" | "ln" | "sin" | "cos" => {
+                        numeric.is_float() || numeric.is_complex() || numeric.is_interval()
+                    }
+                    "tan" | "sinh" | "cosh" | "tanh" | "conjugado" | "conj" => {
+                        numeric.is_float() || numeric.is_complex()
+                    }
+                    _ => false,
+                };
+                if !supported {
+                    diagnostic(
+                        diagnostics,
+                        format!("{name}(valor) no está definido para este dominio numérico"),
+                        *span,
+                    );
+                    return Type::Unknown;
+                }
+                return value;
+            }
             if let Expr::Name(name, _) = callee.as_ref() {
+                if let Some(target) = Type::from_name(name).filter(|ty| ty.numeric_type().is_some())
+                {
+                    if arguments.len() == 3
+                        && target.numeric_type().is_some_and(|ty| ty.is_quantized())
+                    {
+                        let target_numeric = target.numeric_type().unwrap();
+                        let unsigned = target_numeric == crate::numeric::NumericType::QUInt8;
+                        let integer_type = if unsigned { Type::Natural } else { Type::Int8 };
+                        let scale_type = Type::Numeric(crate::numeric::NumericType::F32);
+                        let raw = analyze_expr_expected(
+                            &arguments[0],
+                            functions,
+                            scope,
+                            diagnostics,
+                            Some(integer_type),
+                        );
+                        let scale = analyze_expr_expected(
+                            &arguments[1],
+                            functions,
+                            scope,
+                            diagnostics,
+                            Some(scale_type),
+                        );
+                        let zero_point = analyze_expr_expected(
+                            &arguments[2],
+                            functions,
+                            scope,
+                            diagnostics,
+                            Some(integer_type),
+                        );
+                        if raw != integer_type || scale != scale_type || zero_point != integer_type
+                        {
+                            diagnostic(
+                                diagnostics,
+                                format!(
+                                    "{} requiere raw/zero_point enteros y scale Real32",
+                                    target.name()
+                                ),
+                                *span,
+                            );
+                            return Type::Unknown;
+                        }
+                        let (minimum, maximum) = match target_numeric {
+                            crate::numeric::NumericType::QInt4 => (-8, 7),
+                            crate::numeric::NumericType::QInt8 => (-128, 127),
+                            crate::numeric::NumericType::QUInt8 => (0, 255),
+                            _ => unreachable!(),
+                        };
+                        let (Some(raw_value), Some(scale_value), Some(zero_value)) = (
+                            constant_integer_literal(&arguments[0]),
+                            constant_real_literal(&arguments[1]),
+                            constant_integer_literal(&arguments[2]),
+                        ) else {
+                            diagnostic(
+                                diagnostics,
+                                "El constructor cuantizado exige raw, scale y zero_point constantes",
+                                *span,
+                            );
+                            return Type::Unknown;
+                        };
+                        if !(minimum..=maximum).contains(&raw_value)
+                            || !(minimum..=maximum).contains(&zero_value)
+                        {
+                            diagnostic(
+                                diagnostics,
+                                format!(
+                                    "{} requiere raw y zero_point en [{minimum}, {maximum}]",
+                                    target.name()
+                                ),
+                                *span,
+                            );
+                            return Type::Unknown;
+                        }
+                        if !scale_value.is_finite() || scale_value <= 0.0 {
+                            diagnostic(
+                                diagnostics,
+                                "La escala de un valor cuantizado debe ser positiva y finita",
+                                *span,
+                            );
+                            return Type::Unknown;
+                        }
+                        return target;
+                    }
+                    if (arguments.len() == 2
+                        || (arguments.len() == 4
+                            && target
+                                .numeric_type()
+                                .is_some_and(|numeric| numeric.is_interval())))
+                        && matches!(
+                            target.numeric_type(),
+                            Some(
+                                crate::numeric::NumericType::C64
+                                    | crate::numeric::NumericType::C128
+                                    | crate::numeric::NumericType::Interval32
+                                    | crate::numeric::NumericType::Interval64
+                            )
+                        )
+                    {
+                        let target_numeric = target.numeric_type().unwrap();
+                        let component_numeric = match target_numeric {
+                            crate::numeric::NumericType::C64
+                            | crate::numeric::NumericType::Interval32 => {
+                                crate::numeric::NumericType::F32
+                            }
+                            _ => crate::numeric::NumericType::F64,
+                        };
+                        let component_type = Type::Numeric(component_numeric);
+                        let first = analyze_expr_expected(
+                            &arguments[0],
+                            functions,
+                            scope,
+                            diagnostics,
+                            Some(component_type),
+                        );
+                        let second = analyze_expr_expected(
+                            &arguments[1],
+                            functions,
+                            scope,
+                            diagnostics,
+                            Some(component_type),
+                        );
+                        if first != component_type || second != component_type {
+                            diagnostic(
+                                diagnostics,
+                                format!(
+                                    "{} requiere dos componentes de tipo {}",
+                                    target.name(),
+                                    component_type.name()
+                                ),
+                                *span,
+                            );
+                            return Type::Unknown;
+                        }
+                        if target_numeric.is_interval()
+                            && let (Some(lower), Some(upper)) = (
+                                constant_real_literal(&arguments[0]),
+                                constant_real_literal(&arguments[1]),
+                            )
+                            && lower > upper
+                        {
+                            diagnostic(
+                                diagnostics,
+                                "El límite inferior del intervalo supera el límite superior",
+                                *span,
+                            );
+                            return Type::Unknown;
+                        }
+                        if arguments.len() == 4 {
+                            let lower_open_type = analyze_expr_expected(
+                                &arguments[2],
+                                functions,
+                                scope,
+                                diagnostics,
+                                Some(Type::Bool),
+                            );
+                            let upper_open_type = analyze_expr_expected(
+                                &arguments[3],
+                                functions,
+                                scope,
+                                diagnostics,
+                                Some(Type::Bool),
+                            );
+                            if lower_open_type != Type::Bool
+                                || upper_open_type != Type::Bool
+                                || !matches!(&arguments[2], Expr::Bool(..))
+                                || !matches!(&arguments[3], Expr::Bool(..))
+                            {
+                                diagnostic(
+                                    diagnostics,
+                                    "Los indicadores de apertura del intervalo deben ser booleanos literales",
+                                    *span,
+                                );
+                                return Type::Unknown;
+                            }
+                        }
+                        return target;
+                    }
+                    if target == Type::Numeric(crate::numeric::NumericType::Rational)
+                        && arguments.len() == 2
+                    {
+                        let numerator = analyze_expr_expected(
+                            &arguments[0],
+                            functions,
+                            scope,
+                            diagnostics,
+                            Some(Type::Int128),
+                        );
+                        let denominator = analyze_expr_expected(
+                            &arguments[1],
+                            functions,
+                            scope,
+                            diagnostics,
+                            Some(Type::Natural),
+                        );
+                        if !numerator.is_signed_integer() || denominator != Type::Natural {
+                            diagnostic(
+                                diagnostics,
+                                "Racional(numerador, denominador) requiere numerador Entero y denominador Natural",
+                                *span,
+                            );
+                            return Type::Unknown;
+                        }
+                        if matches!(
+                            &arguments[1],
+                            Expr::Number(value, _) if parse_u128_literal(value) == Some(0)
+                        ) {
+                            diagnostic(
+                                diagnostics,
+                                "El denominador de un racional no puede ser cero",
+                                *span,
+                            );
+                            return Type::Unknown;
+                        }
+                        return target;
+                    }
+                    if arguments.len() != 1 {
+                        diagnostic(
+                            diagnostics,
+                            format!(
+                                "La conversión numérica a {} requiere exactamente un argumento",
+                                target.name()
+                            ),
+                            *span,
+                        );
+                        return Type::Unknown;
+                    }
+                    let integer_literal_argument = match &arguments[0] {
+                        Expr::Number(value, _) => {
+                            !(value.contains('.') || value.contains('e') || value.contains('E'))
+                        }
+                        Expr::Unary {
+                            operator, operand, ..
+                        } if operator == "-" => matches!(
+                            operand.as_ref(),
+                            Expr::Number(value, _)
+                                if !(value.contains('.')
+                                    || value.contains('e')
+                                    || value.contains('E'))
+                        ),
+                        _ => false,
+                    };
+                    let source = if target == Type::Numeric(crate::numeric::NumericType::BigInt)
+                        && integer_literal_argument
+                    {
+                        analyze_expr_expected(
+                            &arguments[0],
+                            functions,
+                            scope,
+                            diagnostics,
+                            Some(target),
+                        )
+                    } else {
+                        analyze_expr(&arguments[0], functions, scope, diagnostics)
+                    };
+                    let Some(source_numeric) = source.numeric_type() else {
+                        diagnostic(
+                            diagnostics,
+                            format!(
+                                "No se puede convertir explícitamente {} a {}",
+                                source.name(),
+                                target.name()
+                            ),
+                            *span,
+                        );
+                        return Type::Unknown;
+                    };
+                    let Some(target_numeric) = target.numeric_type() else {
+                        return Type::Unknown;
+                    };
+                    if source_numeric.conversion_to(target_numeric)
+                        == crate::numeric::ConversionKind::Unsupported
+                    {
+                        diagnostic(
+                            diagnostics,
+                            format!(
+                                "Conversión numérica no soportada: {} a {}",
+                                source.name(),
+                                target.name()
+                            ),
+                            *span,
+                        );
+                        return Type::Unknown;
+                    }
+                    return target;
+                }
+
                 match functions.get(name) {
                     Some(info) => {
                         if info.parameters.len() != arguments.len() {

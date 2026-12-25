@@ -23,6 +23,9 @@ pub struct Function {
     pub return_type: Option<String>,
     pub required_capabilities: Vec<EffectName>,
     pub possible_failures: Vec<EffectName>,
+    pub numeric_policy: Box<crate::numeric::NumericPolicy>,
+    pub preconditions: Vec<Expr>,
+    pub postconditions: Vec<Expr>,
     pub body: Block,
     pub span: Span,
 }
@@ -199,12 +202,20 @@ fn apply_layout(source: &str, tokens: Vec<Token>) -> (Vec<Token>, Vec<Diagnostic
 
 const MAX_BLOCK_DEPTH: usize = 128;
 
+#[derive(Default)]
+struct FunctionContractState {
+    preconditions: Vec<Expr>,
+    postconditions: Vec<Expr>,
+    saw_statement: bool,
+}
+
 struct ProgramParser<'a> {
     source: &'a str,
     tokens: Vec<Token>,
     current: usize,
     block_depth: usize,
     diagnostics: Vec<Diagnostic>,
+    function_contracts: Option<FunctionContractState>,
 }
 
 impl<'a> ProgramParser<'a> {
@@ -215,6 +226,7 @@ impl<'a> ProgramParser<'a> {
             current: 0,
             block_depth: 0,
             diagnostics,
+            function_contracts: None,
         }
     }
 
@@ -600,7 +612,47 @@ impl<'a> ProgramParser<'a> {
 
             end = line.last().map_or(end, |t| t.span.end);
 
+            if self.block_depth == 1 && self.function_contracts.is_some() {
+                let keyword = Self::identifier(&line[0]);
+                if matches!(keyword, Some("requiere" | "garantiza")) {
+                    if self
+                        .function_contracts
+                        .as_ref()
+                        .is_some_and(|contracts| contracts.saw_statement)
+                    {
+                        self.error(
+                            "Las cláusulas 'requiere' y 'garantiza' deben preceder al cuerpo",
+                            line[0].span,
+                        );
+                        continue;
+                    }
+                    if line.len() < 2 {
+                        self.error(
+                            "La cláusula de contrato requiere una expresión",
+                            line[0].span,
+                        );
+                        continue;
+                    }
+                    let expression =
+                        self.expression_from(line[1].span.start, line.last().unwrap().span.end);
+                    if let Some(expression) = expression {
+                        let contracts = self.function_contracts.as_mut().expect("contract state");
+                        if keyword == Some("requiere") {
+                            contracts.preconditions.push(expression);
+                        } else {
+                            contracts.postconditions.push(expression);
+                        }
+                    }
+                    continue;
+                }
+            }
+
             if let Some(statement) = self.parse_statement(&line) {
+                if self.block_depth == 1
+                    && let Some(contracts) = self.function_contracts.as_mut()
+                {
+                    contracts.saw_statement = true;
+                }
                 statements.push(statement);
             }
         }
@@ -625,7 +677,7 @@ impl<'a> ProgramParser<'a> {
                 break;
             };
 
-            if matches!(name, "necesita" | "falla") {
+            if matches!(name, "necesita" | "falla" | "numerico") {
                 self.error(
                     "Falta el nombre de efecto después de la cláusula",
                     token.span,
@@ -657,6 +709,341 @@ impl<'a> ProgramParser<'a> {
         effects
     }
 
+    fn parse_numeric_policy(
+        &mut self,
+        line: &[Token],
+        index: &mut usize,
+        policy: &mut crate::numeric::NumericPolicy,
+    ) {
+        let start_index = *index;
+        while *index < line.len()
+            && !matches!(line[*index].kind, TokenKind::Colon)
+            && !matches!(Self::identifier(&line[*index]), Some("necesita" | "falla"))
+        {
+            if matches!(line[*index].kind, TokenKind::Comma) {
+                *index += 1;
+                continue;
+            }
+
+            let key_token = &line[*index];
+            let Some(key) = Self::identifier(key_token) else {
+                self.error("Se esperaba una clave de política numérica", key_token.span);
+                return;
+            };
+            *index += 1;
+
+            if *index >= line.len() || !matches!(line[*index].kind, TokenKind::Equal) {
+                self.error(
+                    "Se esperaba '=' después de la clave numérica",
+                    key_token.span,
+                );
+                return;
+            }
+            *index += 1;
+
+            if *index >= line.len() {
+                self.error("Falta el valor de la política numérica", key_token.span);
+                return;
+            }
+
+            let value_token = &line[*index];
+            let value = Self::identifier(value_token);
+            let mut consumed = 1;
+            let parse_signed_integer = |tokens: &[Token], start: usize| {
+                let (negative, number_index) =
+                    if matches!(&tokens.get(start)?.kind, TokenKind::Minus) {
+                        (true, start + 1)
+                    } else {
+                        (false, start)
+                    };
+                let TokenKind::Number(raw) = &tokens.get(number_index)?.kind else {
+                    return None;
+                };
+                let magnitude = crate::numeric::parse_integer_literal(raw)?;
+                let value = if negative {
+                    if magnitude == (1_u128 << 127) {
+                        i128::MIN
+                    } else {
+                        -i128::try_from(magnitude).ok()?
+                    }
+                } else {
+                    i128::try_from(magnitude).ok()?
+                };
+                Some((value, number_index - start + 1))
+            };
+            let parse_integer_bound = |tokens: &[Token], start: usize| {
+                let (negative, number_index) =
+                    if matches!(&tokens.get(start)?.kind, TokenKind::Minus) {
+                        (true, start + 1)
+                    } else {
+                        (false, start)
+                    };
+                let TokenKind::Number(raw) = &tokens.get(number_index)?.kind else {
+                    return None;
+                };
+                let magnitude = crate::numeric::parse_integer_literal(raw)?;
+                let bound = if negative {
+                    let value = if magnitude == (1_u128 << 127) {
+                        i128::MIN
+                    } else {
+                        -i128::try_from(magnitude).ok()?
+                    };
+                    crate::numeric::IntegerBound::Signed(value)
+                } else {
+                    crate::numeric::IntegerBound::Unsigned(magnitude)
+                };
+                Some((bound, number_index - start + 1))
+            };
+            let parsed = match (key, value) {
+                ("overflow", Some("checked")) => Some(
+                    policy
+                        .overflow
+                        .replace(crate::numeric::OverflowMode::Checked)
+                        .is_none(),
+                ),
+                ("overflow", Some("wrapping")) => Some(
+                    policy
+                        .overflow
+                        .replace(crate::numeric::OverflowMode::Wrapping)
+                        .is_none(),
+                ),
+                ("overflow", Some("saturating")) => Some(
+                    policy
+                        .overflow
+                        .replace(crate::numeric::OverflowMode::Saturating)
+                        .is_none(),
+                ),
+                ("overflow", Some("trap")) => Some(
+                    policy
+                        .overflow
+                        .replace(crate::numeric::OverflowMode::Trap)
+                        .is_none(),
+                ),
+                ("acumulacion", Some(name)) | ("accumulation", Some(name)) => {
+                    crate::numeric::NumericType::from_source_name(name)
+                        .map(|ty| policy.accumulation_type.replace(ty).is_none())
+                }
+                ("resultado", Some(name)) | ("result_type", Some(name)) => {
+                    crate::numeric::NumericType::from_source_name(name)
+                        .map(|ty| policy.result_type.replace(ty).is_none())
+                }
+                ("precision", _) | ("precision_decimal", _) => match &value_token.kind {
+                    TokenKind::Number(value) => value
+                        .parse::<u32>()
+                        .ok()
+                        .map(|precision| policy.decimal_precision.replace(precision).is_none()),
+                    _ => None,
+                },
+                ("rounding", Some("outward")) => Some(
+                    policy
+                        .rounding
+                        .replace(crate::numeric::RoundingMode::Outward)
+                        .is_none(),
+                ),
+                ("rounding", Some("ties_to_even")) => Some(
+                    policy
+                        .rounding
+                        .replace(crate::numeric::RoundingMode::TiesToEven)
+                        .is_none(),
+                ),
+                ("rounding", Some("ties_away")) => Some(
+                    policy
+                        .rounding
+                        .replace(crate::numeric::RoundingMode::TiesAway)
+                        .is_none(),
+                ),
+                ("rounding", Some("toward_zero")) => Some(
+                    policy
+                        .rounding
+                        .replace(crate::numeric::RoundingMode::TowardZero)
+                        .is_none(),
+                ),
+                ("rounding", Some("toward_positive")) => Some(
+                    policy
+                        .rounding
+                        .replace(crate::numeric::RoundingMode::TowardPositive)
+                        .is_none(),
+                ),
+                ("rounding", Some("toward_negative")) => Some(
+                    policy
+                        .rounding
+                        .replace(crate::numeric::RoundingMode::TowardNegative)
+                        .is_none(),
+                ),
+                ("division", Some("truncating")) => Some(
+                    policy
+                        .division
+                        .replace(crate::numeric::DivisionMode::Truncating)
+                        .is_none(),
+                ),
+                ("division", Some("euclidean")) => Some(
+                    policy
+                        .division
+                        .replace(crate::numeric::DivisionMode::Euclidean)
+                        .is_none(),
+                ),
+                ("division", Some("exact")) => Some(
+                    policy
+                        .division
+                        .replace(crate::numeric::DivisionMode::Exact)
+                        .is_none(),
+                ),
+                ("division", Some("rounded")) => Some(
+                    policy
+                        .division
+                        .replace(crate::numeric::DivisionMode::Rounded)
+                        .is_none(),
+                ),
+                ("division", Some("ieee754")) => Some(
+                    policy
+                        .division
+                        .replace(crate::numeric::DivisionMode::Ieee754)
+                        .is_none(),
+                ),
+                ("division", Some("directed")) => Some(
+                    policy
+                        .division
+                        .replace(crate::numeric::DivisionMode::Directed)
+                        .is_none(),
+                ),
+                ("error_abs", _)
+                | ("absolute_error", _)
+                | ("error_rel", _)
+                | ("relative_error", _) => {
+                    let numerator = match &value_token.kind {
+                        TokenKind::Number(raw) => crate::numeric::parse_integer_literal(raw),
+                        _ => None,
+                    };
+                    if let Some(numerator) = numerator {
+                        let denominator = if matches!(
+                            line.get(*index + 1).map(|token| &token.kind),
+                            Some(TokenKind::Slash)
+                        ) {
+                            consumed = 3;
+                            match line.get(*index + 2).map(|token| &token.kind) {
+                                Some(TokenKind::Number(raw)) => {
+                                    crate::numeric::parse_integer_literal(raw)
+                                }
+                                _ => None,
+                            }
+                        } else {
+                            Some(1)
+                        };
+                        if let Some(tolerance) = denominator.and_then(|denominator| {
+                            crate::numeric::RationalTolerance::new(numerator, denominator)
+                        }) {
+                            if key == "error_abs" || key == "absolute_error" {
+                                Some(policy.absolute_error.replace(tolerance).is_none())
+                            } else {
+                                Some(policy.relative_error.replace(tolerance).is_none())
+                            }
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    }
+                }
+                ("rango", _) | ("range", _) => {
+                    let Some((minimum, minimum_tokens)) = parse_integer_bound(line, *index) else {
+                        return self.error("Rango numérico inválido", value_token.span);
+                    };
+                    let range_index = *index + minimum_tokens;
+                    let range_kind = line.get(range_index).map(|token| &token.kind);
+                    let inclusive = matches!(range_kind, Some(TokenKind::RangeInclusive));
+                    if !matches!(
+                        range_kind,
+                        Some(TokenKind::Range | TokenKind::RangeInclusive)
+                    ) {
+                        None
+                    } else {
+                        let maximum_index = range_index + 1;
+                        let maximum = parse_integer_bound(line, maximum_index).and_then(
+                            |(maximum, maximum_tokens)| {
+                                let maximum = if inclusive {
+                                    Some(maximum)
+                                } else {
+                                    match maximum {
+                                        crate::numeric::IntegerBound::Signed(value) => value
+                                            .checked_sub(1)
+                                            .map(crate::numeric::IntegerBound::Signed),
+                                        crate::numeric::IntegerBound::Unsigned(value) => value
+                                            .checked_sub(1)
+                                            .map(crate::numeric::IntegerBound::Unsigned),
+                                    }
+                                }?;
+                                Some((maximum, maximum_tokens))
+                            },
+                        );
+                        if let Some((maximum, maximum_tokens)) = maximum {
+                            consumed = minimum_tokens + 1 + maximum_tokens;
+                            Some(
+                                policy
+                                    .integer_range
+                                    .replace(crate::numeric::IntegerRange { minimum, maximum })
+                                    .is_none(),
+                            )
+                        } else {
+                            None
+                        }
+                    }
+                }
+                ("escala_salida", _) | ("quantized_scale", _) => {
+                    let scale = match &value_token.kind {
+                        TokenKind::Number(raw) => raw.parse::<f32>().ok(),
+                        _ => None,
+                    };
+                    scale.and_then(|scale| {
+                        crate::numeric::QuantizedOutputScale::new(scale)
+                            .ok()
+                            .map(|scale| policy.quantized_output_scale.replace(scale).is_none())
+                    })
+                }
+                ("punto_cero", _) | ("zero_point", _) => parse_signed_integer(line, *index)
+                    .and_then(|(value, token_count)| {
+                        consumed = token_count;
+                        i16::try_from(value).ok().map(|value| {
+                            policy.quantized_output_zero_point.replace(value).is_none()
+                        })
+                    }),
+                ("finito", _) | ("trampa_fp", _) => {
+                    let boolean = match &value_token.kind {
+                        TokenKind::True => Some(true),
+                        TokenKind::False => Some(false),
+                        _ => None,
+                    };
+                    if let Some(value) = boolean {
+                        if key == "finito" {
+                            Some(policy.require_finite.replace(value).is_none())
+                        } else {
+                            Some(policy.trap_fp_exceptions.replace(value).is_none())
+                        }
+                    } else {
+                        None
+                    }
+                }
+                _ => None,
+            };
+
+            match parsed {
+                Some(true) => {}
+                Some(false) => self.error("Política numérica duplicada", key_token.span),
+                None => self.error(
+                    "Clave o valor de política numérica no reconocido",
+                    value_token.span,
+                ),
+            }
+            *index += consumed;
+        }
+
+        if *index == start_index {
+            self.error(
+                "La cláusula 'numerico' no puede estar vacía",
+                line[start_index.saturating_sub(1)].span,
+            );
+        }
+    }
+
     fn parse_function(&mut self, line: &[Token]) -> Option<Function> {
         if line.len() < 5 {
             self.error("Cabecera de función incompleta", line[0].span);
@@ -680,7 +1067,13 @@ impl<'a> ProgramParser<'a> {
             }
 
             let Some(param_name) = Self::identifier(&line[index]) else {
-                self.error("Nombre de parámetro inválido", line[index].span);
+                self.error(
+                    format!(
+                        "Nombre de parámetro inválido: token inesperado {:?}",
+                        line[index].kind
+                    ),
+                    line[index].span,
+                );
                 return None;
             };
 
@@ -734,6 +1127,8 @@ impl<'a> ProgramParser<'a> {
         let mut possible_failures = Vec::new();
         let mut saw_necesita = false;
         let mut saw_falla = false;
+        let mut saw_numeric_policy = false;
+        let mut numeric_policy = crate::numeric::NumericPolicy::default();
 
         while index < line.len() && !matches!(line[index].kind, TokenKind::Colon) {
             match Self::identifier(&line[index]) {
@@ -745,6 +1140,14 @@ impl<'a> ProgramParser<'a> {
                     index += 1;
                     required_capabilities.extend(self.parse_effect_names(line, &mut index));
                 }
+                Some("numerico") => {
+                    if saw_numeric_policy {
+                        self.error("La cláusula 'numerico' está duplicada", line[index].span);
+                    }
+                    saw_numeric_policy = true;
+                    index += 1;
+                    self.parse_numeric_policy(line, &mut index, &mut numeric_policy);
+                }
                 Some("falla") => {
                     if saw_falla {
                         self.error("La cláusula 'falla' está duplicada", line[index].span);
@@ -755,7 +1158,7 @@ impl<'a> ProgramParser<'a> {
                 }
                 _ => {
                     self.error(
-                        "Se esperaba 'necesita', 'falla' o ':' en la cabecera",
+                        "Se esperaba 'necesita', 'falla', 'numerico' o ':' en la cabecera",
                         line[index].span,
                     );
                     return None;
@@ -770,7 +1173,9 @@ impl<'a> ProgramParser<'a> {
 
         let header_span = Span::new(line[0].span.start, line.last()?.span.end);
 
+        self.function_contracts = Some(FunctionContractState::default());
         let body = self.parse_block(header_span);
+        let contracts = self.function_contracts.take().unwrap_or_default();
         let span = Span::new(header_span.start, body.span.end);
 
         Some(Function {
@@ -779,6 +1184,9 @@ impl<'a> ProgramParser<'a> {
             return_type,
             required_capabilities,
             possible_failures,
+            numeric_policy: Box::new(numeric_policy),
+            preconditions: contracts.preconditions,
+            postconditions: contracts.postconditions,
             body,
             span,
         })

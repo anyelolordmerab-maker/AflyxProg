@@ -24,7 +24,7 @@ principal:
     decir(doble(21))
 ```
 
-La sintaxis de contratos mostrada es objetivo de diseño, no necesariamente aceptada por el parser actual.
+La sintaxis requiere/garantiza se parsea, tipa y baja a contratos MIR. El generador de VCs es experimental: cubre rutas acíclicas y abstracciones conservadoras; no demuestra aritmética general ni invariantes de bucle.
 
 ## Declaraciones y funciones
 
@@ -39,20 +39,33 @@ funcion saludar(nombre: Texto) -> Texto:
     retornar "Hola, " + nombre
 ```
 
-La concatenación `Texto + Texto` está implementada y comprobada por semántica/HIR; no se permite mezclar texto y números con `+`. Las cláusulas `requiere`/`garantiza` del ejemplo siguen siendo parte del diseño objetivo y no deben confundirse con las cláusulas de efectos `necesita`/`falla` que sí están implementadas.
+La concatenación `Texto + Texto` está implementada y comprobada por semántica/HIR; no se permite mezclar texto y números con `+`. Las cláusulas requiere/garantiza se preservan en HIR/MIR y alimentan el generador experimental de VCs. finito(x) expresa finitud y abs(x) permite cotas de magnitud en contratos. No deben confundirse con los efectos necesita/falla.
 
 - `let` inmutable; `var` mutable explícito.
 - Reasignar un `let` es error.
 - No permitir shadowing accidental silencioso.
 - Parámetros tipados.
 - Retorno inferido solo en funciones privadas/locales cuando no comprometa interfaces públicas. En el modelo actual, las funciones sin modificador de exportación son privadas al módulo: el tipo se infiere entre retornos y llamadas; sin retornos de valor se infiere Unidad; una dependencia recursiva sin tipo resoluble exige anotación explícita.
-- **Toda función definida por el usuario debe declarar `requiere` y `garantiza`.** Cuando no exista condición adicional, se escribirá `verdadero`; no se omiten silenciosamente. Funciones externas/intrínsecas requieren contratos en declaración o manifiesto confiable. El parser/checker actual todavía no aplica esta regla.
+- **Objetivo normativo:** toda función definida por el usuario declarará `requiere` y `garantiza`; cuando no exista condición adicional, se escribirá `verdadero`. La implementación actual acepta y tipa cláusulas presentes, pero aún no exige su presencia en funciones heredadas ni verifica sus obligaciones. Funciones externas/intrínsecas requerirán contratos en declaración o manifiesto confiable.
 
 ## Tipos objetivo
 
 - `Unidad`, `Booleano`, `Caracter`, `Texto`, `Bytes`.
-- `Entero8/16/32/64/128`, `Natural`.
-- `Decimal32/64` y `Decimal` son tipos objetivo; no se aceptan hasta fijar representación, precisión y overflow mediante ADR. Los literales decimales se rechazan explícitamente mientras tanto.
+- Entero8/16/32/64/128, Natural, EnteroArbitrario y Racional.
+- Decimal32/64 con literales explícitos como 1.25d32 y 1.25d64; no existe todavía un alias genérico Decimal.
+- Real32/64, Complejo64/128, Intervalo32/64 y CuantizadoInt4/Int8/Natural8.
+
+Constructores tipados disponibles:
+
+```aflyx
+let precio: Decimal32 = 12.50d32
+let z: Complejo128 = Complejo128(1.0, -2.0)
+let rango: Intervalo64 = Intervalo64(-1.0, 1.0)
+let q: CuantizadoInt8 = CuantizadoInt8(-12, 0.125, 0)
+let fraccion: Racional = Racional(1, 3)
+```
+
+Los sufijos decimales fijan la precisión y no se convierten implícitamente entre sí. Los complejos exigen dos componentes de precisión coincidente. Los intervalos comprueban estáticamente el orden de extremos constantes. Los cuantizados exigen raw, scale y zero_point constantes, con escala positiva/finita y rangos válidos; su aritmética sigue rechazada hasta disponer de runtime/kernels.
 - `Lista<T>`, `Vector<T>`, `Mapa<K,V>`, `Conjunto<T>`, `Tupla<...>`.
 - `Opcion<T>`, `Resultado<T,E>`.
 - `Struct`, `Enum`, `Trait`, genéricos y tipos refinados.
@@ -113,3 +126,7 @@ Resolver paquetes, visibilidad, ciclos, inicialización estática, ABI y version
 ## Interoperabilidad
 
 FFI requiere contrato de ownership, representación, alineación, errores y threading. No pasar objetos gestionados por Aflyx a C sin una frontera explícita y comprobada.
+
+## Matemática y computación científica
+
+El alcance matemático completo y la arquitectura de IA se especifican en `08_SCIENTIFIC_COMPUTING_AND_AI.md`. El parser/checker conecta enteros, racionales, decimales, IEEE-754, complejos, intervalos y cuantizados a AST/HIR/MIR, con promociones conservadoras y conversiones explícitas. El lexer reconoce literales radix, exponentes y sufijos decimales. La ejecución de estos dominios en runtime/backend sigue pendiente; unidades, tensores, cálculo simbólico y otros dominios científicos aún requieren integración fuente.

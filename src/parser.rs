@@ -124,13 +124,20 @@ impl Parser {
         match kind {
             TokenKind::Or => Some(1),
             TokenKind::And => Some(2),
-            TokenKind::EqualEqual | TokenKind::BangEqual => Some(3),
+            TokenKind::Pipe => Some(3),
+            TokenKind::Caret => Some(4),
+            TokenKind::Ampersand => Some(5),
+            TokenKind::EqualEqual | TokenKind::BangEqual => Some(6),
             TokenKind::Less
             | TokenKind::LessEqual
             | TokenKind::Greater
-            | TokenKind::GreaterEqual => Some(4),
-            TokenKind::Plus | TokenKind::Minus => Some(5),
-            TokenKind::Star | TokenKind::Slash | TokenKind::Percent => Some(6),
+            | TokenKind::GreaterEqual => Some(7),
+            TokenKind::ShiftLeft | TokenKind::ShiftRight => Some(8),
+            TokenKind::Plus | TokenKind::Minus => Some(9),
+            TokenKind::Star | TokenKind::Slash | TokenKind::FloorDivide | TokenKind::Percent => {
+                Some(10)
+            }
+            TokenKind::Power => Some(11),
             _ => None,
         }
     }
@@ -139,6 +146,13 @@ impl Parser {
         Some(match kind {
             TokenKind::Or => "o",
             TokenKind::And => "y",
+            TokenKind::Pipe => "|",
+            TokenKind::Caret => "^",
+            TokenKind::Ampersand => "&",
+            TokenKind::ShiftLeft => "<<",
+            TokenKind::ShiftRight => ">>",
+            TokenKind::Power => "**",
+            TokenKind::FloorDivide => "//",
             TokenKind::EqualEqual => "==",
             TokenKind::BangEqual => "!=",
             TokenKind::Less => "<",
@@ -259,7 +273,12 @@ impl Parser {
 
             let operator_token = self.advance();
             let operator = Self::operator(&operator_token.kind)?.to_owned();
-            let right = self.expression(precedence + 1)?;
+            let right_minimum = if matches!(operator_token.kind, TokenKind::Power) {
+                precedence
+            } else {
+                precedence + 1
+            };
+            let right = self.expression(right_minimum)?;
             let span = Span::new(left.span().start, right.span().end);
 
             left = Expr::Binary {
@@ -301,4 +320,27 @@ pub fn parse_expression(source: &str) -> (Option<Expr>, Vec<Diagnostic>) {
 
     diagnostics.append(&mut parser_diagnostics);
     (expression, diagnostics)
+}
+
+#[cfg(test)]
+mod extended_operator_tests {
+    use super::{Expr, parse_expression};
+
+    #[test]
+    fn parses_power_right_associatively_and_floor_division() {
+        let (expr, diagnostics) = parse_expression("2 ** 3 ** 2 // 4");
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        let Some(Expr::Binary { operator, left, .. }) = expr else {
+            panic!("expected binary expression");
+        };
+        assert_eq!(operator, "//");
+        assert!(matches!(*left, Expr::Binary { ref operator, .. } if operator == "**"));
+    }
+
+    #[test]
+    fn parses_bitwise_and_shift_precedence() {
+        let (expr, diagnostics) = parse_expression("1 | 2 ^ 3 & 4 << 1");
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert!(matches!(expr, Some(Expr::Binary { ref operator, .. }) if operator == "|"));
+    }
 }

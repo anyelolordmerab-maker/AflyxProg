@@ -151,7 +151,12 @@ impl Resolver {
     }
 
     fn resolve_expression(&mut self, expression: &Expr) {
+        self.resolve_expression_with_result(expression, false);
+    }
+
+    fn resolve_expression_with_result(&mut self, expression: &Expr, allow_result: bool) {
         match expression {
+            Expr::Name(name, _) if allow_result && name == "resultado" => {}
             Expr::Name(name, span) => {
                 self.resolve_variable(name, *span);
             }
@@ -163,20 +168,40 @@ impl Resolver {
                         Some(id) => {
                             self.result.references.insert(span.start, id);
                         }
+                        None if crate::numeric::NumericType::from_source_name(name).is_some() => {}
+                        None if matches!(
+                            name.as_str(),
+                            "finito"
+                                | "abs"
+                                | "valor_absoluto"
+                                | "sqrt"
+                                | "exp"
+                                | "ln"
+                                | "sin"
+                                | "cos"
+                                | "tan"
+                                | "sinh"
+                                | "cosh"
+                                | "tanh"
+                                | "conjugado"
+                                | "conj"
+                        ) => {}
                         None => self.error(format!("Función no definida '{name}'"), *span),
                     }
                 } else {
-                    self.resolve_expression(callee);
+                    self.resolve_expression_with_result(callee, allow_result);
                 }
 
                 for argument in arguments {
-                    self.resolve_expression(argument);
+                    self.resolve_expression_with_result(argument, allow_result);
                 }
             }
-            Expr::Unary { operand, .. } => self.resolve_expression(operand),
+            Expr::Unary { operand, .. } => {
+                self.resolve_expression_with_result(operand, allow_result);
+            }
             Expr::Binary { left, right, .. } => {
-                self.resolve_expression(left);
-                self.resolve_expression(right);
+                self.resolve_expression_with_result(left, allow_result);
+                self.resolve_expression_with_result(right, allow_result);
             }
             Expr::Number(..) | Expr::String(..) | Expr::Bool(..) => {}
         }
@@ -262,6 +287,12 @@ impl Resolver {
             );
         }
 
+        for precondition in &function.preconditions {
+            self.resolve_expression(precondition);
+        }
+        for postcondition in &function.postconditions {
+            self.resolve_expression_with_result(postcondition, true);
+        }
         self.resolve_statements(&function.body.statements);
         self.scopes.pop();
         self.current_owner = previous_owner;

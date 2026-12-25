@@ -22,11 +22,27 @@ pub struct Diagnostic {
 }
 pub mod program;
 
+pub mod autodiff;
 pub mod cfg;
+pub mod contracts;
 pub mod semantic;
 
+pub mod congruence;
 pub mod dataflow;
 pub mod effects;
 pub mod hir;
 pub mod interval;
+pub mod linear_algebra;
+pub mod logic;
+pub mod math;
+pub mod numeric;
+pub mod numeric_runtime;
+pub mod optimization;
 pub mod symbols;
+
+pub mod mir;
+pub mod relational;
+pub mod science;
+pub mod statistics;
+pub mod symbolic;
+pub mod units;

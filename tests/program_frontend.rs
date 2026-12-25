@@ -1,3 +1,4 @@
+use aflyx::numeric::IntegerBound;
 use aflyx::program::{Item, Statement, parse_program};
 
 #[test]
@@ -363,4 +364,70 @@ fn program_parser_rejects_excessive_block_nesting_without_panicking() {
         }),
         "{diagnostics:#?}"
     );
+}
+
+#[test]
+fn parses_contract_clauses_without_executing_them_as_body_statements() {
+    let source = concat!(
+        "funcion doble(x: Entero64) -> Entero64:\n",
+        "    requiere x >= 0\n",
+        "    garantiza resultado == x * 2\n",
+        "    retornar x * 2\n",
+    );
+    let (program, errors) = parse_program(source);
+    assert!(errors.is_empty(), "{errors:#?}");
+    let Item::Function(function) = &program.items[0] else {
+        panic!("Falta la función");
+    };
+    assert_eq!(function.preconditions.len(), 1);
+    assert_eq!(function.postconditions.len(), 1);
+    assert_eq!(function.body.statements.len(), 1);
+    assert!(matches!(
+        function.body.statements[0],
+        Statement::Return { .. }
+    ));
+}
+
+#[test]
+fn rejects_contract_clauses_after_function_body_started() {
+    let source = concat!(
+        "funcion identidad(x: Entero64) -> Entero64:\n",
+        "    retornar x\n",
+        "    requiere x >= 0\n",
+    );
+    let (_, errors) = parse_program(source);
+    assert!(
+        errors
+            .iter()
+            .any(|error| error.message.contains("deben preceder al cuerpo")),
+        "{errors:#?}"
+    );
+}
+
+#[test]
+fn numeric_range_distinguishes_exclusive_and_inclusive_endpoints() {
+    let source = concat!(
+        "funcion exclusivo() -> Entero8 numerico rango=1..10:\n",
+        "    retornar 1\n",
+        "funcion inclusivo() -> Entero8 numerico rango=1..=10:\n",
+        "    retornar 1\n",
+        "principal:\n",
+        "    let dummy = 0\n",
+    );
+    let (program, errors) = parse_program(source);
+    assert!(errors.is_empty(), "{errors:#?}");
+
+    let Item::Function(exclusive) = &program.items[0] else {
+        panic!("Se esperaba la función exclusiva");
+    };
+    let exclusive = exclusive.numeric_policy.integer_range.unwrap();
+    assert_eq!(exclusive.minimum, IntegerBound::Unsigned(1));
+    assert_eq!(exclusive.maximum, IntegerBound::Unsigned(9));
+
+    let Item::Function(inclusive) = &program.items[1] else {
+        panic!("Se esperaba la función inclusiva");
+    };
+    let inclusive = inclusive.numeric_policy.integer_range.unwrap();
+    assert_eq!(inclusive.minimum, IntegerBound::Unsigned(1));
+    assert_eq!(inclusive.maximum, IntegerBound::Unsigned(10));
 }
