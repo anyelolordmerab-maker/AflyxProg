@@ -45,6 +45,7 @@ El comando `aflyx obj archivo.aflyx linux-x86_64 salida.o` o `aflyx obj archivo.
 - [Especificación maestra](docs/00_MASTER_SPEC.md) — principios y semántica objetivo.
 - [Núcleo del lenguaje](docs/01_LANGUAGE_CORE.md).
 - [Backend nativo y codegen](docs/11_NATIVE_CODEGEN.md).
+- [Auditoría y arquitectura de HIR, MIR y LIR](docs/13_IR_ARCHITECTURE.md).
 - [Rendimiento del compilador y optimización](docs/12_COMPILER_PERFORMANCE.md), incluidos los benchmarks `compiler_pipeline` y `native_backend`.
 - [Modelo numérico](docs/adr/ADR-001-numeric-model.md).
 - [Computación científica e IA](docs/08_SCIENTIFIC_COMPUTING_AND_AI.md).
