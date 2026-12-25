@@ -748,7 +748,7 @@ En la rama se añadieron correcciones de runtime que siguen pendientes de valida
 
 ## Auditoría S1 — ampliación runtime posterior al último run
 
-Código auditado hasta el SHA a40d0f7ce2e20c7f01d1c795238ee0f5084ea554; no existe CI para este SHA. No existe un run de CI para este SHA; todos los commits incrementales usan [skip ci] para reservar una única validación final.
+Código auditado hasta el SHA 36382f3bf448067d6737ee7041be2e5a5797df90; no existe CI para este SHA. No existe un run de CI para este SHA; todos los commits incrementales usan [skip ci] para reservar una única validación final.
 
 Cambios de implementación y pruebas añadidos desde la última auditoría:
 - Matriz de coherencia clasificador↔runtime para conversiones entre los 25 dominios numéricos; corrección de conversiones explícitas de enteros, racionales y decimales a complejos.
@@ -807,3 +807,12 @@ Límites que impiden cerrar S1: no existe aún sintaxis fuente para seleccionar 
 - Las conversiones desde valores reales finitos fuera del rango de F64 ahora producen envolventes extendidas sound `[MAX, +∞]` o `[-∞, -MAX]`, en vez de un falso punto infinito.
 - Añadidas regresiones con BigInt de 1001 dígitos en ambos signos. Se mantiene el redondeo hacia fuera para valores finitos representables y subnormales.
 - Estado: código y prueba añadidos; pendientes compilación y ejecución en el SHA actual.
+
+
+### Auditoría de división exacta y políticas de error
+
+- `DivisionMode::Exact` se aplica ahora a divisiones Decimal y cuantizadas: se rechaza una requantización no exacta con `InexactDivision`; enteros y racionales mantienen su enforcement existente.
+- `QuantizationResult` expone `inexact` además de `saturated`; la inexactitud se calcula antes del redondeo mediante el denominador racional exacto, no por comparación F64.
+- `NumericContract` rechaza cotas absolutas/relativas sobre intervalos mientras no exista una semántica sound para ellas; evita aceptar una política que el runtime no puede evaluar.
+- Los traps FP se admiten también cuando el tipo de resultado se convierte a Float/Complex/Decimal, no solo cuando la acumulación es FP.
+- Pruebas nuevas para divisiones exactas Decimal/quantized, flags de cuantización y políticas de error no aplicables. Sin build/CI del SHA 36382f3.
