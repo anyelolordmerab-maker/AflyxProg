@@ -1075,9 +1075,11 @@ mod analysis_tests {
         let (cfg, analysis) = analyze(
             "modulo prueba\n\
              funcion ordenar(a: Entero64, b: Entero64) -> Entero64:\n\
-             \x20   var x: Entero64 = b + 3\n\
-             \x20   si x <= b + 3:\n\
-             \x20       retornar 1\n\
+             \x20   si b < 100:\n\
+             \x20       var x: Entero64 = b + 3\n\
+             \x20       si x <= b + 3:\n\
+             \x20           retornar 1\n\
+             \x20       retornar 0\n\
              \x20   retornar 0\n\
              principal:\n\
              \x20   let resultado = ordenar(1, 2)\n",
