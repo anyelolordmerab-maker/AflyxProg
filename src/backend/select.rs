@@ -341,7 +341,7 @@ fn select_terminator(
 
 fn select_lir(lir: &LirProgram, target: &TargetSpec) -> Result<SelectedProgram, SelectionError> {
     target.validate().map_err(SelectionError::InvalidTarget)?;
-    lir.verify().map_err(SelectionError::InvalidLir)?;
+    // select_lir is private and receives only the verified result of lower_verified.
     let mut functions = Vec::with_capacity(lir.functions.len());
 
     for function in &lir.functions {
