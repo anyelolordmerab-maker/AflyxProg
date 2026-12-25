@@ -154,4 +154,28 @@ fn source_integer_overflow_is_checked_at_runtime_for_dynamic_operands() {
     assert!(error.message.contains("overflow"), "{error:?}");
 }
 
+#[test]
+fn source_transcendental_operations_report_ieee_exception_flags() {
+    let program = compile(concat!(
+        "funcion desbordamiento() -> Real64:\n",
+        "    retornar exp(1000.0)\n",
+        "funcion division_cero() -> Real64:\n",
+        "    retornar ln(0.0)\n",
+        "funcion dominio_invalido() -> Real64:\n",
+        "    retornar sqrt(-1.0)\n",
+        "principal:\n",
+        "    let listo = 1\n",
+    ));
+
+    let overflow = run(&program, "desbordamiento");
+    assert!(overflow.float_status.overflow);
+    assert!(overflow.float_status.inexact);
+
+    let division = run(&program, "division_cero");
+    assert!(division.float_status.division_by_zero);
+
+    let invalid = run(&program, "dominio_invalido");
+    assert!(invalid.float_status.invalid);
+}
+
 }
