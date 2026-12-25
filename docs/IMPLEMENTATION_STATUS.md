@@ -582,3 +582,18 @@ Este bloque completa y conecta capacidades que ya existían parcialmente; no int
 **Validación #475:** 357 pruebas unitarias y de integración, rustfmt, Clippy estricto, build release, smoke CLI, artefacto Linux, diff whitespace y Android ARM64/Bionic cross-check correctos.
 
 **Límites:** los contratos aún no se bajan a MIR ni generan condiciones de verificación; no se prueban contra el cuerpo ni se comprueban automáticamente en llamadas. La etapa actual garantiza preservación, resolución y validación estructural/tipológica, no corrección matemática de las postcondiciones.
+
+
+## Bloque 1.18 — Verificador conservador de contratos y CLI
+
+**Implementado y validado en GitHub Actions #490 sobre el SHA exacto `07c930d715266c49db9e40676bcf798e2c3850fd`.**
+
+- Añade `contracts::verify_contracts` con resultados explícitos `PROVEN`, `REFUTED`, `UNKNOWN` e `INVALID`.
+- Verifica postcondiciones de funciones con un único retorno directo mediante sustitución de `resultado`, identidades estructurales y evaluación constante acotada al tipo entero.
+- Comprueba precondiciones en llamadas con argumentos concretos; las llamadas condicionadas o con argumentos simbólicos permanecen UNKNOWN cuando no puede demostrarse la obligación.
+- Añade `aflyx verify archivo.aflyx`: devuelve código 0 solo si todas las obligaciones están PROVEN, 1 ante REFUTED/INVALID y 2 ante UNKNOWN.
+- Añade pruebas de postcondiciones demostradas/refutadas, precondiciones en llamadas y códigos de salida del CLI.
+
+**Validación #490:** 364 pruebas unitarias y de integración, rustfmt, Clippy estricto, build release, smoke CLI, artefacto Linux, diff whitespace y Android ARM64/Bionic cross-check correctos.
+
+**Límites:** no es todavía un generador general de VCs. No prueba cuerpos con ramas, bucles o retornos múltiples; no razona sobre desigualdades simbólicas como `x + 1 > x`; tampoco demuestra satisfacibilidad de precondiciones ni analiza completamente la alcanzabilidad de llamadas. Esas situaciones permanecen UNKNOWN, nunca PROVEN.
