@@ -1078,6 +1078,64 @@ mod tests {
     }
 
     #[test]
+    fn quantized_values_convert_with_explicit_scale_zero_point_and_saturation() {
+        use crate::numeric_runtime::{
+            Rational,
+            decimal::{DecimalContext, DecimalFormat, DecimalValue},
+            float::BinaryFloat,
+            interval::Interval64,
+            quantized::{Quantized, QuantizedDType},
+        };
+
+        let quantized = NumericValue::Quantized(
+            Quantized::new(QuantizedDType::QInt8, 3, 0.5, 0).unwrap(),
+        );
+        let as_float = quantized.convert_to(
+            NumericType::F64,
+            RoundingMode::TiesToEven,
+            OverflowMode::Checked,
+        ).unwrap();
+        assert!(matches!(as_float, NumericValue::Float(value) if value.to_f64() == 1.5));
+
+        let as_rational = quantized.convert_to(
+            NumericType::Rational,
+            RoundingMode::TiesToEven,
+            OverflowMode::Checked,
+        ).unwrap();
+        assert_eq!(as_rational, NumericValue::Rational(Rational::new(3, 2).unwrap()));
+
+        let as_decimal = quantized.convert_to(
+            NumericType::Decimal32,
+            RoundingMode::TiesToEven,
+            OverflowMode::Checked,
+        ).unwrap();
+        let decimal = DecimalValue::parse("1.5", DecimalContext::decimal32()).unwrap().value;
+        assert_eq!(as_decimal, NumericValue::Decimal {
+            format: DecimalFormat::Decimal32,
+            value: decimal,
+        });
+
+        let as_interval = quantized.convert_to(
+            NumericType::Interval64,
+            RoundingMode::Outward,
+            OverflowMode::Checked,
+        ).unwrap();
+        assert!(matches!(as_interval, NumericValue::Interval64(value) if value.contains(1.5)));
+
+        let source = NumericValue::Float(BinaryFloat::from_f64(100.0, FloatFormat::F64));
+        let saturated = source.quantize_to(
+            NumericType::QInt4,
+            1.0,
+            0,
+            RoundingMode::TiesToEven,
+        ).unwrap();
+        assert!(saturated.saturated);
+        assert_eq!(saturated.value.raw(), 7);
+
+        let _ = Interval64::point(1.5).unwrap();
+    }
+
+    #[test]
     fn enforces_integer_overflow_and_division_contracts_at_runtime() {
         let overflow_program = numeric_binary_program(NumericType::U8, "+");
         let u8_value = |value| NumericValue::integer(NumericType::U8, BigInt::from(value)).unwrap();
