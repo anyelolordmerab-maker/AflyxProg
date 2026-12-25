@@ -113,3 +113,9 @@ Resolver paquetes, visibilidad, ciclos, inicialización estática, ABI y version
 ## Interoperabilidad
 
 FFI requiere contrato de ownership, representación, alineación, errores y threading. No pasar objetos gestionados por Aflyx a C sin una frontera explícita y comprobada.
+
+## Matemática y computación científica
+
+El alcance matemático completo y la arquitectura de IA se especifican en `08_SCIENTIFIC_COMPUTING_AND_AI.md`. El parser/checker actual amplía las expresiones enteras con potencia, división de piso, desplazamientos y operadores bitwise. El lexer reconoce además literales hex/bin/oct, separadores y exponentes, y notación Unicode de lógica, conjuntos, cálculo y álgebra lineal.
+
+La semántica fuente de reales, complejos, racionales, unidades, colecciones matemáticas y tensores sigue pendiente de integración completa en AST/HIR/MIR. No se debe inferir que un token o un tipo de metadatos equivale a una característica de lenguaje disponible.
