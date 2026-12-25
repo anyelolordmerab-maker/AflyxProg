@@ -539,7 +539,8 @@ impl NumericValue {
                 };
                 Self::Quantized(result.value)
             }
-            _ => return Err(NumericRuntimeError::UnsupportedOperation),
+                _ => return Err(NumericRuntimeError::UnsupportedOperation),
+            }
         };
 
         let result = if result.numeric_type() == contract.result_type {
