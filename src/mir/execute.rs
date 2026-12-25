@@ -539,6 +539,43 @@ impl<'a> Interpreter<'a> {
     ) -> Result<RuntimeValue, NumericRuntimeError> {
         if operator == "cast"
             && let Some(target) = result_type.numeric_type()
+            && target.is_float()
+            && let RuntimeValue::Numeric(source) = &operand
+            && source.is_finite()
+        {
+            let exact = source.convert_to(
+                NumericType::Rational,
+                RoundingMode::TiesToEven,
+                OverflowMode::Checked,
+            )?;
+            let converted = convert_numeric(source.clone(), target)?;
+            let mut status = FloatStatus::default();
+            if let NumericValue::Float(value) = &converted {
+                if value.to_f64().is_infinite() {
+                    status.overflow = true;
+                } else if let Ok(actual) = converted.convert_to(
+                    NumericType::Rational,
+                    RoundingMode::TiesToEven,
+                    OverflowMode::Checked,
+                ) {
+                    status.inexact = exact != actual;
+                    status.rounded = status.inexact;
+                }
+                let min_normal = match value.format() {
+                    crate::numeric_runtime::float::FloatFormat::F16 => 2.0_f64.powi(-14),
+                    crate::numeric_runtime::float::FloatFormat::BF16
+                    | crate::numeric_runtime::float::FloatFormat::F32 => 2.0_f64.powi(-126),
+                    crate::numeric_runtime::float::FloatFormat::F64 => 2.0_f64.powi(-1022),
+                };
+                status.subnormal = value.to_f64() != 0.0
+                    && value.to_f64().abs() < min_normal;
+                status.underflow = (value.to_f64() == 0.0 || status.subnormal)
+                    && status.inexact;
+            }
+            self.record_float_status(status);
+        }
+        if operator == "cast"
+            && let Some(target) = result_type.numeric_type()
             && let Some(format) = decimal_format(target)
             && let RuntimeValue::Numeric(source) = &operand
             && source.is_finite()
@@ -1798,6 +1835,24 @@ mod tests {
         ).unwrap();
         assert!(report.decimal_status.inexact);
         assert!(report.decimal_status.rounded);
+    }
+
+    #[test]
+    fn floating_casts_report_rounding_and_subnormal_status() {
+        let program = lower_source(concat!(
+            "funcion reducir() -> Real32:\n",
+            "    retornar Real32(0.1)\n",
+            "principal:\n",
+            "    let valor = reducir()\n",
+        ));
+        let report = execute_detailed(
+            &program,
+            "reducir",
+            Vec::new(),
+            ExecutionLimits::default(),
+        ).unwrap();
+        assert!(report.float_status.inexact);
+        assert!(report.float_status.rounded);
     }
 
     #[test]
