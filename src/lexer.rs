@@ -15,6 +15,7 @@ pub enum TokenKind {
     Star,
     Slash,
     Percent,
+    FloorDivide,
     LeftParen,
     RightParen,
     LeftBrace,
@@ -58,6 +59,29 @@ pub enum TokenKind {
     Intersection,
     Implies,
     Iff,
+    Summation,
+    Product,
+    Integral,
+    Partial,
+    Nabla,
+    SquareRoot,
+    Infinity,
+    ApproxEqual,
+    Equivalent,
+    Proportional,
+    TensorProduct,
+    DirectSum,
+    InnerProduct,
+    RealNumbers,
+    IntegerNumbers,
+    NaturalNumbers,
+    RationalNumbers,
+    ComplexNumbers,
+    PrimeNumbers,
+    PlusMinus,
+    MinusPlus,
+    Divides,
+    Angle,
 
     Newline,
     Indent,
@@ -143,21 +167,51 @@ impl<'a> Lexer<'a> {
     }
 
     fn scan_number(&mut self, start: usize) {
-        while self.peek().is_some_and(|c| c.is_ascii_digit()) {
+        // Radix-prefixed integers preserve their spelling for later typed parsing.
+        if self.source[start..].starts_with("0x") || self.source[start..].starts_with("0X")
+            || self.source[start..].starts_with("0b") || self.source[start..].starts_with("0B")
+            || self.source[start..].starts_with("0o") || self.source[start..].starts_with("0O")
+        {
+            let prefix = self.peek();
             self.advance();
+            self.advance();
+            let valid = match prefix {
+                Some('x' | 'X') => |c: char| c.is_ascii_hexdigit() || c == '_',
+                Some('b' | 'B') => |c: char| matches!(c, '0' | '1' | '_'),
+                _ => |c: char| matches!(c, '0'..='7' | '_'),
+            };
+            let digits_start = self.position;
+            while self.peek().is_some_and(valid) { self.advance(); }
+            if self.position == digits_start {
+                self.error("Literal entero sin dígitos después del prefijo", start);
+            }
+            self.emit(TokenKind::Number(self.source[start..self.position].to_owned()), start);
+            return;
         }
 
-        let decimal_literal =
-            self.peek() == Some('.') && self.peek_next().is_some_and(|c| c.is_ascii_digit());
+        while self.peek().is_some_and(|c| c.is_ascii_digit() || c == '_') {
+            self.advance();
+        }
+        let decimal_literal = self.peek() == Some('.')
+            && self.peek_next().is_some_and(|c| c.is_ascii_digit());
         if decimal_literal {
             self.advance();
-            while self.peek().is_some_and(|c| c.is_ascii_digit()) {
+            while self.peek().is_some_and(|c| c.is_ascii_digit() || c == '_') {
                 self.advance();
             }
         }
-
-        let value = self.source[start..self.position].to_owned();
-        self.emit(TokenKind::Number(value), start);
+        if matches!(self.peek(), Some('e' | 'E')) {
+            self.advance();
+            if matches!(self.peek(), Some('+' | '-')) { self.advance(); }
+            let exponent_start = self.position;
+            while self.peek().is_some_and(|c| c.is_ascii_digit() || c == '_') {
+                self.advance();
+            }
+            if self.position == exponent_start {
+                self.error("Exponente numérico sin dígitos", start);
+            }
+        }
+        self.emit(TokenKind::Number(self.source[start..self.position].to_owned()), start);
     }
 
     fn scan_string(&mut self, start: usize) {
@@ -217,11 +271,6 @@ impl<'a> Lexer<'a> {
                         self.advance();
                     }
                 }
-                '/' if self.peek_next() == Some('/') => {
-                    while self.peek().is_some_and(|c| c != '\n') {
-                        self.advance();
-                    }
-                }
                 '"' => {
                     self.advance();
                     self.scan_string(start);
@@ -258,7 +307,12 @@ impl<'a> Lexer<'a> {
                 }
                 '/' => {
                     self.advance();
-                    self.emit(TokenKind::Slash, start);
+                    if self.peek() == Some('/') {
+                        self.advance();
+                        self.emit(TokenKind::FloorDivide, start);
+                    } else {
+                        self.emit(TokenKind::Slash, start);
+                    }
                 }
                 '%' => {
                     self.advance();
@@ -470,6 +524,29 @@ impl<'a> Lexer<'a> {
                     self.advance();
                     self.emit(TokenKind::Slash, start);
                 }
+                '∑' => { self.advance(); self.emit(TokenKind::Summation, start); }
+                '∏' => { self.advance(); self.emit(TokenKind::Product, start); }
+                '∫' => { self.advance(); self.emit(TokenKind::Integral, start); }
+                '∂' => { self.advance(); self.emit(TokenKind::Partial, start); }
+                '∇' => { self.advance(); self.emit(TokenKind::Nabla, start); }
+                '√' => { self.advance(); self.emit(TokenKind::SquareRoot, start); }
+                '∞' => { self.advance(); self.emit(TokenKind::Infinity, start); }
+                '≈' => { self.advance(); self.emit(TokenKind::ApproxEqual, start); }
+                '≡' => { self.advance(); self.emit(TokenKind::Equivalent, start); }
+                '∝' => { self.advance(); self.emit(TokenKind::Proportional, start); }
+                '⊗' => { self.advance(); self.emit(TokenKind::TensorProduct, start); }
+                '⊕' => { self.advance(); self.emit(TokenKind::DirectSum, start); }
+                '·' => { self.advance(); self.emit(TokenKind::InnerProduct, start); }
+                'ℝ' => { self.advance(); self.emit(TokenKind::RealNumbers, start); }
+                'ℤ' => { self.advance(); self.emit(TokenKind::IntegerNumbers, start); }
+                'ℕ' => { self.advance(); self.emit(TokenKind::NaturalNumbers, start); }
+                'ℚ' => { self.advance(); self.emit(TokenKind::RationalNumbers, start); }
+                'ℂ' => { self.advance(); self.emit(TokenKind::ComplexNumbers, start); }
+                'ℙ' => { self.advance(); self.emit(TokenKind::PrimeNumbers, start); }
+                '±' => { self.advance(); self.emit(TokenKind::PlusMinus, start); }
+                '∓' => { self.advance(); self.emit(TokenKind::MinusPlus, start); }
+                '∣' => { self.advance(); self.emit(TokenKind::Divides, start); }
+                '∠' => { self.advance(); self.emit(TokenKind::Angle, start); }
                 other => {
                     self.advance();
                     self.error(format!("Carácter no válido: {other}"), start);
