@@ -1639,11 +1639,11 @@ Documentos normativos añadidos:
 
 | Componente | Dictamen | Brecha prioritaria |
 |---|---|---|
-| Lexer | Base competente del subconjunto; no nivel líder todavía. | Unicode XID/NFC, caracteres invisibles/bidi/confusables, fidelidad raw/cooked, fuzzing y límites. |
-| Parser | Base manual de expresiones/programa; no gramática general completa. | Alinear tokens con AST/gramática, recuperación probada, golden AST/diagnósticos y fuzzing. |
+| Lexer | Base Unicode XID/NFC y escapes validados en CI #902; no nivel líder todavía. | Seguridad de comentarios/confusables, fidelidad raw/cooked, fuzzing y límites. |
+| Parser | Precedencia unaria corregida, comas finales y recuperación básica validadas en CI #902; gramática general incompleta. | Alinear tokens con AST/gramática completa, recuperación por categorías, golden AST/diagnósticos y fuzzing. |
 | Diagnósticos | Spans y mensajes básicos disponibles. | SourceId, labels, notes/help, codes, fix-its y columnas Unicode/display correctas. |
-| Semántica | Checker real con tipos numéricos, flujo, efectos y contratos. | Canonicalizar tipos; módulos, genéricos, ADTs, coerciones, CFG global y reglas composicionales. |
-| HIR | Tipada y resuelta por SymbolId para el subset. | Tipos completos, módulos, error/inference types separados y verifier de frontera. |
+| Semántica | Checker con tipos numéricos, flujo, efectos y contratos; modelo Type compartido con HIR en implementación. | Integrar SymbolId/TypeckResults; módulos, genéricos, ADTs, coerciones y reglas composicionales. |
+| HIR | Tipada/resuelta por SymbolId y usando `types::Type` compartido. | TypeckResults por body, módulos, ErrorType/InferVar separados y verifier de frontera. |
 | MIR | CFG/SSA y verifier existente. | Places, memoria, inicialización, ownership/moves/borrows/drops, efectos y calls con edges de error. |
 | LIR | Todavía espejo de MIR; verify reutiliza MIR verifier mediante adaptador. | LIR primitiva tipada, verifier propio, legalizer y separación Machine IR. |
 | THIR | No implementada; no necesaria para el subset actual. | Crear sólo al introducir patrones/coerciones/métodos/closures/async que exijan typed desugaring. |
@@ -1653,8 +1653,8 @@ Documentos normativos añadidos:
 1. **B09:** mantener B09.1–B09.6 y avanzar primero spill/reload real, parallel copies, ABI calls/relocations y validación de frames. B09.7–B09.8 siguen posteriores según dependencias.
 2. **LIR:** definir opcodes tipados y etapas neutral/legalized; retirar el espejo de MIR sin perder NumericContract, efectos ni source provenance.
 3. **MIR:** diseñar Places/projections y operaciones de memoria/ownership antes de añadir borrow checker; construir verifier y dataflow analyses en incrementos independientes.
-4. **HIR:** unificar tipos y símbolos; completar módulo/type model y mantener control estructurado y spans.
-5. **THIR:** preparar traits/interfaces de lowering por body y source mapping, pero no añadir representación redundante hasta que una feature concreta lo requiera.
+4. **HIR:** integrar SymbolId en type checking, TypeckResults por body y completar módulos/tipos compuestos manteniendo control estructurado y spans.
+5. **THIR:** preparar interfaces de lowering por body y source mapping; diseño/aceptación en `docs/19_CANONICAL_TYPES_AND_THIR.md`, sin añadir representación redundante hasta que una feature concreta lo requiera.
 6. **Frontend:** gates de Unicode, recuperación, diagnósticos, gramática y fuzzing antes de ampliar sintaxis.
 
 ### Regla de aceptación
