@@ -990,13 +990,16 @@ fn big_integer_literal_parts(value: &str) -> (u32, &str) {
 
 fn big_integer_literal_bit_bound(value: &str) -> u64 {
     let (radix, digits) = big_integer_literal_parts(value);
-    let bits_per_digit = match radix {
-        2 => 1,
-        8 => 3,
-        16 => 4,
-        _ => 4,
-    };
-    (digits.bytes().filter(|byte| *byte != b'_').count() as u64).saturating_mul(bits_per_digit)
+    let digit_count = digits.bytes().filter(|byte| *byte != b'_').count() as u64;
+    match radix {
+        2 => digit_count,
+        8 => digit_count.saturating_mul(3),
+        16 => digit_count.saturating_mul(4),
+        _ => digit_count
+            .saturating_mul(3_322)
+            .saturating_add(999)
+            / 1_000,
+    }
 }
 
 fn parse_big_integer_literal(value: &str) -> Result<BigInteger, NumericRuntimeError> {
@@ -2536,6 +2539,16 @@ mod tests {
                 crate::numeric_runtime::Rational::integer(1),
             ))
         );
+    }
+
+    #[test]
+    fn decimal_bigint_literal_bit_bound_is_tight_and_conservative() {
+        assert_eq!(big_integer_literal_bit_bound("0b101010"), 6);
+        assert_eq!(big_integer_literal_bit_bound("0o777"), 9);
+        assert_eq!(big_integer_literal_bit_bound("0xff"), 8);
+        assert_eq!(big_integer_literal_bit_bound("9"), 4);
+        assert!(big_integer_literal_bit_bound(&"9".repeat(1_000)) >= 3_322);
+        assert!(big_integer_literal_bit_bound(&"9".repeat(1_000)) <= 3_323);
     }
 
     #[test]
