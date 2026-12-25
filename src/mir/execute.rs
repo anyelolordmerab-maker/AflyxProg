@@ -19,7 +19,6 @@ use crate::numeric_runtime::{
     complex::{Complex64, Complex128},
     decimal::{DecimalContext, DecimalFormat, DecimalRounding, DecimalStatus, DecimalValue},
     float::BinaryFloat,
-    interval::Interval64,
     quantized::{Quantized, QuantizedDType},
 };
 
@@ -74,6 +73,13 @@ impl std::fmt::Display for ExecutionError {
 }
 
 impl std::error::Error for ExecutionError {}
+
+struct ExecutionSite<'a> {
+    function: &'a MirFunction,
+    block: BlockId,
+    span: Span,
+    depth: usize,
+}
 
 struct Interpreter<'a> {
     program: &'a MirProgram,
@@ -142,15 +148,15 @@ impl<'a> Interpreter<'a> {
             ));
         }
         for (argument, expected) in arguments.iter().zip(&function.signature.parameters) {
-            if let RuntimeValue::Numeric(value) = argument {
-                if value.estimated_bits() > self.limits.max_numeric_bits {
-                    return Err(Self::error(
-                        name,
-                        None,
-                        Span::new(0, 0),
-                        "numeric value exceeds configured bit budget",
-                    ));
-                }
+            if let RuntimeValue::Numeric(value) = argument
+                && value.estimated_bits() > self.limits.max_numeric_bits
+            {
+                return Err(Self::error(
+                    name,
+                    None,
+                    Span::new(0, 0),
+                    "numeric value exceeds configured bit budget",
+                ));
             }
             if !value_matches_type(argument, *expected) {
                 return Err(Self::error(
@@ -232,23 +238,25 @@ impl<'a> Interpreter<'a> {
             for instruction in &block.instructions {
                 self.tick(name, block_id, instruction.span)?;
                 let result = self.eval_operation(
-                    &function,
-                    block_id,
-                    instruction.span,
+                    ExecutionSite {
+                        function: &function,
+                        block: block_id,
+                        span: instruction.span,
+                        depth,
+                    },
                     instruction.ty,
                     &instruction.operation,
                     &values,
-                    depth,
                 )?;
-                if let RuntimeValue::Numeric(value) = &result {
-                    if value.estimated_bits() > self.limits.max_numeric_bits {
-                        return Err(Self::error(
-                            name,
-                            Some(block_id),
-                            instruction.span,
-                            "numeric result exceeds configured bit budget",
-                        ));
-                    }
+                if let RuntimeValue::Numeric(value) = &result
+                    && value.estimated_bits() > self.limits.max_numeric_bits
+                {
+                    return Err(Self::error(
+                        name,
+                        Some(block_id),
+                        instruction.span,
+                        "numeric result exceeds configured bit budget",
+                    ));
                 }
                 if !value_matches_type(&result, instruction.ty) {
                     return Err(Self::error(
@@ -382,15 +390,15 @@ impl<'a> Interpreter<'a> {
 
     fn eval_operation(
         &mut self,
-        function: &MirFunction,
-        block: BlockId,
-        span: Span,
+        site: ExecutionSite<'_>,
         result_type: MirType,
         operation: &MirOperation,
         values: &HashMap<ValueId, RuntimeValue>,
-        depth: usize,
     ) -> Result<RuntimeValue, ExecutionError> {
-        let name = &function.name;
+        let name = &site.function.name;
+        let block = site.block;
+        let span = site.span;
+        let depth = site.depth;
         let numeric_type = result_type.numeric_type();
         let numeric_error =
             |error: NumericRuntimeError| Self::error(name, Some(block), span, error.to_string());
@@ -1257,6 +1265,7 @@ pub fn execute_detailed(
 mod tests {
     use super::*;
     use crate::numeric::NumericType;
+    use crate::numeric_runtime::interval::Interval64;
 
     fn add_program() -> MirProgram {
         MirProgram {
