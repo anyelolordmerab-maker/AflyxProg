@@ -81,6 +81,12 @@ fn s1_numeric_domains_execute_from_source_through_mir() {
         "    retornar Decimal64(7.0) // Decimal64(2.0)\n",
         "funcion potencia_decimal() -> Decimal64:\n",
         "    retornar Decimal64(2.0) ** Decimal64(3.0)\n",
+        "funcion producto_complejo() -> Complejo128:\n",
+        "    retornar Complejo128(1.0, 2.0) * Complejo128(3.0, 4.0)\n",
+        "funcion potencia_compleja() -> Complejo128:\n",
+        "    retornar Complejo128(1.0, 1.0) ** Complejo128(2.0, 0.0)\n",
+        "funcion potencia_intervalo() -> Intervalo64:\n",
+        "    retornar Intervalo64(2.0, 2.0) ** Intervalo64(3.0, 3.0)\n",
         "funcion suma_cuantizada_exacta() -> CuantizadoInt8:\n",
         "    let grande = CuantizadoInt8(5, 1.0, 0)\n",
         "    let pequeno = CuantizadoInt8(1, 1.0e-30, 0)\n",
@@ -213,6 +219,25 @@ fn s1_numeric_domains_execute_from_source_through_mir() {
         decimal_power.value,
         RuntimeValue::Numeric(NumericValue::Decimal { value, .. })
             if value == DecimalValue::parse("8", DecimalContext::decimal64()).unwrap().value
+    ));
+
+    let complex_product = run(&program, "producto_complejo");
+    assert!(matches!(
+        complex_product.value,
+        RuntimeValue::Numeric(NumericValue::Complex128(value))
+            if value == Complex128::new(-5.0, 10.0)
+    ));
+    let complex_power = run(&program, "potencia_compleja");
+    assert!(matches!(
+        complex_power.value,
+        RuntimeValue::Numeric(NumericValue::Complex128(value))
+            if value == Complex128::new(0.0, 2.0)
+    ));
+    let interval_power = run(&program, "potencia_intervalo");
+    assert!(matches!(
+        interval_power.value,
+        RuntimeValue::Numeric(NumericValue::Interval64(value))
+            if value.contains(8.0)
     ));
 
     let quantized_sum = run(&program, "suma_cuantizada_exacta");
