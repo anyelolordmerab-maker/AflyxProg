@@ -65,7 +65,7 @@ Se corrigió también un hueco de seguridad de recursos que las pruebas posterio
 
 ## Auditoría S1 — ampliación runtime posterior al último run
 
-Código auditado hasta el SHA e19490aa1521ca006596ea892d22e37b685bba2d; no existe CI para este SHA. No existe un run de CI para este SHA; todos los commits incrementales usan [skip ci] para reservar una única validación final.
+Código auditado hasta el SHA 54a47e77926f3f2a21cd39641109fb68d238c08a; no existe CI para este SHA. No existe un run de CI para este SHA; todos los commits incrementales usan [skip ci] para reservar una única validación final.
 
 Cambios de implementación y pruebas añadidos desde la última auditoría:
 - Matriz de coherencia clasificador↔runtime para conversiones entre los 25 dominios numéricos; corrección de conversiones explícitas de enteros, racionales y decimales a complejos.
