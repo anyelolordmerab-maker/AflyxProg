@@ -499,7 +499,7 @@ impl NumericValue {
                         NumericOperator::Power => FloatOperation::Power,
                         _ => return Err(NumericRuntimeError::UnsupportedOperation),
                     };
-                    Self::Float(left.binary(*right, operation)?)
+                    Self::Float(binary_float_with_rounding(*left, *right, operation, contract.rounding)?)
                 }
                 (Self::Complex64(left), Self::Complex64(right)) => {
                     let left_accumulated = Self::Complex64(*left).convert_to(
@@ -1440,6 +1440,99 @@ fn exact_complex_components(
         )),
         _ => Ok((value.exact_real_rational()?, Rational::integer(0))),
     }
+}
+
+fn binary_float_with_rounding(
+    left: BinaryFloat,
+    right: BinaryFloat,
+    operation: FloatOperation,
+    rounding: RoundingMode,
+) -> Result<BinaryFloat, NumericRuntimeError> {
+    if !left.is_finite() || !right.is_finite() {
+        return left.binary(right, operation);
+    }
+
+    let left_exact = rational_from_f64_exact(left.to_f64())?;
+    let right_exact = rational_from_f64_exact(right.to_f64())?;
+    let exact = match operation {
+        FloatOperation::Add => left_exact.checked_add(&right_exact),
+        FloatOperation::Subtract => left_exact.checked_sub(&right_exact),
+        FloatOperation::Multiply => left_exact.checked_mul(&right_exact),
+        FloatOperation::Divide => match left_exact.checked_div(&right_exact) {
+            Ok(value) => value,
+            Err(NumericRuntimeError::DivisionByZero) => return left.binary(right, operation),
+            Err(error) => return Err(error),
+        },
+        FloatOperation::Remainder => {
+            if right_exact.is_zero() {
+                return left.binary(right, operation);
+            }
+            let quotient = left_exact.checked_div(&right_exact)?.trunc();
+            left_exact.checked_sub(&right_exact.checked_mul(&Rational::integer(quotient)))
+        }
+        FloatOperation::EuclideanRemainder => {
+            if right_exact.is_zero() {
+                return left.binary(right, operation);
+            }
+            let divisor = right_exact.abs();
+            let quotient = left_exact.checked_div(&divisor)?.floor();
+            left_exact.checked_sub(&divisor.checked_mul(&Rational::integer(quotient)))
+        }
+        FloatOperation::FloorDivide => {
+            if right_exact.is_zero() {
+                return left.binary(right, operation);
+            }
+            Rational::integer(left_exact.checked_div(&right_exact)?.floor())
+        }
+        FloatOperation::Power => {
+            if !right_exact.is_integer() {
+                if rounding == RoundingMode::TiesToEven {
+                    return left.binary(right, operation);
+                }
+                return Err(NumericRuntimeError::UnsupportedOperation);
+            }
+            let exponent = right_exact
+                .numerator()
+                .to_i32()
+                .ok_or(NumericRuntimeError::InvalidPrecision)?;
+            left_exact.checked_pow(exponent)?
+        }
+    };
+
+    if exact.is_zero() {
+        let left_value = left.to_f64();
+        let right_value = right.to_f64();
+        if matches!(operation, FloatOperation::Add | FloatOperation::Subtract)
+            && left_value != 0.0
+            && right_value != 0.0
+        {
+            let zero = if rounding == RoundingMode::TowardNegative {
+                -0.0
+            } else {
+                0.0
+            };
+            return Ok(BinaryFloat::from_f64(zero, left.format()));
+        }
+        let negative = match operation {
+            FloatOperation::Multiply | FloatOperation::Divide => {
+                left_value.is_sign_negative() ^ right_value.is_sign_negative()
+            }
+            FloatOperation::Remainder => left_value.is_sign_negative(),
+            FloatOperation::EuclideanRemainder => false,
+            FloatOperation::Add
+            | FloatOperation::Subtract
+            | FloatOperation::FloorDivide
+            | FloatOperation::Power => {
+                return left.binary(right, operation);
+            }
+        };
+        return Ok(BinaryFloat::from_f64(
+            if negative { -0.0 } else { 0.0 },
+            left.format(),
+        ));
+    }
+
+    BinaryFloat::from_rational(&exact, left.format(), rounding)
 }
 
 fn operation_is_inexact(
