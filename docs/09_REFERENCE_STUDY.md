@@ -105,3 +105,35 @@ Referencias: [SPARK](https://www.adacore.com/languages/spark), [Lean Reference](
 - SMT-LIB especifica una interfaz/lenguaje de teorías; Z3 es un solver, no un kernel independiente de confianza. Aflyx debe validar certificados si desea una base de confianza pequeña.
 - CompCert demuestra que un compilador C puede verificarse formalmente bajo una semántica definida; no demuestra que cualquier backend que emita C sea correcto.
 - El documento no reemplaza el estudio de estándares completos (ISO C, IEEE 754, ABI de cada target) antes de cerrar las fases correspondientes.
+
+## Investigación adicional para contratos, ownership y optimización
+
+Esta revisión incorpora trabajos primarios y documentación normativa. Las referencias orientan decisiones concretas; no se atribuye a Aflyx ninguna garantía que aún no haya demostrado.
+
+### Contratos y generación de obligaciones
+
+- **Why3 — VC generation:** [Why3 1.8.2, capítulo 8](https://why3.org/doc/vcgen.html) define para una función la obligación `forall x, Pre => WP(body, Post)`. La regla práctica para Aflyx es generar una obligación por retorno/ruta, preservar las condiciones de camino y sustituir el valor especial de resultado por el valor SSA devuelto. Las rutas que atraviesan ciclos necesitan invariantes; no se deben cerrar por un límite de desenrollado.
+- **Decisión Aflyx:** separar generación de VCs de su descarga. El generador produce fórmulas tipadas y cobertura explícita; un solver posterior devuelve PROVEN, REFUTED o UNKNOWN. Ausencia de contraejemplo no equivale a prueba si el solver agotó recursos o la codificación fue incompleta.
+
+### Preservación semántica y optimización
+
+- **CompCert:** [documentación formal de CompCert](https://compcert.org/doc/) y su [teorema de semantic preservation](https://compcert.org/man/manual001.html) hacen explícito que compilar correctamente significa preservar comportamientos observables, no solo producir ensamblador que compila. Aflyx debe especificar primero overflow, división, evaluación y errores antes de implementar pases que los reordenen.
+- **Alive2:** [Lopes et al., PLDI 2021](https://doi.org/10.1145/3453483.3454030) presenta validación de transformaciones LLVM con límites de recursos y desenrollado acotado; los autores reportaron 47 errores nuevos en LLVM. [Repositorio Alive2](https://github.com/AliveToolkit/alive2) incluye ejecución simbólica, refinamiento y abstracción SMT. Adoptar la estrategia de translation validation por pase: comparar MIR antes/después, registrar límites y tratar los casos fuera del alcance como UNKNOWN, nunca como equivalencia probada.
+
+### Ownership, aliasing y memoria
+
+- **Stacked Borrows:** [Jung et al., POPL 2020](https://doi.org/10.1145/3371109) presenta un modelo operacional de aliasing para referencias Rust, con formalización mecanizada y evaluación sobre código real. La enseñanza para Aflyx es que un préstamo mutable exclusivo necesita reglas operacionales precisas y relación con accesos/aliasing; no basta con rechazar dos préstamos sintácticamente.
+- **Rustonomicon — referencias y aliasing:** [References](https://doc.rust-lang.org/stable/nomicon/references.html) explica las reglas básicas, pero advierte que el modelo completo de aliasing de Rust no está totalmente especificado allí. Aflyx no debe copiar afirmaciones simplificadas como si fueran una especificación formal completa.
+
+### IR, memoria y comportamiento indefinido
+
+- **LLVM Language Reference:** [LLVM LangRef](https://www.llvm.org/docs/LangRef.html) distingue poison, undef, freeze y las reglas de memoria/concurrencia. Aflyx debe definir sus propios valores inválidos, overflow y comportamiento observable; mapearlos sin más a undef o poison puede habilitar transformaciones incorrectas.
+
+### Consecuencias de ingeniería
+
+1. Cerrar una semántica operacional de enteros y errores antes del backend C.
+2. Generar VCs por ruta de retorno; los ciclos quedan pendientes hasta implementar invariantes y reglas de WP.
+3. Separar generación, simplificación, solving y emisión de diagnósticos; almacenar la procedencia/span de cada obligación.
+4. Validar cada pase de optimización de forma diferencial y registrar las transformaciones que quedaron fuera del límite.
+5. Definir ownership y aliasing antes de permitir reordenamiento de memoria o noalias.
+6. Mantener el runtime C libre de supuestos sobre overflow firmado o comportamiento indefinido que no estén autorizados por la semántica Aflyx.
