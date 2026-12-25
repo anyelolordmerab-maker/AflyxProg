@@ -420,14 +420,14 @@ impl NumericValue {
                 let result = match operator {
                     NumericOperator::Add => left.checked_add(
                         *right,
-                        left.scale,
-                        left.zero_point,
+                        left.scale(),
+                        left.zero_point(),
                         contract.rounding,
                     )?,
                     NumericOperator::Multiply => left.multiply(
                         *right,
-                        left.scale,
-                        left.zero_point,
+                        left.scale(),
+                        left.zero_point(),
                         contract.rounding,
                     )?,
                     _ => return Err(NumericRuntimeError::UnsupportedOperation),
@@ -724,8 +724,8 @@ impl NumericValue {
             }
             Self::Float(value) => rational_from_f64_exact(value.to_f64()),
             Self::Quantized(value) => {
-                let scale = rational_from_f64_exact(f64::from(value.scale))?;
-                let centered = Rational::integer(BigInt::from(value.raw - value.zero_point));
+                let scale = rational_from_f64_exact(f64::from(value.scale()))?;
+                let centered = Rational::integer(BigInt::from(value.raw() - value.zero_point()));
                 Ok(centered.checked_mul(&scale))
             }
             _ => Err(NumericRuntimeError::UnsupportedOperation),
@@ -778,7 +778,7 @@ impl NumericValue {
             Self::Complex128(_) => NumericType::C128,
             Self::Interval32(_) => NumericType::Interval32,
             Self::Interval64(_) => NumericType::Interval64,
-            Self::Quantized(value) => match value.dtype {
+            Self::Quantized(value) => match value.dtype() {
                 QuantizedDType::QInt4 => NumericType::QInt4,
                 QuantizedDType::QInt8 => NumericType::QInt8,
                 QuantizedDType::QUInt8 => NumericType::QUInt8,
