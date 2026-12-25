@@ -2622,4 +2622,36 @@ mod tests {
             }
         );
     }
+    #[test]
+    fn scalar_integer_rational_and_decimal_conversions_to_complex_execute() {
+        let integer = NumericValue::integer(NumericType::I16, BigInt::from(42)).unwrap();
+        assert_eq!(
+            integer
+                .convert_to(NumericType::C64, RoundingMode::TiesToEven, OverflowMode::Checked)
+                .unwrap(),
+            NumericValue::Complex64(Complex64::new(42.0, 0.0))
+        );
+
+        let rational = NumericValue::Rational(Rational::new(1, 3).unwrap());
+        let converted = rational
+            .convert_to(NumericType::C128, RoundingMode::TiesToEven, OverflowMode::Checked)
+            .unwrap();
+        assert!(matches!(
+            converted,
+            NumericValue::Complex128(value)
+                if (value.re - (1.0 / 3.0)).abs() <= f64::EPSILON && value.im == 0.0
+        ));
+
+        let decimal = NumericValue::Decimal {
+            format: DecimalFormat::Decimal64,
+            value: DecimalValue::parse("1.25", DecimalContext::decimal64()).unwrap().value,
+        };
+        assert_eq!(
+            decimal
+                .convert_to(NumericType::C128, RoundingMode::TiesToEven, OverflowMode::Checked)
+                .unwrap(),
+            NumericValue::Complex128(Complex128::new(1.25, 0.0))
+        );
+    }
+
 }
