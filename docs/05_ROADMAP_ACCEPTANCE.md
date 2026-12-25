@@ -84,3 +84,85 @@ Un gate solo cambia a **Validado** cuando CI pasa sobre el SHA exacto. MIR/SSA y
 ## Extensión científica e IA
 
 El catálogo de dominios, reglas numéricas, tensores, autodiferenciación, GPU e interoperabilidad se mantiene en `docs/08_SCIENTIFIC_COMPUTING_AND_AI.md`. Los módulos `math`, `symbolic`, `science` y `units` son fundamentos experimentales: requieren integración progresiva con tipos fuente, HIR/MIR, runtime y backends. La presencia de targets CUDA/ROCm/Metal/Vulkan/WebGPU en metadatos no equivale a codegen ni ejecución de kernels.
+
+
+## Extensión del roadmap — profundidad matemática, física y computación científica
+
+Esta extensión es vinculante para el diseño y los contratos del lenguaje. No desplaza los prerequisitos del frontend, HIR/MIR, checker, runtime ni backend; añade una línea de producto que se integra cuando cada prerequisito esté disponible.
+
+### Principios de arquitectura y coste (gates transversales)
+
+- [ ] Mantener núcleo semántico pequeño; matemática avanzada, física, IA y solvers se distribuyen en módulos/bibliotecas opcionales.
+- [ ] Imports explícitos, linking por uso y ausencia de dependencias científicas obligatorias en programas que no las utilicen.
+- [ ] Definir perfiles reproducibles de build mínimo, estándar y científico.
+- [ ] Medir tiempo/memoria de compilación, tamaño de binario y dependencias transitivas; fijar presupuestos antes de optimizar.
+- [ ] Separar precisión de almacenamiento, acumulación y salida; declarar redondeo, overflow, NaN, infinitos y determinismo.
+- [ ] Toda dimensión dinámica, tolerancia o supuesto científico debe quedar explícito y producir restricciones/runtime checks cuando no se demuestre estáticamente.
+- [ ] Android ARM64/Bionic debe ejecutar el backend CPU sin depender de GPU, proot o glibc.
+
+### Fases científicas
+
+**S1 — Fundamentos numéricos y contratos**
+- [ ] ADR de semántica para enteros, big integers, racionales, decimales, IEEE-754, complejos, intervalos y cuantizados.
+- [ ] Contratos para dominio, rango, finitud, overflow, división, precisión, redondeo y error numérico.
+- [ ] Conectar tipos numéricos a AST/HIR/MIR y checker; rechazar conversiones/promociones ambiguas.
+- [ ] Tests diferenciales y property-based para operaciones exactas y aproximadas.
+
+**S2 — Unidades y física dimensional**
+- [ ] Integrar `Quantity<T, Unit>` y dimensiones SI en tipos fuente y expresiones.
+- [ ] Modelar conversiones lineales y afines, temperatura absoluta e intervalos.
+- [ ] Contratos de compatibilidad dimensional y conservación de unidades.
+- [ ] Bibliotecas iniciales de mecánica, cinemática y dinámica con unidades y supuestos declarados.
+
+**S3 — Matemática exacta, discreta y simbólica**
+- [ ] Conectar racionales, conjuntos, relaciones, cuantificadores finitos, congruencias y polinomios al lenguaje.
+- [ ] Extender CAS por etapas: factorización, simplificación con condiciones de dominio, resolución de ecuaciones y derivación/integración donde sea posible.
+- [ ] Mantener exactitud simbólica separada de evaluación numérica; no inventar primitivas elementales.
+- [ ] Integrar únicamente fragmentos sound al checker y conservar UNKNOWN en teorías no soportadas.
+
+**S4 — Álgebra lineal y análisis numérico**
+- [ ] Runtime denso CPU para vectores/matrices con ownership, layout y strides definidos.
+- [ ] LU, QR estable (Householder), Cholesky, SVD, autovalores y solvers iterativos.
+- [ ] Normas, condicionamiento, estabilidad, tolerancias y estimaciones/cotas de error.
+- [ ] Pruebas contra referencias independientes y casos mal condicionados.
+
+**S5 — Cálculo, ecuaciones diferenciales y simulación**
+- [ ] Derivadas, integrales numéricas adaptativas y cálculo multivariable.
+- [ ] ODE/PDE, métodos explícitos/implícitos, estabilidad y control del error.
+- [ ] Fourier/Laplace, señales, sistemas dinámicos y simulación.
+- [ ] Contratos para condiciones iniciales/de frontera, conservación y dominio de validez.
+
+**S6 — Probabilidad, estadística e inferencia**
+- [ ] Catálogo de distribuciones, generadores aleatorios con semillas/streams explícitos.
+- [ ] Inferencia, regresión, pruebas, intervalos, procesos estocásticos y Monte Carlo.
+- [ ] Reproducibilidad, calidad de muestreo, supuestos y diagnósticos estadísticos.
+- [ ] Separar estimaciones probabilísticas de garantías deterministas.
+
+**S7 — Geometría, optimización e ingeniería**
+- [ ] Geometría computacional, mallas, transformaciones, álgebra multilineal y métodos variacionales.
+- [ ] Optimización lineal/cuadrática/convexa/no convexa y combinatoria.
+- [ ] Mecánica de fluidos, termodinámica, electromagnetismo, óptica, control y robótica por bibliotecas.
+- [ ] Validación con benchmarks y problemas de referencia publicados.
+
+**S8 — Tensores, autodiferenciación e IA**
+- [ ] Runtime tensorial CPU con almacenamiento real, strides, broadcasting, reductions y matmul.
+- [ ] Reverse-mode tensorial con JVP/VJP, reglas de gradiente y checkpointing.
+- [ ] Datasets, batching, loaders, modelos, pérdidas, métricas y loop de entrenamiento verificable.
+- [ ] SGD/Adam tensoriales, validación, checkpoints y reproducibilidad.
+- [ ] Cuantización y ejecución de inferencia; interoperabilidad explícita con formatos y runtimes externos.
+
+**S9 — Paralelismo y aceleradores**
+- [ ] SIMD/CPU paralela con determinismo y reducción explícitos.
+- [ ] Backends CUDA, ROCm, Metal, Vulkan y WebGPU como módulos independientes.
+- [ ] Gestión de memoria, kernels, sincronización, capacidades y pruebas en hardware real por backend.
+- [ ] Mantener fallback CPU y validar rendimiento/corrección en cada target.
+
+**S10 — Verificación científica avanzada**
+- [ ] Ampliar dominios abstractos y teorías SMT de forma modular.
+- [ ] Certificados comprobables por kernel pequeño; no confiar solo en salida del solver.
+- [ ] Intervalos con redondeo dirigido, cotas de error y pruebas de invariantes/conservación.
+- [ ] Presupuestos de recursos y resultados PROBADO/REFUTADO/DESCONOCIDO/ERROR.
+
+### Criterios de cierre de cada fase
+
+Una casilla no se marca por existir documentación, tokens, tipos nominales o metadatos. Cada fase requiere semántica, integración real, pruebas de borde y negativas, pruebas de propiedades/diferenciales, benchmarks reproducibles, actualización de `IMPLEMENTATION_STATUS.md` y CI del SHA exacto. Las pruebas Android deben distinguir cross-compilation de ejecución nativa Termux/Bionic.

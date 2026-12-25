@@ -45,3 +45,5 @@ GitHub es la fuente de verdad y GitHub Actions ejecuta CI. No se requiere ejecut
 Se añadieron módulos internos para cálculo simbólico y derivación, unidades SI y cantidades dimensionales, y semántica de metadatos tensoriales (shapes, broadcasting, batch matmul, convolución, reducción y transformaciones), además de dual numbers y tipos numéricos orientados a ML. El lexer amplía literales radix/exponentes y notación matemática; parser/checker incorporan potencia entera, división de piso, shifts y operadores bitwise.
 
 Esto no significa que Aflyx ya entrene modelos, ejecute tensores, genere kernels CUDA o implemente bindings PyTorch/Python. Son fundamentos y análisis de formas; esas capacidades requieren runtime, AD reverse-mode, kernels, FFI y pruebas en hardware. Ver el estado detallado en `docs/08_SCIENTIFIC_COMPUTING_AND_AI.md`.
+
+- [Arquitectura de la plataforma matemática y científica](docs/10_MATHEMATICAL_PLATFORM_ARCHITECTURE.md) — capas, dominios, contratos científicos, coste y fases de integración.

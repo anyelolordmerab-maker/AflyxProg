@@ -480,3 +480,83 @@ No inventar respuestas silenciosamente. Crear Architecture Decision Record con a
 ---
 
 **Resumen vinculante:** Aflyx será un lenguaje generalista, seguro por defecto, verificable, con efectos tipados y concurrencia estructurada; su compilador inicial estará escrito en Rust, su primer backend generará C portable, su MIR será independiente del backend y contará con optimizaciones propias. GitHub es el entorno de desarrollo y fuente de verdad; Android ARM64/Bionic es una compatibilidad que debemos preservar, no un requisito para ejecutar el flujo de trabajo. Ninguna capacidad se anunciará como implementada sin código, pruebas y CI del commit exacto.
+
+
+## 17. Plataforma matemática y científica — requisito normativo
+
+Aflyx debe evolucionar hacia una plataforma general para expresar, analizar y ejecutar matemáticas, física, ingeniería, estadística y computación científica. Este objetivo amplía el lenguaje y su biblioteca; **no obliga a introducir todos los algoritmos, solvers o runtimes en el núcleo ni en cada ejecutable**. La cobertura se implementará por capas y fases, con semántica y coste explícitos.
+
+### 17.1 Separación obligatoria por capas
+
+1. **Núcleo semántico:** tipos numéricos fundamentales, operadores con semántica definida, conversiones explícitas, genéricos/traits, efectos, contratos y mecanismos de representación de restricciones. No dependerá de bibliotecas científicas externas.
+2. **Biblioteca matemática estándar:** operaciones comunes y portables; módulos independientes para números exactos, complejos, funciones elementales, colecciones matemáticas, unidades y álgebra lineal básica.
+3. **Bibliotecas científicas especializadas:** análisis simbólico, cálculo avanzado, probabilidad/inferencia, optimización, física, geometría, señales, simulación, tensores, IA y solucionadores. Serán seleccionables y componibles.
+4. **Runtime y backends:** implementaciones CPU, SIMD, paralelas y aceleradores por separado. CUDA, ROCm, Metal, Vulkan y WebGPU son proveedores opcionales, nunca dependencias universales del lenguaje.
+
+El compilador debe poder comprobar y compilar programas que no importen módulos científicos sin cargar sus runtimes ni enlazar sus dependencias. El linker debe incluir únicamente módulos alcanzables y dependencias requeridas, salvo opciones explícitas del usuario. La compilación incremental debe cachear por módulo, versión, target y opciones relevantes.
+
+### 17.2 Dominios matemáticos objetivo
+
+La cobertura se desarrollará progresivamente, sin prometer decidibilidad universal:
+
+- **Fundamentos y discreta:** aritmética, lógica, conjuntos, relaciones, funciones, combinatoria, recurrencias, grafos, árboles, algoritmos, teoría de números, congruencias, álgebra booleana e información.
+- **Álgebra:** elemental, polinómica, abstracta (grupos, anillos, cuerpos, espacios vectoriales y módulos), lineal y multilineal; matrices, determinantes, rango, espacios nulos, factorizaciones LU/QR/Cholesky/SVD, autovalores, tensores y productos tensoriales.
+- **Geometría:** euclidiana, analítica, computacional, diferencial, discreta y topología computacional; coordenadas, transformaciones, mallas y geometría de sólidos.
+- **Análisis y cálculo:** límites, continuidad, sucesiones, series, cálculo diferencial e integral de una y varias variables, cálculo vectorial, análisis real y complejo, ecuaciones diferenciales ordinarias/parciales, Fourier/Laplace y análisis funcional por bibliotecas.
+- **Numérico y optimización:** estabilidad, condicionamiento, error y redondeo, métodos iterativos/adaptativos, intervalos certificados, optimización convexa/no convexa, lineal/cuadrática/combinatoria, métodos de gradiente, Newton y proximales.
+- **Probabilidad y estadística:** variables y procesos aleatorios, distribuciones, muestreo, inferencia, estimación, contrastes, regresión, diseño experimental, Monte Carlo e información.
+- **Lógica y verificación:** proposicional, primer orden y teorías especializadas (aritmética, bit-vectors, arrays, reales, conjuntos y tipos algebraicos); SAT/SMT, invariantes, terminación y certificados verificados por un kernel pequeño cuando exista soporte.
+
+### 17.3 Tipos numéricos y precisión
+
+La especificación debe distinguir, sin promociones silenciosas:
+
+- enteros fijos con signo/sin signo, big integers y bit-vectors;
+- racionales exactos y decimales fijos/arbitrarios con contexto de precisión y redondeo;
+- IEEE-754 binarios (incluidos NaN, infinitos, signed zero, subnormales y modos de redondeo definidos);
+- complejos, intervalos, duales, simbólicos y tipos cuantizados;
+- magnitudes físicas y cantidades con unidades;
+- tipos de almacenamiento, acumulación y resultado cuando sean diferentes.
+
+Cada conversión debe declarar si es exacta, checked, redondeada o potencialmente pérdida. La semántica de overflow, división, excepciones flotantes, NaN y comparación debe estar definida por tipo/operación. El compilador no puede aplicar identidades algebraicas que no sean válidas bajo el modelo numérico elegido.
+
+### 17.4 Física y magnitudes dimensionales
+
+Las magnitudes físicas tendrán dimensión, unidad, escala y, cuando corresponda, origen afín. Se comprobarán dimensionalmente operaciones, funciones y contratos. Deben distinguirse temperatura absoluta e intervalo térmico; conversiones Celsius/Fahrenheit no son conversiones lineales ordinarias. Se cubrirán por bibliotecas mecánica, fluidos, termodinámica, electromagnetismo, ondas/óptica, relatividad, cuántica, química computacional, control y simulación multiphysics.
+
+Los nombres de disciplinas no equivalen a modelos físicos implementados. Cada modelo debe declarar supuestos, sistema de unidades, dominio de validez, tolerancias, solver y error estimado.
+
+### 17.5 Tensores, autodiferenciación e IA
+
+Los tipos tensoriales deberán modelar rango, dimensiones estáticas/simbólicas/dinámicas, dtype, layout/strides, dispositivo, mutabilidad, aliasing, ownership y efectos. Las dimensiones dinámicas generan restricciones verificables o comprobaciones runtime; nunca se interpretan como cero ni se omiten.
+
+La diferenciación automática debe distinguir forward/reverse, JVP/VJP, reglas de gradiente, puntos no diferenciables, subgradientes, acumulación y checkpointing. Los sistemas de entrenamiento requerirán además datasets, batching, pérdidas, optimizadores, métricas, reproducibilidad, checkpoints y evaluación. Una primitiva escalar no se presentará como entrenamiento de redes.
+
+### 17.6 Contratos matemáticos y científicos
+
+Además de `requiere`, `garantiza` e `invariante`, los contratos y manifiestos de bibliotecas científicas deben poder expresar, cuando aplique:
+
+- **dominio y precondiciones numéricas:** rangos, no-cero, positividad, finitud, invertibilidad, simetría y condiciones de convergencia;
+- **dimensiones y unidades:** compatibilidad dimensional, formas tensoriales, ejes, restricciones estáticas y dinámicas;
+- **precisión y error:** dtype, precisión de acumulación, tolerancia absoluta/relativa, cota de error y condición de determinismo;
+- **propiedades algebraicas:** orden, asociatividad solo cuando sea válida, simetría, positividad definida/semidefinida, ortogonalidad y conservación;
+- **diferenciabilidad:** variables diferenciables, regla JVP/VJP disponible, dominio y comportamiento en puntos no diferenciables;
+- **efectos y recursos:** asignación, mutación, dispositivo, sincronización, aleatoriedad/semilla, I/O y posibles fallos;
+- **resultado científico:** unidades/formas de salida, invariantes preservados, estimación de error y supuestos del modelo.
+
+Los contratos serán verificables solo en las teorías soportadas. Si una propiedad no se demuestra, el resultado será DESCONOCIDO y se conservarán las comprobaciones necesarias. Un solver numérico que converge dentro de una tolerancia no constituye por sí solo una prueba matemática exacta. Los certificados y cotas solo se anunciarán cuando un verificador independiente los valide.
+
+### 17.7 Presupuesto de coste y portabilidad
+
+La profundidad científica no puede convertir el núcleo ni los programas ordinarios en artefactos pesados por defecto. Se exigirán:
+- imports y módulos explícitos, dependencias opcionales y linking por uso;
+- separación entre compilación del checker y ejecución de bibliotecas;
+- límites configurables de tiempo/memoria para análisis simbólico y solvers;
+- perfiles de compilación mínima, estándar y científica;
+- mediciones de tiempo de compilación, memoria pico, tamaño de binario y dependencias transitivas;
+- fallback CPU correcto cuando un acelerador no exista, sin cambiar silenciosamente la semántica;
+- soporte nativo Android ARM64/Bionic como target obligatorio, sin proot/glibc sustitutos.
+
+### 17.8 Regla de aceptación
+
+Una capacidad científica solo se considera implementada cuando posee especificación matemática, tipos y diagnósticos, integración fuente→HIR/MIR→runtime/backend (cuando aplique), pruebas positivas/negativas/de borde, pruebas diferenciales o de propiedades, análisis de estabilidad/error, benchmark reproducible y validación de los targets declarados. Los metadatos, tokens, nombres de API y shape inference aislado no bastan.
