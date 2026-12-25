@@ -1,16 +1,33 @@
 //! Outward-rounded interval arithmetic. Endpoints enclose every exact result.
 use super::NumericRuntimeError;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Decoration {
+    Ill,
+    Trv,
+    Def,
+    Dac,
+    Com,
+}
+
+impl Decoration {
+    fn combine(self, other: Self) -> Self {
+        self.min(other)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Interval32 {
     lower: f32,
     upper: f32,
+    decoration: Decoration,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Interval64 {
     lower: f64,
     upper: f64,
+    decoration: Decoration,
 }
 
 fn next_up_f64(value: f64) -> f64 {
@@ -62,7 +79,28 @@ impl Interval64 {
         if lower.is_nan() || upper.is_nan() || lower > upper {
             return Err(NumericRuntimeError::InvalidInterval);
         }
-        Ok(Self { lower, upper })
+        Ok(Self { lower, upper, decoration: Decoration::Com })
+    }
+
+    pub const fn empty() -> Self {
+        Self {
+            lower: f64::INFINITY,
+            upper: f64::NEG_INFINITY,
+            decoration: Decoration::Ill,
+        }
+    }
+
+    pub fn is_empty(self) -> bool {
+        self.lower > self.upper
+    }
+
+    pub const fn decoration(self) -> Decoration {
+        self.decoration
+    }
+
+    pub fn with_decoration(mut self, decoration: Decoration) -> Self {
+        self.decoration = self.decoration.combine(decoration);
+        self
     }
 
     pub fn point(value: f64) -> Result<Self, NumericRuntimeError> {
@@ -101,6 +139,9 @@ impl Interval64 {
     }
 
     pub fn checked_powi(self, exponent: i32) -> Result<Self, NumericRuntimeError> {
+        if self.is_empty() {
+            return Ok(Self::empty());
+        }
         if exponent == 0 {
             return Self::point(1.0);
         }
@@ -135,31 +176,40 @@ impl Interval64 {
         } else {
             (lower_power, upper_power)
         };
-        Self::new(
+        Ok(Self::new(
             if lower == 0.0 {
                 0.0
             } else {
                 next_down_f64(lower)
             },
             next_up_f64(upper),
-        )
+        )?.with_decoration(self.decoration))
     }
 
     pub fn checked_add(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
-        Self::new(
+        if self.is_empty() || rhs.is_empty() {
+            return Ok(Self::empty());
+        }
+        Ok(Self::new(
             next_down_f64(self.lower + rhs.lower),
             next_up_f64(self.upper + rhs.upper),
-        )
+        )?.with_decoration(self.decoration.combine(rhs.decoration)))
     }
 
     pub fn checked_sub(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
-        Self::new(
+        if self.is_empty() || rhs.is_empty() {
+            return Ok(Self::empty());
+        }
+        Ok(Self::new(
             next_down_f64(self.lower - rhs.upper),
             next_up_f64(self.upper - rhs.lower),
-        )
+        )?.with_decoration(self.decoration.combine(rhs.decoration)))
     }
 
     pub fn checked_mul(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
+        if self.is_empty() || rhs.is_empty() {
+            return Ok(Self::empty());
+        }
         let products = [
             self.lower * rhs.lower,
             self.lower * rhs.upper,
@@ -184,27 +234,101 @@ impl Interval64 {
             lower = 0.0;
             upper = 0.0;
         }
-        Self::new(next_down_f64(lower), next_up_f64(upper))
+        Ok(Self::new(next_down_f64(lower), next_up_f64(upper))?
+            .with_decoration(self.decoration.combine(rhs.decoration)))
+    }
+
+    pub fn checked_sqrt(self) -> Result<Self, NumericRuntimeError> {
+        if self.is_empty() || self.upper < 0.0 {
+            return Ok(Self::empty());
+        }
+        let lower = if self.lower <= 0.0 { 0.0 } else { next_down_f32(self.lower.sqrt()) };
+        let upper = next_up_f32(self.upper.sqrt());
+        let decoration = if self.lower < 0.0 {
+            self.decoration.combine(Decoration::Trv)
+        } else {
+            self.decoration
+        };
+        Ok(Self::new(lower, upper)?.with_decoration(decoration))
+    }
+
+    pub fn checked_exp(self) -> Result<Self, NumericRuntimeError> {
+        if self.is_empty() {
+            return Ok(Self::empty());
+        }
+        let lower = f64::from(self.lower).exp();
+        let upper = f64::from(self.upper).exp();
+        Ok(Self::new(
+            if lower == 0.0 { 0.0 } else { next_down_f32(lower as f32) },
+            next_up_f32(upper as f32),
+        )?.with_decoration(self.decoration))
+    }
+
+    pub fn checked_ln(self) -> Result<Self, NumericRuntimeError> {
+        if self.is_empty() || self.upper <= 0.0 {
+            return Ok(Self::empty());
+        }
+        let lower = if self.lower <= 0.0 {
+            f32::NEG_INFINITY
+        } else {
+            next_down_f32(self.lower.ln())
+        };
+        let upper = next_up_f32(self.upper.ln());
+        let decoration = if self.lower <= 0.0 {
+            self.decoration.combine(Decoration::Trv)
+        } else {
+            self.decoration
+        };
+        Ok(Self::new(lower, upper)?.with_decoration(decoration))
+    }
+
+    pub fn checked_sin(self) -> Result<Self, NumericRuntimeError> {
+        if self.is_empty() {
+            return Ok(Self::empty());
+        }
+        Ok(Self::new(-1.0, 1.0)?.with_decoration(self.decoration))
+    }
+
+    pub fn checked_cos(self) -> Result<Self, NumericRuntimeError> {
+        self.checked_sin()
     }
 
     pub fn checked_div(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
+        if self.is_empty() || rhs.is_empty() {
+            return Ok(Self::empty());
+        }
         if rhs.contains_zero() {
             return Err(NumericRuntimeError::IntervalContainsZero);
         }
-        let reciprocal = Self::new(next_down_f64(1.0 / rhs.upper), next_up_f64(1.0 / rhs.lower))?;
+        let reciprocal = Self::new(next_down_f64(1.0 / rhs.upper), next_up_f64(1.0 / rhs.lower))?
+            .with_decoration(rhs.decoration);
         self.checked_mul(reciprocal)
     }
 
     pub fn intersect(self, rhs: Self) -> Option<Self> {
+        if self.is_empty() || rhs.is_empty() {
+            return None;
+        }
         let lower = self.lower.max(rhs.lower);
         let upper = self.upper.min(rhs.upper);
-        (lower <= upper).then_some(Self { lower, upper })
+        (lower <= upper).then_some(Self {
+            lower,
+            upper,
+            decoration: self.decoration.combine(rhs.decoration),
+        })
     }
 
     pub fn hull(self, rhs: Self) -> Self {
+        if self.is_empty() {
+            return rhs;
+        }
+        if rhs.is_empty() {
+            return self;
+        }
         Self {
             lower: self.lower.min(rhs.lower),
             upper: self.upper.max(rhs.upper),
+            decoration: self.decoration.combine(rhs.decoration),
         }
     }
 }
@@ -214,7 +338,28 @@ impl Interval32 {
         if lower.is_nan() || upper.is_nan() || lower > upper {
             return Err(NumericRuntimeError::InvalidInterval);
         }
-        Ok(Self { lower, upper })
+        Ok(Self { lower, upper, decoration: Decoration::Com })
+    }
+
+    pub const fn empty() -> Self {
+        Self {
+            lower: f32::INFINITY,
+            upper: f32::NEG_INFINITY,
+            decoration: Decoration::Ill,
+        }
+    }
+
+    pub fn is_empty(self) -> bool {
+        self.lower > self.upper
+    }
+
+    pub const fn decoration(self) -> Decoration {
+        self.decoration
+    }
+
+    pub fn with_decoration(mut self, decoration: Decoration) -> Self {
+        self.decoration = self.decoration.combine(decoration);
+        self
     }
 
     pub fn point(value: f32) -> Result<Self, NumericRuntimeError> {
@@ -274,19 +419,36 @@ impl Interval32 {
     }
 
     pub fn intersect(self, rhs: Self) -> Option<Self> {
+        if self.is_empty() || rhs.is_empty() {
+            return None;
+        }
         let lower = self.lower.max(rhs.lower);
         let upper = self.upper.min(rhs.upper);
-        (lower <= upper).then_some(Self { lower, upper })
+        (lower <= upper).then_some(Self {
+            lower,
+            upper,
+            decoration: self.decoration.combine(rhs.decoration),
+        })
     }
 
     pub fn hull(self, rhs: Self) -> Self {
+        if self.is_empty() {
+            return rhs;
+        }
+        if rhs.is_empty() {
+            return self;
+        }
         Self {
             lower: self.lower.min(rhs.lower),
             upper: self.upper.max(rhs.upper),
+            decoration: self.decoration.combine(rhs.decoration),
         }
     }
 
     pub fn checked_powi(self, exponent: i32) -> Result<Self, NumericRuntimeError> {
+        if self.is_empty() {
+            return Ok(Self::empty());
+        }
         if exponent == 0 {
             return Self::point(1.0);
         }
@@ -321,31 +483,40 @@ impl Interval32 {
         } else {
             (lower_power, upper_power)
         };
-        Self::new(
+        Ok(Self::new(
             if lower == 0.0 {
                 0.0
             } else {
                 next_down_f32(lower as f32)
             },
             next_up_f32(upper as f32),
-        )
+        )?.with_decoration(self.decoration))
     }
 
     pub fn checked_add(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
-        Self::new(
+        if self.is_empty() || rhs.is_empty() {
+            return Ok(Self::empty());
+        }
+        Ok(Self::new(
             next_down_f32((f64::from(self.lower) + f64::from(rhs.lower)) as f32),
             next_up_f32((f64::from(self.upper) + f64::from(rhs.upper)) as f32),
-        )
+        )?.with_decoration(self.decoration.combine(rhs.decoration)))
     }
 
     pub fn checked_sub(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
-        Self::new(
+        if self.is_empty() || rhs.is_empty() {
+            return Ok(Self::empty());
+        }
+        Ok(Self::new(
             next_down_f32((f64::from(self.lower) - f64::from(rhs.upper)) as f32),
             next_up_f32((f64::from(self.upper) - f64::from(rhs.lower)) as f32),
-        )
+        )?.with_decoration(self.decoration.combine(rhs.decoration)))
     }
 
     pub fn checked_mul(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
+        if self.is_empty() || rhs.is_empty() {
+            return Ok(Self::empty());
+        }
         let products = [
             f64::from(self.lower) * f64::from(rhs.lower),
             f64::from(self.lower) * f64::from(rhs.upper),
@@ -370,10 +541,14 @@ impl Interval32 {
             lower = 0.0;
             upper = 0.0;
         }
-        Self::new(next_down_f32(lower as f32), next_up_f32(upper as f32))
+        Ok(Self::new(next_down_f32(lower as f32), next_up_f32(upper as f32))?
+            .with_decoration(self.decoration.combine(rhs.decoration)))
     }
 
     pub fn checked_div(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
+        if self.is_empty() || rhs.is_empty() {
+            return Ok(Self::empty());
+        }
         if rhs.contains_zero() {
             return Err(NumericRuntimeError::IntervalContainsZero);
         }
@@ -388,6 +563,40 @@ impl Interval32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn empty_intervals_and_decorations_propagate_conservatively() {
+        let empty = Interval64::empty();
+        assert!(empty.is_empty());
+        assert_eq!(empty.decoration(), Decoration::Ill);
+        let point = Interval64::point(2.0).unwrap();
+        assert!(empty.checked_add(point).unwrap().is_empty());
+        assert_eq!(empty.hull(point), point);
+        assert_eq!(point.intersect(empty), None);
+
+        let degraded = Interval64::new(-1.0, 4.0)
+            .unwrap()
+            .with_decoration(Decoration::Def)
+            .checked_sqrt()
+            .unwrap();
+        assert_eq!(degraded.lower(), 0.0);
+        assert!(degraded.upper() >= 2.0);
+        assert_eq!(degraded.decoration(), Decoration::Trv);
+    }
+
+    #[test]
+    fn interval_elementary_functions_are_enclosing() {
+        let positive = Interval64::new(1.0, 4.0).unwrap();
+        let sqrt = positive.checked_sqrt().unwrap();
+        assert!(sqrt.contains(1.0) && sqrt.contains(2.0));
+        let exp = positive.checked_exp().unwrap();
+        assert!(exp.contains(1.0_f64.exp()) && exp.contains(4.0_f64.exp()));
+        let ln = positive.checked_ln().unwrap();
+        assert!(ln.contains(0.0) && ln.contains(4.0_f64.ln()));
+        let sine = positive.checked_sin().unwrap();
+        assert!(sine.contains(1.0_f64.sin()));
+        assert!(sine.contains(4.0_f64.sin()));
+    }
 
     #[test]
     fn interval_operations_enclose_point_results() {
@@ -410,7 +619,8 @@ mod tests {
             product,
             Interval64 {
                 lower: -f64::from_bits(1),
-                upper: f64::from_bits(1)
+                upper: f64::from_bits(1),
+                decoration: Decoration::Com,
             }
         );
     }
@@ -467,14 +677,16 @@ mod tests {
             a.intersect(b),
             Some(Interval64 {
                 lower: 1.0,
-                upper: 2.0
+                upper: 2.0,
+                decoration: Decoration::Com,
             })
         );
         assert_eq!(
             a.hull(b),
             Interval64 {
                 lower: -1.0,
-                upper: 3.0
+                upper: 3.0,
+                decoration: Decoration::Com,
             }
         );
     }
