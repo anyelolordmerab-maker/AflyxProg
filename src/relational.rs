@@ -989,9 +989,16 @@ mod analysis_tests {
 
     fn analyze(source: &str, name: &str) -> (crate::cfg::ControlFlowGraph, RelationalAnalysis) {
         let (program, diagnostics) = parse_program(source);
-        assert!(diagnostics.is_empty(), "parse diagnostics: {diagnostics:#?}");
+        assert!(
+            diagnostics.is_empty(),
+            "parse diagnostics: {diagnostics:#?}"
+        );
         let resolution = resolve(&program);
-        assert!(resolution.is_valid(), "resolution diagnostics: {:#?}", resolution.diagnostics);
+        assert!(
+            resolution.is_valid(),
+            "resolution diagnostics: {:#?}",
+            resolution.diagnostics
+        );
         let cfg = crate::cfg::build_program(&program)
             .into_iter()
             .find(|cfg| cfg.name == name)
