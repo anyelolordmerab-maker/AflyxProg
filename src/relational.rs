@@ -108,15 +108,15 @@ impl DifferenceBounds {
         );
         let mut shifted = Vec::new();
         for other in others {
-            if let Some(bound) = self.bound_for(Some(variable), other) {
-                if let Some(bound) = bound.checked_add(offset) {
-                    shifted.push((Some(variable), other, bound));
-                }
+            if let Some(bound) = self.bound_for(Some(variable), other)
+                && let Some(bound) = bound.checked_add(offset)
+            {
+                shifted.push((Some(variable), other, bound));
             }
-            if let Some(bound) = self.bound_for(other, Some(variable)) {
-                if let Some(bound) = bound.checked_sub(offset) {
-                    shifted.push((other, Some(variable), bound));
-                }
+            if let Some(bound) = self.bound_for(other, Some(variable))
+                && let Some(bound) = bound.checked_sub(offset)
+            {
+                shifted.push((other, Some(variable), bound));
             }
         }
 
@@ -1230,5 +1230,4 @@ mod analysis_tests {
             .expect("relational comparison branch must exist");
         assert!(analysis.in_states[else_block].is_none());
     }
-
 }
