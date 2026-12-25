@@ -1,0 +1,95 @@
+use aflyx::{
+    contracts::{ContractObligationKind, ContractStatus, verify_contracts},
+    hir::lower_program,
+    program::parse_program,
+    symbols::resolve,
+};
+
+fn lower(source: &str) -> aflyx::hir::HirProgram {
+    let (program, parse_errors) = parse_program(source);
+    assert!(parse_errors.is_empty(), "parser: {parse_errors:#?}");
+    let resolution = resolve(&program);
+    lower_program(&program, &resolution).expect("HIR must be valid")
+}
+
+#[test]
+fn postcondition_identity_is_proven_by_result_substitution() {
+    let hir = lower(concat!(
+        "funcion identidad(x: Entero64) -> Entero64:\n",
+        "    garantiza resultado == x\n",
+        "    retornar x\n",
+        "principal:\n",
+        "    let salida = identidad(5)\n",
+    ));
+    let report = verify_contracts(&hir);
+    assert!(report.valid_hir);
+    assert_eq!(report.obligations.len(), 1);
+    assert_eq!(
+        report.obligations[0].kind,
+        ContractObligationKind::Postcondition
+    );
+    assert_eq!(report.obligations[0].status, ContractStatus::Proven);
+    assert!(report.all_proven());
+}
+
+#[test]
+fn false_postcondition_is_refuted_for_direct_return() {
+    let hir = lower(concat!(
+        "funcion identidad(x: Entero64) -> Entero64:\n",
+        "    garantiza resultado > x\n",
+        "    retornar x\n",
+    ));
+    let report = verify_contracts(&hir);
+    assert_eq!(report.obligations.len(), 1);
+    assert_eq!(report.obligations[0].status, ContractStatus::Refuted);
+    assert!(!report.all_proven());
+}
+
+#[test]
+fn principal_call_preconditions_are_checked_with_constant_arguments() {
+    let hir = lower(concat!(
+        "funcion positivo(x: Entero64) -> Entero64:\n",
+        "    requiere x > 0\n",
+        "    retornar x\n",
+        "principal:\n",
+        "    let correcto = positivo(2)\n",
+        "    let incorrecto = positivo(0)\n",
+    ));
+    let report = verify_contracts(&hir);
+    assert!(report.valid_hir);
+    let statuses: Vec<_> = report
+        .obligations
+        .iter()
+        .filter(|obligation| obligation.kind == ContractObligationKind::CallPrecondition)
+        .map(|obligation| obligation.status)
+        .collect();
+    assert_eq!(
+        statuses,
+        vec![ContractStatus::Proven, ContractStatus::Refuted]
+    );
+}
+
+#[test]
+fn guarded_or_symbolic_call_preconditions_remain_unknown() {
+    let hir = lower(concat!(
+        "funcion positivo(x: Entero64) -> Entero64:\n",
+        "    requiere x > 0\n",
+        "    retornar x\n",
+        "funcion llamador(x: Entero64) -> Entero64:\n",
+        "    si x > 0:\n",
+        "        retornar positivo(0)\n",
+        "    retornar positivo(x)\n",
+    ));
+    let report = verify_contracts(&hir);
+    assert!(report.valid_hir);
+    let statuses: Vec<_> = report
+        .obligations
+        .iter()
+        .filter(|obligation| obligation.kind == ContractObligationKind::CallPrecondition)
+        .map(|obligation| obligation.status)
+        .collect();
+    assert_eq!(
+        statuses,
+        vec![ContractStatus::Unknown, ContractStatus::Unknown]
+    );
+}
