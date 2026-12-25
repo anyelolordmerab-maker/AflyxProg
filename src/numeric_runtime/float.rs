@@ -78,16 +78,27 @@ impl BinaryFloat {
                 };
                 Self::F64(value.to_bits())
             }
-            _ => {
-                let (a, b) = (self.to_f64() as f32, rhs.to_f64() as f32);
+            (Self::F32(a), Self::F32(b)) => {
+                let (a, b) = (f32::from_bits(a), f32::from_bits(b));
                 let value = match operation {
                     FloatOperation::Add => a + b,
                     FloatOperation::Subtract => a - b,
                     FloatOperation::Multiply => a * b,
                     FloatOperation::Divide => a / b,
                 };
-                Self::from_f64(f64::from(value), self.format())
+                Self::F32(value.to_bits())
             }
+            (Self::F16(_) | Self::BF16(_), _) => {
+                let (a, b) = (self.to_f64(), rhs.to_f64());
+                let value = match operation {
+                    FloatOperation::Add => a + b,
+                    FloatOperation::Subtract => a - b,
+                    FloatOperation::Multiply => a * b,
+                    FloatOperation::Divide => a / b,
+                };
+                Self::from_f64(value, self.format())
+            }
+            _ => return Err(super::NumericRuntimeError::UnsupportedOperation),
         };
         Ok(result)
     }
@@ -213,6 +224,30 @@ mod tests {
             let value = f16_to_f32(bits);
             assert!(value.is_finite() && value > 0.0);
             assert_eq!(f32_to_f16(value), bits);
+        }
+    }
+
+    #[test]
+    fn every_finite_binary16_encoding_round_trips() {
+        for bits in 0_u16..=u16::MAX {
+            let exponent = bits & 0x7c00;
+            let fraction = bits & 0x03ff;
+            if exponent == 0x7c00 && fraction != 0 {
+                continue;
+            }
+            assert_eq!(f32_to_f16(f16_to_f32(bits)), bits);
+        }
+    }
+
+    #[test]
+    fn every_finite_bfloat16_encoding_round_trips() {
+        for bits in 0_u16..=u16::MAX {
+            let exponent = bits & 0x7f80;
+            let fraction = bits & 0x007f;
+            if exponent == 0x7f80 && fraction != 0 {
+                continue;
+            }
+            assert_eq!(f32_to_bf16(bf16_to_f32(bits)), bits);
         }
     }
 
