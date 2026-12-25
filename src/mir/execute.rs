@@ -883,6 +883,7 @@ impl<'a> Interpreter<'a> {
                     DecimalFormat::Decimal64 => DecimalContext::decimal64(),
                 };
                 context.rounding = decimal_rounding(contract.rounding)?;
+                context.precision = contract.decimal_precision.unwrap_or(context.precision);
                 let operation = if operator == "%%" {
                     NumericOperator::EuclideanRemainder
                 } else {

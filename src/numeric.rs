@@ -624,6 +624,7 @@ pub struct NumericContract {
     pub division: DivisionMode,
     pub require_finite: bool,
     pub trap_fp_exceptions: bool,
+    pub decimal_precision: Option<u32>,
     pub absolute_error: Option<RationalTolerance>,
     pub relative_error: Option<RationalTolerance>,
     pub integer_range: Option<IntegerRange>,
@@ -742,6 +743,7 @@ impl NumericContract {
             division: default_division(value_type),
             require_finite: false,
             trap_fp_exceptions: false,
+            decimal_precision: None,
             absolute_error: None,
             relative_error: None,
             integer_range: None,
@@ -790,6 +792,17 @@ impl NumericContract {
                 if maximum < minimum || maximum > type_maximum {
                     return Err(ContractError::InvalidIntegerRange);
                 }
+            }
+        }
+
+        if let Some(precision) = self.decimal_precision {
+            let maximum = match self.value_type {
+                NumericType::Decimal32 => 7,
+                NumericType::Decimal64 => 16,
+                _ => return Err(ContractError::DecimalPrecisionPolicyNotApplicable),
+            };
+            if precision == 0 || precision > maximum {
+                return Err(ContractError::InvalidDecimalPrecision);
             }
         }
 
@@ -940,6 +953,8 @@ pub enum ContractError {
     QuantizationPolicyNotApplicable,
     InvalidQuantizedOutputScale,
     InvalidQuantizedOutputZeroPoint,
+    DecimalPrecisionPolicyNotApplicable,
+    InvalidDecimalPrecision,
 }
 
 /// Source-level numeric policy. It is type-independent until semantic lowering
@@ -953,6 +968,7 @@ pub struct NumericPolicy {
     pub division: Option<DivisionMode>,
     pub require_finite: Option<bool>,
     pub trap_fp_exceptions: Option<bool>,
+    pub decimal_precision: Option<u32>,
     pub absolute_error: Option<RationalTolerance>,
     pub relative_error: Option<RationalTolerance>,
     pub integer_range: Option<IntegerRange>,
@@ -983,6 +999,9 @@ impl NumericPolicy {
         }
         if let Some(trap_fp_exceptions) = self.trap_fp_exceptions {
             contract.trap_fp_exceptions = trap_fp_exceptions;
+        }
+        if let Some(decimal_precision) = self.decimal_precision {
+            contract.decimal_precision = Some(decimal_precision);
         }
         if let Some(absolute_error) = self.absolute_error {
             contract.absolute_error = Some(absolute_error);
