@@ -129,9 +129,7 @@ fn assert_operation_matches_reference(
                     "{ty:?}: {left} {operator:?} {right}, policy {overflow:?}"
                 );
             }
-            other => panic!(
-                "{ty:?}: {left} {operator:?} {right}, policy {overflow:?}: {other:?}"
-            ),
+            other => panic!("{ty:?}: {left} {operator:?} {right}, policy {overflow:?}: {other:?}"),
         }
     }
 }
@@ -178,15 +176,16 @@ fn fixed_integer_arithmetic_matches_bigint_for_seeded_full_width_samples() {
 
 #[test]
 fn seeded_numeric_frontend_fuzz_corpus_is_panic_free() {
-    const ALPHABET: &[u8] =
-        b"0123456789abcdefABCDEF_+-*/%&|^~!<>=()[]{}:,.;# \n\t";
+    const ALPHABET: &[u8] = b"0123456789abcdefABCDEF_+-*/%&|^~!<>=()[]{}:,.;# \n\t";
     let mut rng = SeededRng(0xF022_1225_2026_0001);
 
     for _ in 0..4096 {
         let length = (rng.next_u64() % 96) as usize;
         let mut source = String::with_capacity(length);
         for _ in 0..length {
-            source.push(char::from(ALPHABET[(rng.next_u64() as usize) % ALPHABET.len()]));
+            source.push(char::from(
+                ALPHABET[(rng.next_u64() as usize) % ALPHABET.len()],
+            ));
         }
 
         let _ = parse_integer_literal(&source);
@@ -530,16 +529,14 @@ impl ExactRational {
 
     fn add_exact(&self, rhs: &Self) -> Self {
         Self {
-            numerator: &self.numerator * &rhs.denominator
-                + &rhs.numerator * &self.denominator,
+            numerator: &self.numerator * &rhs.denominator + &rhs.numerator * &self.denominator,
             denominator: &self.denominator * &rhs.denominator,
         }
     }
 
     fn sub_exact(&self, rhs: &Self) -> Self {
         Self {
-            numerator: &self.numerator * &rhs.denominator
-                - &rhs.numerator * &self.denominator,
+            numerator: &self.numerator * &rhs.denominator - &rhs.numerator * &self.denominator,
             denominator: &self.denominator * &rhs.denominator,
         }
     }
@@ -568,8 +565,7 @@ impl ExactRational {
     }
 
     fn compare(&self, rhs: &Self) -> Ordering {
-        (&self.numerator * &rhs.denominator)
-            .cmp(&(&rhs.numerator * &self.denominator))
+        (&self.numerator * &rhs.denominator).cmp(&(&rhs.numerator * &self.denominator))
     }
 }
 
@@ -594,17 +590,31 @@ fn assert_interval64_encloses(interval: Interval64, exact: &ExactRational) {
     if interval.lower().is_finite() {
         let lower = ExactRational::from_f64(interval.lower());
         let ordering = lower.compare(exact);
-        assert_ne!(ordering, Ordering::Greater, "lower bound excludes exact result");
+        assert_ne!(
+            ordering,
+            Ordering::Greater,
+            "lower bound excludes exact result"
+        );
         if ordering == Ordering::Equal {
-            assert!(!interval.lower_open(), "exact lower endpoint must be closed");
+            assert!(
+                !interval.lower_open(),
+                "exact lower endpoint must be closed"
+            );
         }
     }
     if interval.upper().is_finite() {
         let upper = ExactRational::from_f64(interval.upper());
         let ordering = exact.compare(&upper);
-        assert_ne!(ordering, Ordering::Greater, "upper bound excludes exact result");
+        assert_ne!(
+            ordering,
+            Ordering::Greater,
+            "upper bound excludes exact result"
+        );
         if ordering == Ordering::Equal {
-            assert!(!interval.upper_open(), "exact upper endpoint must be closed");
+            assert!(
+                !interval.upper_open(),
+                "exact upper endpoint must be closed"
+            );
         }
     }
 }
@@ -614,17 +624,31 @@ fn assert_interval32_encloses(interval: Interval32, exact: &ExactRational) {
     if interval.lower().is_finite() {
         let lower = ExactRational::from_f64(f64::from(interval.lower()));
         let ordering = lower.cmp(exact);
-        assert_ne!(ordering, Ordering::Greater, "f32 lower bound excludes exact result");
+        assert_ne!(
+            ordering,
+            Ordering::Greater,
+            "f32 lower bound excludes exact result"
+        );
         if ordering == Ordering::Equal {
-            assert!(!interval.lower_open(), "exact f32 lower endpoint must be closed");
+            assert!(
+                !interval.lower_open(),
+                "exact f32 lower endpoint must be closed"
+            );
         }
     }
     if interval.upper().is_finite() {
         let upper = ExactRational::from_f64(f64::from(interval.upper()));
         let ordering = exact.cmp(&upper);
-        assert_ne!(ordering, Ordering::Greater, "f32 upper bound excludes exact result");
+        assert_ne!(
+            ordering,
+            Ordering::Greater,
+            "f32 upper bound excludes exact result"
+        );
         if ordering == Ordering::Equal {
-            assert!(!interval.upper_open(), "exact f32 upper endpoint must be closed");
+            assert!(
+                !interval.upper_open(),
+                "exact f32 upper endpoint must be closed"
+            );
         }
     }
 }
@@ -653,10 +677,7 @@ fn interval32_and_interval64_arithmetic_enclose_seeded_exact_rational_results() 
             &exact_left.mul_exact(&exact_right),
         );
         if let Some(exact) = exact_left.div_exact(&exact_right) {
-            assert_interval64_encloses(
-                left_interval.checked_div(right_interval).unwrap(),
-                &exact,
-            );
+            assert_interval64_encloses(left_interval.checked_div(right_interval).unwrap(), &exact);
         }
 
         let left32 = random_finite_f32(&mut rng);

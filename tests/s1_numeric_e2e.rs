@@ -396,18 +396,21 @@ fn unary_numeric_error_bounds_are_enforced_or_rejected_explicitly() {
     let overflow_error = run_with_args(&program, "negar_saturado", vec![minimum]).unwrap_err();
     assert!(overflow_error.message.contains("error bound"));
 
-    let input = RuntimeValue::Numeric(
-        NumericValue::Float(aflyx::numeric_runtime::float::BinaryFloat::from_f64(
+    let input = RuntimeValue::Numeric(NumericValue::Float(
+        aflyx::numeric_runtime::float::BinaryFloat::from_f64(
             2.0,
             aflyx::numeric_runtime::float::FloatFormat::F64,
-        )),
-    );
+        ),
+    ));
     let unsupported = run_with_args(&program, "raiz_con_tolerancia", vec![input]).unwrap_err();
-    assert!(unsupported.message.contains("unsupported numeric operation"));
-
-    let input = RuntimeValue::Numeric(
-        NumericValue::integer(NumericType::I8, BigInt::from(-7)).unwrap(),
+    assert!(
+        unsupported
+            .message
+            .contains("unsupported numeric operation")
     );
+
+    let input =
+        RuntimeValue::Numeric(NumericValue::integer(NumericType::I8, BigInt::from(-7)).unwrap());
     let exact = run_with_args(&program, "abs_exacta", vec![input]).unwrap();
     assert!(matches!(
         exact.value,
@@ -433,14 +436,10 @@ fn unary_numeric_contracts_enforce_range_precision_and_fp_traps() {
         "    let listo = 1\n",
     ));
 
-    let outside = RuntimeValue::Numeric(
-        NumericValue::integer(NumericType::I8, BigInt::from(-10)).unwrap(),
-    );
+    let outside =
+        RuntimeValue::Numeric(NumericValue::integer(NumericType::I8, BigInt::from(-10)).unwrap());
     let range_error = run_with_args(&program, "negar_en_rango", vec![outside]).unwrap_err();
-    assert!(
-        range_error.message.contains("contract"),
-        "{range_error:?}"
-    );
+    assert!(range_error.message.contains("contract"), "{range_error:?}");
 
     let one_third = RuntimeValue::Numeric(NumericValue::Float(
         aflyx::numeric_runtime::float::BinaryFloat::from_f64(
@@ -558,8 +557,12 @@ fn require_finite_applies_to_complex_and_interval_constructors() {
         ),
     ));
 
-    let complex = run_with_args(&program, "crear_complejo", vec![infinity.clone(), zero.clone()])
-        .unwrap_err();
+    let complex = run_with_args(
+        &program,
+        "crear_complejo",
+        vec![infinity.clone(), zero.clone()],
+    )
+    .unwrap_err();
     assert!(complex.message.contains("finite"), "{complex:?}");
 
     let interval = run_with_args(&program, "crear_intervalo", vec![zero, infinity]).unwrap_err();

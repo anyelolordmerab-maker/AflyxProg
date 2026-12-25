@@ -2305,7 +2305,9 @@ fn analyze_expr_expected(
                     }
                     if (arguments.len() == 2
                         || (arguments.len() == 4
-                            && target.numeric_type().is_some_and(|numeric| numeric.is_interval())))
+                            && target
+                                .numeric_type()
+                                .is_some_and(|numeric| numeric.is_interval())))
                         && matches!(
                             target.numeric_type(),
                             Some(

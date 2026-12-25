@@ -141,10 +141,7 @@ impl NumericValue {
             ),
             "abs" if imaginary.is_zero() => (real.abs(), Rational::integer(0)),
             "cast" => (real, imaginary),
-            "conjugado" | "conj" => (
-                real,
-                Rational::integer(-1).checked_mul(&imaginary),
-            ),
+            "conjugado" | "conj" => (real, Rational::integer(-1).checked_mul(&imaginary)),
             _ => return Err(NumericRuntimeError::UnsupportedOperation),
         };
         enforce_exact_error_bounds(expected, actual, contract)
@@ -290,7 +287,7 @@ impl NumericValue {
                         accumulated_contract.division = contract.division;
                         accumulated_contract.require_finite = contract.require_finite;
                         accumulated_contract.trap_fp_exceptions = contract.trap_fp_exceptions;
-            accumulated_contract.decimal_precision = contract.decimal_precision;
+                        accumulated_contract.decimal_precision = contract.decimal_precision;
                         let accumulated_result = left_accumulated.binary(
                             &right_accumulated,
                             operator,
@@ -409,7 +406,7 @@ impl NumericValue {
                     accumulated_contract.division = contract.division;
                     accumulated_contract.require_finite = contract.require_finite;
                     accumulated_contract.trap_fp_exceptions = contract.trap_fp_exceptions;
-            accumulated_contract.decimal_precision = contract.decimal_precision;
+                    accumulated_contract.decimal_precision = contract.decimal_precision;
                     let accumulated_result = left_accumulated.binary(
                         &right_accumulated,
                         operator,
@@ -783,7 +780,7 @@ impl NumericValue {
                             value.upper_open(),
                             value.lower_open(),
                         )?
-                            .with_decoration(value.decoration()),
+                        .with_decoration(value.decoration()),
                     )
                 }
             }
@@ -798,7 +795,7 @@ impl NumericValue {
                             value.upper_open(),
                             value.lower_open(),
                         )?
-                            .with_decoration(value.decoration()),
+                        .with_decoration(value.decoration()),
                     )
                 }
             }
@@ -1088,10 +1085,10 @@ impl NumericValue {
                 Self::Interval64(value) if target == NumericType::Interval32 => {
                     let lower = Interval32::enclosing(value.lower())?;
                     let upper = Interval32::enclosing(value.upper())?;
-                    let lower_exact = lower.lower() == lower.upper()
-                        && f64::from(lower.lower()) == value.lower();
-                    let upper_exact = upper.lower() == upper.upper()
-                        && f64::from(upper.upper()) == value.upper();
+                    let lower_exact =
+                        lower.lower() == lower.upper() && f64::from(lower.lower()) == value.lower();
+                    let upper_exact =
+                        upper.lower() == upper.upper() && f64::from(upper.upper()) == value.upper();
                     let interval = Interval32::new_with_bounds(
                         lower.lower(),
                         upper.upper(),
@@ -1314,9 +1311,7 @@ impl NumericValue {
                         Interval32::new_with_bounds(0.0, upper, false, upper_open)?
                             .with_decoration(value.decoration()),
                     )
-                } else if value.upper() < 0.0
-                    || (value.upper() == 0.0 && value.upper_open())
-                {
+                } else if value.upper() < 0.0 || (value.upper() == 0.0 && value.upper_open()) {
                     Self::Interval32(
                         Interval32::new_with_bounds(
                             -value.upper(),
@@ -1347,9 +1342,7 @@ impl NumericValue {
                         Interval64::new_with_bounds(0.0, upper, false, upper_open)?
                             .with_decoration(value.decoration()),
                     )
-                } else if value.upper() < 0.0
-                    || (value.upper() == 0.0 && value.upper_open())
-                {
+                } else if value.upper() < 0.0 || (value.upper() == 0.0 && value.upper_open()) {
                     Self::Interval64(
                         Interval64::new_with_bounds(
                             -value.upper(),
@@ -3947,15 +3940,16 @@ mod tests {
     }
     #[test]
     fn interval_endpoint_openness_survives_conversion_and_unary_operations() {
-        let open = NumericValue::Interval64(
-            Interval64::new_with_bounds(-2.0, 0.0, true, true).unwrap(),
-        );
+        let open =
+            NumericValue::Interval64(Interval64::new_with_bounds(-2.0, 0.0, true, true).unwrap());
         let negated = open.negate(OverflowMode::Checked).unwrap();
         assert!(matches!(
             negated,
             NumericValue::Interval64(value) if value.lower_open() && value.upper_open()
         ));
-        let absolute = open.abs(OverflowMode::Checked, RoundingMode::Outward).unwrap();
+        let absolute = open
+            .abs(OverflowMode::Checked, RoundingMode::Outward)
+            .unwrap();
         assert!(matches!(
             absolute,
             NumericValue::Interval64(value)
@@ -3965,9 +3959,8 @@ mod tests {
                     && value.upper_open()
         ));
 
-        let narrow = NumericValue::Interval32(
-            Interval32::new_with_bounds(0.0, 1.0, true, false).unwrap(),
-        );
+        let narrow =
+            NumericValue::Interval32(Interval32::new_with_bounds(0.0, 1.0, true, false).unwrap());
         let wide = narrow
             .convert_to(
                 NumericType::Interval64,

@@ -160,8 +160,7 @@ impl<'a> Interpreter<'a> {
         block: Option<BlockId>,
         span: Span,
     ) -> Result<(), ExecutionError> {
-        if self.memory_bytes_in_use.saturating_add(additional_bytes)
-            > self.limits.max_memory_bytes
+        if self.memory_bytes_in_use.saturating_add(additional_bytes) > self.limits.max_memory_bytes
         {
             return Err(Self::error(
                 function,
@@ -232,10 +231,7 @@ impl<'a> Interpreter<'a> {
     ) -> Result<(), ExecutionError> {
         let (result_bytes, temporary_bytes) = match &instruction.operation {
             MirOperation::Text(value) => (Some(Self::text_memory_bytes(value.len())), 0),
-            MirOperation::Copy(source) => (
-                values.get(source).map(Self::value_memory_bytes),
-                0,
-            ),
+            MirOperation::Copy(source) => (values.get(source).map(Self::value_memory_bytes), 0),
             MirOperation::Binary {
                 operator,
                 left,
@@ -243,7 +239,9 @@ impl<'a> Interpreter<'a> {
                 ..
             } if operator.as_str() == "+" => match (values.get(left), values.get(right)) {
                 (Some(RuntimeValue::Text(left)), Some(RuntimeValue::Text(right))) => (
-                    Some(Self::text_memory_bytes(left.len().saturating_add(right.len()))),
+                    Some(Self::text_memory_bytes(
+                        left.len().saturating_add(right.len()),
+                    )),
                     Self::text_memory_bytes(left.len())
                         .saturating_add(Self::text_memory_bytes(right.len())),
                 ),
@@ -255,12 +253,7 @@ impl<'a> Interpreter<'a> {
                     .filter_map(|id| values.get(id))
                     .map(Self::value_memory_bytes)
                     .fold(0_u64, u64::saturating_add);
-                self.check_memory_budget(
-                    arguments_bytes,
-                    function,
-                    Some(block),
-                    instruction.span,
-                )?;
+                self.check_memory_budget(arguments_bytes, function, Some(block), instruction.span)?;
                 (None, 0)
             }
             _ => (None, 0),
@@ -377,12 +370,8 @@ impl<'a> Interpreter<'a> {
             &mut frame_numeric_bits,
             &mut frame_memory_bytes,
         );
-        self.numeric_bits_in_use = self
-            .numeric_bits_in_use
-            .saturating_sub(frame_numeric_bits);
-        self.memory_bytes_in_use = self
-            .memory_bytes_in_use
-            .saturating_sub(frame_memory_bytes);
+        self.numeric_bits_in_use = self.numeric_bits_in_use.saturating_sub(frame_numeric_bits);
+        self.memory_bytes_in_use = self.memory_bytes_in_use.saturating_sub(frame_memory_bytes);
         result
     }
 
@@ -596,17 +585,14 @@ impl<'a> Interpreter<'a> {
                     target,
                     arguments: ids,
                 } => {
-                    let target_block = function
-                        .blocks
-                        .get(target.0 as usize)
-                        .ok_or_else(|| {
-                            Self::error(
-                                name,
-                                Some(block_id),
-                                terminator_span,
-                                "control flow reached a missing block",
-                            )
-                        })?;
+                    let target_block = function.blocks.get(target.0 as usize).ok_or_else(|| {
+                        Self::error(
+                            name,
+                            Some(block_id),
+                            terminator_span,
+                            "control flow reached a missing block",
+                        )
+                    })?;
                     self.preflight_block_transfer(
                         &values,
                         target_block,
@@ -647,17 +633,14 @@ impl<'a> Interpreter<'a> {
                             ));
                         }
                     };
-                    let target_block = function
-                        .blocks
-                        .get(target.0 as usize)
-                        .ok_or_else(|| {
-                            Self::error(
-                                name,
-                                Some(block_id),
-                                terminator_span,
-                                "control flow reached a missing block",
-                            )
-                        })?;
+                    let target_block = function.blocks.get(target.0 as usize).ok_or_else(|| {
+                        Self::error(
+                            name,
+                            Some(block_id),
+                            terminator_span,
+                            "control flow reached a missing block",
+                        )
+                    })?;
                     self.preflight_block_transfer(
                         &values,
                         target_block,
@@ -1026,7 +1009,7 @@ impl<'a> Interpreter<'a> {
             };
             let scale = contract
                 .quantized_output_scale
-                .map_or_else(|| value.scale(), |scale| scale.get());
+                .map_or_else(|| value.scale(), |scale| scale.value());
             let zero_point = contract
                 .quantized_output_zero_point
                 .unwrap_or_else(|| value.zero_point());
@@ -1152,17 +1135,12 @@ impl<'a> Interpreter<'a> {
                 (
                     RuntimeValue::Numeric(NumericValue::Complex128(input)),
                     RuntimeValue::Numeric(NumericValue::Float(output)),
-                ) => complex_abs_status(
-                    input.re,
-                    input.im,
-                    *output,
-                    f64::MIN_POSITIVE,
-                ),
+                ) => complex_abs_status(input.re, input.im, *output, f64::MIN_POSITIVE),
                 _ => FloatStatus::default(),
             };
-            if numeric_contract.is_some_and(|contract| {
-                contract.overflow == OverflowMode::Trap && status.overflow
-            }) {
+            if numeric_contract
+                .is_some_and(|contract| contract.overflow == OverflowMode::Trap && status.overflow)
+            {
                 return Err(NumericRuntimeError::Overflow);
             }
             if numeric_contract.is_some_and(|contract| contract.trap_fp_exceptions) && status.any()
@@ -1943,9 +1921,7 @@ fn complex_unary_status(
         "sqrt" => {
             (input_re == 0.0 && input_im == 0.0)
                 || (input_im == 0.0
-                    && ((input_re >= 0.0
-                        && output_im == 0.0
-                        && output_re * output_re == input_re)
+                    && ((input_re >= 0.0 && output_im == 0.0 && output_re * output_re == input_re)
                         || (input_re < 0.0
                             && output_re == 0.0
                             && output_im * output_im == -input_re)))
@@ -2159,23 +2135,20 @@ fn eval_binary_value(
                 _ => (false, false),
             };
             match result_type.numeric_type() {
-                Some(NumericType::Interval32) => Ok(RuntimeValue::Numeric(
-                    NumericValue::Interval32(
+                Some(NumericType::Interval32) => {
+                    Ok(RuntimeValue::Numeric(NumericValue::Interval32(
                         crate::numeric_runtime::interval::Interval32::new_with_bounds(
                             lower as f32,
                             upper as f32,
                             lower_open,
                             upper_open,
                         )?,
-                    ),
-                )),
+                    )))
+                }
                 Some(NumericType::Interval64) => {
                     Ok(RuntimeValue::Numeric(NumericValue::Interval64(
                         crate::numeric_runtime::interval::Interval64::new_with_bounds(
-                            lower,
-                            upper,
-                            lower_open,
-                            upper_open,
+                            lower, upper, lower_open, upper_open,
                         )?,
                     )))
                 }
@@ -2694,10 +2667,7 @@ mod tests {
                 entry: BlockId(0),
                 blocks: vec![super::super::MirBlock {
                     id: BlockId(0),
-                    parameters: vec![
-                        (ValueId(0), MirType::Text),
-                        (ValueId(1), MirType::Text),
-                    ],
+                    parameters: vec![(ValueId(0), MirType::Text), (ValueId(1), MirType::Text)],
                     instructions: vec![super::super::MirInstruction {
                         result: ValueId(2),
                         ty: MirType::Text,

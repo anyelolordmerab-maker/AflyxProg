@@ -740,20 +740,19 @@ fn verify_contract_expression(
                     }
                     _ => false,
                 },
-                "interval"
-                | "interval_open"
-                | "interval_open_lower"
-                | "interval_open_upper" => match expression.ty.numeric_type() {
-                    Some(crate::numeric::NumericType::Interval32) => {
-                        left.ty.numeric_type() == Some(crate::numeric::NumericType::F32)
-                            && right.ty.numeric_type() == Some(crate::numeric::NumericType::F32)
+                "interval" | "interval_open" | "interval_open_lower" | "interval_open_upper" => {
+                    match expression.ty.numeric_type() {
+                        Some(crate::numeric::NumericType::Interval32) => {
+                            left.ty.numeric_type() == Some(crate::numeric::NumericType::F32)
+                                && right.ty.numeric_type() == Some(crate::numeric::NumericType::F32)
+                        }
+                        Some(crate::numeric::NumericType::Interval64) => {
+                            left.ty.numeric_type() == Some(crate::numeric::NumericType::F64)
+                                && right.ty.numeric_type() == Some(crate::numeric::NumericType::F64)
+                        }
+                        _ => false,
                     }
-                    Some(crate::numeric::NumericType::Interval64) => {
-                        left.ty.numeric_type() == Some(crate::numeric::NumericType::F64)
-                            && right.ty.numeric_type() == Some(crate::numeric::NumericType::F64)
-                    }
-                    _ => false,
-                },
+                }
                 "+" => {
                     (left.ty == MirType::Text
                         && right.ty == MirType::Text
@@ -1178,22 +1177,23 @@ fn verify_operation(
                     }
                     _ => false,
                 },
-                "interval"
-                | "interval_open"
-                | "interval_open_lower"
-                | "interval_open_upper" => match i.ty.numeric_type() {
-                    Some(crate::numeric::NumericType::Interval32) => {
-                        l.and_then(MirType::numeric_type) == Some(crate::numeric::NumericType::F32)
-                            && r.and_then(MirType::numeric_type)
+                "interval" | "interval_open" | "interval_open_lower" | "interval_open_upper" => {
+                    match i.ty.numeric_type() {
+                        Some(crate::numeric::NumericType::Interval32) => {
+                            l.and_then(MirType::numeric_type)
                                 == Some(crate::numeric::NumericType::F32)
-                    }
-                    Some(crate::numeric::NumericType::Interval64) => {
-                        l.and_then(MirType::numeric_type) == Some(crate::numeric::NumericType::F64)
-                            && r.and_then(MirType::numeric_type)
+                                && r.and_then(MirType::numeric_type)
+                                    == Some(crate::numeric::NumericType::F32)
+                        }
+                        Some(crate::numeric::NumericType::Interval64) => {
+                            l.and_then(MirType::numeric_type)
                                 == Some(crate::numeric::NumericType::F64)
+                                && r.and_then(MirType::numeric_type)
+                                    == Some(crate::numeric::NumericType::F64)
+                        }
+                        _ => false,
                     }
-                    _ => false,
-                },
+                }
                 "rational" => {
                     l.is_some_and(MirType::is_integer)
                         && r.is_some_and(MirType::is_integer)

@@ -1825,6 +1825,9 @@ mod tests {
             policy.apply(NumericType::F32),
             Err(ContractError::ResultTypePolicyNotApplicable)
         );
-        assert_eq!(policy.apply(NumericType::F64), Ok(NumericContract::checked(NumericType::F64)));
+        assert_eq!(
+            policy.apply(NumericType::F64),
+            Ok(NumericContract::checked(NumericType::F64))
+        );
     }
 }
