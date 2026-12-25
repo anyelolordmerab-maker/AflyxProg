@@ -1127,7 +1127,7 @@ mod tests {
         };
         let maximum = VcExpr {
             ty: int_type(),
-            kind: VcExprKind::Integer(i64::MAX as i128),
+            kind: VcExprKind::Integer(i128::from(i64::MAX)),
         };
         let mut premises = vec![binary(MirType::Bool, parameter.clone(), ">", zero)];
         if include_upper_bound {
