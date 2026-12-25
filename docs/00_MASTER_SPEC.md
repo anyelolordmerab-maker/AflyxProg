@@ -2,9 +2,9 @@
 
 > Gobierno documental: el alcance, el orden de dependencias y los estados reales viven únicamente en [ROADMAP_MASTER.md](ROADMAP_MASTER.md). Esta especificación define semántica y requisitos técnicos; no mantiene un estado paralelo del lenguaje ni del compilador.
 
-**Estado:** documento normativo de dirección del proyecto.  
-**Versión:** 1.0-draft  
-**Fuente de verdad:** este documento fija los objetivos acordados; el código y la evidencia CI del SHA exacto determinan qué está realmente implementado.  
+**Estado:** documento normativo de dirección del proyecto.
+**Versión:** 1.0-draft
+**Fuente de verdad:** este documento fija los objetivos acordados; el código y la evidencia CI del SHA exacto determinan qué está realmente implementado.
 **Regla fundamental:** especificación ≠ implementación ≠ validación.
 
 Este documento consolida las decisiones de Aflyx v5/v6, las ideas seleccionadas de Rattle y Blood, las decisiones de plataforma acordadas durante el desarrollo y la arquitectura del optimizador/backend. No declara que las características futuras ya existan.
