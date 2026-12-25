@@ -256,6 +256,20 @@ mod tests {
     }
 
     #[test]
+    fn integer_literal_fit_uses_the_shared_canonical_type() {
+        let signed = Type::from_name("Entero8").expect("signed integer type");
+        assert!(signed.accepts_integer("127"));
+        assert!(!signed.accepts_integer("128"));
+        assert!(signed.accepts_negative_integer("128"));
+        assert!(!signed.accepts_negative_integer("129"));
+
+        let unsigned = Type::from_name("U8").expect("unsigned integer type");
+        assert!(unsigned.accepts_integer("255"));
+        assert!(!unsigned.accepts_integer("256"));
+        assert!(!unsigned.accepts_negative_integer("1"));
+    }
+
+    #[test]
     fn integer_ranges_come_from_the_canonical_numeric_contract() {
         assert_eq!(
             Type::from_name("Entero8").and_then(Type::integer_range),
