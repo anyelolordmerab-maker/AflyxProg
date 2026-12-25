@@ -175,7 +175,6 @@ impl<'a> Lexer<'a> {
             || self.source[start..].starts_with("0o")
             || self.source[start..].starts_with("0O")
         {
-            self.advance();
             let prefix = self.advance();
             let radix = match prefix {
                 Some('x' | 'X') => 16,
