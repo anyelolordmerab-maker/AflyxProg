@@ -69,6 +69,17 @@ impl Interval64 {
         Self::new(value, value)
     }
 
+    /// Encloses a real value that may have been rounded while converting to binary64.
+    pub fn enclosing(value: f64) -> Result<Self, NumericRuntimeError> {
+        if value.is_nan() {
+            return Err(NumericRuntimeError::InvalidInterval);
+        }
+        if value.is_infinite() {
+            return Self::point(value);
+        }
+        Self::new(next_down_f64(value), next_up_f64(value))
+    }
+
     pub fn contains(self, value: f64) -> bool {
         self.lower <= value && value <= self.upper
     }
@@ -158,6 +169,31 @@ impl Interval32 {
 
     pub fn point(value: f32) -> Result<Self, NumericRuntimeError> {
         Self::new(value, value)
+    }
+
+    /// Outward conversion from binary64 to a binary32 interval.
+    pub fn enclosing(value: f64) -> Result<Self, NumericRuntimeError> {
+        if value.is_nan() {
+            return Err(NumericRuntimeError::InvalidInterval);
+        }
+        if value > f64::from(f32::MAX) {
+            return Self::new(f32::MAX, f32::INFINITY);
+        }
+        if value < -f64::from(f32::MAX) {
+            return Self::new(f32::NEG_INFINITY, -f32::MAX);
+        }
+        let rounded = value as f32;
+        if rounded.is_infinite() {
+            return Self::new(
+                if rounded.is_sign_positive() { f32::MAX } else { f32::NEG_INFINITY },
+                if rounded.is_sign_positive() { f32::INFINITY } else { -f32::MAX },
+            );
+        }
+        Self::new(next_down_f32(rounded), next_up_f32(rounded))
+    }
+
+    pub fn contains(self, value: f32) -> bool {
+        self.lower <= value && value <= self.upper
     }
 
     pub fn contains_zero(self) -> bool {
