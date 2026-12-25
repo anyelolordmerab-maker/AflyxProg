@@ -680,7 +680,8 @@ impl<'a> Interpreter<'a> {
                 "<<" => {
                     let shift = numeric_i64(&RuntimeValue::Numeric(right.clone()))
                         .filter(|value| *value >= 0)
-                        .ok_or(NumericRuntimeError::InvalidPrecision)? as u64;
+                        .ok_or(NumericRuntimeError::InvalidPrecision)?
+                        as u64;
                     left_bits.saturating_add(shift)
                 }
                 "**" if left_zero || left_unit => 1,
@@ -770,10 +771,7 @@ impl<'a> Interpreter<'a> {
             let converted_right = convert_numeric(right.clone(), target)?;
             let mut status = FloatStatus::default();
             if target.is_float() {
-                for (source, converted) in [
-                    (left, &converted_left),
-                    (right, &converted_right),
-                ] {
+                for (source, converted) in [(left, &converted_left), (right, &converted_right)] {
                     if source.is_finite() {
                         let exact = source.convert_to(
                             NumericType::Rational,
@@ -1039,10 +1037,7 @@ fn big_integer_literal_bit_bound(value: &str) -> u64 {
         2 => digit_count,
         8 => digit_count.saturating_mul(3),
         16 => digit_count.saturating_mul(4),
-        _ => digit_count
-            .saturating_mul(3_322)
-            .saturating_add(999)
-            / 1_000,
+        _ => digit_count.saturating_mul(3_322).saturating_add(999) / 1_000,
     }
 }
 
@@ -1180,9 +1175,7 @@ fn float_unary_status(
     }
     status.invalid = output_value.is_nan();
     status.division_by_zero = operator == "ln" && input_value == 0.0;
-    status.overflow = output_value.is_infinite()
-        && !status.division_by_zero
-        && !status.invalid;
+    status.overflow = output_value.is_infinite() && !status.division_by_zero && !status.invalid;
 
     let exact = match operator {
         "exp" => input_value == 0.0,
@@ -2221,25 +2214,21 @@ mod tests {
 
     #[test]
     fn interval_elementary_operations_execute_through_mir_unary_dispatch() {
-        let interval = RuntimeValue::Numeric(NumericValue::Interval64(
-            Interval64::new(1.0, 4.0).unwrap(),
-        ));
+        let interval =
+            RuntimeValue::Numeric(NumericValue::Interval64(Interval64::new(1.0, 4.0).unwrap()));
         let sqrt = eval_unary(
             interval.clone(),
             "sqrt",
             MirType::Numeric(NumericType::Interval64),
-        ).unwrap();
+        )
+        .unwrap();
         assert!(matches!(
             sqrt,
             RuntimeValue::Numeric(NumericValue::Interval64(value))
                 if value.contains(1.0) && value.contains(2.0)
         ));
 
-        let sine = eval_unary(
-            interval,
-            "sin",
-            MirType::Numeric(NumericType::Interval64),
-        ).unwrap();
+        let sine = eval_unary(interval, "sin", MirType::Numeric(NumericType::Interval64)).unwrap();
         assert!(matches!(
             sine,
             RuntimeValue::Numeric(NumericValue::Interval64(value))
@@ -2511,7 +2500,10 @@ mod tests {
             ExecutionLimits::default(),
         );
         let overflow_error = overflow.unwrap_err();
-        assert!(overflow_error.message.contains("overflow"), "{overflow_error}");
+        assert!(
+            overflow_error.message.contains("overflow"),
+            "{overflow_error}"
+        );
 
         let division_program = numeric_binary_program(NumericType::I64, "/");
         let division = execute(

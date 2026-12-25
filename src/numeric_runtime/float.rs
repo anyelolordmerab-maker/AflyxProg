@@ -506,21 +506,13 @@ mod tests {
             .checked_add(&Rational::new(1, 2048).unwrap())
             .checked_add(&Rational::new(1, 10_000_000_000_i64).unwrap());
         assert_eq!(
-            BinaryFloat::from_rational(
-                &half_value,
-                FloatFormat::F16,
-                RoundingMode::TiesToEven,
-            )
-            .unwrap(),
+            BinaryFloat::from_rational(&half_value, FloatFormat::F16, RoundingMode::TiesToEven,)
+                .unwrap(),
             BinaryFloat::F16(0x3c01),
         );
         assert_eq!(
-            BinaryFloat::from_rational(
-                &half_value,
-                FloatFormat::F16,
-                RoundingMode::TowardZero,
-            )
-            .unwrap(),
+            BinaryFloat::from_rational(&half_value, FloatFormat::F16, RoundingMode::TowardZero,)
+                .unwrap(),
             BinaryFloat::F16(0x3c00),
         );
 
@@ -528,23 +520,15 @@ mod tests {
             .checked_add(&Rational::new(1, 256).unwrap())
             .checked_add(&Rational::new(1, 1_000_000_000_i64).unwrap());
         assert_eq!(
-            BinaryFloat::from_rational(
-                &bfloat_value,
-                FloatFormat::BF16,
-                RoundingMode::TiesToEven,
-            )
-            .unwrap(),
+            BinaryFloat::from_rational(&bfloat_value, FloatFormat::BF16, RoundingMode::TiesToEven,)
+                .unwrap(),
             BinaryFloat::BF16(0x3f81),
         );
 
         let tenth = Rational::new(1, 10).unwrap();
         assert_eq!(
-            BinaryFloat::from_rational(
-                &tenth,
-                FloatFormat::F64,
-                RoundingMode::TiesToEven,
-            )
-            .unwrap(),
+            BinaryFloat::from_rational(&tenth, FloatFormat::F64, RoundingMode::TiesToEven,)
+                .unwrap(),
             BinaryFloat::from_f64(0.1, FloatFormat::F64),
         );
     }

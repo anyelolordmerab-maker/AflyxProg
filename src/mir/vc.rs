@@ -969,10 +969,9 @@ fn vc_symbol(expression: &VcExpr) -> Option<SymbolId> {
 fn vc_type_bounds(ty: MirType) -> Option<(i128, i128)> {
     let (bits, signed) = match ty {
         MirType::Integer { bits, signed } => (bits, signed),
-        MirType::Numeric(numeric) if numeric.is_fixed_integer() => (
-            numeric.integer_bits()?,
-            numeric.is_signed_integer(),
-        ),
+        MirType::Numeric(numeric) if numeric.is_fixed_integer() => {
+            (numeric.integer_bits()?, numeric.is_signed_integer())
+        }
         _ => return None,
     };
     if bits == 0 || bits > 128 || (!signed && bits == 128) {

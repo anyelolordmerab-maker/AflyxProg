@@ -1,9 +1,10 @@
 # Aflyx — Roadmap maestro único
-**Versión:** 1.0  
-**Rama auditada:** `work/congruence-analysis`  
-**HEAD base de esta auditoría:** `f06b0e915d58d227684f8360f7a93995fdc98500`  
-**Actualización documental/correctiva:** commits posteriores en la misma rama; el HEAD exacto se registra en GitHub.  
-**Estado global:** EN DESARROLLO. Aflyx todavía no es un lenguaje de uso general funcional de extremo a extremo.  
+**Versión:** 1.1
+**Fecha de auditoría:** 2026-12-25
+**Rama auditada:** work/congruence-analysis
+**HEAD de evidencia:** 08bc9810d03b90f1ff6ce755877250e5cf499a07
+**CI de evidencia:** run #834 — FAILED (https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/51811817593)
+**Estado global:** EN DESARROLLO. Aflyx todavía no es un lenguaje de uso general funcional de extremo a extremo.
 **Autoridad:** este documento es la única fuente de verdad para alcance, orden, criterios de cierre y estado de bloques.
 
 > Regla innegociable: especificado ≠ implementado ≠ validado ≠ disponible. Un módulo, tipo, token, IR, test escrito o cross-check de compilación no demuestra por sí solo que el usuario pueda compilar, enlazar y ejecutar un programa Aflyx en el target.
@@ -134,6 +135,58 @@ Los estados siguientes describen lo que la rama y la documentación de implement
 | B22 | Auto-hospedaje | NO INICIADO | Compilador Aflyx escrito en Aflyx y bootstrap reproducible. |
 | B23 | Ecosistema y madurez | NO INICIADO | Documentación, estabilidad, versionado, seguridad de cadena de suministro y comunidad. |
 
+### 2.3 Estado por subbloque (auditoría de código, no promesa)
+
+| Bloque | Subbloque | Estado real | Evidencia / límite |
+|---|---|---|---|
+| B01 | Lexer, tokens y spans | PARCIAL | Lexer implementado; gramática final y cobertura total pendientes. |
+| B01 | Parser/AST de expresiones y programas | PARCIAL | Subconjunto funcional; construcciones finales ausentes. |
+| B01 | Recuperación y diagnósticos | PARCIAL | Diagnósticos/spans existentes; corpus completo y estabilidad pendientes. |
+| B01 | Unicode, formatter e idempotencia | NO INICIADO | No existe formatter oficial ni normalización NFC completa. |
+| B02 | Resolución de nombres/SymbolId/scopes | PARCIAL | Resolver e identidad de símbolo existentes; módulos y genéricos pendientes. |
+| B02 | Tipos primitivos y numéricos | PARCIAL | Enteros y dominios numéricos extendidos conectados parcialmente; S1 sin validar. |
+| B02 | Struct/enum/traits/generics/closures | NO INICIADO | No existe soporte completo integrado. |
+| B02 | Inferencia y conversiones | PARCIAL | Inferencia local y matriz numérica en desarrollo; faltan reglas completas. |
+| B03 | CFG, dominadores y alcanzabilidad | PARCIAL | Implementados en subconjunto actual; no constituyen prueba formal. |
+| B03 | Liveness/reaching definitions | PARCIAL | Módulo dataflow existente; integración y cobertura total pendientes. |
+| B03 | Inicialización definida y aristas factibles | PARCIAL | Análisis con SymbolId presente; validación integral pendiente. |
+| B03 | Invariantes/terminación de bucles | NO INICIADO | No hay análisis completo de invariantes ni prueba de terminación. |
+| B04 | HIR y lowering tipado | PARCIAL | Lowering y verificador existentes; módulos ejecutables incompletos. |
+| B04 | MIR/CFG/SSA | EXPERIMENTAL | IR y verificador existen; runtime y validación del HEAD no cerrados. |
+| B04 | Verificador MIR adversarial | PARCIAL | Invariantes estructurales; falta cubrir memoria/ownership/efectos completos. |
+| B05 | Ownership y moves | NO INICIADO | Sin borrow checker de producto. |
+| B05 | Borrowing, lifetimes y escape | NO INICIADO | Sin garantías de vida/aliasing. |
+| B05 | Destrucción/RAII/recursos | NO INICIADO | Runtime general incompleto. |
+| B05 | FFI segura y frontera unsafe | NO INICIADO | ABI/ownership aún sin implementar. |
+| B06 | requiere/garantiza parseados y tipados | PARCIAL | Se preservan en HIR/MIR; obligatoriedad y prueba general no existen. |
+| B06 | Generación de VCs | EXPERIMENTAL | Rutas acíclicas y abstracción limitada. |
+| B06 | SAT proposicional | PARCIAL | Solver SAT básico; no es SMT aritmético. |
+| B06 | DBM y congruencias | EXPERIMENTAL | Análisis integrados parcialmente; soundness/cobertura en validación. |
+| B06 | SMT aritmético/certificados/kernel | NO INICIADO | No hay solver aritmético completo ni kernel de certificados. |
+| B07 | Runtime numérico e intérprete MIR | EXPERIMENTAL / BLOQUEADO | Implementación amplia; run #834 no compila tests por errores de API/tipos. |
+| B07 | Contratos numéricos desde sintaxis fuente | PARCIAL | API y metadatos; selección de todas las políticas no está completa. |
+| B07 | Backend AOT y runtime ABI | NO INICIADO | No hay objeto ELF ni ejecutable Aflyx nativo. |
+| B08 | Runtime general, I/O y procesos | NO INICIADO | No hay stdlib de producto para programas generales. |
+| B09 | CLI check/vc/verify/run | PARCIAL | Comandos existentes; run usa intérprete MIR experimental. |
+| B09 | CLI build/emit-obj/fmt/test/new | NO INICIADO | No hay pipeline AOT completo ni workflow de proyecto estable. |
+| B10 | Core/prelude/colecciones/texto/archivos | NO INICIADO como stdlib de producto | No hay API estándar estable y completa. |
+| B11 | Módulos/paquetes/lockfile/registry | NO INICIADO | Sin gestor reproducible de paquetes. |
+| B12 | Tests unitarios/integración | PARCIAL | Suite amplia; tests S1 no compilan en run #834. |
+| B12 | Property/fuzz/diferencial/compile-fail | NO INICIADO como gate integral | No existe corpus completo y automatizado. |
+| B13 | Checker matemático avanzado | EXPERIMENTAL | VCs/DBM/congruencias parciales; UNKNOWN conservador. |
+| B14 | Optimizador MIR | NO INICIADO | No hay pases de producto con preservación probada. |
+| B15 | Ownership/seguridad de memoria | NO INICIADO | Sin garantías de seguridad de memoria del lenguaje. |
+| B16 | Efectos necesita/falla | PARCIAL | Efectos declarativos y chequeo básico; capacidades de runtime pendientes. |
+| B17 | Concurrencia/async | NO INICIADO | Sin runtime de tareas estructuradas. |
+| B18 | Matemática/ciencia/IA | EXPERIMENTAL | Módulos Rust internos; no equivale a integración fuente/runtime tensorial. |
+| B19 | UI/gráficos/multimedia | ESPECIFICADO / PARCIAL | Requisitos documentados; UI-IR y renderers no cerrados. |
+| B20 | IDE/LSP/debugger/profiler | NO INICIADO como producto | No hay aide usable. |
+| B21 | Linux x86_64 | PARCIAL | Release compiler/CLI smoke pasa; no genera binarios Aflyx nativos. |
+| B21 | Android ARM64/Bionic | PARCIAL | Cross-check cargo check pasa; no prueba ejecución Termux. |
+| B21 | Windows/macOS/Web/iOS | NO INICIADO | Sin toolchain/runtime/ejecución validados. |
+| B22 | Auto-hospedaje/bootstrap | NO INICIADO | El compilador sigue escrito en Rust. |
+| B23 | Releases/compatibilidad/seguridad supply-chain | NO INICIADO | Sin producto estable ni proceso de release. |
+
 ### 2.1 Frontend, semántica e IR
 
 - Lexer/parser: existen archivos y gramática funcional para un subconjunto del lenguaje; faltan construcciones de la especificación final. Los tokens matemáticos reconocidos no implican que tengan gramática o semántica fuente.
@@ -153,7 +206,7 @@ Estados de resultado obligatorios: PROBADO, REFUTADO, DESCONOCIDO y ERROR. Los c
 
 ## 3. S1 — fundamentos numéricos, contratos y ejecución
 
-**Estado actual: EXPERIMENTAL / BLOQUEADO. S1 NO ESTÁ CERRADA.**  
+**Estado actual: EXPERIMENTAL / BLOQUEADO. S1 NO ESTÁ CERRADA.**
 **Razón principal:** el runtime/intérprete numérico y sus pruebas están escritos en gran parte, pero no se ha validado el HEAD actual y no existe backend AOT que produzca ejecutables nativos. El generador de máquina no está implementado.
 
 ### 3.1 Alcance obligatorio de S1
@@ -204,18 +257,19 @@ S1 solo se declara CERRADA cuando se cumplen todos estos gates:
 
 ### 3.3 Orden determinista para cerrar S1
 
-- S1-A: corregir errores de compilación/format/clippy sin cambiar semántica.
-- S1-B: ejecutar tests existentes y clasificar cada fallo por dominio; no eliminar ni rebajar pruebas para obtener verde.
-- S1-C: corregir runtime y regresiones; añadir casos de borde que falten.
-- S1-D: cerrar catálogo, operadores, conversiones y contratos desde sintaxis fuente.
-- S1-E: integrar y validar intérprete MIR; establecer corpus dorado.
-- S1-F: integrar backend AOT temporal Cranelift tras la interfaz de backend Aflyx; producir ELF y runtime ABI.
-- S1-G: ejecutar diferencial MIR↔nativo en Linux.
-- S1-H: compilar y ejecutar en Android/Termux Bionic real.
-- S1-I: completar documentación y pruebas, revisar diff completo y lanzar una sola validación final de CI sobre el SHA final.
-- S1-J: registrar resultados, SHA, toolchain, targets y limitaciones residuales. Si queda un gate obligatorio abierto, S1 sigue abierta.
+- S1-A: aplicar formato exacto, corregir Clippy y errores de compilación sin cambiar semántica.
+- S1-B: ejecutar la suite completa; clasificar y corregir cada fallo. Prohibido borrar, ignorar o rebajar tests para conseguir verde.
+- S1-C: cerrar operaciones, conversiones, límites y errores dominio por dominio; añadir pruebas de propiedades y referencias independientes.
+- S1-D: terminar sintaxis fuente para políticas NumericContract y demostrar que cada política se aplica.
+- S1-E: validar el intérprete MIR y fijar un corpus dorado reproducible.
+- S1-F: definir LIR y ABI Aflyx independientes del proveedor; integrar Cranelift solo como puente temporal AOT si acelera el MVP.
+- S1-G: implementar el backend de máquina propio en Rust: selector de instrucciones, asignación de registros, stack frames, llamadas, ABI, relocations y emisión ELF. Cranelift/LLVM no pueden realizar estas tareas en el backend propio.
+- S1-H: ejecutar diferencial intérprete↔backend propio en Linux x86_64 y Android AArch64/Bionic.
+- S1-I: ejecutar binarios Android nativos dentro de Termux/Bionic y comprobar ABI, runtime, errores y recursos.
+- S1-J: completar documentación, revisar diff completo y lanzar una única validación final de CI sobre el SHA definitivo.
+- S1-K: registrar SHA, toolchain, targets, resultados y límites. Cualquier gate obligatorio abierto mantiene S1 abierta.
 
-El backend propio de Aflyx (S1.16) se desarrolla como bloque posterior de backend de producción, pero la interfaz, el contrato de LIR y la independencia respecto a Cranelift se fijan en S1. La primera entrega de lenguaje nativo puede usar el proveedor Cranelift temporal; no se debe afirmar que el backend propio está terminado hasta cumplir S1.16.
+El backend final de Aflyx es propio y escrito en Rust. Cranelift puede usarse temporalmente para obtener una primera ruta AOT y como referencia diferencial, pero no cuenta como backend Aflyx terminado. S1.16 es requisito de cierre de S1, no una tarea opcional que pueda darse por completada delegando la emisión de instrucciones.
 
 ---
 
@@ -485,6 +539,32 @@ Cierre: releases mantenibles, soporte y migración sin romper usuarios arbitrari
 | LLVM/Cranelift | codegen/targets como tecnología de backend | frontend, IR, contratos, optimizador y arquitectura propios de Aflyx |
 | Swift/Zig/Go/Haskell/ML | ergonomía, control, concurrencia, pureza, composición y pattern matching | escoger características coherentes, no copiar sintaxis sin semántica |
 
+### 6.1 Investigación actualizada de Rattle y Blood (25-12-2026)
+
+**Rattle (Anthropic):**
+- El repositorio público describe una research preview, no mantenida y sin aceptar contribuciones; advierte que no está auditada para producción.
+- Su aporte más importante no es solo requires/ensures: formaliza la semántica en MIR, convierte contratos en obligaciones sobre MIR y exige que cada backend demuestre preservación semántica hasta los bytes ejecutables.
+- Incluye AnTT como asistente de pruebas, modelo formal de x86/Linux, bootstrap por etapas y backend autoalojado/verificado. La compilación de fuente a MIR sigue siendo parte confiada; la limitación publicada actual es x86-64 Linux y un lenguaje/stdlib incompletos.
+- Aflyx debe adoptar semántica formal de MIR, VCs explícitas, un kernel pequeño de confianza por niveles, preservación de optimizaciones/backend y bootstrap reproducible. No debe afirmar equivalencia con la verificación de Rattle sin pruebas equivalentes.
+
+**Blood (Anomaly):**
+- La release pública más reciente encontrada es 0.0.22 (24-12-2026), todavía pre-alpha y sin garantía de compatibilidad antes de 1.0.
+- Su compilador está escrito en Blood y documenta un pipeline amplio: frontend/resolución; tipos, derives y comptime; ownership/CFG/BIR verification; codegen/emit/LLVM/asm/link; store/query/codec; driver, diagnósticos, lint, LSP y runner.
+- El lenguaje documenta efectos needs/fails, ownership por origen de vistas sin sintaxis explícita de lifetimes, tipos lineales, concurrencia estructurada, cancelación, canales/locks/atomics, tests basados en propiedades y model checking.
+- Su ingeniería incremental (rechequeo de funciones afectadas, test selection y store/query) es una ventaja que Aflyx debe igualar o superar con dependencias explícitas, invalidación correcta y resultados reproducibles.
+- Blood ofrece codegen nativo y WebAssembly, rutas LLVM/asm y targets x64/ARM64; Windows x86-64 sigue experimental según su documentación. Las capacidades no implican madurez estable: la release es pre-alpha y el propio proyecto advierte sobre criptografía/TLS no auditadas.
+
+**Ventaja competitiva que Aflyx debe construir, no solo documentar:**
+1. Semántica de lenguaje y MIR versionadas y formalmente definidas.
+2. Backend propio con pruebas de preservación; proveedor externo solo como puente.
+3. Checker escalonado: análisis abstracto sound → SMT aritmético → certificados verificables por kernel.
+4. Ownership seguro, efectos/capacidades y concurrencia estructurada integrados en el mismo modelo.
+5. Núcleo pequeño y runtime modular, con matemáticas/unidades/tensores/IA/UI como módulos opcionales.
+6. Compilación incremental reproducible, package manager, stdlib y tooling de producto.
+7. Targets Linux y Android/Bionic probados con ejecución real, no solo cross-compilation.
+
+Fuentes primarias: Rattle repository https://github.com/anthropics/rattle ; Rattle language README https://github.com/anthropics/rattle/blob/main/rattle/README.md ; Rattle bootstrap https://github.com/anthropics/rattle/blob/main/rattle/bootstrap/README.md ; Blood repository https://github.com/anomalyco/blood ; Blood 0.0.22 releases https://github.com/anomalyco/blood/releases ; Blood compiler pipeline https://github.com/anomalyco/blood/blob/dev/compiler/README.md ; Blood language guide https://github.com/anomalyco/blood/blob/dev/docs/guide/language.md ; Blood ownership guide https://github.com/anomalyco/blood/blob/dev/docs/guide/ownership.md.
+
 Aflyx no será “mejor” por acumular más features. Debe demostrar ventajas medibles: seguridad y diagnósticos, corrección de contratos, tiempo de compilación, rendimiento, uso de memoria, tamaño de binarios, portabilidad y experiencia de desarrollo. Comparaciones deben usar benchmarks equivalentes, versiones fijadas y código reproducible.
 
 ---
@@ -571,12 +651,12 @@ Registrar en esta misma hoja:
 
 ## 10. Registro vivo de la rama auditada
 
-**Auditoría de base:** HEAD `f06b0e915d58d227684f8360f7a93995fdc98500`.  
-**Correcciones aplicadas durante la actualización:** ubicación de comentario interno de módulo en `numeric_runtime/float.rs`; rutas explícitas a `numeric_runtime::float::FloatFormat` y limpieza de importación redundante en `numeric_runtime/value.rs`.  
-**Estado de esas correcciones:** código actualizado en GitHub; no compilado ni validado aún.  
-**Estado de CI del HEAD de base:** no se encontró un run asociado al SHA auditado.  
-**Historial relevante:** el último gate funcional S1 descrito en la auditoría anterior falló (288 tests pasaron y 11 fallaron, además de 2 pruebas de contratos y 1 semántica; formato/Clippy también fallaron). Correcciones posteriores quedaron sin validar.  
-**Backend nativo:** no existe todavía integración Cranelift en Cargo, ni `aflyx build`/ `emit-obj` completos, ni ELF enlazado; por tanto no existe generación de máquina funcional demostrada.  
+**Auditoría de base:** HEAD `f06b0e915d58d227684f8360f7a93995fdc98500`.
+**Correcciones aplicadas durante la actualización:** ubicación de comentario interno de módulo en `numeric_runtime/float.rs`; rutas explícitas a `numeric_runtime::float::FloatFormat` y limpieza de importación redundante en `numeric_runtime/value.rs`.
+**Estado de esas correcciones:** código actualizado en GitHub; no compilado ni validado aún.
+**Estado de CI del HEAD de base:** no se encontró un run asociado al SHA auditado.
+**Historial relevante:** el último gate funcional S1 descrito en la auditoría anterior falló (288 tests pasaron y 11 fallaron, además de 2 pruebas de contratos y 1 semántica; formato/Clippy también fallaron). Correcciones posteriores quedaron sin validar.
+**Backend nativo:** no existe todavía integración Cranelift en Cargo, ni `aflyx build`/ `emit-obj` completos, ni ELF enlazado; por tanto no existe generación de máquina funcional demostrada.
 **Conclusión:** S1 permanece EXPERIMENTAL/BLOQUEADA. No declarar runtime estable, backend nativo, compatibilidad de ejecución Android ni lenguaje completo hasta cerrar sus gates.
 
 ---

@@ -1,126 +1,99 @@
-# Aflyx v6 — Backend nativo y generación de código máquina
+# Aflyx v6 — Backend propio y generación de código máquina
 
-**Estado: decisión arquitectónica aprobada; implementación pendiente.** Este documento define qué significa generar código máquina en Aflyx y qué debe existir antes de declarar el backend terminado. No afirma que la rama actual emita ejecutables nativos.
+Decisión normativa: el backend final pertenece a Aflyx y se implementa en Rust. HIR y MIR permanecen como etapas distintas; el backend consume MIR verificada (o LIR derivada de ella) y no sustituye ninguna IR.
 
-## 1. Qué produce el compilador
+## 1. Qué genera Aflyx
 
-La generación de código máquina traduce MIR tipada y verificada a instrucciones reales de la CPU de destino. El resultado AOT de Aflyx será:
+La compilación AOT debe producir:
+1. Objeto nativo relocatable (ELF en Linux/Android).
+2. Ejecutable enlazado con el runtime Aflyx y bibliotecas del target.
+3. Opcionalmente símbolos e información de depuración.
 
-1. Un objeto nativo relocatable (ELF `.o` en los targets iniciales).
-2. Un ejecutable ELF final, enlazado con el runtime Aflyx y las bibliotecas del sistema del target.
-3. Opcionalmente, información de depuración y símbolos para depuradores.
+No cuenta como generación de máquina imprimir C/assembly, guardar MIR, producir bytecode interpretado o ejecutar el intérprete MIR.
 
-No cuentan como generación de código máquina: imprimir C o ensamblador sin ensamblarlo, guardar MIR, producir bytecode interpretado, ni ejecutar el intérprete MIR.
-
-## 2. Backend seleccionado
-
-**Cranelift 0.139.1**, integrado desde Rust, será el backend inicial AOT de Aflyx; JIT queda opcional y fuera del cierre inicial.
-
-Motivos:
-- Es un backend retargetable escrito en Rust y diseñado para ser embebido en compiladores.
-- La serie 0.139.x declara Rust mínimo 1.98.0; la toolchain Termux conocida (rustc 1.98.1) cumple el mínimo declarado, pero todavía necesita build y pruebas reales.
-- Emite código máquina desde una IR y ofrece soporte de arquitecturas x86-64 y AArch64, además de s390x y riscv64.
-- Tiene uso de producción dentro de Wasmtime y una implementación activa.
-- Permite que Aflyx mantenga frontend, análisis, MIR, runtime y orquestación del compilador en Rust.
-
-Cranelift no sustituye la semántica Aflyx ni el verificador MIR. Tampoco garantiza por sí solo compatibilidad Android: el soporte de ISA AArch64 no demuestra que el objeto esté correctamente enlazado con Bionic ni que el ejecutable funcione en Termux.
-
-## 3. Targets obligatorios iniciales
-
-| Target | Objeto | Enlace | Ejecución requerida |
-|---|---|---|---|
-| `x86_64-unknown-linux-gnu` | ELF x86-64 | linker del sistema | Linux x86_64 |
-| `aarch64-linux-android` | ELF AArch64 Android | Android NDK/LLD con sysroot y API level declarados | Android 14 ARM64/Termux Bionic nativo |
-
-La configuración del target debe determinar ISA, ABI, formato de objeto, linker, sysroot, API level y librerías. No se debe deducir el target desde la máquina host. No se admite proot/glibc como sustituto de Android/Bionic.
-
-Para Android, el linker debe recibir target `aarch64-linux-android{API}`, NDK/sysroot y API level compatibles. Los objetos AArch64 deben respetar AAPCS64, alineación de stack, registros preservados, convenciones de argumentos/retornos, relocations ELF y reglas de enlace del target. La equivalencia de ABI con el perfil Linux se debe demostrar mediante pruebas y no asumir.
-
-## 4. Pipeline
+## 2. Pipeline normativo
 
 ```text
-.aflyx
-  → lexer/parser
-  → resolución y semántica
-  → HIR tipada
-  → MIR SSA verificada
-  → legalización de tipos/operaciones
-  → Cranelift IR
-  → verificador Cranelift
-  → selección de instrucciones y asignación de registros
-  → objeto ELF relocatable
-  → linker del target + runtime Aflyx
-  → ejecutable nativo
+.aflyx → lexer/parser → AST → resolución/semántica
+       → CFG/HIR → MIR tipada + SSA → verificador
+       → VCs/análisis → optimizador Aflyx → MIR re-verificada
+       → LIR propia y neutral al target
+       → backend Aflyx (AArch64 / x86-64)
+       → objeto ELF → linker del target + runtime Aflyx
+       → ejecutable nativo
 ```
 
-El pipeline debe conservar spans para diagnósticos y registrar el target, ABI, versión del backend y opciones de compilación en metadatos reproducibles.
+HIR conserva estructura semántica de alto nivel. MIR hace explícitos CFG, valores SSA, operaciones, contratos y efectos. LIR representa operaciones cercanas a máquina. Codegen selecciona/emite instrucciones y objetos. Ninguna capa reemplaza a otra.
 
-## 5. Lowering numérico y runtime ABI
+## 3. Backend propio: componentes obligatorios
 
-### Operaciones inline
+- Descripción de target: ISA, data layout, endianess, ABI, calling convention, object format y relocations.
+- LIR propia, versionada e independiente de Cranelift/LLVM.
+- Selección de instrucciones y legalización de operaciones.
+- Asignación de registros y spill/reload.
+- Stack frames, alineación, prologue/epilogue y preservación de registros.
+- Lowering de llamadas, retornos, parámetros SSA, branches y traps.
+- Emisión de bytes de máquina y objetos ELF relocatable, símbolos y relocations.
+- Runtime ABI Aflyx versionada para helpers numéricos y de memoria.
+- Debug info y stack traces como etapa posterior al primer AOT estable.
+- Verificación estructural del objeto y validación por linker externo.
 
-Cuando la representación y semántica coincidan con las instrucciones de la ISA, se pueden emitir instrucciones nativas para:
-- enteros I/U8, I/U16, I/U32 e I/U64;
-- comparaciones, conversiones comprobadas, shifts y operaciones bitwise;
-- F32/F64 y operaciones IEEE soportadas por la ISA, con flags/traps implementados por Aflyx;
-- control de flujo, llamadas, parámetros de bloque SSA y retornos.
+No es requisito escribir un linker completo: usar LLD/linker del sistema mediante un driver de toolchain reproducible. No filtrar tipos o estructuras internas de un backend externo a las IR públicas de Aflyx.
 
-I/U128 solo se baja a operaciones nativas si el backend ofrece la operación con semántica exacta; de lo contrario se usa helper de dos palabras o runtime. Nunca se trunca silenciosamente.
+## 4. Proveedor temporal y estrategia de transición
 
-### Helpers Rust obligatorios
+Cranelift puede utilizarse temporalmente para acelerar la primera ruta AOT y servir como referencia diferencial. En ese modo:
+- la interfaz de backend, target description, runtime ABI y contratos siguen siendo Aflyx;
+- Cranelift solo es el motor de lowering/emisión delegado;
+- el artefacto se etiqueta como backend temporal;
+- no se anuncia como backend propio terminado;
+- no se permite que el IR/semántica de Cranelift se convierta en la especificación de Aflyx.
 
-BigInt, racionales, Decimal32/64, F16/BF16 cuando no haya instrucción adecuada, complejos, intervalos y cuantizados deben llamar helpers del runtime Rust cuando la operación no pueda expresarse directamente sin cambiar su semántica.
+Transición obligatoria:
+1. definir LIR/target model propios;
+2. implementar AArch64 nativo y comparar contra el proveedor temporal;
+3. implementar x86-64 nativo;
+4. lograr paridad funcional, ABI y rendimiento aceptable;
+5. retirar Cranelift del camino de producción; mantenerlo opcional para tests diferenciales si aporta valor.
 
-La ABI del runtime:
-- será versionada y explícita;
-- usará escalares `repr(C)`, handles opacos o buffers con layout documentado;
-- tendrá códigos de error/flags explícitos y nunca permitirá unwinding Rust a través de la frontera ABI;
-- especificará quién reserva, conserva y libera cada handle;
-- preservará NumericContract: overflow, división, redondeo, precisión, finitud, flags IEEE, traps, saturación y límites de recursos;
-- no expondrá structs Rust ordinarios, enums Rust ni layouts internos como ABI estable.
+## 5. Targets iniciales
 
-El backend no puede implementar una aritmética distinta a la del intérprete. Las funciones auxiliares compartidas son la referencia normativa.
+| Target | ABI/objeto | Gate |
+|---|---|---|
+| x86_64-unknown-linux-gnu | System V AMD64 / ELF | objeto, enlace y ejecución Linux real |
+| aarch64-linux-android | AAPCS64 / ELF / Bionic | NDK/LLD, sysroot/API level y ejecución Termux nativa |
 
-## 6. Comandos de usuario
+La ISA AArch64 no implica automáticamente compatibilidad Android. Deben probarse ABI, alineación de stack, registros preservados, argumentos/retornos, relocations, símbolos, sysroot, API level y runtime Bionic. Proot/glibc no cuenta.
 
-- `aflyx check archivo.aflyx`: análisis, contratos y verificación MIR; no genera binario.
-- `aflyx run archivo.aflyx`: intérprete MIR de referencia mientras se completa la equivalencia del backend.
-- `aflyx build archivo.aflyx -o programa`: genera y enlaza ejecutable nativo para el target host.
-- `aflyx build --target aarch64-linux-android archivo.aflyx -o programa`: genera ejecutable Android con linker/sysroot/API level configurados.
-- `aflyx emit-obj archivo.aflyx -o programa.o`: emite objeto relocatable sin afirmar que está enlazado o ejecutable.
+## 6. Lowering numérico y runtime ABI
 
-Los comandos deben fallar con diagnóstico claro ante instrucciones, tipos, contratos, ABI o targets no soportados. No deben degradar silenciosamente a intérprete.
+- Enteros fijos, comparaciones, branches, shifts y bitwise se emiten inline cuando la semántica coincide exactamente.
+- I/U128 se emiten inline solo si se preservan todas las reglas; de otro modo usan helpers de dos palabras.
+- BigInt, racionales, Decimal32/64, F16/BF16 cuando no haya instrucción adecuada, complejos, intervalos y cuantizados usan helpers Rust versionados.
+- ABI usa escalares repr(C), handles opacos o buffers documentados; nunca expone layouts internos de structs/enums Rust.
+- Códigos de error/flags explícitos; no permitir unwinding Rust a través de la frontera ABI.
+- La ABI preserva NumericContract: overflow, división, redondeo, precisión, finitud, traps/flags, saturación y límites de recursos.
 
-## 7. Seguridad y reproducibilidad
+## 7. CLI requerida
 
-- No usar `unsafe` en frontend, checker, MIR ni runtime numérico seguro. Cualquier bloque unsafe de mmap/JIT o FFI queda aislado, auditado y documentado.
-- No ejecutar código generado durante la compilación.
-- Validar tamaños, offsets, aridad, tipos y relocations antes de escribir o enlazar.
-- Límites de memoria/tiempo para BigInt, compilación y optimización.
-- El modo reproducible fija target, backend, toolchain, linker, sysroot, API level, flags y dependencias.
-- La ejecución de binarios no confiables requiere sandbox del SO; no se debe confundir un backend con aislamiento.
+- aflyx check archivo.aflyx: semántica, HIR/MIR y verificación; no genera binario.
+- aflyx run archivo.aflyx: intérprete MIR de referencia mientras exista y después modo nativo explícito.
+- aflyx emit-obj archivo.aflyx -o programa.o: emite objeto relocatable.
+- aflyx build archivo.aflyx -o programa: compila y enlaza ejecutable para target host.
+- aflyx build --target aarch64-linux-android archivo.aflyx -o programa: cross-build con NDK/sysroot/API level.
+
+Nunca degradar silenciosamente de AOT a intérprete. Error claro ante una operación o target no soportado.
 
 ## 8. Criterios de aceptación
 
-El backend no se considera terminado hasta cumplir todos:
-1. MIR verificada → objeto ELF válido → ejecutable enlazado para ambos targets iniciales.
+1. MIR verificada → LIR → ELF válido → ejecutable enlazado.
 2. Pruebas de funciones, llamadas, ramas, bucles, retornos, errores, símbolos, relocations y ABI.
-3. Matriz de operaciones × tipos × conversiones para S1; toda operación no soportada se rechaza explícitamente.
-4. Pruebas diferenciales del mismo programa en intérprete MIR y ejecutable nativo, con resultados y errores idénticos según NumericContract.
-5. Tests de overflow, división por cero, precisión, redondeo, NaN, infinitos, subnormales, intervalos, cuantización y límites de recursos.
-6. Ejecutar los binarios en Linux x86_64 y en Android ARM64/Bionic nativo; compilar o enlazar no sustituye la ejecución.
-7. `cargo fmt --check`, Clippy estricto, tests, release build, smoke CLI, `git diff --check` y cross-check Android sobre un SHA exacto.
-8. Registrar benchmarks de compilación, tamaño y rendimiento contra el intérprete; no prometer velocidad superior sin medición.
+3. Matriz de tipos×operaciones×conversiones de S1.
+4. Equivalencia diferencial intérprete MIR↔ejecutable nativo.
+5. Vectores de overflow, división por cero, precisión, redondeo, NaN/Inf, subnormales, intervalos, cuantización y límites.
+6. Ejecución real Linux x86-64 y Termux Android ARM64/Bionic.
+7. Backend propio AArch64 y x86-64 que emite instrucciones/objetos sin delegar selección/emisión a Cranelift o LLVM.
+8. CI verde en SHA exacto, además de pruebas nativas en dispositivo Android.
+9. Benchmarks reproducibles de compilación, tamaño y rendimiento.
 
-JIT queda opcional y no es requisito de S1: Android puede imponer restricciones de memoria ejecutable/W^X. El cierre inicial se basa en AOT. SIMD, GPU, kernels científicos y backends CUDA/ROCm/Metal/Vulkan/WebGPU son bloques posteriores y no se marcan como cubiertos por el backend CPU inicial.
-
-## Referencias técnicas
-
-- Cranelift: https://cranelift.dev/
-- Cranelift codegen: https://crates.io/crates/cranelift-codegen
-- Cranelift object backend: https://crates.io/crates/cranelift-object
-- Cranelift module: https://crates.io/crates/cranelift-module
-- Android NDK target/linker: https://developer.android.com/ndk/guides/other_build_systems
-- Cranelift y soporte de plataforma de Wasmtime: https://docs.wasmtime.dev/stability-platform-support.html
-
-La documentación pública de Cranelift confirma soporte de ISA x86-64 y AArch64; la matriz Android/Bionic anterior es un requisito de Aflyx que todavía debe demostrarse con artefactos y ejecución nativa.
+El estado real, el orden y el gate de cierre se mantienen en ROADMAP_MASTER.md. Este documento no declara implementado ningún backend por sí mismo.

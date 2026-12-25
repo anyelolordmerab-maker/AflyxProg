@@ -112,11 +112,7 @@ impl Quantized {
         rounding: RoundingMode,
     ) -> Result<QuantizationResult, NumericRuntimeError> {
         let (minimum, maximum) = dtype.bounds();
-        if !scale.is_finite()
-            || scale <= 0.0
-            || zero_point < minimum
-            || zero_point > maximum
-        {
+        if !scale.is_finite() || scale <= 0.0 || zero_point < minimum || zero_point > maximum {
             return Err(NumericRuntimeError::InvalidQuantization);
         }
         let scale_value = scale;
@@ -190,13 +186,7 @@ impl Quantized {
         let real = self
             .dequantize_exact()?
             .checked_add(&rhs.dequantize_exact()?);
-        Self::quantize_rational(
-            &real,
-            self.dtype,
-            output_scale,
-            output_zero_point,
-            rounding,
-        )
+        Self::quantize_rational(&real, self.dtype, output_scale, output_zero_point, rounding)
     }
 
     pub fn checked_sub(
@@ -212,13 +202,7 @@ impl Quantized {
         let real = self
             .dequantize_exact()?
             .checked_sub(&rhs.dequantize_exact()?);
-        Self::quantize_rational(
-            &real,
-            self.dtype,
-            output_scale,
-            output_zero_point,
-            rounding,
-        )
+        Self::quantize_rational(&real, self.dtype, output_scale, output_zero_point, rounding)
     }
 
     pub fn checked_div(
@@ -236,13 +220,7 @@ impl Quantized {
             return Err(NumericRuntimeError::DivisionByZero);
         }
         let real = self.dequantize_exact()?.checked_div(&divisor)?;
-        Self::quantize_rational(
-            &real,
-            self.dtype,
-            output_scale,
-            output_zero_point,
-            rounding,
-        )
+        Self::quantize_rational(&real, self.dtype, output_scale, output_zero_point, rounding)
     }
 
     pub fn requantize(
@@ -252,7 +230,13 @@ impl Quantized {
         zero_point: i16,
         rounding: RoundingMode,
     ) -> Result<QuantizationResult, NumericRuntimeError> {
-        Self::quantize_rational(&self.dequantize_exact()?, dtype, scale, zero_point, rounding)
+        Self::quantize_rational(
+            &self.dequantize_exact()?,
+            dtype,
+            scale,
+            zero_point,
+            rounding,
+        )
     }
 
     pub fn checked_mul(
@@ -268,13 +252,7 @@ impl Quantized {
         let real = self
             .dequantize_exact()?
             .checked_mul(&rhs.dequantize_exact()?);
-        Self::quantize_rational(
-            &real,
-            self.dtype,
-            output_scale,
-            output_zero_point,
-            rounding,
-        )
+        Self::quantize_rational(&real, self.dtype, output_scale, output_zero_point, rounding)
     }
 }
 
@@ -365,8 +343,7 @@ fn round_rational_to_integer(
         quotient + adjustment
     } else {
         quotient
-    })
-}
+    })}
 
 
 
@@ -498,9 +475,13 @@ mod tests {
     fn quantized_subtraction_division_and_zero_divisor_are_explicit() {
         let left = Quantized::new(QuantizedDType::QInt8, 6, 0.5, 0).unwrap();
         let right = Quantized::new(QuantizedDType::QInt8, 2, 0.5, 0).unwrap();
-        let difference = left.checked_sub(right, 0.5, 0, RoundingMode::TiesToEven).unwrap();
+        let difference = left
+            .checked_sub(right, 0.5, 0, RoundingMode::TiesToEven)
+            .unwrap();
         assert_eq!(difference.value.dequantize(), 2.0);
-        let quotient = left.checked_div(right, 0.5, 0, RoundingMode::TiesToEven).unwrap();
+        let quotient = left
+            .checked_div(right, 0.5, 0, RoundingMode::TiesToEven)
+            .unwrap();
         assert_eq!(quotient.value.dequantize(), 3.0);
 
         let zero = Quantized::new(QuantizedDType::QInt8, 0, 0.5, 0).unwrap();
@@ -550,22 +531,10 @@ mod tests {
 
     #[test]
     fn quantized_rounding_modes_are_applied_to_exact_ratios() {
-        let tie = Quantized::quantize(
-            2.5,
-            QuantizedDType::QInt8,
-            1.0,
-            0,
-            RoundingMode::TiesToEven,
-        )
-        .unwrap();
-        let away = Quantized::quantize(
-            2.5,
-            QuantizedDType::QInt8,
-            1.0,
-            0,
-            RoundingMode::TiesAway,
-        )
-        .unwrap();
+        let tie = Quantized::quantize(2.5, QuantizedDType::QInt8, 1.0, 0, RoundingMode::TiesToEven)
+            .unwrap();
+        let away = Quantized::quantize(2.5, QuantizedDType::QInt8, 1.0, 0, RoundingMode::TiesAway)
+            .unwrap();
         let toward_zero = Quantized::quantize(
             -2.5,
             QuantizedDType::QInt8,

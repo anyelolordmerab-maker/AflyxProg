@@ -1,4 +1,6 @@
-# Aflyx v6 — Especificación maestra del lenguaje y del compilador
+# Aflyx v6 — Especificación maestra
+
+> Gobierno documental: el alcance, el orden de dependencias y los estados reales viven únicamente en [ROADMAP_MASTER.md](ROADMAP_MASTER.md). Esta especificación define semántica y requisitos técnicos; no mantiene un estado paralelo. del lenguaje y del compilador
 
 **Estado:** documento normativo de dirección del proyecto.  
 **Versión:** 1.0-draft  
@@ -307,22 +309,13 @@ Objetivos CLI:
 
 Una optimización solo se considera implementada con pruebas de preservación semántica, tests negativos, pruebas diferenciales y benchmarks reproducibles. No anunciar mejoras de velocidad sin mediciones.
 
-## 8. Backend C y runtime
+## 8. Backend nativo Aflyx y runtime
 
-El backend C:
-- consume MIR, no AST;
-- emite C portable y determinista;
-- mantiene nombres y símbolos únicos;
-- define mapping exacto de tipos Aflyx;
-- evita extensiones no estándar salvo detección explícita;
-- evita UB de C;
-- representa resultados, errores, strings, colecciones y tareas con ABI documentada;
-- valida asignaciones y errores de runtime;
-- ofrece FFI C con reglas explícitas.
+El backend final es propio de Aflyx, implementado en Rust y alimentado por MIR verificada mediante LIR propia. No genera directamente desde AST y no sustituye HIR/MIR. Debe implementar selección de instrucciones, asignación de registros, stack frames, ABI, relocations y emisión de objetos ELF. El linker del target/LLD se usa como herramienta externa.
 
-El estándar C y subconjunto exactos se fijarán mediante toolchains CI para Linux y Android. No prometer que el código C generado es portable solo porque compila en una máquina.
+Cranelift puede actuar como proveedor AOT temporal y referencia diferencial, detrás de una interfaz Aflyx estable. No será la semántica ni el backend final. El código C solo se permite como frontera ABI explícita de interoperabilidad o helpers externos, nunca como backend normativo.
 
-El runtime debe ser pequeño por defecto y modular; capacidades no usadas no deben añadir dependencias obligatorias. Las bibliotecas de UI, red, multimedia, IA y otras se añadirán por módulos.
+El runtime debe ser modular, seguro por defecto y preservar NumericContract. Los helpers numéricos usan ABI versionada, handles opacos o layouts repr(C) documentados; no exponen layouts internos de Rust ni permiten unwinding a través de FFI.
 
 ## 9. Compilación incremental y experiencia de desarrollo
 
@@ -406,23 +399,7 @@ Benchmarks compararán builds equivalentes y medirán tiempo, memoria, tamaño b
 
 ## 13. Roadmap maestro
 
-Orden de dependencias (puede haber trabajo paralelo documental, pero no saltar prerequisitos semánticos):
-
-1. **Frontend robusto:** lexer/parser, recuperación de errores, AST, spans y gramática versionada.
-2. **Semántica:** símbolos, scopes, tipos, flujo de control y errores.
-3. **CFG y dataflow:** dominadores, liveness, reaching definitions, inicialización definida con identidad de símbolo.
-4. **HIR:** lowering explícito, módulos y tipos resueltos.
-5. **MIR:** CFG tipado, SSA/modelo de valores, operaciones y efectos explícitos, verificador MIR.
-6. **Checker:** intervalos/rangos, contratos, refinamientos, verification conditions y contraejemplos.
-7. **Ownership/borrowing y efectos:** seguridad de memoria y capacidades.
-8. **Backend C + runtime mínimo:** emitir C desde MIR y ejecutar programas reales.
-9. **Optimizador propio:** O1, O2, O3, size, explain y benchmarks.
-10. **Biblioteca estándar y tooling:** módulos, paquetes, formatter, tests, LSP/debugger.
-11. **Concurrencia estructurada y UI/UX:** runtimes y renderers por etapas.
-12. **Targets adicionales:** Windows y otros según validación.
-13. **Auto-hospedaje:** bootstrap reproducible y comparación de artefactos.
-
-El orden puede ajustarse solo documentando dependencias y por qué no compromete la semántica.
+El orden determinista, los alcances por bloque/subbloque y los criterios de aceptación están centralizados en [ROADMAP_MASTER.md](ROADMAP_MASTER.md). Esta especificación no mantiene una lista alternativa de fases ni estados.
 
 ## 14. Estado actual verificado del repositorio (snapshot revisado)
 
@@ -479,7 +456,7 @@ No inventar respuestas silenciosamente. Crear Architecture Decision Record con a
 
 ---
 
-**Resumen vinculante:** Aflyx será un lenguaje generalista, seguro por defecto, verificable, con efectos tipados y concurrencia estructurada; su compilador inicial estará escrito en Rust, su primer backend generará C portable, su MIR será independiente del backend y contará con optimizaciones propias. GitHub es el entorno de desarrollo y fuente de verdad; Android ARM64/Bionic es una compatibilidad que debemos preservar, no un requisito para ejecutar el flujo de trabajo. Ninguna capacidad se anunciará como implementada sin código, pruebas y CI del commit exacto.
+**Resumen vinculante:** Aflyx será un lenguaje generalista, seguro por defecto, verificable, con efectos tipados y concurrencia estructurada; su compilador inicial estará escrito en Rust, el backend final generará código máquina desde LIR propia, su MIR será independiente del backend y contará con optimizaciones propias. Cranelift solo podrá ser puente temporal; C queda restringido a interoperabilidad ABI explícita. GitHub es el entorno de desarrollo y fuente de verdad; Android ARM64/Bionic es una compatibilidad que debemos preservar, no un requisito para ejecutar el flujo de trabajo. Ninguna capacidad se anunciará como implementada sin código, pruebas y CI del commit exacto.
 
 
 ## 17. Plataforma matemática y científica — requisito normativo

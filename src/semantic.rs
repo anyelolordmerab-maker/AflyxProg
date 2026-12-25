@@ -2170,8 +2170,17 @@ fn analyze_expr_expected(
             if let Expr::Name(name, _) = callee.as_ref()
                 && matches!(
                     name.as_str(),
-                    "sqrt" | "exp" | "ln" | "sin" | "cos" | "tan" | "sinh" | "cosh"
-                        | "tanh" | "conjugado" | "conj"
+                    "sqrt"
+                        | "exp"
+                        | "ln"
+                        | "sin"
+                        | "cos"
+                        | "tan"
+                        | "sinh"
+                        | "cosh"
+                        | "tanh"
+                        | "conjugado"
+                        | "conj"
                 )
             {
                 if arguments.len() != 1 {

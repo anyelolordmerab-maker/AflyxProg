@@ -1,31 +1,29 @@
 # Aflyx — documentación del proyecto
 
-La especificación maestra es la fuente normativa de objetivos y decisiones del lenguaje.
+## Fuente única de alcance y estado
 
-## Lectura obligatoria
+- [Roadmap maestro único](ROADMAP_MASTER.md): visión, arquitectura, orden determinista, alcance total de cada bloque/subbloque, criterios de aceptación, estados reales, evidencias y comparación con otros lenguajes.
 
-1. [Especificación maestra v6](00_MASTER_SPEC.md) — visión, semántica, arquitectura, checker, optimizador, backend C, plataformas y roadmap.
-2. [Estado real de implementación](IMPLEMENTATION_STATUS.md) — qué existe en código y qué sigue pendiente.
-3. [Frontend actual](FRONTEND_03.md) — gramática/semántica implementada y limitaciones.
-4. [Soporte de plataformas](PLATFORM_SUPPORT.md) — Linux y Android ARM64/Bionic.
-5. [Diseño detallado del optimizador y backend C](OPTIMIZATION_AND_C_BACKEND.md) — requisitos del pipeline, pases y backend C.
-6. [Estudio de fuentes y ejemplos de lenguajes](09_REFERENCE_STUDY.md) — referencias primarias por bloque y decisiones comparadas.
+El resto de documentos son especificaciones o referencias técnicas subordinadas. No deben mantener estados o roadmaps paralelos.
 
-## Reglas para contribuir
+## Especificaciones técnicas
 
-- GitHub es el entorno de trabajo y fuente de verdad.
-- No ejecutar Actions desde Termux ni exigir comandos en el teléfono para avanzar.
-- Rust es el lenguaje inicial del compilador; C es el primer backend de Aflyx. No confundirlos.
-- No desarrollar optimizaciones sobre AST; esperar a HIR/MIR tipadas.
-- No afirmar que un objetivo está implementado sin código, pruebas y validación del SHA exacto.
-- Antes de abrir PR, inspeccionar el diff, ejecutar las validaciones disponibles y revisar las restricciones reales del workflow.
-- Los cambios solo documentales están excluidos de CI por los filtros actuales `paths-ignore`; no generar runs artificiales para ellos.
-- No prometer que un run será verde antes de ejecutarse. Reducir riesgo con validación previa y comunicar el resultado real.
+1. [Especificación del lenguaje](00_MASTER_SPEC.md)
+2. [Núcleo del lenguaje](01_LANGUAGE_CORE.md)
+3. [Backend nativo y codegen](11_NATIVE_CODEGEN.md)
+4. [Modelo numérico](adr/ADR-001-numeric-model.md)
+5. [Computación científica e IA](08_SCIENTIFIC_COMPUTING_AND_AI.md)
+6. [Estudio de referencias](09_REFERENCE_STUDY.md)
+7. [Soporte de plataformas](PLATFORM_SUPPORT.md)
+8. [Frontend actual](FRONTEND_03.md)
 
-## Vocabulario de estado
+## Reglas de contribución
 
-- **Especificado:** existe un diseño acordado.
-- **Implementado:** existe código funcional y pruebas.
-- **Validado:** los checks relevantes pasaron en el SHA indicado.
-- **Experimental:** existe un prototipo con limitaciones explícitas.
-- **Pendiente:** no debe presentarse como capacidad disponible.
+- GitHub es la fuente de verdad del código y del historial.
+- No ejecutar Actions desde Termux ni exigir comandos locales para avanzar.
+- Rust es el lenguaje inicial del compilador; el backend final y la arquitectura de codegen pertenecen a Aflyx.
+- HIR y MIR se conservan; el backend consume MIR verificada y nunca genera directamente desde AST.
+- Cranelift puede usarse como proveedor AOT temporal, no como sustituto del backend propio final.
+- Android ARM64/Bionic debe preservarse; cross-compilation no demuestra ejecución nativa Termux.
+- No afirmar una capacidad sin código, pruebas y evidencia del SHA exacto.
+- No abrir runs especulativos. Agrupar cambios y validar el SHA final.

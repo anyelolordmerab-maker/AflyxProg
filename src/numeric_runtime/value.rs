@@ -460,8 +460,7 @@ impl NumericValue {
                             ) => (*format, left, right),
                             _ => return Err(NumericRuntimeError::UnsupportedOperation),
                         };
-                    let mut context =
-                        decimal_context(accumulated_format, contract.rounding)?;
+                    let mut context = decimal_context(accumulated_format, contract.rounding)?;
                     if contract.trap_fp_exceptions {
                         context.traps.underflow = true;
                         context.traps.inexact = true;
@@ -998,10 +997,9 @@ impl NumericValue {
                     },
                     0.0,
                 ),
-                Self::Decimal { value, .. } if value.is_zero() => (
-                    if value.sign_negative() { -0.0 } else { 0.0 },
-                    0.0,
-                ),
+                Self::Decimal { value, .. } if value.is_zero() => {
+                    (if value.sign_negative() { -0.0 } else { 0.0 }, 0.0)
+                }
                 _ => {
                     let exact = self.exact_real_rational()?;
                     let converted = BinaryFloat::from_rational(&exact, format, rounding)?;
@@ -1141,9 +1139,7 @@ impl NumericValue {
             Self::Rational(value) => value.to_string(),
             Self::Decimal { value, .. } => value.to_string(),
             Self::Float(value) => value.to_f64().to_string(),
-            Self::Complex64(value) => {
-                format_complex(f64::from(value.re), f64::from(value.im))
-            }
+            Self::Complex64(value) => format_complex(f64::from(value.re), f64::from(value.im)),
             Self::Complex128(value) => format_complex(value.re, value.im),
             Self::Interval32(value) => format_interval(
                 f64::from(value.lower()),
@@ -1455,8 +1451,10 @@ fn numeric_is_negative(value: &NumericValue) -> bool {
         }
         NumericValue::Float(value) => value.to_f64() < 0.0,
         NumericValue::Quantized(value) => value.dequantize() < 0.0,
-        NumericValue::Complex64(_) | NumericValue::Complex128(_)
-        | NumericValue::Interval32(_) | NumericValue::Interval64(_) => false,
+        NumericValue::Complex64(_)
+        | NumericValue::Complex128(_)
+        | NumericValue::Interval32(_)
+        | NumericValue::Interval64(_) => false,
     }
 }
 
@@ -1494,9 +1492,8 @@ fn numeric_is_subnormal(value: &NumericValue) -> bool {
         NumericValue::Float(value) => {
             let min_normal = match value.format() {
                 crate::numeric_runtime::float::FloatFormat::F16 => 2.0_f64.powi(-14),
-                crate::numeric_runtime::float::FloatFormat::BF16 | crate::numeric_runtime::float::FloatFormat::F32 => {
-                    2.0_f64.powi(-126)
-                }
+                crate::numeric_runtime::float::FloatFormat::BF16
+                | crate::numeric_runtime::float::FloatFormat::F32 => 2.0_f64.powi(-126),
                 crate::numeric_runtime::float::FloatFormat::F64 => 2.0_f64.powi(-1022),
             };
             subnormal(value.to_f64(), min_normal)
@@ -1652,12 +1649,12 @@ fn binary_float_with_rounding(
         let right_value = right.to_f64();
         if matches!(operation, FloatOperation::Add | FloatOperation::Subtract) {
             if left_value == 0.0 && right_value == 0.0 {
-                let right_sign = right_value.is_sign_negative()
-                    ^ (operation == FloatOperation::Subtract);
+                let right_sign =
+                    right_value.is_sign_negative() ^ (operation == FloatOperation::Subtract);
                 let both_negative = left_value.is_sign_negative() && right_sign;
                 let opposite_signs = left_value.is_sign_negative() != right_sign;
-                let negative = both_negative
-                    || (opposite_signs && rounding == RoundingMode::TowardNegative);
+                let negative =
+                    both_negative || (opposite_signs && rounding == RoundingMode::TowardNegative);
                 return Ok(BinaryFloat::from_f64(
                     if negative { -0.0 } else { 0.0 },
                     left.format(),
@@ -2209,7 +2206,10 @@ mod tests {
         let NumericValue::Float(result) = result else {
             panic!("expected floating result");
         };
-        assert_eq!(result.format(), crate::numeric_runtime::float::FloatFormat::F64);
+        assert_eq!(
+            result.format(),
+            crate::numeric_runtime::float::FloatFormat::F64
+        );
         assert_eq!(result.to_f64(), 1.0 + 2.0_f64.powi(-24));
 
         let a = NumericValue::integer(NumericType::I8, BigInt::from(100)).unwrap();
@@ -2658,7 +2658,10 @@ mod tests {
         let NumericValue::Float(result) = result else {
             panic!("expected float result");
         };
-        assert_eq!(result.format(), crate::numeric_runtime::float::FloatFormat::F64);
+        assert_eq!(
+            result.format(),
+            crate::numeric_runtime::float::FloatFormat::F64
+        );
         assert_eq!(result.to_f64(), 16_777_217.0);
     }
 
@@ -2774,8 +2777,8 @@ mod tests {
                 OverflowMode::Checked,
             ).unwrap(),
             NumericValue::Complex64(value)
-                if value.re.to_bits() == 1.0000001192092896_f32.to_bits()
-                    && value.im.to_bits() == (-1.0000001192092896_f32).to_bits()
+                if value.re.to_bits() == 1.000_000_1_f32.to_bits()
+                    && value.im.to_bits() == (-1.000_000_1_f32).to_bits()
         ));
     }
 
@@ -2783,20 +2786,19 @@ mod tests {
     fn quantized_saturation_is_an_explicit_contract_policy() {
         use crate::numeric::ContractError;
 
-        let maximum = NumericValue::Quantized(
-            Quantized::new(QuantizedDType::QInt8, 127, 1.0, 0).unwrap(),
-        );
-        let one = NumericValue::Quantized(
-            Quantized::new(QuantizedDType::QInt8, 1, 1.0, 0).unwrap(),
-        );
+        let maximum =
+            NumericValue::Quantized(Quantized::new(QuantizedDType::QInt8, 127, 1.0, 0).unwrap());
+        let one =
+            NumericValue::Quantized(Quantized::new(QuantizedDType::QInt8, 1, 1.0, 0).unwrap());
         let mut saturating = contract(NumericType::QInt8);
         saturating.overflow = OverflowMode::Saturating;
-        let sum = maximum.binary(&one, NumericOperator::Add, saturating).unwrap();
+        let sum = maximum
+            .binary(&one, NumericOperator::Add, saturating)
+            .unwrap();
         assert!(matches!(sum, NumericValue::Quantized(value) if value.raw() == 127));
 
-        let minimum = NumericValue::Quantized(
-            Quantized::new(QuantizedDType::QInt8, -128, 1.0, 0).unwrap(),
-        );
+        let minimum =
+            NumericValue::Quantized(Quantized::new(QuantizedDType::QInt8, -128, 1.0, 0).unwrap());
         let offset_negative =
             NumericValue::Quantized(Quantized::new(QuantizedDType::QInt8, 8, 1.0, 10).unwrap());
         assert!(matches!(
@@ -2878,14 +2880,22 @@ mod tests {
         let integer = NumericValue::integer(NumericType::I16, BigInt::from(42)).unwrap();
         assert_eq!(
             integer
-                .convert_to(NumericType::C64, RoundingMode::TiesToEven, OverflowMode::Checked)
+                .convert_to(
+                    NumericType::C64,
+                    RoundingMode::TiesToEven,
+                    OverflowMode::Checked
+                )
                 .unwrap(),
             NumericValue::Complex64(Complex64::new(42.0, 0.0))
         );
 
         let rational = NumericValue::Rational(Rational::new(1, 3).unwrap());
         let converted = rational
-            .convert_to(NumericType::C128, RoundingMode::TiesToEven, OverflowMode::Checked)
+            .convert_to(
+                NumericType::C128,
+                RoundingMode::TiesToEven,
+                OverflowMode::Checked,
+            )
             .unwrap();
         assert!(matches!(
             converted,
@@ -2895,11 +2905,17 @@ mod tests {
 
         let decimal = NumericValue::Decimal {
             format: DecimalFormat::Decimal64,
-            value: DecimalValue::parse("1.25", DecimalContext::decimal64()).unwrap().value,
+            value: DecimalValue::parse("1.25", DecimalContext::decimal64())
+                .unwrap()
+                .value,
         };
         assert_eq!(
             decimal
-                .convert_to(NumericType::C128, RoundingMode::TiesToEven, OverflowMode::Checked)
+                .convert_to(
+                    NumericType::C128,
+                    RoundingMode::TiesToEven,
+                    OverflowMode::Checked
+                )
                 .unwrap(),
             NumericValue::Complex128(Complex128::new(1.25, 0.0))
         );
@@ -2943,12 +2959,8 @@ mod tests {
             }
             NumericType::C64 => NumericValue::Complex64(Complex64::new(1.5, 0.5)),
             NumericType::C128 => NumericValue::Complex128(Complex128::new(1.5, 0.5)),
-            NumericType::Interval32 => {
-                NumericValue::Interval32(Interval32::point(1.5).unwrap())
-            }
-            NumericType::Interval64 => {
-                NumericValue::Interval64(Interval64::point(1.5).unwrap())
-            }
+            NumericType::Interval32 => NumericValue::Interval32(Interval32::point(1.5).unwrap()),
+            NumericType::Interval64 => NumericValue::Interval64(Interval64::point(1.5).unwrap()),
             NumericType::QInt4 | NumericType::QInt8 | NumericType::QUInt8 => {
                 let dtype = match ty {
                     NumericType::QInt4 => QuantizedDType::QInt4,
@@ -2999,11 +3011,8 @@ mod tests {
         for source_type in types {
             let source = representative_numeric_value(source_type);
             for target_type in types {
-                let result = source.convert_to(
-                    target_type,
-                    RoundingMode::TiesToEven,
-                    OverflowMode::Checked,
-                );
+                let result =
+                    source.convert_to(target_type, RoundingMode::TiesToEven, OverflowMode::Checked);
                 let classification = source_type.conversion_to(target_type);
                 if classification == crate::numeric::ConversionKind::Unsupported {
                     assert_eq!(
@@ -3025,8 +3034,7 @@ mod tests {
     fn exhaustive_i8_addition_obeys_checked_wrapping_and_saturating_policies() {
         for left_raw in -128_i16..=127 {
             for right_raw in -128_i16..=127 {
-                let left =
-                    NumericValue::integer(NumericType::I8, BigInt::from(left_raw)).unwrap();
+                let left = NumericValue::integer(NumericType::I8, BigInt::from(left_raw)).unwrap();
                 let right =
                     NumericValue::integer(NumericType::I8, BigInt::from(right_raw)).unwrap();
                 let mathematical = left_raw + right_raw;
@@ -3034,11 +3042,11 @@ mod tests {
                 if (-128..=127).contains(&mathematical) {
                     assert_eq!(
                         checked,
-                        Ok(NumericValue::integer(
-                            NumericType::I8,
-                            BigInt::from(mathematical),
+                        Ok(
+                            NumericValue::integer(NumericType::I8, BigInt::from(mathematical),)
+                                .unwrap()
                         )
-                        .unwrap())
+
                     );
                 } else {
                     assert_eq!(checked, Err(NumericRuntimeError::Overflow));
@@ -3049,11 +3057,7 @@ mod tests {
                 let wrapped = (mathematical + 128).rem_euclid(256) - 128;
                 assert_eq!(
                     left.binary(&right, NumericOperator::Add, wrapping),
-                    Ok(NumericValue::integer(
-                        NumericType::I8,
-                        BigInt::from(wrapped),
-                    )
-                    .unwrap())
+                    Ok(NumericValue::integer(NumericType::I8, BigInt::from(wrapped),).unwrap())
                 );
 
                 let mut saturating = contract(NumericType::I8);
@@ -3072,8 +3076,14 @@ mod tests {
 
     #[test]
     fn floating_binary_operations_honor_directed_rounding_modes() {
-        let one = NumericValue::Float(BinaryFloat::from_f64(1.0, crate::numeric_runtime::float::FloatFormat::F32));
-        let ten = NumericValue::Float(BinaryFloat::from_f64(10.0, crate::numeric_runtime::float::FloatFormat::F32));
+        let one = NumericValue::Float(BinaryFloat::from_f64(
+            1.0,
+            crate::numeric_runtime::float::FloatFormat::F32,
+        ));
+        let ten = NumericValue::Float(BinaryFloat::from_f64(
+            10.0,
+            crate::numeric_runtime::float::FloatFormat::F32,
+        ));
 
         let mut toward_zero = contract(NumericType::F32);
         toward_zero.rounding = RoundingMode::TowardZero;
@@ -3118,10 +3128,22 @@ mod tests {
     #[test]
     fn directed_rounding_is_applied_for_every_ieee_storage_format() {
         let formats = [
-            (NumericType::F16, crate::numeric_runtime::float::FloatFormat::F16),
-            (NumericType::BF16, crate::numeric_runtime::float::FloatFormat::BF16),
-            (NumericType::F32, crate::numeric_runtime::float::FloatFormat::F32),
-            (NumericType::F64, crate::numeric_runtime::float::FloatFormat::F64),
+            (
+                NumericType::F16,
+                crate::numeric_runtime::float::FloatFormat::F16,
+            ),
+            (
+                NumericType::BF16,
+                crate::numeric_runtime::float::FloatFormat::BF16,
+            ),
+            (
+                NumericType::F32,
+                crate::numeric_runtime::float::FloatFormat::F32,
+            ),
+            (
+                NumericType::F64,
+                crate::numeric_runtime::float::FloatFormat::F64,
+            ),
         ];
         for (ty, format) in formats {
             let one = NumericValue::Float(BinaryFloat::from_f64(1.0, format));
@@ -3135,8 +3157,7 @@ mod tests {
             else {
                 panic!("expected floating result");
             };
-            let NumericValue::Float(up) =
-                one.binary(&ten, NumericOperator::Divide, up).unwrap()
+            let NumericValue::Float(up) = one.binary(&ten, NumericOperator::Divide, up).unwrap()
             else {
                 panic!("expected floating result");
             };
@@ -3229,8 +3250,9 @@ mod tests {
 
         let mut toward_zero = contract(NumericType::F64);
         toward_zero.rounding = RoundingMode::TowardZero;
-        let NumericValue::Float(overflow_down) =
-            huge.binary(&huge, NumericOperator::Multiply, toward_zero).unwrap()
+        let NumericValue::Float(overflow_down) = huge
+            .binary(&huge, NumericOperator::Multiply, toward_zero)
+            .unwrap()
         else {
             panic!("expected F64 overflow result");
         };
@@ -3238,22 +3260,25 @@ mod tests {
 
         let mut toward_positive = contract(NumericType::F64);
         toward_positive.rounding = RoundingMode::TowardPositive;
-        let NumericValue::Float(overflow_up) =
-            huge.binary(&huge, NumericOperator::Multiply, toward_positive).unwrap()
+        let NumericValue::Float(overflow_up) = huge
+            .binary(&huge, NumericOperator::Multiply, toward_positive)
+            .unwrap()
         else {
             panic!("expected F64 overflow result");
         };
         assert_eq!(overflow_up.to_f64(), f64::INFINITY);
 
-        let NumericValue::Float(underflow_down) =
-            tiny.binary(&one, NumericOperator::Multiply, toward_zero).unwrap()
+        let NumericValue::Float(underflow_down) = tiny
+            .binary(&one, NumericOperator::Multiply, toward_zero)
+            .unwrap()
         else {
             panic!("expected F64 underflow result");
         };
         assert_eq!(underflow_down.to_f64(), 0.0);
 
-        let NumericValue::Float(underflow_up) =
-            tiny.binary(&one, NumericOperator::Multiply, toward_positive).unwrap()
+        let NumericValue::Float(underflow_up) = tiny
+            .binary(&one, NumericOperator::Multiply, toward_positive)
+            .unwrap()
         else {
             panic!("expected F64 underflow result");
         };
@@ -3311,13 +3336,21 @@ mod tests {
         ));
 
         let (_, power_status) = zero
-            .binary_with_status(&negative_one, NumericOperator::Power, contract(NumericType::F64))
+            .binary_with_status(
+                &negative_one,
+                NumericOperator::Power,
+                contract(NumericType::F64),
+            )
             .unwrap();
         assert!(power_status.division_by_zero);
         assert!(!power_status.overflow);
 
         let (_, floor_status) = one
-            .binary_with_status(&zero, NumericOperator::FloorDivide, contract(NumericType::F64))
+            .binary_with_status(
+                &zero,
+                NumericOperator::FloorDivide,
+                contract(NumericType::F64),
+            )
             .unwrap();
         assert!(floor_status.division_by_zero);
         assert!(!floor_status.overflow);
@@ -3443,11 +3476,7 @@ mod tests {
             crate::numeric_runtime::float::FloatFormat::F32,
         ));
         let nearest = one
-            .binary(
-                &half_ulp,
-                NumericOperator::Add,
-                contract(NumericType::F32),
-            )
+            .binary(&half_ulp, NumericOperator::Add, contract(NumericType::F32))
             .unwrap();
         let mut ties_away_contract = contract(NumericType::F32);
         ties_away_contract.rounding = RoundingMode::TiesAway;
@@ -3470,12 +3499,7 @@ mod tests {
         let tiny = Rational::new(1, BigInt::from(10_u8).pow(30)).unwrap();
         let above_half = NumericValue::Rational(half.checked_add(&tiny));
         let quantized = above_half
-            .quantize_to(
-                NumericType::QInt8,
-                1.0,
-                0,
-                RoundingMode::TiesToEven,
-            )
+            .quantize_to(NumericType::QInt8, 1.0, 0, RoundingMode::TiesToEven)
             .unwrap();
         assert_eq!(quantized.value.raw(), 3);
         assert!(!quantized.saturated);
@@ -3483,12 +3507,7 @@ mod tests {
 
         let large = NumericValue::BigInt(BigInteger::parse("1000", 10).unwrap());
         let saturated = large
-            .quantize_to(
-                NumericType::QInt8,
-                1.0,
-                0,
-                RoundingMode::TiesToEven,
-            )
+            .quantize_to(NumericType::QInt8, 1.0, 0, RoundingMode::TiesToEven)
             .unwrap();
         assert_eq!(saturated.value.raw(), 127);
         assert!(saturated.saturated);
@@ -3503,9 +3522,8 @@ mod tests {
         let interval = NumericValue::Interval64(Interval64::new(1.0, 2.0).unwrap());
         assert!(interval.to_string_value().unwrap().starts_with("[1, 2]_"));
 
-        let quantized = NumericValue::Quantized(
-            Quantized::new(QuantizedDType::QInt8, 12, 0.5, 0).unwrap(),
-        );
+        let quantized =
+            NumericValue::Quantized(Quantized::new(QuantizedDType::QInt8, 12, 0.5, 0).unwrap());
         let display = quantized.to_string_value().unwrap();
         assert!(display.contains("raw=12"));
         assert!(display.contains("value=6"));
@@ -3526,12 +3544,9 @@ mod tests {
 
         let max_decimal = NumericValue::Decimal {
             format: DecimalFormat::Decimal64,
-            value: DecimalValue::parse(
-                "9.999999999999999e384",
-                DecimalContext::decimal64(),
-            )
-            .unwrap()
-            .value,
+            value: DecimalValue::parse("9.999999999999999e384", DecimalContext::decimal64())
+                .unwrap()
+                .value,
         };
         let ten = NumericValue::Decimal {
             format: DecimalFormat::Decimal64,
@@ -3551,17 +3566,9 @@ mod tests {
     fn overflow_trap_applies_to_explicit_float_decimal_and_complex_conversions() {
         let literal = format!("1{}", "0".repeat(1_000));
         let huge = NumericValue::BigInt(BigInteger::parse(&literal, 10).unwrap());
-        for target in [
-            NumericType::F32,
-            NumericType::Decimal32,
-            NumericType::C64,
-        ] {
+        for target in [NumericType::F32, NumericType::Decimal32, NumericType::C64] {
             assert_eq!(
-                huge.convert_to(
-                    target,
-                    RoundingMode::TiesToEven,
-                    OverflowMode::Trap,
-                ),
+                huge.convert_to(target, RoundingMode::TiesToEven, OverflowMode::Trap,),
                 Err(NumericRuntimeError::Overflow),
                 "{target:?}"
             );
@@ -3593,21 +3600,18 @@ mod tests {
         };
         let mut contract = contract(NumericType::Decimal64);
         contract.trap_fp_exceptions = true;
-        assert!(one
-            .binary(&three, NumericOperator::Divide, contract)
-            .is_err());
+        assert!(
+            one.binary(&three, NumericOperator::Divide, contract)
+                .is_err()
+        );
     }
 
     #[test]
     fn huge_finite_integer_to_interval_produces_a_sound_unbounded_enclosure() {
         let positive_literal = format!("1{}", "0".repeat(1_000));
         let negative_literal = format!("-{positive_literal}");
-        let positive = NumericValue::BigInt(
-            BigInteger::parse(&positive_literal, 10).unwrap(),
-        );
-        let negative = NumericValue::BigInt(
-            BigInteger::parse(&negative_literal, 10).unwrap(),
-        );
+        let positive = NumericValue::BigInt(BigInteger::parse(&positive_literal, 10).unwrap());
+        let negative = NumericValue::BigInt(BigInteger::parse(&negative_literal, 10).unwrap());
 
         let positive_interval = positive
             .convert_to(
@@ -3661,23 +3665,18 @@ mod tests {
             one.binary(&three, NumericOperator::Divide, decimal_contract),
             Err(NumericRuntimeError::InexactDivision)
         ));
-        assert!(one
-            .binary(&two, NumericOperator::Divide, decimal_contract)
-            .is_ok());
+        assert!(
+            one.binary(&two, NumericOperator::Divide, decimal_contract)
+                .is_ok()
+        );
 
         let quantized = |raw| {
-            NumericValue::Quantized(
-                Quantized::new(QuantizedDType::QInt8, raw, 1.0, 0).unwrap(),
-            )
+            NumericValue::Quantized(Quantized::new(QuantizedDType::QInt8, raw, 1.0, 0).unwrap())
         };
         let mut quantized_contract = contract(NumericType::QInt8);
         quantized_contract.division = DivisionMode::Exact;
         assert!(matches!(
-            quantized(3).binary(
-                &quantized(2),
-                NumericOperator::Divide,
-                quantized_contract,
-            ),
+            quantized(3).binary(&quantized(2), NumericOperator::Divide, quantized_contract,),
             Err(NumericRuntimeError::InexactDivision)
         ));
         assert!(matches!(
@@ -3758,5 +3757,4 @@ mod tests {
             Err(crate::numeric::ContractError::QuantizationPolicyNotApplicable)
         );
     }
-
 }

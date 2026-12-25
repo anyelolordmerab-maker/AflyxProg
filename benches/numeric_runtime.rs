@@ -1,6 +1,8 @@
 use std::hint::black_box;
 use std::time::Instant;
 
+use num_bigint::BigInt;
+
 use aflyx::numeric::{NumericContract, NumericType};
 use aflyx::numeric_runtime::decimal::{DecimalContext, DecimalFormat, DecimalValue};
 use aflyx::numeric_runtime::float::{BinaryFloat, FloatFormat};
@@ -21,8 +23,8 @@ fn measure(name: &str, iterations: u64, mut operation: impl FnMut()) {
 }
 
 fn main() {
-    let integer_left = NumericValue::integer(NumericType::I64, BigInteger::from(123_i128)).unwrap();
-    let integer_right = NumericValue::integer(NumericType::I64, BigInteger::from(7_i128)).unwrap();
+    let integer_left = NumericValue::integer(NumericType::I64, BigInt::from(123_i128)).unwrap();
+    let integer_right = NumericValue::integer(NumericType::I64, BigInt::from(7_i128)).unwrap();
     let integer_contract = NumericContract::checked(NumericType::I64);
     measure("i64-add", 1_000_000, || {
         black_box(
@@ -137,5 +139,4 @@ fn main() {
                 .unwrap(),
         );
     });
-
 }

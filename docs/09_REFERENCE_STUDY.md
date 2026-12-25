@@ -29,6 +29,30 @@
 | 13. Targets | Linux, Android ARM64/Bionic, Windows y portabilidad | [Android NDK ABI guide](https://developer.android.com/ndk/guides/abis) define `arm64-v8a`; [CompCert](https://compcert.org/doc/) sirve como referencia de backend multiplaforma. CI cross-check y ejecución real son gates separados; Termux nativo requiere pruebas dentro de Termux, sin proot/glibc sustituto. Windows 10 offline y Windows 7 experimental mantienen criterios separados. |
 | 14. Auto-hospedaje | Bootstrap, compilador donante, reproducibilidad y confianza | [Rattle bootstrap](https://github.com/anthropics/rattle/blob/main/rattle/README.md) describe bootstrap por etapas y explicita la base de confianza. Aflyx debe compilar una primera versión con el compilador Rust donante, recompilar con Aflyx y comparar artefactos; igualdad binaria es un gate de reproducibilidad, no una prueba automática de corrección semántica. |
 
+## Actualización de investigación — 25-12-2026
+
+### Rattle (Anthropic)
+
+La documentación pública vigente califica Rattle como research preview, no mantenida y no abierta a contribuciones. El repositorio advierte que no ha sido auditado para despliegue o verificación de código no confiable. Su lenguaje/stdlib siguen incompletos y el target publicado es x86-64 Linux.
+
+Su novedad central es la cadena de confianza: semántica formal de MIR; contratos convertidos a proof obligations sobre MIR; AnTT verifica pruebas; backend(s) con teoremas de preservación hasta el ejecutable bajo un modelo formal de x86/Linux. La fuente→MIR permanece confiada, y el modelo de hardware/OS también tiene hipótesis de correspondencia con el mundo real. El bootstrap usa AnTT para crear un compilador inicial, luego el compilador se auto-reconstruye y compara builds O3 byte a byte.
+
+**Lección Aflyx:** especificar formalmente MIR; definir un intérprete de referencia; generar VCs; comprobar las pruebas con un kernel pequeño; demostrar preservación en cada lowering/optimización/backend; documentar la base de confianza. No afirmar "verificado end-to-end" si el frontend, runtime, ABI, linker o target no están dentro del teorema.
+
+### Blood (Anomaly)
+
+La release más reciente observada es 0.0.22, publicada el 24-12-2026. Blood sigue siendo pre-alpha y puede romper compatibilidad antes de 1.0. El compilador es self-hosted y su mapa de código separa frontend/resolución, tipos/derives/comptime, ownership/CFG/BIR verification, codegen/emit/LLVM/asm/link, store/query/codec y driver/diagnostics/lint/LSP/runner.
+
+La guía vigente describe needs/fails, contratos requires/ensures, borrowing y ownership mediante análisis de orígenes de vistas sin sintaxis de lifetimes, tipos lineales, tareas estructuradas, cancelación, canales, locks y atomics. También promueve tests basados en propiedades, model checking e incrementalidad: comprobar solo unidades afectadas y seleccionar tests según dependencias.
+
+**Lección Aflyx:** ownership/borrow checker por orígenes; efectos como parte de las firmas; test providers reemplazables; model checking finito; store de compilación incremental con invalidación correcta; codegen separado de LLVM y ensamblador; self-hosting por etapas. No copiar sin más su sintaxis o decisiones de memoria.
+
+### Diferencia estratégica
+
+Rattle concentra innovación en corrección demostrable del compilador y sus binarios; Blood en velocidad de iteración, ownership, efectos, concurrencia y self-hosting. Aflyx debe unir ambas líneas sobre un lenguaje generalista con núcleo ligero, matemática/ciencia/IA y UI de primera clase, pero priorizando primero un compilador y runtime utilizables.
+
+Fuentes primarias: Rattle repository https://github.com/anthropics/rattle ; Rattle language README https://github.com/anthropics/rattle/blob/main/rattle/README.md ; Rattle bootstrap https://github.com/anthropics/rattle/blob/main/rattle/bootstrap/README.md ; Blood repository https://github.com/anomalyco/blood ; Blood releases https://github.com/anomalyco/blood/releases ; Blood compiler pipeline https://github.com/anomalyco/blood/blob/dev/compiler/README.md ; Blood language guide https://github.com/anomalyco/blood/blob/dev/docs/guide/language.md ; Blood ownership guide https://github.com/anomalyco/blood/blob/dev/docs/guide/ownership.md.
+
 ## Ejemplos de diseño tomados de los lenguajes citados
 
 Los fragmentos son ilustrativos y no forman parte de la gramática actual de Aflyx.

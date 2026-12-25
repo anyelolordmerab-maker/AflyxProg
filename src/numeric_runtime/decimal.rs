@@ -158,9 +158,7 @@ impl PartialEq for DecimalValue {
     fn eq(&self, other: &Self) -> bool {
         match (self.special, other.special) {
             (DecimalSpecial::NaN, _) | (_, DecimalSpecial::NaN) => false,
-            (DecimalSpecial::Infinity, DecimalSpecial::Infinity) => {
-                self.negative == other.negative
-            }
+            (DecimalSpecial::Infinity, DecimalSpecial::Infinity) => self.negative == other.negative,
             (DecimalSpecial::Finite, DecimalSpecial::Finite) => {
                 if self.coefficient.is_zero() && other.coefficient.is_zero() {
                     return true;

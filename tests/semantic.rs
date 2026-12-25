@@ -1469,7 +1469,10 @@ fn rejects_operators_not_implemented_for_complex_and_quantized_domains() {
         "    retornar CuantizadoInt8(5, 1.0, 0) ** CuantizadoInt8(2, 1.0, 0)\n",
     ));
     assert_eq!(
-        errors.iter().filter(|error| error.contains("no está soportado")).count(),
+        errors
+            .iter()
+            .filter(|error| error.contains("no está soportado"))
+            .count(),
         2,
         "{errors:#?}"
     );

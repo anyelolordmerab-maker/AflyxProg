@@ -1489,20 +1489,18 @@ fn validate_expr(
                         .is_some_and(|numeric| numeric != crate::numeric::NumericType::Bool)
                         && expression.ty == HirType::Bool
                 }
-                "abs" | "valor_absoluto" => {
-                    operand.ty.numeric_type().is_some_and(|numeric| {
-                        let expected = match numeric {
-                            crate::numeric::NumericType::C64 => {
-                                HirType::from_numeric_type(crate::numeric::NumericType::F32)
-                            }
-                            crate::numeric::NumericType::C128 => {
-                                HirType::from_numeric_type(crate::numeric::NumericType::F64)
-                            }
-                            _ => operand.ty,
-                        };
-                        numeric.supports_arithmetic() && expression.ty == expected
-                    })
-                }
+                "abs" | "valor_absoluto" => operand.ty.numeric_type().is_some_and(|numeric| {
+                    let expected = match numeric {
+                        crate::numeric::NumericType::C64 => {
+                            HirType::from_numeric_type(crate::numeric::NumericType::F32)
+                        }
+                        crate::numeric::NumericType::C128 => {
+                            HirType::from_numeric_type(crate::numeric::NumericType::F64)
+                        }
+                        _ => operand.ty,
+                    };
+                    numeric.supports_arithmetic() && expression.ty == expected
+                }),
                 "sqrt" | "exp" | "ln" | "sin" | "cos" => {
                     operand.ty.numeric_type().is_some_and(|numeric| {
                         (numeric.is_float() || numeric.is_complex() || numeric.is_interval())
@@ -2219,8 +2217,20 @@ impl HirLowerer<'_> {
                 if let Expr::Name(name, _) = callee.as_ref()
                     && matches!(
                         name.as_str(),
-                        "finito" | "abs" | "valor_absoluto" | "sqrt" | "exp" | "ln" | "sin"
-                            | "cos" | "tan" | "sinh" | "cosh" | "tanh" | "conjugado" | "conj"
+                        "finito"
+                            | "abs"
+                            | "valor_absoluto"
+                            | "sqrt"
+                            | "exp"
+                            | "ln"
+                            | "sin"
+                            | "cos"
+                            | "tan"
+                            | "sinh"
+                            | "cosh"
+                            | "tanh"
+                            | "conjugado"
+                            | "conj"
                     )
                 {
                     if arguments.len() != 1 {

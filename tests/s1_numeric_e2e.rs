@@ -1,11 +1,10 @@
 use aflyx::hir;
-use aflyx::mir::execute::{execute_detailed, ExecutionLimits, RuntimeValue};
+use num_bigint::BigInt;
+use aflyx::mir::execute::{ExecutionLimits, RuntimeValue, execute_detailed};
 use aflyx::mir::{self, MirProgram};
 use aflyx::numeric::NumericType;
 use aflyx::numeric_runtime::{
-    DecimalContext, DecimalValue, NumericValue, Rational,
-    complex::Complex128,
-    interval::Interval64,
+    NumericValue, Rational, complex::Complex128, decimal::{DecimalContext, DecimalValue},
     quantized::QuantizedDType,
 };
 use aflyx::program::parse_program;
@@ -13,21 +12,22 @@ use aflyx::symbols;
 
 fn compile(source: &str) -> MirProgram {
     let (program, diagnostics) = parse_program(source);
-    assert!(diagnostics.is_empty(), "parse diagnostics: {diagnostics:#?}");
+    assert!(
+        diagnostics.is_empty(),
+        "parse diagnostics: {diagnostics:#?}"
+    );
     let resolution = symbols::resolve(&program);
-    assert!(resolution.is_valid(), "semantic diagnostics: {:#?}", resolution.diagnostics);
+    assert!(
+        resolution.is_valid(),
+        "semantic diagnostics: {:#?}",
+        resolution.diagnostics
+    );
     let hir = hir::lower_program(&program, &resolution).expect("HIR lowering");
     mir::lower::lower(&hir).expect("MIR lowering")
 }
 
 fn run(program: &MirProgram, function: &str) -> aflyx::mir::execute::ExecutionReport {
-    execute_detailed(
-        program,
-        function,
-        Vec::new(),
-        ExecutionLimits::default(),
-    )
-    .unwrap()
+    execute_detailed(program, function, Vec::new(), ExecutionLimits::default()).unwrap()
 }
 
 fn run_with_args(
@@ -255,12 +255,8 @@ fn source_integer_overflow_is_checked_at_runtime_for_dynamic_operands() {
         "principal:\n",
         "    let listo = 1\n",
     ));
-    let left = RuntimeValue::Numeric(
-        NumericValue::integer(NumericType::I8, 127).unwrap(),
-    );
-    let right = RuntimeValue::Numeric(
-        NumericValue::integer(NumericType::I8, 1).unwrap(),
-    );
+    let left = RuntimeValue::Numeric(NumericValue::integer(NumericType::I8, BigInt::from(127)).unwrap());
+    let right = RuntimeValue::Numeric(NumericValue::integer(NumericType::I8, BigInt::from(1)).unwrap());
     let error = run_with_args(&program, "sumar", vec![left, right]).unwrap_err();
     assert!(error.message.contains("overflow"), "{error:?}");
 }

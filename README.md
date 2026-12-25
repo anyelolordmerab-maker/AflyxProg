@@ -2,12 +2,12 @@
 
 Aflyx es un lenguaje de programación generalista, multiparadigma, seguro por defecto y con objetivos de verificación estática y rendimiento competitivo.
 
-**La especificación normativa está en [docs/00_MASTER_SPEC.md](docs/00_MASTER_SPEC.md).**
+**El alcance, roadmap y estado real único están en [docs/ROADMAP_MASTER.md](docs/ROADMAP_MASTER.md). La especificación técnica del lenguaje está en [docs/00_MASTER_SPEC.md](docs/00_MASTER_SPEC.md).**
 
 ## Arquitectura acordada
 
 - Compilador inicial escrito en Rust.
-- Backend nativo seleccionado: Cranelift AOT en Rust; la integración MIR→ELF y el enlace todavía están pendientes.
+- Backend final propio de Aflyx en Rust; Cranelift puede ser solo un puente AOT temporal. No hay todavía integración MIR→ELF ni enlace.
 - ABI C solo como frontera explícita para helpers del runtime cuando sea necesario.
 - HIR/MIR propias e independientes del backend.
 - Checker central con contratos, refinamientos y obligaciones de prueba.
@@ -17,7 +17,7 @@ Aflyx es un lenguaje de programación generalista, multiparadigma, seguro por de
 
 ## Estado
 
-El frontend integra lexer/parser, semántica, HIR y MIR/SSA verificada, checker matemático y un modelo numérico común. Los tipos fuente y constructores tipados incluyen enteros, BigInt con contexto, racionales, Decimal32/64 con sufijos d32/d64, Real32/64, complejos, intervalos y cuantizados. Las cláusulas numéricas admiten finito y abs junto con requiere/garantiza; las políticas de overflow, división, redondeo, precisión y error se describen en NumericContract. Los constructores complejos, intervalares y cuantizados se validan y bajan a MIR. La rama de trabajo incorpora un intérprete MIR acotado y el comando `aflyx run`, con operaciones/constructores numéricos, contratos, límites de ejecución, acumulación cuantizada i64 y reporte de flags IEEE-754 y decimales; su compilación y tests siguen pendientes de validación, por lo que aún no se anuncia como runtime estable. aflyx verify conserva su alcance conservador: rutas acíclicas y abstracción proposicional; teorías no soportadas, llamadas opacas y ciclos quedan UNKNOWN. Siguen pendientes ownership/borrowing/lifetimes, backend Cranelift/runtime ABI, paquetes/stdlib, concurrencia, optimizador, UI-IR/IDE y auto-hospedaje. Android CI es cross-check Bionic, no ejecución nativa Termux. Consulta IMPLEMENTATION_STATUS.md y docs/09_REFERENCE_STUDY.md.
+El frontend integra lexer/parser, semántica, HIR y MIR/SSA verificada, checker matemático y un modelo numérico común. Los tipos fuente y constructores tipados incluyen enteros, BigInt con contexto, racionales, Decimal32/64 con sufijos d32/d64, Real32/64, complejos, intervalos y cuantizados. Las cláusulas numéricas admiten finito y abs junto con requiere/garantiza; las políticas de overflow, división, redondeo, precisión y error se describen en NumericContract. Los constructores complejos, intervalares y cuantizados se validan y bajan a MIR. La rama de trabajo incorpora un intérprete MIR acotado y el comando `aflyx run`, con operaciones/constructores numéricos, contratos, límites de ejecución, acumulación cuantizada i64 y reporte de flags IEEE-754 y decimales; su compilación y tests siguen pendientes de validación, por lo que aún no se anuncia como runtime estable. aflyx verify conserva su alcance conservador: rutas acíclicas y abstracción proposicional; teorías no soportadas, llamadas opacas y ciclos quedan UNKNOWN. Siguen pendientes ownership/borrowing/lifetimes, backend Cranelift/runtime ABI, paquetes/stdlib, concurrencia, optimizador, UI-IR/IDE y auto-hospedaje. Android CI es cross-check Bionic, no ejecución nativa Termux. Consulta docs/ROADMAP_MASTER.md y docs/09_REFERENCE_STUDY.md.
 
 ## Matemáticas y multimedia
 
@@ -50,7 +50,7 @@ Esto no significa que Aflyx ya entrene modelos, ejecute tensores, genere kernels
 - [Arquitectura de la plataforma matemática y científica](docs/10_MATHEMATICAL_PLATFORM_ARCHITECTURE.md) — capas, dominios, contratos científicos, coste y fases de integración.
 
 
-- [Estado de implementación](IMPLEMENTATION_STATUS.md) — capacidades conectadas, experimentales y pendientes.
+- [Roadmap maestro y estado real](docs/ROADMAP_MASTER.md) — fuente única de bloques, subbloques, etapas y evidencias.
 - [ADR-001: modelo numérico](docs/adr/ADR-001-numeric-model.md) — dominios, promociones, conversiones y contratos.
 
 ### Benchmarks numéricos

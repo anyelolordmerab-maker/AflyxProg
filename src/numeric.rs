@@ -161,20 +161,14 @@ impl NumericType {
             "//" | "%" => {
                 self.is_integer()
                     || self.is_float()
-                    || matches!(
-                        self,
-                        Self::Rational | Self::Decimal32 | Self::Decimal64
-                    )
+                    || matches!(self, Self::Rational | Self::Decimal32 | Self::Decimal64)
             }
             "**" => {
                 self.is_integer()
                     || self.is_float()
                     || self.is_complex()
                     || self.is_interval()
-                    || matches!(
-                        self,
-                        Self::Rational | Self::Decimal32 | Self::Decimal64
-                    )
+                    || matches!(self, Self::Rational | Self::Decimal32 | Self::Decimal64)
             }
             "&" | "|" | "^" | "<<" | ">>" => self.is_integer(),
             _ => false,
@@ -400,9 +394,7 @@ impl NumericType {
         if matches!(self, Decimal32 | Decimal64) && matches!(target, Interval32 | Interval64) {
             return ConversionKind::Checked;
         }
-        if (self.is_integer() || self == Rational)
-            && matches!(target, Interval32 | Interval64)
-        {
+        if (self.is_integer() || self == Rational) && matches!(target, Interval32 | Interval64) {
             return ConversionKind::PotentiallyLossy;
         }
         if self.is_integer() && matches!(target, Decimal32 | Decimal64) {
@@ -1657,5 +1649,4 @@ mod tests {
             Err(ContractError::InvalidQuantizedOutputZeroPoint)
         );
     }
-
 }

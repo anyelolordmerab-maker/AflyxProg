@@ -1089,20 +1089,18 @@ fn verify_operation(
                 ("finito", Some(operand_type)) => {
                     operand_type.numeric_type().is_some() && i.ty == MirType::Bool
                 }
-                ("abs", Some(operand_type)) => {
-                    operand_type.numeric_type().is_some_and(|numeric| {
-                        let expected = match numeric {
-                            crate::numeric::NumericType::C64 => {
-                                MirType::from_numeric_type(crate::numeric::NumericType::F32)
-                            }
-                            crate::numeric::NumericType::C128 => {
-                                MirType::from_numeric_type(crate::numeric::NumericType::F64)
-                            }
-                            _ => operand_type,
-                        };
-                        numeric.supports_arithmetic() && i.ty == expected
-                    })
-                }
+                ("abs", Some(operand_type)) => operand_type.numeric_type().is_some_and(|numeric| {
+                    let expected = match numeric {
+                        crate::numeric::NumericType::C64 => {
+                            MirType::from_numeric_type(crate::numeric::NumericType::F32)
+                        }
+                        crate::numeric::NumericType::C128 => {
+                            MirType::from_numeric_type(crate::numeric::NumericType::F64)
+                        }
+                        _ => operand_type,
+                    };
+                    numeric.supports_arithmetic() && i.ty == expected
+                }),
                 ("sqrt" | "exp" | "ln" | "sin" | "cos", Some(operand_type)) => {
                     operand_type.numeric_type().is_some_and(|numeric| {
                         (numeric.is_float() || numeric.is_complex() || numeric.is_interval())
