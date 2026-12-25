@@ -208,7 +208,7 @@ impl DecimalValue {
         } else {
             (false, text)
         };
-        let (mantissa, explicit_exponent) = match unsigned.find(|ch| ch == 'e' || ch == 'E') {
+        let (mantissa, explicit_exponent) = match unsigned.find(['e', 'E']) {
             Some(index) => {
                 let exp = unsigned[index + 1..]
                     .parse::<i64>()
@@ -464,6 +464,11 @@ impl DecimalValue {
         }
         if self.is_infinite() || rhs.is_infinite() {
             if self.is_infinite() && rhs.is_infinite() && self.negative != rhs.negative {
+                let status = DecimalStatus {
+                    invalid: true,
+                    ..DecimalStatus::default()
+                };
+                context.trap(status)?;
                 return Ok(DecimalResult {
                     value: Self {
                         negative: false,
@@ -471,10 +476,7 @@ impl DecimalValue {
                         exponent: 0,
                         special: DecimalSpecial::NaN,
                     },
-                    status: DecimalStatus {
-                        invalid: true,
-                        ..DecimalStatus::default()
-                    },
+                    status,
                 });
             }
             return Ok(DecimalResult {
@@ -520,6 +522,11 @@ impl DecimalValue {
             || rhs.is_nan()
             || ((self.is_zero() && rhs.is_infinite()) || (rhs.is_zero() && self.is_infinite()))
         {
+            let status = DecimalStatus {
+                invalid: true,
+                ..DecimalStatus::default()
+            };
+            context.trap(status)?;
             return Ok(DecimalResult {
                 value: Self {
                     negative: false,
@@ -527,10 +534,7 @@ impl DecimalValue {
                     exponent: 0,
                     special: DecimalSpecial::NaN,
                 },
-                status: DecimalStatus {
-                    invalid: true,
-                    ..DecimalStatus::default()
-                },
+                status,
             });
         }
         if self.is_infinite() || rhs.is_infinite() {
@@ -608,7 +612,7 @@ impl DecimalValue {
                 status: DecimalStatus::default(),
             });
         }
-        let guard = context.format.precision() as u32 + 2;
+        let guard = context.format.precision() + 2;
         let scaled = &self.coefficient * BigInt::from(10_u8).pow(guard);
         let (quotient, remainder) = scaled.div_rem(&rhs.coefficient);
         let exponent = self
