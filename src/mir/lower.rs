@@ -182,6 +182,7 @@ struct Builder<'a> {
     next_value: u32,
     functions: &'a HashMap<SymbolId, String>,
     errors: Vec<MirLoweringError>,
+    numeric_policy: crate::numeric::NumericPolicy,
 }
 
 impl Builder<'_> {
@@ -392,11 +393,25 @@ impl Builder<'_> {
             } => {
                 let left = self.expression(left, env, local_types)?;
                 let right = self.expression(right, env, local_types)?;
+                let contract = if let Some(target) = result_type.numeric_type() {
+                    match self.numeric_policy.apply(target) {
+                        Ok(contract) => Some(contract),
+                        Err(error) => {
+                            self.error(
+                                expression.span,
+                                format!("política numérica incompatible con {target:?}: {error:?}"),
+                            );
+                            return None;
+                        }
+                    }
+                } else {
+                    None
+                };
                 MirOperation::Binary {
                     operator: operator.clone(),
                     left,
                     right,
-                    contract: result_type.numeric_type().map(crate::numeric::NumericContract::checked),
+                    contract,
                 }
             }
             HirExprKind::Result => {
@@ -785,6 +800,7 @@ fn lower_function(
         next_value: 0,
         functions,
         errors: Vec::new(),
+        numeric_policy: function.numeric_policy,
     };
     let (entry, parameter_values) = builder.block(&parameters);
     builder.current = Some(entry);
