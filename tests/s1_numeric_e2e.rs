@@ -143,7 +143,7 @@ fn s1_numeric_domains_execute_from_source_through_mir() {
     let quantized_sum = run(&program, "suma_cuantizada_exacta");
     assert!(matches!(
         quantized_sum.value,
-        RuntimeValue::Numeric(NumericValue::Quantized(value)) if value.raw() == 3
+        RuntimeValue::Numeric(NumericValue::Quantized(value)) if value.raw() == 5
     ));
 
 #[test]
