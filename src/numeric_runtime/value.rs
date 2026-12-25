@@ -682,6 +682,8 @@ impl NumericValue {
             let value = match self {
                 Self::Integer { value, .. } => Rational::integer(value.clone()),
                 Self::BigInt(value) => Rational::integer(value.as_inner().clone()),
+                Self::Float(value) if value.is_finite() => rational_from_f64_exact(value.to_f64())?,
+                Self::Float(_) => return Err(NumericRuntimeError::NonFinite),
                 Self::Quantized(value) => {
                     let scale = rational_from_f64_exact(f64::from(value.scale()))?;
                     let centered = Rational::integer(BigInt::from(value.raw() - value.zero_point()));
