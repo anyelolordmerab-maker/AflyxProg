@@ -155,6 +155,32 @@ impl NumericType {
             )
     }
 
+    pub const fn supports_binary_operator(self, operator: &str) -> bool {
+        match operator {
+            "+" | "-" | "*" | "/" => self.supports_arithmetic(),
+            "//" | "%" => {
+                self.is_integer()
+                    || self.is_float()
+                    || matches!(
+                        self,
+                        Self::Rational | Self::Decimal32 | Self::Decimal64
+                    )
+            }
+            "**" => {
+                self.is_integer()
+                    || self.is_float()
+                    || self.is_complex()
+                    || self.is_interval()
+                    || matches!(
+                        self,
+                        Self::Rational | Self::Decimal32 | Self::Decimal64
+                    )
+            }
+            "&" | "|" | "^" | "<<" | ">>" => self.is_integer(),
+            _ => false,
+        }
+    }
+
     pub const fn supports_ordering(self) -> bool {
         self.is_integer()
             || self.is_quantized()
