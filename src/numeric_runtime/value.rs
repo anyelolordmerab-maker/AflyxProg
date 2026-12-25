@@ -981,6 +981,22 @@ impl NumericValue {
                     let upper = Interval32::enclosing(value.upper())?;
                     (f64::from(lower.lower()), f64::from(upper.upper()))
                 }
+                Self::Float(value) if target == NumericType::Interval64 => {
+                    let point = Interval64::point(value.to_f64())?;
+                    (point.lower(), point.upper())
+                }
+                Self::Float(value)
+                    if target == NumericType::Interval32
+                        && matches!(
+                            value.format(),
+                            super::float::FloatFormat::F16
+                                | super::float::FloatFormat::BF16
+                                | super::float::FloatFormat::F32
+                        ) =>
+                {
+                    let point = Interval32::point(value.to_f64() as f32)?;
+                    (f64::from(point.lower()), f64::from(point.upper()))
+                }
                 _ => {
                     let value = approximate()?;
                     let finite_source = !matches!(self, Self::Float(_))
@@ -3116,6 +3132,41 @@ mod tests {
             panic!("expected F64 underflow result");
         };
         assert_eq!(underflow_up.to_f64(), f64::from_bits(1));
+    }
+
+    #[test]
+    fn exact_binary_float_to_interval_conversions_preserve_point_values() {
+        let f64_value = NumericValue::Float(BinaryFloat::from_f64(
+            1.5,
+            super::float::FloatFormat::F64,
+        ));
+        let f64_interval = f64_value
+            .convert_to(
+                NumericType::Interval64,
+                RoundingMode::TiesToEven,
+                OverflowMode::Checked,
+            )
+            .unwrap();
+        assert_eq!(
+            f64_interval,
+            NumericValue::Interval64(Interval64::point(1.5).unwrap())
+        );
+
+        let f32_value = NumericValue::Float(BinaryFloat::from_f64(
+            1.5,
+            super::float::FloatFormat::F32,
+        ));
+        let f32_interval = f32_value
+            .convert_to(
+                NumericType::Interval32,
+                RoundingMode::TiesToEven,
+                OverflowMode::Checked,
+            )
+            .unwrap();
+        assert_eq!(
+            f32_interval,
+            NumericValue::Interval32(Interval32::point(1.5).unwrap())
+        );
     }
 
 }
