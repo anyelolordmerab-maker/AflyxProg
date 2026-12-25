@@ -393,3 +393,96 @@ fn numeric_golden_corpus_matches_fixed_width_runtime_semantics() {
         }
     }
 }
+
+
+#[test]
+fn ieee_rounding_modes_cover_signed_ties_in_every_binary_format() {
+    let cases = [
+        (FloatFormat::F16, 11, 0x3c00, 0x3c01, 0xbc00, 0xbc01),
+        (FloatFormat::BF16, 8, 0x3f80, 0x3f81, 0xbf80, 0xbf81),
+        (
+            FloatFormat::F32,
+            24,
+            0x3f80_0000,
+            0x3f80_0001,
+            0xbf80_0000,
+            0xbf80_0001,
+        ),
+        (
+            FloatFormat::F64,
+            53,
+            0x3ff0_0000_0000_0000,
+            0x3ff0_0000_0000_0001,
+            0xbff0_0000_0000_0000,
+            0xbff0_0000_0000_0001,
+        ),
+    ];
+
+    for (format, precision, one, next_up, negative_one, next_down) in cases {
+        let half_ulp = 2.0_f64.powi(-(precision as i32));
+        assert_float_binary(
+            format,
+            1.0,
+            half_ulp,
+            NumericOperator::Add,
+            RoundingMode::TiesAway,
+            next_up,
+        );
+        assert_float_binary(
+            format,
+            -1.0,
+            -half_ulp,
+            NumericOperator::Add,
+            RoundingMode::TiesAway,
+            next_down,
+        );
+        assert_float_binary(
+            format,
+            1.0,
+            half_ulp,
+            NumericOperator::Add,
+            RoundingMode::TowardZero,
+            one,
+        );
+        assert_float_binary(
+            format,
+            -1.0,
+            -half_ulp,
+            NumericOperator::Add,
+            RoundingMode::TowardZero,
+            negative_one,
+        );
+        assert_float_binary(
+            format,
+            1.0,
+            half_ulp,
+            NumericOperator::Add,
+            RoundingMode::TowardPositive,
+            next_up,
+        );
+        assert_float_binary(
+            format,
+            -1.0,
+            -half_ulp,
+            NumericOperator::Add,
+            RoundingMode::TowardPositive,
+            negative_one,
+        );
+        assert_float_binary(
+            format,
+            1.0,
+            half_ulp,
+            NumericOperator::Add,
+            RoundingMode::TowardNegative,
+            one,
+        );
+        assert_float_binary(
+            format,
+            -1.0,
+            -half_ulp,
+            NumericOperator::Add,
+            RoundingMode::TowardNegative,
+            next_down,
+        );
+    }
+}
