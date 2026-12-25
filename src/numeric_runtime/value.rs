@@ -326,6 +326,13 @@ impl NumericValue {
                     NumericOperator::Subtract => left.checked_sub(right, context)?,
                     NumericOperator::Multiply => left.checked_mul(right, context)?,
                     NumericOperator::Divide => left.checked_div(right, context)?,
+                    NumericOperator::FloorDivide => {
+                        left.checked_floor_div(right, context)?
+                    }
+                    NumericOperator::Remainder => left.checked_rem(right, context)?,
+                    NumericOperator::EuclideanRemainder => {
+                        left.checked_euclidean_rem(right, context)?
+                    }
                     NumericOperator::Power => {
                         left.checked_pow(right.to_i32_exact()?, context)?
                     }
