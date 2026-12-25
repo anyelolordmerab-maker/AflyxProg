@@ -3182,7 +3182,7 @@ mod tests {
                 max_steps: 100,
                 max_call_depth: 8,
                 max_numeric_bits: 1024,
-                max_total_numeric_bits: 100,
+                max_total_numeric_bits: 300,
             },
         );
         assert!(
@@ -3233,9 +3233,14 @@ mod tests {
                 max_steps: 3,
                 max_call_depth: 8,
                 max_numeric_bits: 1024,
-                max_total_numeric_bits: 64_000_000,
+                max_total_numeric_bits: 400,
             },
         );
-        assert!(result.unwrap_err().message.contains("budget"));
+        assert!(
+            result
+                .unwrap_err()
+                .message
+                .contains("execution step budget")
+        );
     }
 }
