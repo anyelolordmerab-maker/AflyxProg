@@ -3168,7 +3168,7 @@ mod tests {
             let down_error = down_exact.checked_sub(&exact);
             let up_error = exact.checked_sub(&up_exact);
             assert!(
-                down_error.is_ok_and(|difference| difference.is_negative() || difference.is_zero()),
+                down_error.is_ok_and(|difference| difference.numerator().is_negative() || difference.is_zero()),
                 "{ty:?}: downward result {down:?} exceeded exact 1/10"
             );
             assert!(
