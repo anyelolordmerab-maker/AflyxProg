@@ -1091,11 +1091,28 @@ fn verify_operation(
                 }
                 ("abs", Some(operand_type)) => {
                     operand_type.numeric_type().is_some_and(|numeric| {
-                        numeric.supports_arithmetic()
-                            && !numeric.is_complex()
-                            && !numeric.is_interval()
-                            && !numeric.is_quantized()
-                    }) && i.ty == operand_type
+                        let expected = match numeric {
+                            crate::numeric::NumericType::C64 => {
+                                MirType::from_numeric_type(crate::numeric::NumericType::F32)
+                            }
+                            crate::numeric::NumericType::C128 => {
+                                MirType::from_numeric_type(crate::numeric::NumericType::F64)
+                            }
+                            _ => operand_type,
+                        };
+                        numeric.supports_arithmetic() && i.ty == expected
+                    })
+                }
+                ("sqrt" | "exp" | "ln" | "sin" | "cos", Some(operand_type)) => {
+                    operand_type.numeric_type().is_some_and(|numeric| {
+                        (numeric.is_float() || numeric.is_complex() || numeric.is_interval())
+                            && i.ty == operand_type
+                    })
+                }
+                ("tan" | "sinh" | "cosh" | "tanh" | "conjugado" | "conj", Some(operand_type)) => {
+                    operand_type.numeric_type().is_some_and(|numeric| {
+                        (numeric.is_float() || numeric.is_complex()) && i.ty == operand_type
+                    })
                 }
                 _ => false,
             };
