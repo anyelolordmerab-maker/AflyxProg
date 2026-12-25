@@ -2164,6 +2164,49 @@ fn analyze_expr_expected(
                     _ => value,
                 };
             }
+            if let Expr::Name(name, _) = callee.as_ref()
+                && matches!(
+                    name.as_str(),
+                    "sqrt" | "exp" | "ln" | "sin" | "cos" | "tan" | "sinh" | "cosh"
+                        | "tanh" | "conjugado" | "conj"
+                )
+            {
+                if arguments.len() != 1 {
+                    diagnostic(
+                        diagnostics,
+                        format!("{name}(valor) requiere exactamente un argumento"),
+                        *span,
+                    );
+                    return Type::Unknown;
+                }
+                let value = analyze_expr(&arguments[0], functions, scope, diagnostics);
+                let Some(numeric) = value.numeric_type() else {
+                    diagnostic(
+                        diagnostics,
+                        format!("{name}(valor) requiere un argumento numérico"),
+                        *span,
+                    );
+                    return Type::Unknown;
+                };
+                let supported = match name.as_str() {
+                    "sqrt" | "exp" | "ln" | "sin" | "cos" => {
+                        numeric.is_float() || numeric.is_complex() || numeric.is_interval()
+                    }
+                    "tan" | "sinh" | "cosh" | "tanh" | "conjugado" | "conj" => {
+                        numeric.is_float() || numeric.is_complex()
+                    }
+                    _ => false,
+                };
+                if !supported {
+                    diagnostic(
+                        diagnostics,
+                        format!("{name}(valor) no está definido para este dominio numérico"),
+                        *span,
+                    );
+                    return Type::Unknown;
+                }
+                return value;
+            }
             if let Expr::Name(name, _) = callee.as_ref() {
                 if let Some(target) = Type::from_name(name).filter(|ty| ty.numeric_type().is_some())
                 {
