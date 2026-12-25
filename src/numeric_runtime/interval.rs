@@ -332,12 +332,27 @@ impl Interval64 {
         if self.is_empty() || self.upper <= 0.0 {
             return Ok(Self::empty());
         }
-        let decoration = if self.lower <= 0.0 {
+        let lower = if self.lower <= 0.0 {
+            f64::NEG_INFINITY
+        } else {
+            next_down_f64(self.lower.ln())
+        };
+        let upper = if self.upper.is_infinite() {
+            f64::INFINITY
+        } else {
+            next_up_f64(self.upper.ln())
+        };
+        let decoration = if self.lower < 0.0 || (self.lower == 0.0 && !self.lower_open) {
             self.decoration.combine(Decoration::Trv)
+        } else if self.lower == 0.0 || self.upper.is_infinite() {
+            self.decoration.combine(Decoration::Dac)
         } else {
             self.decoration
         };
-        Ok(Self::new(f64::NEG_INFINITY, f64::INFINITY)?.with_decoration(decoration))
+        let lower_open = self.lower <= 0.0;
+        let upper_open = self.upper.is_infinite() && self.upper_open;
+        Ok(Self::new_with_bounds(lower, upper, lower_open, upper_open)?
+            .with_decoration(decoration))
     }
 
     /// Conservative enclosure valid for every real interval, including unbounded inputs.
@@ -772,12 +787,27 @@ impl Interval32 {
         if self.is_empty() || self.upper <= 0.0 {
             return Ok(Self::empty());
         }
-        let decoration = if self.lower <= 0.0 {
+        let lower = if self.lower <= 0.0 {
+            f32::NEG_INFINITY
+        } else {
+            next_down_f32(self.lower.ln())
+        };
+        let upper = if self.upper.is_infinite() {
+            f32::INFINITY
+        } else {
+            next_up_f32(self.upper.ln())
+        };
+        let decoration = if self.lower < 0.0 || (self.lower == 0.0 && !self.lower_open) {
             self.decoration.combine(Decoration::Trv)
+        } else if self.lower == 0.0 || self.upper.is_infinite() {
+            self.decoration.combine(Decoration::Dac)
         } else {
             self.decoration
         };
-        Ok(Self::new(f32::NEG_INFINITY, f32::INFINITY)?.with_decoration(decoration))
+        let lower_open = self.lower <= 0.0;
+        let upper_open = self.upper.is_infinite() && self.upper_open;
+        Ok(Self::new_with_bounds(lower, upper, lower_open, upper_open)?
+            .with_decoration(decoration))
     }
 
     pub fn checked_sin(self) -> Result<Self, NumericRuntimeError> {
