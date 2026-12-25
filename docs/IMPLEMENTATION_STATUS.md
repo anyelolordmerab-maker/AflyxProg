@@ -748,7 +748,7 @@ En la rama se añadieron correcciones de runtime que siguen pendientes de valida
 
 ## Auditoría S1 — ampliación runtime posterior al último run
 
-HEAD de trabajo: 792f93263f8a5b84bec275bbf48b9e3577cae1fc. No existe un run de CI para este SHA; todos los commits incrementales usan [skip ci] para reservar una única validación final.
+Código auditado hasta el SHA 3baed21399bb145c73ed8a8126a57e900d9ecdfc; las actualizaciones documentales posteriores no cambian ese estado. No existe un run de CI para este SHA; todos los commits incrementales usan [skip ci] para reservar una única validación final.
 
 Cambios de implementación y pruebas añadidos desde la última auditoría:
 - Matriz de coherencia clasificador↔runtime para conversiones entre los 25 dominios numéricos; corrección de conversiones explícitas de enteros, racionales y decimales a complejos.
@@ -767,3 +767,12 @@ Límites que impiden cerrar S1: no existe aún sintaxis fuente para seleccionar 
 - dot_requantize conserva exactamente el producto de escalas y el acumulador i64 antes de la cuantización de salida.
 - abs/negate cuantizados usan la representación racional exacta. Se añadió una regresión donde una contribución de escala muy pequeña debe mover un empate de 2.5 a 3; la implementación f64 anterior perdía ese término.
 - No validado en CI ni localmente; requiere pruebas de regresión y Clippy sobre el SHA indicado.
+
+
+### Auditoría cuantizada y presentación numérica
+
+- `NumericValue::quantize_to` ya no convierte a F64 antes de cuantizar: consume `exact_real_rational`, conserva el valor exacto de enteros, racionales y decimales, y devuelve el indicador de saturación.
+- `Quantized::quantize`, aritmética, requantización, abs/negate y dot requantize trabajan con racionales exactos; las escalas f32 se reconstruyen desde sus bits IEEE.
+- El intérprete incluye una prueba fuente→MIR de suma cuantizada; la regresión directa verifica que un término pequeño no se pierda antes de redondear.
+- La conversión numérica a cadena ya cubre complejos, intervalos y cuantizados, además de dominios escalares.
+- Estado: código y pruebas añadidos, aún no compilados ni ejecutados en el SHA indicado. El gate de CI permanece pendiente.
