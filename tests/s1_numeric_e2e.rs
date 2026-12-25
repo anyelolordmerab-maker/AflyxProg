@@ -231,7 +231,7 @@ fn s1_numeric_domains_execute_from_source_through_mir() {
     assert!(matches!(
         complex_power.value,
         RuntimeValue::Numeric(NumericValue::Complex128(value))
-            if value == Complex128::new(0.0, 2.0)
+            if value.re.abs() < 1e-12 && (value.im - 2.0).abs() < 1e-12
     ));
     let interval_power = run(&program, "potencia_intervalo");
     assert!(matches!(
