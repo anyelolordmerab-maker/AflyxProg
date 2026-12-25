@@ -3048,10 +3048,7 @@ fn verify_symbol_type(
             span,
         }),
         None => diagnostics.push(Diagnostic {
-            message: format!(
-                "SemanticModel no contiene el tipo del símbolo {:?}",
-                symbol
-            ),
+            message: format!("SemanticModel no contiene el tipo del símbolo {:?}", symbol),
             span,
         }),
     }
