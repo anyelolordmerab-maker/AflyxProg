@@ -386,7 +386,9 @@ mod tests {
         assert!((bernoulli.variance() - 0.1875).abs() < 1e-12);
         assert!(Bernoulli::new(1.1).is_err());
         let normal = NormalDistribution::new(0.0, 1.0).unwrap();
-        assert!((normal.pdf(0.0).unwrap() - 1.0 / (2.0 * std::f64::consts::PI).sqrt()).abs() < 1e-12);
+        assert!(
+            (normal.pdf(0.0).unwrap() - 1.0 / (2.0 * std::f64::consts::PI).sqrt()).abs() < 1e-12
+        );
         assert!((normal.cdf(0.0).unwrap() - 0.5).abs() < 1e-7);
         assert!((normal.cdf(1.0).unwrap() - 0.841_344_7).abs() < 2e-7);
     }
