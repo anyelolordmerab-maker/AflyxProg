@@ -231,6 +231,11 @@ impl Interval64 {
         if self.is_empty() || rhs.is_empty() {
             return Ok(Self::empty());
         }
+        if (self.lower == 0.0 && self.upper == 0.0)
+            || (rhs.lower == 0.0 && rhs.upper == 0.0)
+        {
+            return Ok(Self::point(0.0)?.with_decoration(self.decoration.combine(rhs.decoration)));
+        }
         let products = [
             self.lower * rhs.lower,
             self.lower * rhs.upper,
