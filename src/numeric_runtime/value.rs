@@ -98,7 +98,39 @@ impl NumericValue {
             return Err(NumericRuntimeError::NonFinite);
         }
 
-        let result = match (self, rhs) {
+        let result = if contract.accumulation_type != contract.value_type
+            && !contract.value_type.is_fixed_integer()
+            && contract.value_type != NumericType::BigInt
+        {
+            let left_accumulated = self.convert_to(
+                contract.accumulation_type,
+                contract.rounding,
+                contract.overflow,
+            )?;
+            let right_accumulated = rhs.convert_to(
+                contract.accumulation_type,
+                contract.rounding,
+                contract.overflow,
+            )?;
+            let mut accumulated_contract =
+                NumericContract::checked(contract.accumulation_type);
+            accumulated_contract.overflow = contract.overflow;
+            accumulated_contract.rounding = contract.rounding;
+            accumulated_contract.division = contract.division;
+            accumulated_contract.require_finite = contract.require_finite;
+            accumulated_contract.trap_fp_exceptions = contract.trap_fp_exceptions;
+            let accumulated_result = left_accumulated.binary(
+                &right_accumulated,
+                operator,
+                accumulated_contract,
+            )?;
+            accumulated_result.convert_to(
+                contract.result_type,
+                contract.rounding,
+                contract.overflow,
+            )?
+        } else {
+            match (self, rhs) {
             (Self::Integer { value: left, .. }, Self::Integer { value: right, .. }) => {
                 if contract.accumulation_type == NumericType::BigInt
                     || contract.accumulation_type.is_fixed_integer()
