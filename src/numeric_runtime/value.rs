@@ -269,6 +269,18 @@ impl NumericValue {
                     NumericOperator::Subtract => left.checked_sub(right),
                     NumericOperator::Multiply => left.checked_mul(right),
                     NumericOperator::Divide => left.checked_div(right)?,
+                    NumericOperator::FloorDivide => {
+                        Rational::integer(left.checked_div(right)?.floor())
+                    }
+                    NumericOperator::Remainder => {
+                        let quotient = left.checked_div(right)?.trunc();
+                        left.checked_sub(&right.checked_mul(&Rational::integer(quotient)))
+                    }
+                    NumericOperator::EuclideanRemainder => {
+                        let divisor = right.abs();
+                        let quotient = left.checked_div(&divisor)?.floor();
+                        left.checked_sub(&divisor.checked_mul(&Rational::integer(quotient)))
+                    }
                     NumericOperator::Power => {
                         if !right.is_integer() {
                             return Err(NumericRuntimeError::InvalidPrecision);
