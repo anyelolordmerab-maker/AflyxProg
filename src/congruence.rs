@@ -971,7 +971,7 @@ mod tests {
             .into_iter()
             .find(|cfg| cfg.name == "doble")
             .expect("function CFG must exist");
-        let analysis = analyze_program(&program, &resolution)
+        let analysis = crate::congruence::analyze_program(&program, &resolution)
             .into_iter()
             .find(|analysis| analysis.name == "doble")
             .expect("congruence analysis must exist");
