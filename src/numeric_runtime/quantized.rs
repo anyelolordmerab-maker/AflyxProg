@@ -148,22 +148,60 @@ fn round_value(value: f64, mode: RoundingMode) -> Result<f64, NumericRuntimeErro
     })
 }
 
-/// Checked reference dot product. Products accumulate in i64 before requantization.
+/// Quantized dot product accumulator and its real-domain scale.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct QuantizedDotResult {
+    pub accumulator: i64,
+    /// None for the empty dot product, whose exact result is zero.
+    pub scale: Option<f64>,
+}
+
+/// Validates per-tensor quantization metadata before a vector kernel runs.
+fn validate_quantized_vector(values: &[Quantized]) -> Result<(), NumericRuntimeError> {
+    let Some(first) = values.first() else {
+        return Ok(());
+    };
+    Quantized::new(first.dtype, first.raw, first.scale, first.zero_point)?;
+    if values.iter().any(|value| {
+        value.dtype != first.dtype
+            || value.scale.to_bits() != first.scale.to_bits()
+            || value.zero_point != first.zero_point
+            || Quantized::new(value.dtype, value.raw, value.scale, value.zero_point).is_err()
+    }) {
+        return Err(NumericRuntimeError::InvalidQuantization);
+    }
+    Ok(())
+}
+
+/// Checked per-tensor dot product with i64 accumulation and explicit output scale.
+pub fn dot_accumulate(
+    left: &[Quantized],
+    right: &[Quantized],
+) -> Result<QuantizedDotResult, NumericRuntimeError> {
+    if left.len() != right.len() {
+        return Err(NumericRuntimeError::InvalidQuantization);
+    }
+    validate_quantized_vector(left)?;
+    validate_quantized_vector(right)?;
+    let accumulator = left.iter().zip(right).try_fold(0_i64, |sum, (a, b)| {
+        let av = i64::from(a.raw - a.zero_point);
+        let bv = i64::from(b.raw - b.zero_point);
+        sum.checked_add(av.checked_mul(bv).ok_or(NumericRuntimeError::Overflow)?)
+            .ok_or(NumericRuntimeError::Overflow)
+    })?;
+    let scale = left
+        .first()
+        .zip(right.first())
+        .map(|(a, b)| f64::from(a.scale) * f64::from(b.scale));
+    Ok(QuantizedDotResult { accumulator, scale })
+}
+
+/// Compatibility helper for callers that only need the raw accumulator.
 pub fn dot_accumulate_i64(
     left: &[Quantized],
     right: &[Quantized],
 ) -> Result<i64, NumericRuntimeError> {
-    if left.len() != right.len() {
-        return Err(NumericRuntimeError::InvalidQuantization);
-    }
-    left.iter()
-        .zip(right)
-        .try_fold(0_i64, |sum, (a, b)| {
-            let av = i64::from(a.raw - a.zero_point);
-            let bv = i64::from(b.raw - b.zero_point);
-            sum.checked_add(av.checked_mul(bv).ok_or(NumericRuntimeError::Overflow)?)
-                .ok_or(NumericRuntimeError::Overflow)
-        })
+    Ok(dot_accumulate(left, right)?.accumulator)
 }
 
 #[cfg(test)]
@@ -214,5 +252,13 @@ mod tests {
         let a = Quantized::new(QuantizedDType::QInt8, 3, 0.1, 0).unwrap();
         let b = Quantized::new(QuantizedDType::QInt8, 4, 0.1, 0).unwrap();
         assert_eq!(dot_accumulate_i64(&[a], &[b]), Ok(12));
+        let result = dot_accumulate(&[a], &[b]).unwrap();
+        assert_eq!(result.accumulator, 12);
+        assert_eq!(result.scale, Some(0.01));
+        let inconsistent = Quantized::new(QuantizedDType::QInt8, 4, 0.2, 0).unwrap();
+        assert_eq!(
+            dot_accumulate(&[a, inconsistent], &[b, b]),
+            Err(NumericRuntimeError::InvalidQuantization)
+        );
     }
 }
