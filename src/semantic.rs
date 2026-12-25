@@ -1093,7 +1093,14 @@ pub(crate) fn constant_boolean(expr: &Expr) -> Option<bool> {
 }
 
 fn parse_u128_literal(value: &str) -> Option<u128> {
-    if value.starts_with('_') || value.ends_with('_') || value.contains("__") {
+    if value.starts_with('_') || value.ends_with('_') || value.contains("__")
+        || (value.len() > 2 && value.starts_with("0x") && value.as_bytes()[2] == b'_')
+        || (value.len() > 2 && value.starts_with("0X") && value.as_bytes()[2] == b'_')
+        || (value.len() > 2 && value.starts_with("0b") && value.as_bytes()[2] == b'_')
+        || (value.len() > 2 && value.starts_with("0B") && value.as_bytes()[2] == b'_')
+        || (value.len() > 2 && value.starts_with("0o") && value.as_bytes()[2] == b'_')
+        || (value.len() > 2 && value.starts_with("0O") && value.as_bytes()[2] == b'_')
+    {
         return None;
     }
     let normalized = value.replace('_', "");
