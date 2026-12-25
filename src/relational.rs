@@ -92,6 +92,60 @@ impl DifferenceBounds {
         }
     }
 
+    /// Returns the strongest known upper bound for x - y.
+    pub fn difference_bound(&self, x: Option<SymbolId>, y: Option<SymbolId>) -> Option<i128> {
+        self.bound_for(x, y)
+    }
+
+    /// Returns the strongest known interval bounds for a variable.
+    pub fn interval_bounds(&self, variable: SymbolId) -> (Option<i128>, Option<i128>) {
+        let upper = self.bound_for(Some(variable), None);
+        let lower = self
+            .bound_for(None, Some(variable))
+            .and_then(i128::checked_neg);
+        (lower, upper)
+    }
+
+    /// Adds finite interval bounds using the distinguished zero node.
+    pub fn constrain_interval(
+        &mut self,
+        variable: SymbolId,
+        lower: Option<i128>,
+        upper: Option<i128>,
+    ) {
+        if let Some(upper) = upper {
+            self.constrain_difference(Some(variable), None, upper);
+        }
+        if let Some(lower) = lower.and_then(i128::checked_neg) {
+            self.constrain_difference(None, Some(variable), lower);
+        }
+    }
+
+    /// Widening retains only old constraints still entailed by the next state.
+    /// Constraints can only be removed, so ascending loop iterations converge.
+    pub fn widen(&self, next: &Self) -> Self {
+        if self.bottom {
+            return next.clone();
+        }
+        if next.bottom {
+            return self.clone();
+        }
+        let variables = self.union_variables(next);
+        let mut result = Self::with_variables(variables);
+        for i in 0..result.bounds.len() {
+            for j in 0..result.bounds.len() {
+                let x = result.node(i);
+                let y = result.node(j);
+                result.bounds[i][j] = match (self.bound_for(x, y), next.bound_for(x, y)) {
+                    (Some(old), Some(new)) if new <= old => Some(old),
+                    _ => None,
+                };
+            }
+        }
+        result.close();
+        result
+    }
+
     /// Returns true only when the current state entails x - y <= bound.
     pub fn entails_difference(
         &self,
@@ -240,6 +294,28 @@ mod tests {
     const X: SymbolId = SymbolId(1);
     const Y: SymbolId = SymbolId(2);
     const Z: SymbolId = SymbolId(3);
+
+    #[test]
+    fn interval_bounds_round_trip_through_zero_node() {
+        let mut dbm = DifferenceBounds::new();
+        dbm.constrain_interval(X, Some(-4), Some(9));
+        assert_eq!(dbm.interval_bounds(X), (Some(-4), Some(9)));
+    }
+
+    #[test]
+    fn widening_drops_expanding_bounds_and_keeps_stable_relations() {
+        let mut old = DifferenceBounds::new();
+        old.constrain_difference(Some(X), Some(Y), 4);
+        old.constrain_difference(Some(Y), None, 10);
+
+        let mut next = DifferenceBounds::new();
+        next.constrain_difference(Some(X), Some(Y), 5);
+        next.constrain_difference(Some(Y), None, 10);
+
+        let widened = old.widen(&next);
+        assert!(!widened.entails_difference(Some(X), Some(Y), 4));
+        assert!(widened.entails_difference(Some(Y), None, 10));
+    }
 
     #[test]
     fn derives_transitive_relations() {
