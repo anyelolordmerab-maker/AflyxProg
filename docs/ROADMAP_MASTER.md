@@ -228,24 +228,24 @@ S1 incluye todo el camino numérico de Aflyx: literal fuente → tipo → contra
 
 | Subbloque | Alcance que debe quedar completo | Estado actual |
 |---|---|---|
-| S1.01 Catálogo numérico | Una única fuente de verdad de tipos, rangos, promociones, operadores y conversiones consumida por frontend, HIR, MIR, runtime y backend. | PARCIAL |
-| S1.02 Enteros fijos | I8/16/32/64/128 y U8/16/32/64/128; límites, signedness, checked/wrapping/saturating/trap, división, shifts, bitwise, conversiones. | EXPERIMENTAL |
-| S1.03 BigInt | Precisión arbitraria, parseo radix, operaciones, límites de recursos, conversiones y errores. | EXPERIMENTAL |
-| S1.04 Racionales | Numerador/denominador arbitrarios normalizados, operaciones exactas, potencias, comparación, redondeos y conversión. Unificar con el módulo racional legado. | PARCIAL |
-| S1.05 Decimal32/64 | Formatos acotados, precisión/exponente, rounding modes, contexto, flags, traps, parseo y conformidad. | EXPERIMENTAL |
-| S1.06 IEEE F16/BF16/F32/F64 | Representación exacta, NaN/Inf, signed zero, subnormales, operaciones, conversión, redondeo y flags. | EXPERIMENTAL |
-| S1.07 Complejos C64/C128 | Operaciones, funciones elementales, ramas, singularidades, conversiones y casos no finitos. | EXPERIMENTAL |
-| S1.08 Intervalos | Extremos abiertos/cerrados, vacío, infinito, decoraciones, outward rounding y contención demostrada. | EXPERIMENTAL |
-| S1.09 Cuantizados | QInt4/QInt8/QUInt8, escala, zero-point, saturación, acumulación, requantización y dot product. | EXPERIMENTAL |
-| S1.10 Promociones/conversiones | Matriz tipo×tipo completa; exacta/checked/rounded/lossy; NaN/Inf, overflow, subnormales y rechazos explícitos. | PARCIAL |
-| S1.11 Contratos | Sintaxis fuente para overflow, división, redondeo, precisión, finitud, rangos, traps y cotas de error; todas las políticas deben afectar realmente al runtime. | PARCIAL |
-| S1.12 Operadores | Matriz tipo×operador integrada idénticamente en semantic, HIR, MIR, intérprete y backend. | PARCIAL |
-| S1.13 Runtime MIR | Ejecutar funciones, llamadas, CFG/SSA, operaciones y contratos con límites de pasos, profundidad y memoria/bit budget. | EXPERIMENTAL |
-| S1.14 Runtime ABI | Helpers y representación estable para cada dominio que no pueda bajar directamente a instrucciones de CPU. | NO INICIADO |
+| S1.01 Catálogo numérico | Una única fuente de verdad de tipos, rangos, promociones, operadores y conversiones consumida por frontend, HIR, MIR y runtime; el backend la consumirá en B09. | IMPLEMENTADO; VALIDACIÓN FINAL PENDIENTE |
+| S1.02 Enteros fijos | I8/16/32/64/128 y U8/16/32/64/128; límites, signedness, checked/wrapping/saturating/trap, división, shifts, bitwise, conversiones. | IMPLEMENTADO; VALIDACIÓN FINAL PENDIENTE |
+| S1.03 BigInt | Precisión arbitraria, parseo radix, operaciones, límites de recursos, conversiones y errores. | IMPLEMENTADO; VALIDACIÓN FINAL PENDIENTE |
+| S1.04 Racionales | Numerador/denominador arbitrarios normalizados, operaciones exactas, potencias, comparación, redondeos y conversión. El HEAD contiene una sola definición pública Rational en src/numeric_runtime.rs; no hay módulo racional paralelo. | IMPLEMENTADO; VALIDACIÓN FINAL PENDIENTE |
+| S1.05 Decimal32/64 | Formatos acotados, precisión/exponente, rounding modes, contexto, flags, traps, parseo y conformidad. | IMPLEMENTADO; VALIDACIÓN FINAL PENDIENTE |
+| S1.06 IEEE F16/BF16/F32/F64 | Representación exacta, NaN/Inf, signed zero, subnormales, operaciones, conversión, redondeo y flags. | IMPLEMENTADO; VALIDACIÓN FINAL PENDIENTE |
+| S1.07 Complejos C64/C128 | Operaciones, funciones elementales, ramas, singularidades, conversiones y casos no finitos; acumulación ampliada en funciones trascendentes. | IMPLEMENTADO; VALIDACIÓN FINAL PENDIENTE |
+| S1.08 Intervalos | Extremos abiertos/cerrados, vacío, infinito, decoraciones, outward rounding, constructores fuente y contención comprobada con racionales exactos. ln usa una cota deliberadamente amplia porque libm no garantiza redondeo correcto. | IMPLEMENTADO; VALIDACIÓN FINAL PENDIENTE |
+| S1.09 Cuantizados | QInt4/QInt8/QUInt8, escala, zero-point, saturación, acumulación i64, requantización exacta y dot product. | IMPLEMENTADO; VALIDACIÓN FINAL PENDIENTE |
+| S1.10 Promociones/conversiones | Matriz tipo×tipo completa; exacta/checked/rounded/lossy; NaN/Inf, overflow, subnormales y rechazos explícitos. | IMPLEMENTADO; VALIDACIÓN FINAL PENDIENTE |
+| S1.11 Contratos | Sintaxis fuente para overflow, división, redondeo, precisión, finitud, rangos, traps y cotas de error; las políticas no aplicables y los result_type incompatibles fallan explícitamente. | IMPLEMENTADO; VALIDACIÓN FINAL PENDIENTE |
+| S1.12 Operadores | Matriz tipo×operador integrada de forma coherente en semantic, HIR, MIR e intérprete; backend se integra en B09. | IMPLEMENTADO; VALIDACIÓN FINAL PENDIENTE |
+| S1.13 Runtime MIR | Ejecutar funciones, llamadas, CFG/SSA, operaciones y contratos con límites de pasos, profundidad y presupuesto de bits. | IMPLEMENTADO; VALIDACIÓN FINAL PENDIENTE |
+| S1.14 Runtime ABI | ABI versionada para helpers usados por AOT. No es requisito del intérprete MIR de S1; se define junto al backend y codegen en B09. | DIFERIDO A B09; FUERA DEL GATE S1 |
 | S1.15 Codegen AOT | Fuera de S1; pertenece a B09. MIR verificada→LIR→objeto→linker→ejecutable. | NO IMPLEMENTADO (B09) |
 | S1.16 Backend propio | Fuera de S1; pertenece a B09. Modelo de instrucciones, selección, registros, stack/frame, ABI, relocations y emisión ELF por Aflyx. | NO INICIADO (B09) |
 | S1.17 Diferencial | Fuera de S1; pertenece a B09/B13. Comparación intérprete MIR↔ejecutable nativo. | NO INICIADO |
-| S1.18 Validación | Unit/property/fuzz, pipeline fuente→MIR, CI Linux y cross-check Android del compilador/intérprete. La ejecución nativa de programas pertenece a B09/B21. | BLOQUEADO |
+| S1.18 Validación | Unit/property/fuzz, pipeline fuente→MIR, CI Linux y cross-check Android del compilador/intérprete. La ejecución nativa de programas pertenece a B09/B21. | IMPLEMENTADO; VALIDACIÓN FINAL PENDIENTE |
 
 ### 3.2 Definición exacta de terminado S1
 
@@ -261,7 +261,8 @@ S1 solo se declara CERRADA cuando se cumplen todos estos gates:
 8. Cuantizados pasan pruebas de escalas, zero-points, overflow, acumulación, saturación y requantización contra referencia independiente.
 9. Checker y contratos conservan soundness; UNKNOWN no elimina checks.
 10. El pipeline fuente→AST→símbolos/semántica→HIR→MIR→intérprete ejecuta todo el corpus numérico con valores, errores y flags esperados.
-12. No existe política de NumericContract aceptada pero ignorada; las no aplicables fallan explícitamente.
+11. La matriz tipo×operador se aplica de forma coherente en semantic, HIR, MIR e intérprete; cada combinación admitida y rechazada tiene pruebas.
+12. El verificador MIR rechaza operaciones mal tipadas, contratos ausentes/incompatibles y valores fuera de las invariantes antes de ejecutar.
 13. Unit, integración, compile-fail, property y fuzz pertinentes pasan; las pruebas diferenciales numéricas usan referencias independientes.
 14. El intérprete respeta límites de pasos, profundidad, bits y memoria, y propaga errores/flags sin pérdida.
 15. Formato, Clippy estricto, tests completos, release build, CLI smoke, diff check y CI pasan sobre el SHA final.
@@ -278,7 +279,7 @@ S1 solo se declara CERRADA cuando se cumplen todos estos gates:
 - S1-G: construir corpus dorado de cada dominio, operador, conversión y política; agregar vectores de referencia independiente.
 - S1-H: ejecutar property/fuzz y differential tests entre implementaciones de referencia cuando existan; documentar límites conservadores.
 - S1-I: verificar compatibilidad del subsistema numérico con Linux y Android ARM64/Bionic a nivel de compilación del compilador/intérprete; no afirmar ejecución nativa de programas Aflyx.
-- S1-J: revisar diff, documentación, regresiones históricas #830 y fallos #838; lanzar una única validación integral sobre el SHA candidato.
+- S1-J: revisar diff, documentación y regresiones históricas #830/#838/#864/#865; lanzar una única validación integral sobre el SHA candidato.
 - S1-K: registrar SHA, toolchain, targets, conteos y resultados. Cualquier gate S1 abierto mantiene S1 abierta.
 - S1-L: después de cerrar S1, iniciar B09 AOT como bloque independiente y obligatorio para el MVP compilado; no mezclar codegen con el cierre numérico.
 
@@ -288,39 +289,38 @@ El backend final de Aflyx es propio y escrito en Rust. Cranelift puede usarse te
 
 ### 3.4 Auditoría técnica por dominio numérico
 
-- **Enteros fijos:** representación BigInt interna y límites por tipo; políticas checked/trap, saturating y wrapping presentes en runtime. Falta demostrar la matriz completa tipo×operador×target y los límites en AOT.
-- **BigInt:** aritmética arbitraria y presupuesto de bits/preflight para limitar consumo; falta validar cancelación, asignación, límites configurables y errores en todos los caminos.
-- **Racionales:** operaciones exactas y reducción; persiste una posible divergencia entre el tipo Rational de compatibilidad y el tipo racional numérico de runtime. Debe existir una sola semántica pública.
-- **Decimal32/64:** contexto de precisión, redondeo, flags y traps; cambios posteriores a run #830 corrigen parte de los casos de formato y redondeo, sin validación posterior.
-- **IEEE binary16/32/64 y BF16:** runtime y conversiones implementados parcialmente; directed rounding y excepciones deben comprobarse con vectores IEEE independientes.
-- **Complejos:** C64/C128 y operaciones principales; redondeo dirigido y funciones trascendentes requieren cierre.
-- **Intervalos:** operaciones outward-rounded y tratamiento de cero×infinito/unbounded; cambios posteriores al run #830 modificaron el resultado/decoration, todavía sin CI.
-- **Cuantizados:** dtype, scale, zero-point, rounding y saturación; hay builder de salida y acumulación exacta en código reciente, pero no se ha validado end-to-end.
-- **Conversiones:** clasificador de compatibilidad y conversiones explícitas entre dominios; falta validar todos los pares y prohibir coerciones silenciosas en frontend/runtime.
-- **NumericContract:** overflow, rounding, division, finite, precision/tolerance, range, accumulation y traps existen como API/modelo; falta sintaxis fuente completa, lowering, propagación y enforcement en todas las rutas.
-- **Intérprete MIR:** ejecuta funciones, llamadas y CFG en un subconjunto; falta validar presupuesto de pasos/recursión/BigInt, errores y equivalencia frente al backend nativo.
-- **Codegen:** no hay AOT funcional ni backend propio. La ruta MIR→LIR→ELF y runtime ABI todavía no existe.
+Estado del candidato work/s1-finalize (la validación final sigue pendiente):
 
-### 3.5 Bloqueos de tests conocidos
+- **Enteros fijos:** I8–I128/U8–U128, rangos, overflow checked/wrapping/saturating, división, shifts y bitwise; pruebas de límites y comparación diferencial contra BigInt.
+- **BigInt:** aritmética arbitraria, literales radix, preflight y presupuesto de bits para limitar crecimiento y consumo.
+- **Racionales:** una única definición pública Rational en src/numeric_runtime.rs; operaciones exactas y normalizadas. La auditoría del árbol no encontró un segundo módulo/representación racional.
+- **Decimal32/64:** contextos diferenciados (Decimal64 precisión 16), redondeo, flags, traps y pruebas de potencias, floor/remainder y conversiones.
+- **IEEE binary16/32/64 y BF16:** formatos, conversión, directed rounding, NaN/Inf, signed zero, subnormales y flags; corpus dorado y pruebas de empates.
+- **Complejos:** C64/C128, operaciones y funciones elementales; el lowering de trascendentes respeta acumulacion más amplia y tiene una prueba que distingue C64 de C128.
+- **Intervalos:** Interval32/64 con extremos abiertos/cerrados, vacío, infinito y decoraciones; constructores fuente de dos o cuatro argumentos; aritmética outward con pruebas contra racionales exactos. ln conserva soundness con una cota amplia (-∞,+∞) porque libm no promete redondeo correcto; no se presenta como cota precisa.
+- **Cuantizados:** QInt4/QInt8/QUInt8, scale/zero-point por tensor, validación de metadatos, acumulación i64, dot product y requantización racional exacta con saturación explícita.
+- **Conversiones:** clasificador central de conversiones y pruebas de concordancia entre clasificación y runtime; las conversiones no admitidas fallan explícitamente.
+- **NumericContract:** overflow, rounding, division, acumulación, rango entero, cotas de error, escala/zero-point de salida, finitud y traps. No se aceptan fallbacks silenciosos; result_type incompatible y cotas no demostrables producen error explícito.
+- **Operadores:** matriz tipo×operador probada contra la implementación runtime; operaciones no admitidas se rechazan.
+- **Intérprete MIR:** funciones, llamadas, CFG/SSA, errores y contratos con límites de pasos, profundidad y presupuesto numérico; no equivale a AOT.
+- **Runtime ABI:** no existe todavía una ABI estable para helpers nativos. Se difiere a B09, junto con codegen AOT; no bloquea el gate del intérprete MIR de S1.
+- **Codegen:** no hay AOT funcional ni backend propio. MIR→LIR→ELF y ejecución nativa se cierran en B09/B13/B21.
 
-Run #830 ejecutó la suite: 288 tests de biblioteca pasaron y 11 fallaron; contratos: 6 pasaron y 2 fallaron; semántica: 132 pasaron y 1 falló. Los fallos incluyeron parsing de funciones con múltiples parámetros y literales radix, overflow diagnostic, Decimal, intervalos, acumulación, cuantización y rangos de contratos. Parte del runtime cambió después del run, pero no hay evidencia CI nueva que demuestre que esos fallos quedaron resueltos.
+### 3.5 Evidencia CI y estado del candidato
 
-Inventario exacto de las 11 pruebas unitarias fallidas en #830:
-- `mir::execute::tests::enforces_integer_overflow_and_division_contracts_at_runtime`: el mensaje de error no contenía el diagnóstico esperado de overflow.
-- `mir::execute::tests::executes_bigint_radix_literals_without_losing_their_base`: el parser rechazó el identificador de una función posterior; la regresión se relacionó con el escaneo de prefijos radix.
-- `mir::execute::tests::executes_branch_ssa_and_loop_backedges`: ejecución MIR de ramas/retroaristas.
-- `mir::execute::tests::executes_source_to_mir_with_preconditions_postconditions_and_calls`: ejecución fuente→MIR de contratos y llamadas.
-- `mir::execute::tests::quantized_values_convert_with_explicit_scale_zero_point_and_saturation`: conversión cuantizada y saturación.
-- `numeric_runtime::decimal::tests::decimal_floor_and_remainder_follow_distinct_signed_rules`: reglas de signo para floor y remainder.
-- `numeric_runtime::decimal::tests::decimal_integer_powers_round_once_in_the_selected_context`: redondeo de potencias decimales.
-- `numeric_runtime::interval::tests::interval_multiplication_handles_zero_and_unbounded_endpoints`: multiplicación con cero y extremos no acotados.
-- `numeric_runtime::value::tests::integer_range_contract_is_enforced_for_runtime_operands`: enforcement de rango en operandos dinámicos.
-- `numeric_runtime::value::tests::numeric_accumulation_contract_selects_real_execution_precision`: precisión efectiva de acumulación.
-- `numeric_runtime::value::tests::quantized_saturation_is_an_explicit_contract_policy`: política explícita de saturación.
+- **Último CI completo verde:** run #868, SHA d8bad26d8f9980137c8d3bb0759f874f0ba78f1f, resultado success. Ejecutó Linux y Android ARM64/Bionic.
+- Los runs #864–#867 fallaron durante la corrección incremental. En #864 hubo seis diferencias de rustfmt, dos métodos sin uso en decimal.rs y cinco pruebas fallidas; #865 dejó dos expectativas de tests incorrectas y una diferencia de formato. #866/#867 también fallaron. El #868 verde valida el SHA posterior d8bad26, no los commits que vinieron después.
+- El run #838 es histórico: Android pasó y Linux falló formato, Clippy, nueve tests unitarios y regresiones de integración. Sus fallos no se deben confundir con el estado del candidato actual.
+- El candidato actual está en work/s1-finalize, descendiente de d8bad26. No tiene CI asociado y sigue sin validación; el último verde no cubre sus cambios.
+- El workflow actual no usa [skip ci]. Rustfmt, Clippy --keep-going, compilación de todos los test targets --keep-going, tests --no-fail-fast, release, CLI smoke, diff check y cross-check Android corren como gates independientes siempre que el toolchain esté disponible. concurrency.queue=max evita cancelar ejecuciones previas y las ordena por PR.
+- La siguiente ejecución se hará una sola vez cuando el diff y los tests estén auditados, actualizando la rama de PR #11 al SHA candidato. No se iniciará otra ejecución mientras esa siga activa.
 
-Las dos pruebas de contratos fallidas eran `relational_contracts_prove_difference_constraints_and_safe_returns` y `relational_contracts_prove_increment_against_another_parameter`; ambas reportaron `Nombre de parámetro inválido` al parsear el segundo parámetro. La fuente del run usaba `y`, que es el operador lógico reservado en Aflyx. El fixture actual usa `z`, y se añadieron pruebas/diagnósticos del lexer, pero el resultado necesita revalidación en el HEAD actual. La prueba semántica fallida era `rejects_implicit_float_integer_and_quantized_arithmetic`: esperaba dos diagnósticos y obtuvo uno.
+#### Regresiones históricas que permanecen en el corpus
 
-El run #834 no ejecutó la suite completa: se detuvo al compilar tests S1. En particular, los errores de parsing multi-parámetro de run #830 procedían de src/program.rs y src/lexer.rs, que no habían cambiado desde ese run. El fix radix de lexer ya está integrado en e6db8ce, pero no está validado. Se añadió una prueba de tokenización para el identificador z después de una coma y se amplió temporalmente el diagnóstico del parser para revelar el TokenKind real si la firma sigue fallando. No declarar resuelto el parser multi-parámetro hasta inspeccionar ese resultado.
+- **#830:** 11 fallos unitarios, 2 fallos de contratos y 1 fallo semántico. Incluyeron overflow/rango, literales radix, ramas/loops MIR, Decimal, intervalos, cuantización y precisión de acumulación. Se conservan como regresiones históricas, no como afirmación de fallos actuales.
+- Los dos fallos de contratos de #830 usaban y, reservado como operador lógico; los fixtures actuales usan z. La prueba semántica esperaba dos diagnósticos y obtuvo uno; el estado posterior queda cubierto por el CI verde #868.
+- **#864:** Decimal64 heredaba precisión 7 en vez de 16; el test de rangos negativos y el test diferencial U8 estaban mal planteados. No se cambió el runtime para satisfacer expectativas incorrectas.
+- **#865:** -5 - (-2) debía dar -3 en el fixture original, pero tras el cambio de operandos a -5 - 2 la expectativa correcta era -7; el test U8 debía comprobar overflow contra BigInt.
 
 ## 4. Bloques de lenguaje necesarios para que Aflyx sea un lenguaje funcional
 

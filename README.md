@@ -12,14 +12,14 @@ Aflyx sigue en desarrollo y **todavía no es un lenguaje generalista funcional d
 - HIR: implementada en su base tipada; módulos y semántica avanzada incompletos.
 - MIR/SSA y verificador: experimentales; falta cerrar invariantes y validación del HEAD actual.
 - Checker: análisis de intervalos, DBM, congruencias, SAT proposicional y VCs parciales; no es SMT aritmético completo ni prueba formal end-to-end.
-- S1 numérica: runtime amplio para enteros, BigInt, racionales, Decimal, IEEE, complejos, intervalos y cuantizados; sigue experimental/bloqueada hasta validar la suite, cerrar políticas fuente y equivalencia de ejecución.
+- S1 numérica: el candidato integra enteros, BigInt, racionales, Decimal, IEEE, complejos, intervalos, cuantizados, contratos fuente, matriz de operadores y runtime MIR acotado; sigue ABIERTA hasta validar el SHA final en CI.
 - Intérprete MIR: experimental. No equivale a compilación nativa.
 - Backend AOT y generación de objetos ELF: no implementados de forma funcional.
 - Backend de máquina propio: objetivo obligatorio de Aflyx, todavía no implementado.
 - Runtime general, ownership/borrowing/lifetimes, biblioteca estándar, módulos/paquetes, optimizador, concurrencia, UI-IR, IDE y auto-hospedaje: pendientes o especificados parcialmente.
 - Android ARM64/Bionic: el cross-check de CI demuestra compilación cruzada, no ejecución nativa en Termux.
 
-El último CI completo observado es el run #838 y falló en el SHA 8c1d80ce1bf1682e9c073dd80f0c45a5a4958f4c. Las correcciones posteriores hasta el código SHA 3281137979628a115e080f6b93a3b7511cb5ae3e y la actualización documental actual están sin CI; no se presentan como validadas. S1 sigue bloqueada. El estado por subbloque, los fallos, el SHA y los gates están en el roadmap maestro.
+El último CI completo verde es el run #868 sobre el SHA d8bad26d8f9980137c8d3bb0759f874f0ba78f1f. El candidato actual de work/s1-finalize desciende de ese SHA, pero no tiene CI asociado; ese verde no valida los commits posteriores. S1 sigue ABIERTA hasta que el SHA exacto de PR #11 pase formato, Clippy estricto, tests completos, release, CLI smoke, diff check y Android ARM64/Bionic. El workflow reúne los errores independientes en una sola ejecución, no usa [skip ci] y no cancela runs previos. El estado detallado está en el roadmap maestro.
 
 ## Arquitectura
 
