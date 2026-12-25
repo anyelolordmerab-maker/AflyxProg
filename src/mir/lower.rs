@@ -1134,7 +1134,7 @@ mod tests {
     }
 
     #[test]
-    fn checker_rejects_unsafe_numeric_promotions_and_quantized_arithmetic() {
+    fn checker_rejects_unsafe_promotions_and_accepts_quantized_same_type_arithmetic() {
         let (program, parse_diagnostics) = parse_program(concat!(
             "funcion sumar_real_entero(x: Real64, b: Entero64) -> Real64:\n",
             "    retornar x + b\n",
@@ -1150,9 +1150,17 @@ mod tests {
                 .iter()
                 .filter(|diagnostic| diagnostic.message.contains("promoción numérica segura"))
                 .count(),
-            2,
+            1,
             "{diagnostics:#?}"
         );
+
+        let quantized = lower_source(concat!(
+            "funcion sumar_cuantizado(x: CuantizadoInt8, b: CuantizadoInt8) -> CuantizadoInt8:\n",
+            "    retornar x + b\n",
+            "principal:\n",
+            "    let dummy = 0\n",
+        ));
+        assert!(quantized.verify().is_ok());
     }
 
     #[test]
