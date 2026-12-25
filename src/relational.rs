@@ -71,12 +71,7 @@ impl DifferenceBounds {
     }
 
     /// Adds x - y <= bound and closes the matrix transitively.
-    pub fn constrain_difference(
-        &mut self,
-        x: Option<SymbolId>,
-        y: Option<SymbolId>,
-        bound: i128,
-    ) {
+    pub fn constrain_difference(&mut self, x: Option<SymbolId>, y: Option<SymbolId>, bound: i128) {
         if self.bottom {
             return;
         }
@@ -90,12 +85,7 @@ impl DifferenceBounds {
     ///
     /// If offset is i128::MIN, the reverse bound is not representable in i128;
     /// in that case this safely keeps only the representable half-constraint.
-    pub fn constrain_equal(
-        &mut self,
-        x: Option<SymbolId>,
-        y: Option<SymbolId>,
-        offset: i128,
-    ) {
+    pub fn constrain_equal(&mut self, x: Option<SymbolId>, y: Option<SymbolId>, offset: i128) {
         self.constrain_difference(x, y, offset);
         if let Some(negative) = offset.checked_neg() {
             self.constrain_difference(y, x, negative);
@@ -203,7 +193,9 @@ impl DifferenceBounds {
     }
 
     fn node(&self, index: usize) -> Option<SymbolId> {
-        index.checked_sub(1).and_then(|i| self.variables.get(i).copied())
+        index
+            .checked_sub(1)
+            .and_then(|i| self.variables.get(i).copied())
     }
 
     fn bound_for(&self, x: Option<SymbolId>, y: Option<SymbolId>) -> Option<i128> {
