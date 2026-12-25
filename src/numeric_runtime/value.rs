@@ -2389,6 +2389,39 @@ mod tests {
     }
 
     #[test]
+    fn quantized_saturation_is_an_explicit_contract_policy() {
+        let maximum = NumericValue::Quantized(
+            Quantized::new(QuantizedDType::QInt8, 127, 1.0, 0).unwrap(),
+        );
+        let one = NumericValue::Quantized(
+            Quantized::new(QuantizedDType::QInt8, 1, 1.0, 0).unwrap(),
+        );
+        let mut saturating = contract(NumericType::QInt8);
+        saturating.overflow = OverflowMode::Saturating;
+        let sum = maximum.binary(&one, NumericOperator::Add, saturating).unwrap();
+        assert!(matches!(sum, NumericValue::Quantized(value) if value.raw() == 127));
+
+        let minimum = NumericValue::Quantized(
+            Quantized::new(QuantizedDType::QInt8, -128, 1.0, 0).unwrap(),
+        );
+        assert!(matches!(
+            minimum.negate(OverflowMode::Saturating).unwrap(),
+            NumericValue::Quantized(value) if value.raw() == 127
+        ));
+        assert!(matches!(
+            minimum.abs(OverflowMode::Saturating, RoundingMode::TiesToEven).unwrap(),
+            NumericValue::Quantized(value) if value.raw() == 127
+        ));
+
+        let mut wrapping = contract(NumericType::QInt8);
+        wrapping.overflow = OverflowMode::Wrapping;
+        assert_eq!(
+            wrapping.validate(),
+            Err(ContractError::OverflowPolicyNotApplicable)
+        );
+    }
+
+    #[test]
     fn interval_power_is_dispatched_through_numeric_contracts() {
         let base = NumericValue::Interval64(Interval64::new(-2.0, 3.0).unwrap());
         let exponent = NumericValue::Interval64(Interval64::point(2.0).unwrap());
