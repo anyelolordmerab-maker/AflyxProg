@@ -658,7 +658,8 @@ impl NumericContract {
         if self.accumulation_type.conversion_to(self.result_type) == ConversionKind::Unsupported {
             return Err(ContractError::UnsupportedResultConversion);
         }
-        if !self.value_type.is_fixed_integer()
+        if !self.accumulation_type.is_fixed_integer()
+            && !self.result_type.is_fixed_integer()
             && matches!(
                 self.overflow,
                 OverflowMode::Wrapping | OverflowMode::Saturating
@@ -666,17 +667,17 @@ impl NumericContract {
         {
             return Err(ContractError::OverflowPolicyNotApplicable);
         }
-        if self.value_type.is_interval() && self.rounding != RoundingMode::Outward {
+        if self.accumulation_type.is_interval() && self.rounding != RoundingMode::Outward {
             return Err(ContractError::RoundingPolicyNotApplicable);
         }
-        if !self.value_type.is_interval() && self.rounding == RoundingMode::Outward {
+        if !self.accumulation_type.is_interval() && self.rounding == RoundingMode::Outward {
             return Err(ContractError::RoundingPolicyNotApplicable);
         }
-        if !(self.value_type.is_float()
-            || self.value_type.is_complex()
-            || self.value_type.is_interval()
+        if !(self.accumulation_type.is_float()
+            || self.accumulation_type.is_complex()
+            || self.accumulation_type.is_interval()
             || matches!(
-                self.value_type,
+                self.accumulation_type,
                 NumericType::Decimal32
                     | NumericType::Decimal64
                     | NumericType::QInt4
@@ -687,10 +688,11 @@ impl NumericContract {
         {
             return Err(ContractError::RoundingPolicyNotApplicable);
         }
-        if !division_mode_valid(self.value_type, self.division) {
+        if !division_mode_valid(self.accumulation_type, self.division) {
             return Err(ContractError::DivisionPolicyNotApplicable);
         }
-        if self.trap_fp_exceptions && !(self.value_type.is_float() || self.value_type.is_complex())
+        if self.trap_fp_exceptions
+            && !(self.accumulation_type.is_float() || self.accumulation_type.is_complex())
         {
             return Err(ContractError::FloatingExceptionPolicyNotApplicable);
         }
