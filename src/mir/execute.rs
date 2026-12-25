@@ -511,10 +511,11 @@ impl<'a> Interpreter<'a> {
                 operator,
                 left,
                 right,
+                contract,
             } => {
                 let left = Self::lookup(values, *left, name, block, span)?;
                 let right = Self::lookup(values, *right, name, block, span)?;
-                self.eval_binary(left, right, operator, result_type)
+                self.eval_binary(left, right, operator, result_type, *contract)
                     .map_err(numeric_error)
             }
             MirOperation::Call {
@@ -760,6 +761,7 @@ impl<'a> Interpreter<'a> {
         right: RuntimeValue,
         operator: &str,
         result_type: MirType,
+        numeric_contract: Option<NumericContract>,
     ) -> Result<RuntimeValue, NumericRuntimeError> {
         self.check_numeric_growth_budget(&left, &right, operator, result_type)?;
         if let Some(target) = result_type.numeric_type()
@@ -799,7 +801,7 @@ impl<'a> Interpreter<'a> {
                     }
                 }
             }
-            let contract = NumericContract::checked(target);
+            let contract = numeric_contract.unwrap_or_else(|| NumericContract::checked(target));
             let (result, operation_status) =
                 converted_left.binary_with_status(&converted_right, numeric_operator, contract)?;
             status.merge(operation_status);
@@ -831,7 +833,8 @@ impl<'a> Interpreter<'a> {
                     DecimalFormat::Decimal32 => DecimalContext::decimal32(),
                     DecimalFormat::Decimal64 => DecimalContext::decimal64(),
                 };
-                context.rounding = decimal_rounding(RoundingMode::TiesToEven)?;
+                let contract = numeric_contract.unwrap_or_else(|| NumericContract::checked(target));
+                context.rounding = decimal_rounding(contract.rounding)?;
                 let operation = if operator == "%%" {
                     NumericOperator::EuclideanRemainder
                 } else {
@@ -862,13 +865,12 @@ impl<'a> Interpreter<'a> {
                     _ => return Err(NumericRuntimeError::UnsupportedOperation),
                 };
                 self.record_decimal_status(status_result.status);
-                let contract = NumericContract::checked(target);
                 return Ok(RuntimeValue::Numeric(
                     left.binary(&right, operation, contract)?,
                 ));
             }
         }
-        eval_binary_value(left, right, operator, result_type)
+        eval_binary_value(left, right, operator, result_type, numeric_contract)
     }
 
     fn eval_contract(
@@ -965,7 +967,7 @@ impl<'a> Interpreter<'a> {
             } => {
                 let left = self.eval_contract(function, left, arguments, result, depth)?;
                 let right = self.eval_contract(function, right, arguments, result, depth)?;
-                self.eval_binary(left, right, operator, expression.ty)
+                self.eval_binary(left, right, operator, expression.ty, None)
                     .map_err(numeric_error)
             }
             MirContractExprKind::Call {
@@ -1310,6 +1312,7 @@ fn eval_binary_value(
     right: RuntimeValue,
     operator: &str,
     result_type: MirType,
+    numeric_contract: Option<NumericContract>,
 ) -> Result<RuntimeValue, NumericRuntimeError> {
     match operator {
         "y" | "o" => match (left, right) {
@@ -1429,13 +1432,16 @@ fn eval_binary_value(
                 .ok_or(NumericRuntimeError::UnsupportedOperation)?;
             let left = convert_numeric(left, target)?;
             let right = convert_numeric(right, target)?;
-            let mut contract = NumericContract::checked(target);
-            contract.overflow = OverflowMode::Checked;
-            contract.rounding = if target.is_interval() {
-                RoundingMode::Outward
-            } else {
-                RoundingMode::TiesToEven
-            };
+            let contract = numeric_contract.unwrap_or_else(|| {
+                let mut contract = NumericContract::checked(target);
+                contract.overflow = OverflowMode::Checked;
+                contract.rounding = if target.is_interval() {
+                    RoundingMode::Outward
+                } else {
+                    RoundingMode::TiesToEven
+                };
+                contract
+            });
             Ok(RuntimeValue::Numeric(
                 left.binary(&right, operator, contract)?,
             ))
