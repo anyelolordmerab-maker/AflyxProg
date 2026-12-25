@@ -242,27 +242,9 @@ fn assert_float_binary(
 #[test]
 fn ieee_ties_to_even_golden_vectors_cover_all_binary_formats() {
     let cases = [
-        (
-            FloatFormat::F16,
-            11,
-            0x3c00,
-            0x3c02,
-            0x2e66,
-        ),
-        (
-            FloatFormat::BF16,
-            8,
-            0x3f80,
-            0x3f82,
-            0x3dcd,
-        ),
-        (
-            FloatFormat::F32,
-            24,
-            0x3f80_0000,
-            0x3f80_0002,
-            0x3dcc_cccd,
-        ),
+        (FloatFormat::F16, 11, 0x3c00, 0x3c02, 0x2e66),
+        (FloatFormat::BF16, 8, 0x3f80, 0x3f82, 0x3dcd),
+        (FloatFormat::F32, 24, 0x3f80_0000, 0x3f80_0002, 0x3dcc_cccd),
         (
             FloatFormat::F64,
             53,
