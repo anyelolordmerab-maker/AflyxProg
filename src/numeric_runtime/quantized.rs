@@ -1,6 +1,8 @@
 //! Reference CPU quantization semantics with explicit scale, zero-point and saturation.
-use super::NumericRuntimeError;
+use super::{NumericRuntimeError, Rational};
 use crate::numeric::RoundingMode;
+use num_bigint::BigInt;
+use num_traits::{One, Signed, ToPrimitive, Zero};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum QuantizedDType {
@@ -94,24 +96,56 @@ impl Quantized {
         zero_point: i16,
         rounding: RoundingMode,
     ) -> Result<QuantizationResult, NumericRuntimeError> {
+        if !real.is_finite() {
+            return Err(NumericRuntimeError::InvalidQuantization);
+        }
+        let exact = rational_from_f64_exact(real)?;
+        Self::quantize_rational(&exact, dtype, scale, zero_point, rounding)
+    }
+
+    fn quantize_rational(
+        real: &Rational,
+        dtype: QuantizedDType,
+        scale: f32,
+        zero_point: i16,
+        rounding: RoundingMode,
+    ) -> Result<QuantizationResult, NumericRuntimeError> {
         let (minimum, maximum) = dtype.bounds();
-        if !real.is_finite()
-            || !scale.is_finite()
+        if !scale.is_finite()
             || scale <= 0.0
             || zero_point < minimum
             || zero_point > maximum
         {
             return Err(NumericRuntimeError::InvalidQuantization);
         }
-        let scaled = real / f64::from(scale) + f64::from(zero_point);
-        let rounded = round_value(scaled, rounding)?;
-        let clamped = rounded.clamp(f64::from(minimum), f64::from(maximum));
-        let saturated = clamped != rounded;
-        let raw = clamped as i16;
+        let scale = rational_from_f32_exact(scale)?;
+        let scaled = real
+            .checked_div(&scale)?
+            .checked_add(&Rational::integer(BigInt::from(zero_point)));
+        let rounded = round_rational_to_integer(&scaled, rounding)?;
+        let lower = BigInt::from(minimum);
+        let upper = BigInt::from(maximum);
+        let saturated = rounded < lower || rounded > upper;
+        let clamped = if rounded < lower {
+            lower
+        } else if rounded > upper {
+            upper
+        } else {
+            rounded
+        };
+        let raw = clamped
+            .to_i16()
+            .ok_or(NumericRuntimeError::InvalidQuantization)?;
         Ok(QuantizationResult {
-            value: Self::new(dtype, raw, scale, zero_point)?,
+            value: Self::new(dtype, raw, scale_to_f32(&scale)?, zero_point)?,
             saturated,
         })
+    }
+
+    fn dequantize_exact(self) -> Result<Rational, NumericRuntimeError> {
+        let centered = BigInt::from(self.raw - self.zero_point);
+        let scale = rational_from_f32_exact(self.scale)?;
+        Ok(Rational::integer(centered).checked_mul(&scale))
     }
 
     pub fn checked_add(
@@ -124,8 +158,11 @@ impl Quantized {
         if self.dtype != rhs.dtype {
             return Err(NumericRuntimeError::UnsupportedOperation);
         }
-        Self::quantize(
-            self.dequantize() + rhs.dequantize(),
+        let real = self
+            .dequantize_exact()?
+            .checked_add(&rhs.dequantize_exact()?);
+        Self::quantize_rational(
+            &real,
             self.dtype,
             output_scale,
             output_zero_point,
@@ -143,8 +180,11 @@ impl Quantized {
         if self.dtype != rhs.dtype {
             return Err(NumericRuntimeError::UnsupportedOperation);
         }
-        Self::quantize(
-            self.dequantize() - rhs.dequantize(),
+        let real = self
+            .dequantize_exact()?
+            .checked_sub(&rhs.dequantize_exact()?);
+        Self::quantize_rational(
+            &real,
             self.dtype,
             output_scale,
             output_zero_point,
@@ -162,12 +202,13 @@ impl Quantized {
         if self.dtype != rhs.dtype {
             return Err(NumericRuntimeError::UnsupportedOperation);
         }
-        let divisor = rhs.dequantize();
-        if divisor == 0.0 {
+        let divisor = rhs.dequantize_exact()?;
+        if divisor.is_zero() {
             return Err(NumericRuntimeError::DivisionByZero);
         }
-        Self::quantize(
-            self.dequantize() / divisor,
+        let real = self.dequantize_exact()?.checked_div(&divisor)?;
+        Self::quantize_rational(
+            &real,
             self.dtype,
             output_scale,
             output_zero_point,
@@ -182,7 +223,7 @@ impl Quantized {
         zero_point: i16,
         rounding: RoundingMode,
     ) -> Result<QuantizationResult, NumericRuntimeError> {
-        Self::quantize(self.dequantize(), dtype, scale, zero_point, rounding)
+        Self::quantize_rational(&self.dequantize_exact()?, dtype, scale, zero_point, rounding)
     }
 
     pub fn checked_mul(
@@ -195,14 +236,117 @@ impl Quantized {
         if self.dtype != rhs.dtype {
             return Err(NumericRuntimeError::UnsupportedOperation);
         }
-        Self::quantize(
-            self.dequantize() * rhs.dequantize(),
+        let real = self
+            .dequantize_exact()?
+            .checked_mul(&rhs.dequantize_exact()?);
+        Self::quantize_rational(
+            &real,
             self.dtype,
             output_scale,
             output_zero_point,
             rounding,
         )
     }
+}
+
+fn rational_from_f32_exact(value: f32) -> Result<Rational, NumericRuntimeError> {
+    if !value.is_finite() {
+        return Err(NumericRuntimeError::InvalidQuantization);
+    }
+    if value == 0.0 {
+        return Ok(Rational::integer(0));
+    }
+    let bits = value.to_bits();
+    let negative = bits >> 31 != 0;
+    let exponent = ((bits >> 23) & 0xff) as i32;
+    let fraction = bits & 0x7f_ffff;
+    let (significand, shift) = if exponent == 0 {
+        (fraction, -149)
+    } else {
+        ((1 << 23) | fraction, exponent - 127 - 23)
+    };
+    let mut numerator = BigInt::from(significand);
+    if negative {
+        numerator = -numerator;
+    }
+    if shift >= 0 {
+        Ok(Rational::integer(numerator << shift as usize))
+    } else {
+        Rational::new(numerator, BigInt::one() << (-shift) as usize)
+    }
+}
+
+fn rational_from_f64_exact(value: f64) -> Result<Rational, NumericRuntimeError> {
+    if !value.is_finite() {
+        return Err(NumericRuntimeError::InvalidQuantization);
+    }
+    if value == 0.0 {
+        return Ok(Rational::integer(0));
+    }
+    let bits = value.to_bits();
+    let negative = bits >> 63 != 0;
+    let exponent = ((bits >> 52) & 0x7ff) as i32;
+    let fraction = bits & 0x000f_ffff_ffff_ffff;
+    let (significand, shift) = if exponent == 0 {
+        (fraction, -1074)
+    } else {
+        ((1_u64 << 52) | fraction, exponent - 1023 - 52)
+    };
+    let mut numerator = BigInt::from(significand);
+    if negative {
+        numerator = -numerator;
+    }
+    if shift >= 0 {
+        Ok(Rational::integer(numerator << shift as usize))
+    } else {
+        Rational::new(numerator, BigInt::one() << (-shift) as usize)
+    }
+}
+
+fn round_rational_to_integer(
+    value: &Rational,
+    mode: RoundingMode,
+) -> Result<BigInt, NumericRuntimeError> {
+    let numerator = value.numerator();
+    let denominator = value.denominator();
+    let quotient = numerator / denominator;
+    let remainder = numerator % denominator;
+    if remainder.is_zero() {
+        return Ok(quotient);
+    }
+    let adjustment = if numerator.is_negative() {
+        BigInt::from(-1)
+    } else {
+        BigInt::one()
+    };
+    let doubled_remainder = remainder.abs() << 1_usize;
+    let adjust = match mode {
+        RoundingMode::TiesToEven => match doubled_remainder.cmp(denominator) {
+            std::cmp::Ordering::Greater => true,
+            std::cmp::Ordering::Equal => (&quotient & BigInt::one()) != BigInt::zero(),
+            std::cmp::Ordering::Less => false,
+        },
+        RoundingMode::TiesAway => doubled_remainder >= *denominator,
+        RoundingMode::TowardZero => false,
+        RoundingMode::TowardPositive => !numerator.is_negative(),
+        RoundingMode::TowardNegative => numerator.is_negative(),
+        RoundingMode::Outward => return Err(NumericRuntimeError::UnsupportedOperation),
+    };
+    Ok(if adjust {
+        quotient + adjustment
+    } else {
+        quotient
+    })
+}
+
+fn scale_to_f32(scale: &Rational) -> Result<f32, NumericRuntimeError> {
+    let numerator = scale.numerator().to_f64().ok_or(NumericRuntimeError::InvalidQuantization)?;
+    let denominator = scale.denominator().to_f64().ok_or(NumericRuntimeError::InvalidQuantization)?;
+    let value = (numerator / denominator) as f32;
+    if !value.is_finite() || value <= 0.0 {
+        return Err(NumericRuntimeError::InvalidQuantization);
+    }
+    Ok(value)
 }
 
 fn round_value(value: f64, mode: RoundingMode) -> Result<f64, NumericRuntimeError> {
