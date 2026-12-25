@@ -10,11 +10,11 @@ Aflyx sigue en desarrollo y **todavía no es un lenguaje generalista funcional d
 
 - Frontend, resolución semántica y análisis de flujo: parciales.
 - HIR: implementada en su base tipada; módulos y semántica avanzada incompletos.
-- MIR/SSA y verificador: implementados en el alcance S1 validado. B09.1/B09.2 tienen cimientos parciales; B09.3 selector y encoder leaf experimentales; B09.4 allocator y B09.5 planificador de frames parciales. El encoder ya emite bytes y el writer genera ELF64 ET_REL para un subconjunto restringido de funciones leaf; todavía no hay ejecutables Aflyx. Ninguno está validado por CI en el SHA de trabajo.
+- MIR/SSA y verificador: implementados en el alcance S1 validado. B09.1/B09.2 tienen cimientos parciales; B09.3 selector y encoder leaf experimentales; B09.4 allocator parcial; B09.5 emite prólogos/epílogos para preservar registros callee-saved en funciones leaf. Spill/reload, ABI general, calls, relocations y ejecutables siguen pendientes. LIR incorpora verify para volver a comprobar invariantes SSA/tipos/dominancia/contratos. Nada de esto está validado por CI en el SHA de trabajo.
 - Checker: análisis de intervalos, DBM, congruencias, SAT proposicional y VCs parciales; no es SMT aritmético completo ni prueba formal end-to-end.
 - S1 numérica: CERRADA e integrada en main mediante PR #11; 680 tests pasan en CI #880 y CI post-merge #881.
 - Intérprete MIR: experimental. No equivale a compilación nativa.
-- Backend AOT: experimental; encoder y writer ELF64 sólo cubren funciones leaf sin parámetros, calls, block params, spills ni relocations; ya admiten CFG con branches/jumps.
+- Backend AOT: experimental; encoder y writer ELF64 cubren funciones leaf sin parámetros ni calls, con branches/jumps y frames para registros callee-saved; block params, spills/reloads y relocations siguen sin soporte.
 - Backend de máquina propio: objetivo obligatorio; TargetSpec, LIR neutral y selección inicial x86_64/AArch64 ya están en desarrollo, pero encoder general, ELF writer general, relocations, spill/reload real, ABI de llamadas, control de flujo nativo y ejecutables siguen pendientes.
 - Runtime general, ownership/borrowing/lifetimes, biblioteca estándar, módulos/paquetes, optimizador, concurrencia, UI-IR, IDE y auto-hospedaje: pendientes o especificados parcialmente.
 - Android ARM64/Bionic: el cross-check de CI demuestra compilación cruzada, no ejecución nativa en Termux.
