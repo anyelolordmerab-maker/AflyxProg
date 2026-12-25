@@ -2,9 +2,9 @@
 //! It emits leaf-function bytes with patched intra-function CFG branches and ABI-preserving frames; unsupported cases fail closed.
 
 use crate::numeric::OverflowMode;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
-use super::frame::{FrameError, StackFramePlan, plan_stack_frames};
+use super::frame::{FrameError, FrameSlotKind, StackFramePlan, plan_stack_frames};
 use super::lir::{LirBlockId, LirType, LirValueId};
 use super::regalloc::{
     AllocatedProgram, AllocationError, FunctionAllocation, Location, allocate_registers,
@@ -1286,6 +1286,188 @@ fn emit_arm_frame_epilogue(
     Ok(())
 }
 
+
+fn spill_scratch_registers(architecture: Architecture) -> &'static [&'static str] {
+    match architecture {
+        // Reserved by regalloc; these caller-saved registers are available to
+        // the local spill expander without saving unrelated live values.
+        Architecture::X86_64 => &["r10", "r11", "r8"],
+        // x16/x17 are AAPCS64 intra-procedure-call temporaries; x15 is
+        // caller-saved and reserved by the allocator for spill expansion.
+        Architecture::Aarch64 => &["x15", "x16", "x17"],
+    }
+}
+
+fn remap_spilled_values(
+    function: &str,
+    values: &[LirValueId],
+    result: Option<LirValueId>,
+    allocation: &FunctionAllocation,
+    frame: &StackFramePlan,
+    architecture: Architecture,
+) -> Result<
+    (
+        FunctionAllocation,
+        Vec<(&'static str, i32)>,
+        Option<(&'static str, i32)>,
+    ),
+    EncodingError,
+> {
+    let mut spilled_values = Vec::new();
+    let mut seen = HashSet::new();
+    for value in values.iter().copied().chain(result) {
+        if !seen.insert(value) {
+            continue;
+        }
+        if let Some(Location::Spill { slot }) = allocation.locations.get(&value) {
+            let frame_slot = frame
+                .slots
+                .iter()
+                .find(|candidate| candidate.kind == FrameSlotKind::Spill(*slot))
+                .ok_or_else(|| EncodingError::UnsupportedFunctionShape {
+                    function: function.into(),
+                    reason: format!("missing stack-frame location for spill slot {slot}"),
+                })?;
+            spilled_values.push((value, frame_slot.offset, result == Some(value)));
+        }
+    }
+
+    if spilled_values.len() > spill_scratch_registers(architecture).len() {
+        return Err(EncodingError::UnsupportedFunctionShape {
+            function: function.into(),
+            reason: "instruction needs more spilled operands/results than reserved scratch registers"
+                .into(),
+        });
+    }
+
+    let mut remapped = allocation.clone();
+    let mut loads = Vec::new();
+    let mut store = None;
+    for ((value, offset, is_result), register) in spilled_values
+        .into_iter()
+        .zip(spill_scratch_registers(architecture).iter().copied())
+    {
+        remapped
+            .locations
+            .insert(value, Location::Register(register));
+        if is_result {
+            store = Some((register, offset));
+        } else {
+            loads.push((register, offset));
+        }
+    }
+    Ok((remapped, loads, store))
+}
+
+fn emit_spill_loads(
+    function: &str,
+    bytes: &mut Vec<u8>,
+    loads: &[(&'static str, i32)],
+    architecture: Architecture,
+) -> Result<(), EncodingError> {
+    for (register, offset) in loads {
+        let index = register_index(architecture, register).ok_or(
+            EncodingError::InvalidRegister {
+                function: function.into(),
+                register,
+            },
+        )?;
+        match architecture {
+            Architecture::X86_64 => emit_x86_frame_load(bytes, index, *offset),
+            Architecture::Aarch64 => {
+                let word = arm_frame_memory_word(true, index, *offset).ok_or(
+                    EncodingError::FrameDisplacementOutOfRange {
+                        function: function.into(),
+                        offset: *offset,
+                    },
+                )?;
+                arm_word(bytes, word);
+            }
+        }
+    }
+    Ok(())
+}
+
+fn emit_spill_store(
+    function: &str,
+    bytes: &mut Vec<u8>,
+    store: Option<(&'static str, i32)>,
+    architecture: Architecture,
+) -> Result<(), EncodingError> {
+    let Some((register, offset)) = store else {
+        return Ok(());
+    };
+    let index = register_index(architecture, register).ok_or(
+        EncodingError::InvalidRegister {
+            function: function.into(),
+            register,
+        },
+    )?;
+    match architecture {
+        Architecture::X86_64 => emit_x86_frame_store(bytes, index, offset),
+        Architecture::Aarch64 => {
+            let word = arm_frame_memory_word(false, index, offset).ok_or(
+                EncodingError::FrameDisplacementOutOfRange {
+                    function: function.into(),
+                    offset,
+                },
+            )?;
+            arm_word(bytes, word);
+        }
+    }
+    Ok(())
+}
+
+fn encode_instruction_with_spills(
+    function: &str,
+    instruction: &SelectedInstruction,
+    allocation: &FunctionAllocation,
+    frame: &StackFramePlan,
+    architecture: Architecture,
+) -> Result<Vec<u8>, EncodingError> {
+    let has_spilled_value = allocation.locations.get(&instruction.result).is_some_and(
+        |location| matches!(location, Location::Spill { .. }),
+    ) || instruction.operands.iter().any(|operand| match operand {
+        SelectedOperand::Value(value) => allocation
+            .locations
+            .get(value)
+            .is_some_and(|location| matches!(location, Location::Spill { .. })),
+        _ => false,
+    });
+    if !has_spilled_value {
+        return match architecture {
+            Architecture::X86_64 => encode_x86_instruction(function, instruction, allocation),
+            Architecture::Aarch64 => encode_arm_instruction(function, instruction, allocation),
+        };
+    }
+
+    let values = instruction
+        .operands
+        .iter()
+        .filter_map(|operand| match operand {
+            SelectedOperand::Value(value) => Some(*value),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    let (remapped, loads, store) = remap_spilled_values(
+        function,
+        &values,
+        Some(instruction.result),
+        allocation,
+        frame,
+        architecture,
+    )?;
+    let mut bytes = Vec::new();
+    emit_spill_loads(function, &mut bytes, &loads, architecture)?;
+    let encoded = match architecture {
+        Architecture::X86_64 => encode_x86_instruction(function, instruction, &remapped)?,
+        Architecture::Aarch64 => encode_arm_instruction(function, instruction, &remapped)?,
+    };
+    bytes.extend(encoded);
+    emit_spill_store(function, &mut bytes, store, architecture)?;
+    Ok(bytes)
+}
+
 fn encode_function(
     function: &SelectedFunction,
     allocation: &FunctionAllocation,
@@ -1324,15 +1506,6 @@ fn encode_function(
             reason: "block parameters require parallel-copy lowering".into(),
         });
     }
-    if allocation.spill_slots != 0 {
-        return Err(EncodingError::UnsupportedFunctionShape {
-            function: function.name.clone(),
-            reason:
-                "spill slots are planned but spill/reload instruction insertion is not implemented"
-                    .into(),
-        });
-    }
-
     let entry = function
         .blocks
         .iter()
@@ -1365,14 +1538,13 @@ fn encode_function(
     for block in ordered_blocks {
         block_offsets.insert(block.id, bytes.len());
         for instruction in &block.instructions {
-            let encoded = match architecture {
-                Architecture::X86_64 => {
-                    encode_x86_instruction(&function.name, instruction, allocation)?
-                }
-                Architecture::Aarch64 => {
-                    encode_arm_instruction(&function.name, instruction, allocation)?
-                }
-            };
+            let encoded = encode_instruction_with_spills(
+                &function.name,
+                instruction,
+                allocation,
+                frame,
+                architecture,
+            )?;
             bytes.extend(encoded);
         }
 
@@ -1399,6 +1571,15 @@ fn encode_function(
                 else_arguments,
                 ..
             } if then_arguments.is_empty() && else_arguments.is_empty() => {
+                let (branch_allocation, loads, _) = remap_spilled_values(
+                    &function.name,
+                    &[*condition],
+                    None,
+                    allocation,
+                    frame,
+                    architecture,
+                )?;
+                emit_spill_loads(&function.name, &mut bytes, &loads, architecture)?;
                 match architecture {
                     Architecture::X86_64 => emit_x86_branch(
                         &function.name,
@@ -1406,12 +1587,12 @@ fn encode_function(
                         *condition,
                         *then_target,
                         *else_target,
-                        allocation,
+                        &branch_allocation,
                         &mut patches,
                     )?,
                     Architecture::Aarch64 => {
                         let condition_name =
-                            value_register(&function.name, allocation, *condition)?;
+                            value_register(&function.name, &branch_allocation, *condition)?;
                         let condition_register =
                             register_index(Architecture::Aarch64, condition_name).ok_or(
                                 EncodingError::InvalidRegister {
@@ -1438,7 +1619,17 @@ fn encode_function(
             }
             SelectedTerminator::Return { value, .. } => {
                 if let Some(value) = value {
-                    let source_name = value_register(&function.name, allocation, *value)?;
+                    let (return_allocation, loads, _) = remap_spilled_values(
+                        &function.name,
+                        &[*value],
+                        None,
+                        allocation,
+                        frame,
+                        architecture,
+                    )?;
+                    emit_spill_loads(&function.name, &mut bytes, &loads, architecture)?;
+                    let source_name =
+                        value_register(&function.name, &return_allocation, *value)?;
                     let source = register_index(architecture, source_name).ok_or(
                         EncodingError::InvalidRegister {
                             function: function.name.clone(),
