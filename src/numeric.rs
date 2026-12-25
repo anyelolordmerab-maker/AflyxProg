@@ -351,6 +351,9 @@ impl NumericType {
                 ConversionKind::PotentiallyLossy
             };
         }
+        if matches!(self, Decimal32 | Decimal64) && target == Rational {
+            return ConversionKind::Exact;
+        }
         if matches!(self, Decimal32 | Decimal64) && target.is_float() {
             return ConversionKind::PotentiallyLossy;
         }
