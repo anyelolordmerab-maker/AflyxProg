@@ -121,7 +121,7 @@ impl Interval64 {
             next_down_f64(1.0 / rhs.upper),
             next_up_f64(1.0 / rhs.lower),
         )?;
-        self.mul(reciprocal)
+        self.checked_mul(reciprocal)
     }
 
     pub fn intersect(self, rhs: Self) -> Option<Self> {
@@ -194,7 +194,7 @@ impl Interval32 {
             next_down_f32((1.0_f64 / f64::from(rhs.upper)) as f32),
             next_up_f32((1.0_f64 / f64::from(rhs.lower)) as f32),
         )?;
-        self.mul(reciprocal)
+        self.checked_mul(reciprocal)
     }
 }
 
@@ -206,9 +206,9 @@ mod tests {
     fn interval_operations_enclose_point_results() {
         let a = Interval64::new(0.1, 0.2).unwrap();
         let b = Interval64::new(0.3, 0.4).unwrap();
-        let sum = a.add(b).unwrap();
+        let sum = a.checked_add(b).unwrap();
         assert!(sum.contains(0.1_f64 + 0.3_f64));
-        let product = a.mul(b).unwrap();
+        let product = a.checked_mul(b).unwrap();
         assert!(product.contains(0.1_f64 * 0.3_f64));
         assert!(product.contains(0.2_f64 * 0.4_f64));
     }
@@ -217,7 +217,7 @@ mod tests {
     fn interval_division_rejects_zero_in_denominator() {
         let a = Interval64::new(1.0, 2.0).unwrap();
         let b = Interval64::new(-1.0, 1.0).unwrap();
-        assert_eq!(a.div(b), Err(NumericRuntimeError::IntervalContainsZero));
+        assert_eq!(a.checked_div(b), Err(NumericRuntimeError::IntervalContainsZero));
     }
 
     #[test]
