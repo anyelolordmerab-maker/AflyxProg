@@ -1414,3 +1414,28 @@ mod token_ownership_tests {
         assert_eq!(function.parameters[0].name, "valor");
     }
 }
+
+
+#[cfg(test)]
+mod parser_recovery_tests {
+    use super::parse_program;
+
+    #[test]
+    fn truncated_program_prefixes_never_panic() {
+        let source = "modulo demo\n\nfuncion calcular(x: Entero64) -> Entero64 necesita Fs falla IoError:\n    requiere x >= 0\n    garantiza resultado >= 0\n    si x > 0:\n        retornar x * 2\n    sino:\n        retornar 0\n\nprincipal:\n    let valor = calcular(4)\n";
+        for end in source
+            .char_indices()
+            .map(|(index, ch)| index + ch.len_utf8())
+            .chain(std::iter::once(0))
+        {
+            let _ = parse_program(&source[..end]);
+        }
+    }
+
+    #[test]
+    fn independent_statement_errors_are_reported_together() {
+        let source = "principal:\n    let primero =\n    let segundo = 1 +\n    retornar (\n";
+        let (_, diagnostics) = parse_program(source);
+        assert!(diagnostics.len() >= 3, "{diagnostics:#?}");
+    }
+}
