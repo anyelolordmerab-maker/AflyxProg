@@ -622,8 +622,45 @@ impl<'a> Interpreter<'a> {
             && let Some(numeric_operator) = NumericOperator::from_source(operator)
             && let (RuntimeValue::Numeric(left), RuntimeValue::Numeric(right)) = (&left, &right)
         {
+            let converted_left = convert_numeric(left.clone(), target)?;
+            let converted_right = convert_numeric(right.clone(), target)?;
+            let mut status = FloatStatus::default();
+            if target.is_float() {
+                for (source, converted) in [
+                    (left, &converted_left),
+                    (right, &converted_right),
+                ] {
+                    if source.is_finite() {
+                        let exact = source.convert_to(
+                            NumericType::Rational,
+                            RoundingMode::TiesToEven,
+                            OverflowMode::Checked,
+                        );
+                        let rounded = converted.convert_to(
+                            NumericType::Rational,
+                            RoundingMode::TiesToEven,
+                            OverflowMode::Checked,
+                        );
+                        match (exact, rounded) {
+                            (Ok(exact), Ok(rounded)) if exact != rounded => {
+                                status.inexact = true;
+                                status.rounded = true;
+                            }
+                            (Ok(_), Err(_)) if !converted.is_finite() => {
+                                status.overflow = true;
+                                status.inexact = true;
+                                status.rounded = true;
+                            }
+                            (Err(_), _) => status.uncertain = true,
+                            _ => {}
+                        }
+                    }
+                }
+            }
             let contract = NumericContract::checked(target);
-            let (result, status) = left.binary_with_status(right, numeric_operator, contract)?;
+            let (result, operation_status) =
+                converted_left.binary_with_status(&converted_right, numeric_operator, contract)?;
+            status.merge(operation_status);
             self.record_float_status(status);
             return Ok(RuntimeValue::Numeric(result));
         }
