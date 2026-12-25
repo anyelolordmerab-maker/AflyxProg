@@ -1,12 +1,12 @@
 # Aflyx — Roadmap maestro único
 **Versión:** 2.0
-**Fecha de auditoría:** 2026-12-25 (HEAD posterior a #838; correcciones aún sin CI)
+**Fecha de auditoría:** 2026-12-25 (revisión posterior a CI #846)
 **Rama auditada:** work/congruence-analysis
-**Último SHA con CI:** 8c1d80ce1bf1682e9c073dd80f0c45a5a4958f4c (CI #838 FAILED)
-**HEAD de código actual tras correcciones S1:** 3281137979628a115e080f6b93a3b7511cb5ae3e (SIN CI; no validado)
+**Último SHA con CI:** 6892557a80690f767c8b56d2db527d11a4e8edfb (CI #846 SUCCESS)
+**HEAD auditado de PR #11:** 6892557a80690f767c8b56d2db527d11a4e8edfb (CI #846 SUCCESS)
 **Blob del roadmap antes de esta actualización:** 132f505fe250311394c6cbab1f7a91380077d0c3
 **HEAD de rama antes de esta actualización documental:** 3281137979628a115e080f6b93a3b7511cb5ae3e
-**CI de evidencia más reciente:** run #838 — FAILED en SHA 8c1d80ce1bf1682e9c073dd80f0c45a5a4958f4c (https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/51814765100). Los commits posteriores, incluido el HEAD actual, no tienen CI. PR10 tiene run #361 SUCCESS sobre su HEAD documentado; PR11 continúa abierta y dependiente de PR10.
+**CI de evidencia más reciente:** run #846 — SUCCESS en SHA 6892557a80690f767c8b56d2db527d11a4e8edfb (https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/51817807979). Linux: fmt, Clippy estricto, 644 tests, release, CLI smoke, artefacto y diff check; Android ARM64/Bionic: cargo check cross-target. Esta evidencia no demuestra ejecución nativa Aflyx en Termux ni cierre funcional de S1. PR #11 apunta a main y sigue abierta.
 **Estado global:** EN DESARROLLO. Aflyx todavía no es un lenguaje de uso general funcional de extremo a extremo.
 **Autoridad:** este documento es la única fuente de verdad para alcance, orden, criterios de cierre y estado de bloques.
 
@@ -1333,3 +1333,43 @@ B21 es el bloque de plataformas y conserva sus IDs: B21.1 Linux, B21.2 Android, 
 - Diff check: FAILED por whitespace al final de la línea 765 y una línea vacía adicional al final de este roadmap.
 - Corrección aplicada en commit `fbe077a97c83b54536f7f492826d116a491cf87b`: comparación racional directa mediante numerador/zero, formato del test y normalización de whitespace del roadmap.
 - Esa corrección todavía requiere CI sobre el nuevo HEAD; no se marca como VALIDADA hasta que los jobs terminen verdes.
+
+
+---
+
+## Auditoría de continuidad — CI #846 (2026-12-25)
+
+**SHA auditado:** `6892557a80690f767c8b56d2db527d11a4e8edfb`  
+**PR:** [#11](https://github.com/anyelolordmerab-maker/AflyxProg/pull/11), rama `work/congruence-analysis` → `main`.  
+**Run:** [CI #846](https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/51817807979), SUCCESS.
+
+### Estado que sí demuestra CI
+
+- Linux x86_64: formato, Clippy `-D warnings`, suite de 644 tests, release build, CLI smoke, artefacto y diff whitespace.
+- Android ARM64/Bionic: compilación cruzada `cargo check --target aarch64-linux-android --locked`.
+- No demuestra ejecución nativa de programas Aflyx en Termux/Bionic.
+
+### Estado S1 tras inspección del código
+
+**S1 permanece EXPERIMENTAL / ABIERTA; no autoriza merge.** En el SHA auditado, `NumericContract` está definido en `src/numeric.rs` con políticas de overflow, redondeo, división, finitud, excepciones FP y tolerancias. Sin embargo:
+
+1. La AST de `src/parser.rs` y el AST de programa en `src/program.rs` no contienen todavía una declaración explícita de contrato numérico por operación/ámbito.
+2. `MirInstruction` en `src/mir.rs` conserva resultado, tipo, operación y span, pero no conserva un `NumericContract` explícito.
+3. `src/mir/execute.rs` construye contratos predeterminados con `NumericContract::checked(target)` en la ruta aritmética inspeccionada y fija ties-to-even en rutas decimales/conversión; por tanto, la política no llega íntegramente desde fuente a runtime.
+4. La presencia de `NumericContract`, `NumericType` y tests unitarios de runtime no demuestra por sí sola la matriz fuente→AST→HIR→MIR→runtime.
+
+### Gates obligatorios pendientes
+
+- Definir gramática fuente estable y diagnósticos para políticas numéricas; no aceptar silenciosamente políticas incompatibles con el dominio.
+- Transportar el contrato validado por semántica y HIR hasta cada instrucción MIR que lo necesite; el runtime debe consumirlo y no sustituirlo por defaults.
+- Cubrir overflow (checked/wrapping/saturating/trap), división, redondeo dirigido, conversiones, finitud y excepciones FP con pruebas positivas, negativas y de límites desde programas Aflyx.
+- Completar matriz tipo × operador × conversión, regresiones históricas #830/#838, corpus dorado, property/fuzz y diferencial independiente.
+- Ejecutar una única validación final de todos los gates sobre el mismo SHA final; actualizar esta sección con evidencia real y fusionar PR #11 solo entonces.
+
+### Identificadores de seguridad y plataforma
+
+- B21.6 conserva el alcance de iOS/plataformas adicionales.
+- B24.7 identifica la seguridad del loader.
+- No intercambiar ambos identificadores ni adelantar B24 antes de cerrar S1 y respetar el orden de prioridades.
+
+**Regla de cierre:** CI #846 queda registrado como validación del SHA indicado, no como validación de cambios posteriores ni como cierre de S1.
