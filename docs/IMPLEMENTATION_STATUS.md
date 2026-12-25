@@ -419,7 +419,7 @@ Este bloque completa y conecta capacidades que ya existían parcialmente; no int
 
 ## Bloque 1.10 — Integración inicial de lógica proposicional en condiciones
 
-**Implementado; validación CI del SHA final pendiente.**
+**Validado en GitHub Actions #372 sobre el SHA exacto `d9a6066ffed8099fe95b8bbef81b29fc4621b787`:** el run completo pasó con 315 pruebas Rust, formato, Clippy estricto, build release, smoke CLI, artefacto Linux, diff whitespace y Android ARM64/Bionic cross-check.
 
 - El motor SAT acepta fórmulas construidas a partir de expresiones booleanas puras del AST.
 - Las comparaciones se convierten en átomos estables identificados mediante SymbolId; el shadowing no mezcla variables.
