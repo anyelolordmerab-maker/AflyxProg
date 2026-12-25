@@ -677,9 +677,12 @@ impl NumericValue {
                 Self::Rational(value) => {
                     DecimalValue::from_ratio(value.numerator(), value.denominator(), context)?
                 }
-                Self::Float(value) => {
+                Self::Float(value) if value.is_finite() => {
                     let exact = rational_from_f64_exact(value.to_f64())?;
                     DecimalValue::from_ratio(exact.numerator(), exact.denominator(), context)?
+                }
+                Self::Float(value) => {
+                    DecimalValue::parse(&value.to_f64().to_string(), context)?
                 }
                 Self::Decimal { value, .. } => DecimalValue::parse(&value.to_string(), context)?,
                 _ => DecimalValue::parse(&self.to_string_value()?, context)?,
