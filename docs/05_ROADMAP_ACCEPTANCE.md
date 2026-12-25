@@ -123,6 +123,10 @@ Esta extensión es vinculante para el diseño y los contratos del lenguaje. No d
 - [ ] Ejecutar binarios generados en Linux y en Termux Android/Bionic nativo; el cross-compilation, el objeto ELF o el éxito del linker por sí solos no prueban ejecución correcta.
 - [ ] Validar NumericContract en cada operación y conversión: rango, overflow, división, finitud, traps/flags IEEE y decimal, redondeo, precisión, tolerancias y cotas de error.
 - [ ] Prevalidar el crecimiento de BigInt/Rational antes de asignaciones expansivas y demostrar que el presupuesto no produce falsos rechazos en operaciones dentro de los límites.
+- [ ] Integrar políticas NumericContract seleccionables desde el lenguaje fuente; ninguna política de redondeo/overflow puede quedar almacenada sin aplicación efectiva.
+- [ ] Completar redondeo dirigido en todas las operaciones reales/complex y demostrar semántica para potencias no enteras; mientras falte, rechazar explícitamente la combinación.
+- [ ] Registrar y probar flags IEEE también en funciones trascendentales, conversiones y operaciones especiales; distinguir invalid, division-by-zero, overflow, underflow, inexact y subnormal.
+- [ ] Completar la matriz de conversión para NaN/Inf, signed zero, subnormales, overflow y todos los dominios, no solo muestras finitas.
 - [ ] Validar y ampliar las teorías aritméticas conectadas al checker: SAT proposicional, DBM y congruencias/residuos; mantener SAT/UNSAT/UNKNOWN sound y sin optimizaciones basadas en UNKNOWN.
 - [ ] Validar intervalos vacíos/decorados, redondeo dirigido hacia fuera e inclusión garantizada; mantener funciones exp/ln/sin/cos conservadoras hasta disponer de cotas estrechas certificadas.
 - [ ] Validar cuantización con escala, zero-point, saturación checked/saturating, acumulación i64 y kernels CPU de referencia; cubrir escalas mixtas y requantización.
