@@ -762,7 +762,7 @@ pub fn analyze_program(
 
 #[cfg(test)]
 mod tests {
-    use super::{analyze_program, Congruence};
+    use super::Congruence;
 
     fn assert_binary_sound(
         left: Congruence,
@@ -918,7 +918,7 @@ mod tests {
             .into_iter()
             .find(|cfg| cfg.name == "pares")
             .expect("function CFG must exist");
-        let analysis = analyze_program(&program, &resolution)
+        let analysis = crate::congruence::analyze_program(&program, &resolution)
             .into_iter()
             .find(|analysis| analysis.name == "pares")
             .expect("congruence analysis must exist");
