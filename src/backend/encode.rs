@@ -110,12 +110,10 @@ fn register_index(architecture: Architecture, register: &'static str) -> Option<
             "r15" => Some(15),
             _ => None,
         },
-        Architecture::Aarch64 => {
-            register
-                .strip_prefix('x')
-                .and_then(|value| value.parse::<u8>().ok())
-                .filter(|&number| number <= 30)
-        }
+        Architecture::Aarch64 => register
+            .strip_prefix('x')
+            .and_then(|value| value.parse::<u8>().ok())
+            .filter(|&number| number <= 30),
     }
 }
 
