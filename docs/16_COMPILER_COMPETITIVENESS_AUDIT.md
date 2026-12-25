@@ -75,7 +75,7 @@ La gramática del subset implementado se ha separado de la visión completa en [
 - HIR vuelve a validar símbolos, tipos, flujo, contratos y efectos.
 
 **Brechas críticas**
-- `semantic.rs` y HIR comparten `types::Type`; `SemanticModel` publica firmas y tipos de declaraciones por SymbolId. Falta TypeContext/TypeId, lookup interno por SymbolId y tipos de expresiones.
+- `semantic.rs` y HIR comparten `types::Type`; `SemanticModel` publica firmas/tipos de declaraciones por SymbolId y HIR los verifica. Falta TypeContext/TypeId, lookup interno por SymbolId y tipos de expresiones.
 - Resolver usa SymbolId y HIR/SemanticModel lo consumen; los scopes internos del checker aún usan `HashMap<String, Binding>` y deben migrar a identidad resuelta.
 - Diferenciar ErrorType, inferencia pendiente y tipo dinámico; nunca permitir que Unknown funcione como comodín de compatibilidad en una frontera aceptada.
 - Convertir el análisis estructurado de flujo a análisis CFG para inicialización definitiva, retornos, break/continue y loops.
@@ -241,7 +241,7 @@ Los tracks comparten contratos de tipos, spans, efectos, source mapping y prueba
 
 - CI #902 validó el SHA `0915eea2198f539494e4b02c0e01f582d8e00dcb`: fmt, Clippy estricto, 297 tests, release, CLI smoke, diff y Android ARM64/Bionic pasaron.
 - Ese run cubre lexer XID/NFC, escapes, precedencia, recuperación y las reparaciones B09 de esa revisión.
-- La unificación posterior de `src/types.rs` y el uso de ese tipo en semantic/HIR son cambios nuevos y quedan pendientes de CI en el SHA actualizado.
+- CI #910 también validó la unificación de `src/types.rs` en semantic/HIR. `SemanticModel` y el verificador cruzado HIR añadidos después de ese SHA quedan pendientes de CI actual.
 - La existencia de tests nuevos no constituye evidencia hasta que el SHA exacto complete todos los jobs.
 
 ## 9. Historial de validación de B09
