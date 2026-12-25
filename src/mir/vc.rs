@@ -616,8 +616,8 @@ mod tests {
                 let VcExprKind::Binary { left, .. } = &postcondition.kind else {
                     panic!("expected postcondition comparison");
                 };
-                match left.kind {
-                    VcExprKind::Parameter(index) => index,
+                match &left.kind {
+                    VcExprKind::Parameter(index) => *index,
                     _ => panic!("expected incoming function parameter"),
                 }
             })
