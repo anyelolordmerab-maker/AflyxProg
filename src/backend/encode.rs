@@ -667,6 +667,9 @@ fn emit_x86_frame_prologue(
     function: &str, bytes: &mut Vec<u8>, frame: &StackFramePlan,
     allocation: &FunctionAllocation,
 ) -> Result<(), EncodingError> {
+    if frame.frame_size > i32::MAX as u32 {
+        return Err(EncodingError::FrameImmediateOutOfRange { function: function.into(), bytes: frame.frame_size });
+    }
     if frame.frame_size == 0 && allocation.callee_saved_used.is_empty() { return Ok(()); }
     bytes.push(0x55);
     bytes.extend_from_slice(&[0x48, 0x89, 0xE5]);
