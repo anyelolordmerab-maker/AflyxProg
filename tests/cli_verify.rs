@@ -1,10 +1,8 @@
 use std::{fs, process::Command};
 
 fn verify(source: &str, label: &str) -> std::process::Output {
-    let path = std::env::temp_dir().join(format!(
-        "aflyx-verify-{}-{label}.aflyx",
-        std::process::id()
-    ));
+    let path =
+        std::env::temp_dir().join(format!("aflyx-verify-{}-{label}.aflyx", std::process::id()));
     fs::write(&path, source).expect("temporary Aflyx source must be written");
     let output = Command::new(env!("CARGO_BIN_EXE_aflyx"))
         .arg("verify")
