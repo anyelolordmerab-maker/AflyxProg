@@ -391,10 +391,10 @@ impl NumericType {
             };
         }
         if matches!(self, Decimal32 | Decimal64) && target == Rational {
-            return ConversionKind::Exact;
+            return ConversionKind::Checked;
         }
         if self.is_float() && target == Rational {
-            return ConversionKind::Exact;
+            return ConversionKind::Checked;
         }
         if matches!(self, Decimal32 | Decimal64) && target.is_integer() {
             return ConversionKind::Checked;
@@ -1062,6 +1062,14 @@ mod tests {
         assert_eq!(
             NumericType::Rational.conversion_to(NumericType::F64),
             ConversionKind::Rounded
+        );
+        assert_eq!(
+            NumericType::F64.conversion_to(NumericType::Rational),
+            ConversionKind::Checked
+        );
+        assert_eq!(
+            NumericType::Decimal64.conversion_to(NumericType::Rational),
+            ConversionKind::Checked
         );
     }
 
