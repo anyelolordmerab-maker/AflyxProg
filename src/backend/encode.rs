@@ -1353,7 +1353,11 @@ fn remap_spilled_values(
             loads.push((register, offset));
         }
     }
-    Ok(SpillRemap {\n        allocation: remapped,\n        loads,\n        store,\n    })
+    Ok(SpillRemap {
+        allocation: remapped,
+        loads,
+        store,
+    })
 }
 
 fn emit_spill_loads(
