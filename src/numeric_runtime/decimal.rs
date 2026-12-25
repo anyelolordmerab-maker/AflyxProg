@@ -1,0 +1,561 @@
+//! Decimal32/Decimal64 arithmetic with explicit precision, exponent range,
+//! rounding, status flags and traps. Decimal values never pass through binary floats.
+use num_bigint::BigInt;
+use num_integer::Integer;
+use num_traits::{One, Signed, Zero};
+use std::cmp::Ordering;
+
+use super::NumericRuntimeError;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DecimalFormat {
+    Decimal32,
+    Decimal64,
+}
+
+impl DecimalFormat {
+    pub const fn precision(self) -> u32 {
+        match self {
+            Self::Decimal32 => 7,
+            Self::Decimal64 => 16,
+        }
+    }
+
+    pub const fn min_adjusted_exponent(self) -> i64 {
+        match self {
+            Self::Decimal32 => -95,
+            Self::Decimal64 => -383,
+        }
+    }
+
+    pub const fn max_adjusted_exponent(self) -> i64 {
+        match self {
+            Self::Decimal32 => 96,
+            Self::Decimal64 => 384,
+        }
+    }
+
+    const fn min_quantum(self) -> i64 {
+        self.min_adjusted_exponent() - self.precision() as i64 + 1
+    }
+
+    const fn max_quantum(self) -> i64 {
+        self.max_adjusted_exponent() - self.precision() as i64 + 1
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DecimalRounding {
+    TiesToEven,
+    TiesAway,
+    TowardZero,
+    TowardPositive,
+    TowardNegative,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct DecimalStatus {
+    pub invalid: bool,
+    pub division_by_zero: bool,
+    pub overflow: bool,
+    pub underflow: bool,
+    pub inexact: bool,
+    pub rounded: bool,
+    pub subnormal: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DecimalTraps {
+    pub invalid: bool,
+    pub division_by_zero: bool,
+    pub overflow: bool,
+    pub underflow: bool,
+    pub inexact: bool,
+}
+
+impl Default for DecimalTraps {
+    fn default() -> Self {
+        Self {
+            invalid: true,
+            division_by_zero: true,
+            overflow: true,
+            underflow: false,
+            inexact: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DecimalContext {
+    pub format: DecimalFormat,
+    pub rounding: DecimalRounding,
+    pub traps: DecimalTraps,
+}
+
+impl DecimalContext {
+    pub const fn decimal32() -> Self {
+        Self {
+            format: DecimalFormat::Decimal32,
+            rounding: DecimalRounding::TiesToEven,
+            traps: DecimalTraps {
+                invalid: true,
+                division_by_zero: true,
+                overflow: true,
+                underflow: false,
+                inexact: false,
+            },
+        }
+    }
+
+    pub const fn decimal64() -> Self {
+        Self {
+            format: DecimalFormat::Decimal64,
+            ..Self::decimal32()
+        }
+    }
+
+    fn trap(self, status: DecimalStatus) -> Result<(), NumericRuntimeError> {
+        if (status.invalid && self.traps.invalid)
+            || (status.division_by_zero && self.traps.division_by_zero)
+            || (status.overflow && self.traps.overflow)
+            || (status.underflow && self.traps.underflow)
+            || (status.inexact && self.traps.inexact)
+        {
+            return Err(if status.division_by_zero {
+                NumericRuntimeError::DivisionByZero
+            } else if status.overflow {
+                NumericRuntimeError::Overflow
+            } else if status.inexact || status.underflow {
+                NumericRuntimeError::InvalidDecimal
+            } else {
+                NumericRuntimeError::InvalidDecimal
+            });
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DecimalSpecial {
+    Finite,
+    Infinity,
+    NaN,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DecimalValue {
+    negative: bool,
+    coefficient: BigInt,
+    exponent: i64,
+    special: DecimalSpecial,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DecimalResult {
+    pub value: DecimalValue,
+    pub status: DecimalStatus,
+}
+
+impl DecimalValue {
+    pub fn parse(text: &str, context: DecimalContext) -> Result<DecimalResult, NumericRuntimeError> {
+        let text = text.trim();
+        if text.eq_ignore_ascii_case("nan") || text.eq_ignore_ascii_case("+nan") || text.eq_ignore_ascii_case("-nan") {
+            return Ok(DecimalResult {
+                value: Self { negative: text.starts_with('-'), coefficient: BigInt::zero(), exponent: 0, special: DecimalSpecial::NaN },
+                status: DecimalStatus::default(),
+            });
+        }
+        if text.eq_ignore_ascii_case("inf") || text.eq_ignore_ascii_case("+inf") || text.eq_ignore_ascii_case("infinity") || text.eq_ignore_ascii_case("+infinity") {
+            return Ok(DecimalResult {
+                value: Self { negative: false, coefficient: BigInt::zero(), exponent: 0, special: DecimalSpecial::Infinity },
+                status: DecimalStatus::default(),
+            });
+        }
+        if text.eq_ignore_ascii_case("-inf") || text.eq_ignore_ascii_case("-infinity") {
+            return Ok(DecimalResult {
+                value: Self { negative: true, coefficient: BigInt::zero(), exponent: 0, special: DecimalSpecial::Infinity },
+                status: DecimalStatus::default(),
+            });
+        }
+
+        let (negative, unsigned) = if let Some(rest) = text.strip_prefix('-') {
+            (true, rest)
+        } else if let Some(rest) = text.strip_prefix('+') {
+            (false, rest)
+        } else {
+            (false, text)
+        };
+        let (mantissa, explicit_exponent) = match unsigned.find(['e', 'E']) {
+            Some(index) => {
+                let exp = unsigned[index + 1..].parse::<i64>().map_err(|_| NumericRuntimeError::InvalidDecimal)?;
+                (&unsigned[..index], exp)
+            }
+            None => (unsigned, 0),
+        };
+        let (whole, fractional) = match mantissa.split_once('.') {
+            Some(parts) => parts,
+            None => (mantissa, ""),
+        };
+        if whole.is_empty() && fractional.is_empty() {
+            return Err(NumericRuntimeError::InvalidDecimal);
+        }
+        if !whole.chars().chain(fractional.chars()).all(|ch| ch.is_ascii_digit() || ch == '_')
+            || whole.starts_with('_') || whole.ends_with('_')
+            || fractional.starts_with('_') || fractional.ends_with('_')
+            || whole.contains("__") || fractional.contains("__")
+        {
+            return Err(NumericRuntimeError::InvalidDecimal);
+        }
+        let digits = format!("{}{}", whole.replace('_', ""), fractional.replace('_', ""));
+        if digits.is_empty() {
+            return Err(NumericRuntimeError::InvalidDecimal);
+        }
+        let coefficient = BigInt::parse_bytes(digits.as_bytes(), 10)
+            .ok_or(NumericRuntimeError::InvalidDecimal)?;
+        let exponent = explicit_exponent
+            .checked_sub(fractional.replace('_', "").len() as i64)
+            .ok_or(NumericRuntimeError::Overflow)?;
+        Self::finish(negative, coefficient, exponent, context)
+    }
+
+    pub fn zero(negative: bool, context: DecimalContext) -> Self {
+        let _ = context;
+        Self {
+            negative,
+            coefficient: BigInt::zero(),
+            exponent: 0,
+            special: DecimalSpecial::Finite,
+        }
+    }
+
+    pub fn is_finite(&self) -> bool {
+        self.special == DecimalSpecial::Finite
+    }
+
+    pub fn is_nan(&self) -> bool {
+        self.special == DecimalSpecial::NaN
+    }
+
+    pub fn is_infinite(&self) -> bool {
+        self.special == DecimalSpecial::Infinity
+    }
+
+    pub fn is_zero(&self) -> bool {
+        self.is_finite() && self.coefficient.is_zero()
+    }
+
+    pub fn sign_negative(&self) -> bool {
+        self.negative
+    }
+
+    pub fn exponent(&self) -> i64 {
+        self.exponent
+    }
+
+    pub fn coefficient(&self) -> &BigInt {
+        &self.coefficient
+    }
+
+    fn finish(
+        negative: bool,
+        mut coefficient: BigInt,
+        mut exponent: i64,
+        context: DecimalContext,
+    ) -> Result<DecimalResult, NumericRuntimeError> {
+        let mut status = DecimalStatus::default();
+        coefficient = coefficient.abs();
+        if coefficient.is_zero() {
+            return Ok(DecimalResult {
+                value: Self { negative, coefficient, exponent: exponent.clamp(context.format.min_quantum(), context.format.max_quantum()), special: DecimalSpecial::Finite },
+                status,
+            });
+        }
+
+        let precision = context.format.precision() as usize;
+        let mut digits = coefficient.to_str_radix(10).len();
+        if digits > precision {
+            let drop = digits - precision;
+            let divisor = BigInt::from(10_u8).pow(drop as u32);
+            let (mut quotient, remainder) = coefficient.div_rem(&divisor);
+            status.rounded = true;
+            if !remainder.is_zero() {
+                status.inexact = true;
+            }
+            if should_increment(&quotient, &remainder, &divisor, negative, context.rounding) {
+                quotient += 1;
+            }
+            coefficient = quotient;
+            exponent = exponent.checked_add(drop as i64).ok_or(NumericRuntimeError::Overflow)?;
+            digits = coefficient.to_str_radix(10).len();
+            if digits > precision {
+                coefficient /= 10_u8;
+                exponent += 1;
+                digits -= 1;
+            }
+        }
+
+        let min_quantum = context.format.min_quantum();
+        if exponent < min_quantum {
+            let drop = usize::try_from(min_quantum - exponent).map_err(|_| NumericRuntimeError::Overflow)?;
+            let divisor = BigInt::from(10_u8).pow(u32::try_from(drop).map_err(|_| NumericRuntimeError::Overflow)?);
+            let (mut quotient, remainder) = coefficient.div_rem(&divisor);
+            status.rounded = true;
+            if !remainder.is_zero() {
+                status.inexact = true;
+            }
+            if should_increment(&quotient, &remainder, &divisor, negative, context.rounding) {
+                quotient += 1;
+            }
+            coefficient = quotient;
+            exponent = min_quantum;
+            status.underflow = status.inexact;
+        }
+
+        if coefficient.is_zero() {
+            return Ok(DecimalResult {
+                value: Self { negative, coefficient, exponent, special: DecimalSpecial::Finite },
+                status,
+            });
+        }
+
+        digits = coefficient.to_str_radix(10).len();
+        let adjusted = exponent + digits as i64 - 1;
+        if adjusted > context.format.max_adjusted_exponent() {
+            status.overflow = true;
+            status.inexact = true;
+            status.rounded = true;
+            let toward_finite = context.rounding == DecimalRounding::TowardZero
+                || (negative && context.rounding == DecimalRounding::TowardPositive)
+                || (!negative && context.rounding == DecimalRounding::TowardNegative);
+            let value = if toward_finite {
+                let max_coefficient = BigInt::from(10_u8).pow(precision as u32) - 1_u8;
+                Self { negative, coefficient: max_coefficient, exponent: context.format.max_quantum(), special: DecimalSpecial::Finite }
+            } else {
+                Self { negative, coefficient: BigInt::zero(), exponent: 0, special: DecimalSpecial::Infinity }
+            };
+            context.trap(status)?;
+            return Ok(DecimalResult { value, status });
+        }
+
+        if adjusted < context.format.min_adjusted_exponent() {
+            status.subnormal = true;
+            status.underflow |= status.inexact;
+        }
+
+        let max_quantum = context.format.max_quantum();
+        if exponent > max_quantum {
+            let append = usize::try_from(exponent - max_quantum).map_err(|_| NumericRuntimeError::Overflow)?;
+            if digits + append <= precision {
+                coefficient *= BigInt::from(10_u8).pow(append as u32);
+                exponent = max_quantum;
+            } else {
+                status.overflow = true;
+                status.inexact = true;
+                context.trap(status)?;
+                return Ok(DecimalResult {
+                    value: Self { negative, coefficient: BigInt::zero(), exponent: 0, special: DecimalSpecial::Infinity },
+                    status,
+                });
+            }
+        }
+
+        context.trap(status)?;
+        Ok(DecimalResult {
+            value: Self { negative, coefficient, exponent, special: DecimalSpecial::Finite },
+            status,
+        })
+    }
+
+    fn signed_coefficient(&self) -> BigInt {
+        if self.negative { -&self.coefficient } else { self.coefficient.clone() }
+    }
+
+    pub fn add(&self, rhs: &Self, context: DecimalContext) -> Result<DecimalResult, NumericRuntimeError> {
+        if self.is_nan() || rhs.is_nan() {
+            return Ok(DecimalResult { value: Self { negative: false, coefficient: BigInt::zero(), exponent: 0, special: DecimalSpecial::NaN }, status: DecimalStatus::default() });
+        }
+        if self.is_infinite() || rhs.is_infinite() {
+            if self.is_infinite() && rhs.is_infinite() && self.negative != rhs.negative {
+                return Ok(DecimalResult { value: Self { negative: false, coefficient: BigInt::zero(), exponent: 0, special: DecimalSpecial::NaN }, status: DecimalStatus { invalid: true, ..DecimalStatus::default() } });
+            }
+            return Ok(DecimalResult { value: if self.is_infinite() { self.clone() } else { rhs.clone() }, status: DecimalStatus::default() });
+        }
+        let exponent = self.exponent.min(rhs.exponent);
+        let left_scale = usize::try_from(self.exponent - exponent).map_err(|_| NumericRuntimeError::Overflow)?;
+        let right_scale = usize::try_from(rhs.exponent - exponent).map_err(|_| NumericRuntimeError::Overflow)?;
+        if left_scale > 100_000 || right_scale > 100_000 {
+            return Err(NumericRuntimeError::InvalidPrecision);
+        }
+        let left = self.signed_coefficient() * BigInt::from(10_u8).pow(left_scale as u32);
+        let right = rhs.signed_coefficient() * BigInt::from(10_u8).pow(right_scale as u32);
+        let sum = left + right;
+        let negative = sum.is_negative();
+        Self::finish(negative, sum.abs(), exponent, context)
+    }
+
+    pub fn sub(&self, rhs: &Self, context: DecimalContext) -> Result<DecimalResult, NumericRuntimeError> {
+        let mut negated = rhs.clone();
+        negated.negative = !negated.negative;
+        self.add(&negated, context)
+    }
+
+    pub fn mul(&self, rhs: &Self, context: DecimalContext) -> Result<DecimalResult, NumericRuntimeError> {
+        if self.is_nan() || rhs.is_nan() || ((self.is_zero() && rhs.is_infinite()) || (rhs.is_zero() && self.is_infinite())) {
+            return Ok(DecimalResult { value: Self { negative: false, coefficient: BigInt::zero(), exponent: 0, special: DecimalSpecial::NaN }, status: DecimalStatus { invalid: true, ..DecimalStatus::default() } });
+        }
+        if self.is_infinite() || rhs.is_infinite() {
+            return Ok(DecimalResult { value: Self { negative: self.negative ^ rhs.negative, coefficient: BigInt::zero(), exponent: 0, special: DecimalSpecial::Infinity }, status: DecimalStatus::default() });
+        }
+        let coefficient = &self.coefficient * &rhs.coefficient;
+        let exponent = self.exponent.checked_add(rhs.exponent).ok_or(NumericRuntimeError::Overflow)?;
+        Self::finish(self.negative ^ rhs.negative, coefficient, exponent, context)
+    }
+
+    pub fn div(&self, rhs: &Self, context: DecimalContext) -> Result<DecimalResult, NumericRuntimeError> {
+        if self.is_nan() || rhs.is_nan() || (self.is_zero() && rhs.is_zero()) || (self.is_infinite() && rhs.is_infinite()) {
+            return Ok(DecimalResult { value: Self { negative: false, coefficient: BigInt::zero(), exponent: 0, special: DecimalSpecial::NaN }, status: DecimalStatus { invalid: true, ..DecimalStatus::default() } });
+        }
+        if rhs.is_zero() {
+            let status = DecimalStatus { division_by_zero: true, ..DecimalStatus::default() };
+            context.trap(status)?;
+            return Ok(DecimalResult { value: Self { negative: self.negative ^ rhs.negative, coefficient: BigInt::zero(), exponent: 0, special: DecimalSpecial::Infinity }, status });
+        }
+        if self.is_infinite() {
+            return Ok(DecimalResult { value: Self { negative: self.negative ^ rhs.negative, coefficient: BigInt::zero(), exponent: 0, special: DecimalSpecial::Infinity }, status: DecimalStatus::default() });
+        }
+        if rhs.is_infinite() {
+            return Ok(DecimalResult { value: Self::zero(self.negative ^ rhs.negative, context), status: DecimalStatus::default() });
+        }
+        let guard = context.format.precision() as u32 + 2;
+        let scaled = &self.coefficient * BigInt::from(10_u8).pow(guard);
+        let (quotient, remainder) = scaled.div_rem(&rhs.coefficient);
+        let exponent = self.exponent.checked_sub(rhs.exponent).and_then(|v| v.checked_sub(i64::from(guard))).ok_or(NumericRuntimeError::Overflow)?;
+        let mut result = Self::finish(self.negative ^ rhs.negative, quotient, exponent, context)?;
+        if !remainder.is_zero() {
+            result.status.inexact = true;
+            result.status.rounded = true;
+            context.trap(result.status)?;
+        }
+        Ok(result)
+    }
+
+    pub fn cmp_exact(&self, rhs: &Self) -> Result<Ordering, NumericRuntimeError> {
+        if !self.is_finite() || !rhs.is_finite() {
+            return Err(NumericRuntimeError::NonFinite);
+        }
+        let exponent = self.exponent.min(rhs.exponent);
+        let left_scale = usize::try_from(self.exponent - exponent).map_err(|_| NumericRuntimeError::Overflow)?;
+        let right_scale = usize::try_from(rhs.exponent - exponent).map_err(|_| NumericRuntimeError::Overflow)?;
+        if left_scale > 100_000 || right_scale > 100_000 {
+            return Err(NumericRuntimeError::InvalidPrecision);
+        }
+        Ok((self.signed_coefficient() * BigInt::from(10_u8).pow(left_scale as u32))
+            .cmp(&(rhs.signed_coefficient() * BigInt::from(10_u8).pow(right_scale as u32))))
+    }
+}
+
+fn should_increment(
+    quotient: &BigInt,
+    remainder: &BigInt,
+    divisor: &BigInt,
+    negative: bool,
+    rounding: DecimalRounding,
+) -> bool {
+    if remainder.is_zero() {
+        return false;
+    }
+    match rounding {
+        DecimalRounding::TowardZero => false,
+        DecimalRounding::TowardPositive => !negative,
+        DecimalRounding::TowardNegative => negative,
+        DecimalRounding::TiesAway => remainder * 2_u8 >= *divisor,
+        DecimalRounding::TiesToEven => {
+            let doubled = remainder * 2_u8;
+            doubled > *divisor || (doubled == *divisor && quotient.is_odd())
+        }
+    }
+}
+
+impl std::fmt::Display for DecimalValue {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.special == DecimalSpecial::NaN {
+            return f.write_str("NaN");
+        }
+        if self.special == DecimalSpecial::Infinity {
+            return f.write_str(if self.negative { "-Infinity" } else { "Infinity" });
+        }
+        if self.negative {
+            f.write_str("-")?;
+        }
+        let digits = self.coefficient.to_str_radix(10);
+        if self.coefficient.is_zero() {
+            return f.write_str("0");
+        }
+        let point = digits.len() as i64 + self.exponent;
+        if point > 0 && point <= digits.len() as i64 {
+            let split = point as usize;
+            write!(f, "{}.{}", &digits[..split], &digits[split..])
+        } else if point <= 0 && point > -1000 {
+            write!(f, "0.{}{}", "0".repeat((-point) as usize), digits)
+        } else {
+            write!(f, "{}e{}", digits, self.exponent)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decimal32_parses_exactly_and_rounds_to_seven_digits() {
+        let context = DecimalContext::decimal32();
+        let parsed = DecimalValue::parse("1.23456789", context).unwrap();
+        assert_eq!(parsed.value.to_string(), "1.234568");
+        assert!(parsed.status.rounded);
+        assert!(parsed.status.inexact);
+    }
+
+    #[test]
+    fn decimal_addition_preserves_decimal_exactness() {
+        let context = DecimalContext::decimal64();
+        let a = DecimalValue::parse("0.1", context).unwrap().value;
+        let b = DecimalValue::parse("0.2", context).unwrap().value;
+        let result = a.add(&b, context).unwrap();
+        assert_eq!(result.value.to_string(), "0.3");
+        assert!(!result.status.inexact);
+    }
+
+    #[test]
+    fn decimal_division_obeys_precision_and_traps() {
+        let context = DecimalContext::decimal32();
+        let a = DecimalValue::parse("1", context).unwrap().value;
+        let b = DecimalValue::parse("3", context).unwrap().value;
+        let result = a.div(&b, context).unwrap();
+        assert_eq!(result.value.to_string(), "0.3333333");
+        assert!(result.status.inexact);
+        assert_eq!(
+            a.div(&DecimalValue::zero(false, context), context),
+            Err(NumericRuntimeError::DivisionByZero)
+        );
+    }
+
+    #[test]
+    fn decimal_special_values_and_signed_zero_are_retained() {
+        let context = DecimalContext::decimal64();
+        let inf = DecimalValue::parse("-Infinity", context).unwrap().value;
+        assert!(inf.is_infinite());
+        assert!(inf.sign_negative());
+        let zero = DecimalValue::parse("-0.000", context).unwrap().value;
+        assert!(zero.is_zero());
+        assert!(zero.sign_negative());
+    }
+
+    #[test]
+    fn decimal_comparison_is_exact() {
+        let context = DecimalContext::decimal64();
+        let a = DecimalValue::parse("0.1", context).unwrap().value;
+        let b = DecimalValue::parse("0.1000000000000001", context).unwrap().value;
+        assert_eq!(a.cmp_exact(&b), Ok(Ordering::Less));
+    }
+}
