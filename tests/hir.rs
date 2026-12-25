@@ -719,7 +719,7 @@ fn lowers_function_contracts_and_result_placeholder_into_hir() {
     let HirExprKind::Binary { left, .. } = &function.postconditions[0].kind else {
         panic!("expected postcondition comparison");
     };
-    assert!(matches!(left.kind, HirExprKind::Result));
+    assert!(matches!(&left.kind, HirExprKind::Result));
     assert_eq!(
         left.ty,
         HirType::Integer {
