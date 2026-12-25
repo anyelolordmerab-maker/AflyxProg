@@ -1134,3 +1134,32 @@ fn constant_text_concatenation_proves_returning_branch() {
     ));
     assert!(errors.is_empty(), "{errors:#?}");
 }
+
+#[test]
+fn type_checks_preconditions_and_postconditions_with_result_binding() {
+    let errors = check(concat!(
+        "funcion doble(x: Entero64) -> Entero64:\n",
+        "    requiere x >= 0\n",
+        "    garantiza resultado == x * 2\n",
+        "    retornar x * 2\n",
+    ));
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
+fn rejects_non_boolean_contract_expressions() {
+    let errors = check(concat!(
+        "funcion identidad(x: Entero64) -> Entero64:\n",
+        "    requiere x\n",
+        "    garantiza resultado\n",
+        "    retornar x\n",
+    ));
+    assert!(
+        errors.iter().any(|error| error.contains("cláusula 'requiere' debe producir Booleano")),
+        "{errors:?}"
+    );
+    assert!(
+        errors.iter().any(|error| error.contains("cláusula 'garantiza' debe producir Booleano")),
+        "{errors:?}"
+    );
+}

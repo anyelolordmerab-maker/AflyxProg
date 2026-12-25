@@ -591,6 +591,44 @@ fn analyze_function(
     let expected_return = functions
         .get(&function.name)
         .and_then(|info| info.return_type);
+
+    for contract in &function.preconditions {
+        let actual = analyze_expr(contract, functions, &scope, diagnostics);
+        if actual != Type::Bool && actual != Type::Unknown {
+            diagnostic(
+                diagnostics,
+                "La cláusula 'requiere' debe producir Booleano",
+                contract.span(),
+            );
+        }
+    }
+
+    let mut postcondition_scope = scope.clone();
+    if !function.postconditions.is_empty() && postcondition_scope.contains_key("resultado") {
+        diagnostic(
+            diagnostics,
+            "El parámetro 'resultado' está reservado cuando se usa en 'garantiza'",
+            function.span,
+        );
+    }
+    postcondition_scope.insert(
+        "resultado".into(),
+        Binding {
+            ty: expected_return.unwrap_or(Type::Unit),
+            mutable: false,
+        },
+    );
+    for contract in &function.postconditions {
+        let actual = analyze_expr(contract, functions, &postcondition_scope, diagnostics);
+        if actual != Type::Bool && actual != Type::Unknown {
+            diagnostic(
+                diagnostics,
+                "La cláusula 'garantiza' debe producir Booleano",
+                contract.span(),
+            );
+        }
+    }
+
     let declared_here = scope.keys().cloned().collect();
 
     let falls_through = analyze_statements(

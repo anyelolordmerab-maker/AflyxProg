@@ -536,3 +536,11 @@ Este bloque completa y conecta capacidades que ya existían parcialmente; no int
 - Añade regresiones para autoactualización relacional segura y para el comportamiento conservador ante pruebas abstractas contradictorias.
 
 **Validación #458:** 94 pruebas, rustfmt, Clippy estricto, build release, smoke CLI, artefacto Linux, diff whitespace y Android ARM64/Bionic cross-check correctos.
+
+## Contratos — etapa sintáctica y de tipos
+
+- **Implementado:** cláusulas `requiere` y `garantiza` al inicio del cuerpo de función; varias cláusulas se interpretan como conjunción.
+- **Implementado:** expresiones deben producir `Booleano`; `resultado` está disponible solo en postcondiciones y usa el tipo de retorno inferido/declarado.
+- **Implementado:** diagnóstico si una cláusula aparece después de comenzar el cuerpo.
+- **Pendiente:** presencia obligatoria en todas las funciones (migración de código heredado), lowering a HIR/MIR, semántica de estado anterior, VCs, prueba de pre/postcondiciones, contraejemplos y fallback dinámico.
+- **Garantía actual:** aceptar y tipar una cláusula no significa que el contrato esté probado ni que el compilador garantice su cumplimiento.

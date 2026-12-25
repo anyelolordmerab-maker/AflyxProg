@@ -23,6 +23,8 @@ pub struct Function {
     pub return_type: Option<String>,
     pub required_capabilities: Vec<EffectName>,
     pub possible_failures: Vec<EffectName>,
+    pub preconditions: Vec<Expr>,
+    pub postconditions: Vec<Expr>,
     pub body: Block,
     pub span: Span,
 }
@@ -199,12 +201,20 @@ fn apply_layout(source: &str, tokens: Vec<Token>) -> (Vec<Token>, Vec<Diagnostic
 
 const MAX_BLOCK_DEPTH: usize = 128;
 
+#[derive(Default)]
+struct FunctionContractState {
+    preconditions: Vec<Expr>,
+    postconditions: Vec<Expr>,
+    saw_statement: bool,
+}
+
 struct ProgramParser<'a> {
     source: &'a str,
     tokens: Vec<Token>,
     current: usize,
     block_depth: usize,
     diagnostics: Vec<Diagnostic>,
+    function_contracts: Option<FunctionContractState>,
 }
 
 impl<'a> ProgramParser<'a> {
@@ -215,6 +225,7 @@ impl<'a> ProgramParser<'a> {
             current: 0,
             block_depth: 0,
             diagnostics,
+            function_contracts: None,
         }
     }
 
@@ -600,7 +611,44 @@ impl<'a> ProgramParser<'a> {
 
             end = line.last().map_or(end, |t| t.span.end);
 
+            if self.block_depth == 1 && self.function_contracts.is_some() {
+                let keyword = Self::identifier(&line[0]);
+                if matches!(keyword, Some("requiere" | "garantiza")) {
+                    if self
+                        .function_contracts
+                        .as_ref()
+                        .is_some_and(|contracts| contracts.saw_statement)
+                    {
+                        self.error(
+                            "Las cláusulas 'requiere' y 'garantiza' deben preceder al cuerpo",
+                            line[0].span,
+                        );
+                        continue;
+                    }
+                    if line.len() < 2 {
+                        self.error("La cláusula de contrato requiere una expresión", line[0].span);
+                        continue;
+                    }
+                    let expression =
+                        self.expression_from(line[1].span.start, line.last().unwrap().span.end);
+                    if let Some(expression) = expression {
+                        let contracts = self.function_contracts.as_mut().expect("contract state");
+                        if keyword == Some("requiere") {
+                            contracts.preconditions.push(expression);
+                        } else {
+                            contracts.postconditions.push(expression);
+                        }
+                    }
+                    continue;
+                }
+            }
+
             if let Some(statement) = self.parse_statement(&line) {
+                if self.block_depth == 1
+                    && let Some(contracts) = self.function_contracts.as_mut()
+                {
+                    contracts.saw_statement = true;
+                }
                 statements.push(statement);
             }
         }
@@ -770,7 +818,9 @@ impl<'a> ProgramParser<'a> {
 
         let header_span = Span::new(line[0].span.start, line.last()?.span.end);
 
+        self.function_contracts = Some(FunctionContractState::default());
         let body = self.parse_block(header_span);
+        let contracts = self.function_contracts.take().unwrap_or_default();
         let span = Span::new(header_span.start, body.span.end);
 
         Some(Function {
@@ -779,6 +829,8 @@ impl<'a> ProgramParser<'a> {
             return_type,
             required_capabilities,
             possible_failures,
+            preconditions: contracts.preconditions,
+            postconditions: contracts.postconditions,
             body,
             span,
         })

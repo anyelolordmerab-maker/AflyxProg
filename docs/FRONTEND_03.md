@@ -29,7 +29,7 @@
 ## Límites actuales
 
 - `para` y `coincidir` no están implementados.
-- Los contratos `requiere`/`garantiza` verificables siguen pendientes; no deben confundirse con los efectos `necesita`/`falla`.
+- `requiere`/`garantiza` se parsean y tipan como Booleano; `resultado` tiene el tipo de retorno en postcondiciones. Aún no se bajan a MIR, no generan VCs y no se demuestran. No confundirlos con efectos `necesita`/`falla`.
 - No hay MIR/SSA, backend C, runtime ni generación de ejecutables Aflyx.
 - No hay ownership/borrowing/lifetimes, genéricos, tipos algebraicos, structs, enums ni traits.
 - La declaración de módulo existe, pero no hay carga de módulos, imports ni sistema de paquetes ejecutable.

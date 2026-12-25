@@ -74,7 +74,7 @@ Un run anterior nunca valida un commit posterior.
 | CFG/dataflow | CFG, dominadores, liveness, reaching definitions, inicialización definida y aristas factibles | No equivale a ownership ni prueba formal |
 | HIR | Lowering tipado y verificador estructural/semántico | Módulos ejecutables y tipos avanzados pendientes |
 | MIR/SSA | MIR tipada, lowering HIR→MIR, CFG explícito, parámetros de bloque SSA y verificador invocado por CLI | No genera código ejecutable; faltan memoria, ownership, efectos en MIR y spans completos |
-| Checker matemático | Intervalos + DBM + congruencias sobre CFG; SAT proposicional como fallback conservador | No es SMT; no hay producto reducido completo, contratos, VCs, certificados ni kernel |
+| Checker matemático | Intervalos + DBM + congruencias sobre CFG; SAT proposicional como fallback; sintaxis y tipado Booleano de `requiere`/`garantiza` | Contratos aún no se bajan ni prueban; no hay VCs, certificados, SMT aritmético ni kernel |
 | CLI/CI | `aflyx check` ejecuta semántica, HIR, MIR y CFG; Linux y Android ARM64/Bionic cross-check | Cross-check Android no demuestra ejecución nativa Termux |
 
 **Validación vigente:** GitHub Actions #51699863996 pasó Linux x86_64 y Android ARM64/Bionic sobre `aabb229570015ddb00237acce58e9c70bb3c66aa` (incluye la integración de congruencias con CFG). Android sigue siendo cross-check de compilación, no ejecución nativa Termux.
