@@ -931,6 +931,152 @@ mod tests {
         assert_eq!(count, i64_value(5));
     }
 
+    fn numeric_binary_program(ty: NumericType, operator: &str) -> MirProgram {
+        let mir_ty = MirType::Numeric(ty);
+        MirProgram {
+            functions: vec![MirFunction {
+                name: "operar".into(),
+                signature: super::super::MirSignature {
+                    parameters: vec![mir_ty, mir_ty],
+                    result: mir_ty,
+                },
+                entry: BlockId(0),
+                blocks: vec![super::super::MirBlock {
+                    id: BlockId(0),
+                    parameters: vec![(ValueId(0), mir_ty), (ValueId(1), mir_ty)],
+                    instructions: vec![super::super::MirInstruction {
+                        result: ValueId(2),
+                        ty: mir_ty,
+                        operation: MirOperation::Binary {
+                            operator: operator.into(),
+                            left: ValueId(0),
+                            right: ValueId(1),
+                        },
+                        span: Span::new(10, 15),
+                    }],
+                    terminator: MirTerminator::Return(Some(ValueId(2))),
+                }],
+                contracts: Vec::new(),
+            }],
+        }
+    }
+
+    fn run_numeric_binary(
+        ty: NumericType,
+        operator: &str,
+        left: NumericValue,
+        right: NumericValue,
+    ) -> NumericValue {
+        match execute(
+            &numeric_binary_program(ty, operator),
+            "operar",
+            vec![RuntimeValue::Numeric(left), RuntimeValue::Numeric(right)],
+            ExecutionLimits::default(),
+        ).expect("numeric MIR execution") {
+            RuntimeValue::Numeric(value) => value,
+            other => panic!("expected numeric result, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn executes_every_numeric_runtime_domain_through_mir() {
+        use crate::numeric_runtime::{
+            Rational,
+            complex::{Complex64, Complex128},
+            decimal::{DecimalContext, DecimalFormat, DecimalValue},
+            float::{BinaryFloat, FloatFormat},
+            interval::{Interval32, Interval64},
+            quantized::{Quantized, QuantizedDType},
+        };
+
+        let bigint_a = NumericValue::BigInt(BigInteger::parse("100000000000000000000", 10).unwrap());
+        let bigint_b = NumericValue::BigInt(BigInteger::parse("7", 10).unwrap());
+        let bigint = run_numeric_binary(NumericType::BigInt, "+", bigint_a, bigint_b);
+        assert!(matches!(bigint, NumericValue::BigInt(ref value)
+            if value.to_string_radix(10).unwrap() == "100000000000000000007"));
+
+        let rational_a = NumericValue::Rational(Rational::new(1, 3).unwrap());
+        let rational_b = NumericValue::Rational(Rational::new(1, 6).unwrap());
+        let rational = run_numeric_binary(NumericType::Rational, "+", rational_a, rational_b);
+        assert_eq!(rational, NumericValue::Rational(Rational::new(1, 2).unwrap()));
+
+        let decimal_context = DecimalContext::decimal32();
+        let decimal_a = DecimalValue::parse("1.2", decimal_context).unwrap().value;
+        let decimal_b = DecimalValue::parse("2.3", decimal_context).unwrap().value;
+        let decimal = run_numeric_binary(
+            NumericType::Decimal32,
+            "+",
+            NumericValue::Decimal { format: DecimalFormat::Decimal32, value: decimal_a },
+            NumericValue::Decimal { format: DecimalFormat::Decimal32, value: decimal_b },
+        );
+        let decimal_expected = DecimalValue::parse("3.5", decimal_context).unwrap().value;
+        assert_eq!(decimal, NumericValue::Decimal {
+            format: DecimalFormat::Decimal32,
+            value: decimal_expected,
+        });
+
+        for (ty, format) in [
+            (NumericType::F16, FloatFormat::F16),
+            (NumericType::BF16, FloatFormat::BF16),
+            (NumericType::F32, FloatFormat::F32),
+            (NumericType::F64, FloatFormat::F64),
+        ] {
+            let left = NumericValue::Float(BinaryFloat::from_f64(1.5, format));
+            let right = NumericValue::Float(BinaryFloat::from_f64(2.25, format));
+            let result = run_numeric_binary(ty, "+", left, right);
+            assert!(matches!(result, NumericValue::Float(value) if value.to_f64() == 3.75));
+        }
+
+        let complex64 = run_numeric_binary(
+            NumericType::C64,
+            "+",
+            NumericValue::Complex64(Complex64::new(1.0, 2.0)),
+            NumericValue::Complex64(Complex64::new(3.0, 4.0)),
+        );
+        assert!(matches!(complex64, NumericValue::Complex64(value)
+            if value.re == 4.0 && value.im == 6.0));
+
+        let complex128 = run_numeric_binary(
+            NumericType::C128,
+            "+",
+            NumericValue::Complex128(Complex128::new(1.0, -2.0)),
+            NumericValue::Complex128(Complex128::new(3.0, 4.0)),
+        );
+        assert!(matches!(complex128, NumericValue::Complex128(value)
+            if value.re == 4.0 && value.im == 2.0));
+
+        let interval32 = run_numeric_binary(
+            NumericType::Interval32,
+            "+",
+            NumericValue::Interval32(Interval32::new(1.0, 2.0).unwrap()),
+            NumericValue::Interval32(Interval32::new(3.0, 4.0).unwrap()),
+        );
+        assert!(matches!(interval32, NumericValue::Interval32(value)
+            if value.lower() <= 4.0 && value.upper() >= 6.0));
+
+        let interval64 = run_numeric_binary(
+            NumericType::Interval64,
+            "+",
+            NumericValue::Interval64(Interval64::new(1.0, 2.0).unwrap()),
+            NumericValue::Interval64(Interval64::new(3.0, 4.0).unwrap()),
+        );
+        assert!(matches!(interval64, NumericValue::Interval64(value)
+            if value.lower() <= 4.0 && value.upper() >= 6.0));
+
+        for dtype in [QuantizedDType::QInt4, QuantizedDType::QInt8, QuantizedDType::QUInt8] {
+            let ty = match dtype {
+                QuantizedDType::QInt4 => NumericType::QInt4,
+                QuantizedDType::QInt8 => NumericType::QInt8,
+                QuantizedDType::QUInt8 => NumericType::QUInt8,
+            };
+            let left = NumericValue::Quantized(Quantized::new(dtype, 2, 0.5, 0).unwrap());
+            let right = NumericValue::Quantized(Quantized::new(dtype, 2, 0.5, 0).unwrap());
+            let result = run_numeric_binary(ty, "+", left, right);
+            assert!(matches!(result, NumericValue::Quantized(value)
+                if (value.dequantize() - 2.0).abs() < 1e-6));
+        }
+    }
+
     #[test]
     fn checks_instruction_budget() {
         let mut program = add_program();
