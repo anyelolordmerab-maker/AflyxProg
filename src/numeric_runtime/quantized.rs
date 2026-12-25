@@ -1,0 +1,218 @@
+//! Reference CPU quantization semantics with explicit scale, zero-point and saturation.
+use super::NumericRuntimeError;
+use crate::numeric::RoundingMode;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QuantizedDType {
+    QInt4,
+    QInt8,
+    QUInt8,
+}
+
+impl QuantizedDType {
+    pub const fn bounds(self) -> (i16, i16) {
+        match self {
+            Self::QInt4 => (-8, 7),
+            Self::QInt8 => (-128, 127),
+            Self::QUInt8 => (0, 255),
+        }
+    }
+
+    pub const fn from_numeric_type(ty: crate::numeric::NumericType) -> Option<Self> {
+        match ty {
+            crate::numeric::NumericType::QInt4 => Some(Self::QInt4),
+            crate::numeric::NumericType::QInt8 => Some(Self::QInt8),
+            crate::numeric::NumericType::QUInt8 => Some(Self::QUInt8),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Quantized {
+    pub dtype: QuantizedDType,
+    pub raw: i16,
+    pub scale: f32,
+    pub zero_point: i16,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct QuantizationResult {
+    pub value: Quantized,
+    pub saturated: bool,
+}
+
+impl Quantized {
+    pub fn new(
+        dtype: QuantizedDType,
+        raw: i16,
+        scale: f32,
+        zero_point: i16,
+    ) -> Result<Self, NumericRuntimeError> {
+        let (minimum, maximum) = dtype.bounds();
+        if !scale.is_finite()
+            || scale <= 0.0
+            || raw < minimum
+            || raw > maximum
+            || zero_point < minimum
+            || zero_point > maximum
+        {
+            return Err(NumericRuntimeError::InvalidQuantization);
+        }
+        Ok(Self {
+            dtype,
+            raw,
+            scale,
+            zero_point,
+        })
+    }
+
+    pub fn dequantize(self) -> f64 {
+        f64::from(self.raw - self.zero_point) * f64::from(self.scale)
+    }
+
+    pub fn quantize(
+        real: f64,
+        dtype: QuantizedDType,
+        scale: f32,
+        zero_point: i16,
+        rounding: RoundingMode,
+    ) -> Result<QuantizationResult, NumericRuntimeError> {
+        let (minimum, maximum) = dtype.bounds();
+        if !real.is_finite()
+            || !scale.is_finite()
+            || scale <= 0.0
+            || zero_point < minimum
+            || zero_point > maximum
+        {
+            return Err(NumericRuntimeError::InvalidQuantization);
+        }
+        let scaled = real / f64::from(scale) + f64::from(zero_point);
+        let rounded = round_value(scaled, rounding)?;
+        let clamped = rounded.clamp(f64::from(minimum), f64::from(maximum));
+        let saturated = clamped != rounded;
+        let raw = clamped as i16;
+        Ok(QuantizationResult {
+            value: Self::new(dtype, raw, scale, zero_point)?,
+            saturated,
+        })
+    }
+
+    pub fn add(
+        self,
+        rhs: Self,
+        output_scale: f32,
+        output_zero_point: i16,
+        rounding: RoundingMode,
+    ) -> Result<QuantizationResult, NumericRuntimeError> {
+        if self.dtype != rhs.dtype {
+            return Err(NumericRuntimeError::UnsupportedOperation);
+        }
+        Self::quantize(
+            self.dequantize() + rhs.dequantize(),
+            self.dtype,
+            output_scale,
+            output_zero_point,
+            rounding,
+        )
+    }
+
+    pub fn multiply(
+        self,
+        rhs: Self,
+        output_scale: f32,
+        output_zero_point: i16,
+        rounding: RoundingMode,
+    ) -> Result<QuantizationResult, NumericRuntimeError> {
+        if self.dtype != rhs.dtype {
+            return Err(NumericRuntimeError::UnsupportedOperation);
+        }
+        Self::quantize(
+            self.dequantize() * rhs.dequantize(),
+            self.dtype,
+            output_scale,
+            output_zero_point,
+            rounding,
+        )
+    }
+}
+
+fn round_value(value: f64, mode: RoundingMode) -> Result<f64, NumericRuntimeError> {
+    Ok(match mode {
+        RoundingMode::TiesToEven => value.round_ties_even(),
+        RoundingMode::TiesAway => value.round(),
+        RoundingMode::TowardZero => value.trunc(),
+        RoundingMode::TowardPositive => value.ceil(),
+        RoundingMode::TowardNegative => value.floor(),
+        RoundingMode::Outward => return Err(NumericRuntimeError::UnsupportedOperation),
+    })
+}
+
+/// Checked reference dot product. Products accumulate in i64 before requantization.
+pub fn dot_accumulate_i64(
+    left: &[Quantized],
+    right: &[Quantized],
+) -> Result<i64, NumericRuntimeError> {
+    if left.len() != right.len() {
+        return Err(NumericRuntimeError::InvalidQuantization);
+    }
+    left.iter()
+        .zip(right)
+        .try_fold(0_i64, |sum, (a, b)| {
+            let av = i64::from(a.raw - a.zero_point);
+            let bv = i64::from(b.raw - b.zero_point);
+            sum.checked_add(av.checked_mul(bv).ok_or(NumericRuntimeError::Overflow)?)
+                .ok_or(NumericRuntimeError::Overflow)
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn quantization_rounds_and_saturates_explicitly() {
+        let rounded = Quantized::quantize(
+            1.25,
+            QuantizedDType::QInt8,
+            0.5,
+            0,
+            RoundingMode::TiesToEven,
+        )
+        .unwrap();
+        assert_eq!(rounded.value.raw, 2);
+        assert!(!rounded.saturated);
+
+        let saturated = Quantized::quantize(
+            1000.0,
+            QuantizedDType::QInt8,
+            1.0,
+            0,
+            RoundingMode::TiesToEven,
+        )
+        .unwrap();
+        assert_eq!(saturated.value.raw, 127);
+        assert!(saturated.saturated);
+    }
+
+    #[test]
+    fn quantized_values_dequantize_and_add() {
+        let a = Quantized::new(QuantizedDType::QInt8, 12, 0.5, 2).unwrap();
+        let b = Quantized::new(QuantizedDType::QInt8, 8, 0.25, 0).unwrap();
+        assert_eq!(a.dequantize(), 5.0);
+        assert_eq!(b.dequantize(), 2.0);
+        let sum = a.add(b, 0.5, 0, RoundingMode::TiesToEven).unwrap();
+        assert_eq!(sum.value.raw, 14);
+    }
+
+    #[test]
+    fn quantized_parameters_and_dot_accumulation_are_checked() {
+        assert_eq!(
+            Quantized::new(QuantizedDType::QInt4, 8, 1.0, 0),
+            Err(NumericRuntimeError::InvalidQuantization)
+        );
+        let a = Quantized::new(QuantizedDType::QInt8, 3, 0.1, 0).unwrap();
+        let b = Quantized::new(QuantizedDType::QInt8, 4, 0.1, 0).unwrap();
+        assert_eq!(dot_accumulate_i64(&[a], &[b]), Ok(12));
+    }
+}
