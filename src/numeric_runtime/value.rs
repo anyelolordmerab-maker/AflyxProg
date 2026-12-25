@@ -113,7 +113,7 @@ impl NumericValue {
                     let output = apply_overflow(
                         accumulated,
                         contract.result_type,
-                        OverflowMode::Checked,
+                        contract.overflow,
                     )?;
                     Self::integer(contract.result_type, output)?
                 } else {
@@ -396,18 +396,30 @@ fn integer_operation(
             if right.is_zero() {
                 return Err(NumericRuntimeError::DivisionByZero);
             }
-            if division == crate::numeric::DivisionMode::Euclidean {
-                left.div_floor(right)
-            } else {
-                left / right
+            match division {
+                crate::numeric::DivisionMode::Truncating => left / right,
+                crate::numeric::DivisionMode::Euclidean => {
+                    let remainder = left.mod_floor(&right.abs());
+                    (left - remainder) / right
+                }
+                crate::numeric::DivisionMode::Exact => {
+                    let (quotient, remainder) = left.div_rem(right);
+                    if !remainder.is_zero() {
+                        return Err(NumericRuntimeError::InexactDivision);
+                    }
+                    quotient
+                }
+                _ => return Err(NumericRuntimeError::UnsupportedOperation),
             }
         }
         NumericOperator::Remainder | NumericOperator::EuclideanRemainder => {
             if right.is_zero() {
                 return Err(NumericRuntimeError::DivisionByZero);
             }
-            if operator == NumericOperator::EuclideanRemainder || division == crate::numeric::DivisionMode::Euclidean {
-                left.mod_floor(right)
+            if operator == NumericOperator::EuclideanRemainder
+                || division == crate::numeric::DivisionMode::Euclidean
+            {
+                left.mod_floor(&right.abs())
             } else {
                 left % right
             }
@@ -553,6 +565,10 @@ mod tests {
         let left = NumericValue::integer(NumericType::I32, BigInt::from(-7)).unwrap();
         let right = NumericValue::integer(NumericType::I32, BigInt::from(3)).unwrap();
         let result = left.binary(&right, NumericOperator::EuclideanRemainder, contract(NumericType::I32)).unwrap();
+        assert_eq!(result, NumericValue::Integer { ty: NumericType::I32, value: BigInt::from(2) });
+
+        let negative_divisor = NumericValue::integer(NumericType::I32, BigInt::from(-3)).unwrap();
+        let result = left.binary(&negative_divisor, NumericOperator::EuclideanRemainder, contract(NumericType::I32)).unwrap();
         assert_eq!(result, NumericValue::Integer { ty: NumericType::I32, value: BigInt::from(2) });
     }
 }
