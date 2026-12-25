@@ -3626,4 +3626,59 @@ mod tests {
                 if value.lower() == f64::NEG_INFINITY && value.upper() == -f64::MAX
         ));
     }
+    #[test]
+    fn exact_division_policy_rejects_decimal_and_quantized_rounding() {
+        let one = NumericValue::Decimal {
+            format: DecimalFormat::Decimal64,
+            value: DecimalValue::parse("1", DecimalContext::decimal64())
+                .unwrap()
+                .value,
+        };
+        let two = NumericValue::Decimal {
+            format: DecimalFormat::Decimal64,
+            value: DecimalValue::parse("2", DecimalContext::decimal64())
+                .unwrap()
+                .value,
+        };
+        let three = NumericValue::Decimal {
+            format: DecimalFormat::Decimal64,
+            value: DecimalValue::parse("3", DecimalContext::decimal64())
+                .unwrap()
+                .value,
+        };
+        let mut decimal_contract = contract(NumericType::Decimal64);
+        decimal_contract.division = DivisionMode::Exact;
+        assert!(matches!(
+            one.binary(&three, NumericOperator::Divide, decimal_contract),
+            Err(NumericRuntimeError::InexactDivision)
+        ));
+        assert!(one
+            .binary(&two, NumericOperator::Divide, decimal_contract)
+            .is_ok());
+
+        let quantized = |raw| {
+            NumericValue::Quantized(
+                Quantized::new(QuantizedDType::QInt8, raw, 1.0, 0).unwrap(),
+            )
+        };
+        let mut quantized_contract = contract(NumericType::QInt8);
+        quantized_contract.division = DivisionMode::Exact;
+        assert!(matches!(
+            quantized(3).binary(
+                &quantized(2),
+                NumericOperator::Divide,
+                quantized_contract,
+            ),
+            Err(NumericRuntimeError::InexactDivision)
+        ));
+        assert!(matches!(
+            quantized(4).binary(
+                &quantized(2),
+                NumericOperator::Divide,
+                quantized_contract,
+            ),
+            Ok(NumericValue::Quantized(value)) if value.raw() == 2
+        ));
+    }
+
 }
