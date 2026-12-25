@@ -1635,9 +1635,10 @@ mod tests {
         assert_eq!(result.to_f64(), 8.0);
 
         let imaginary = NumericValue::Complex128(Complex128::new(0.0, 1.0));
+        let exponent = NumericValue::Complex128(Complex128::new(2.0, 0.0));
         let squared = imaginary
             .binary(
-                &imaginary,
+                &exponent,
                 NumericOperator::Power,
                 contract(NumericType::C128),
             )
