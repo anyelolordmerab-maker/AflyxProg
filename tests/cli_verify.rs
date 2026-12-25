@@ -49,7 +49,7 @@ fn verify_cli_does_not_treat_unknown_as_success() {
         concat!(
             "funcion incrementar(x: Entero64) -> Entero64:\n",
             "    garantiza resultado > x\n",
-            "    retornar x + 1\n",
+            "    retornar x * 2\n",
         ),
         "unknown",
     );
