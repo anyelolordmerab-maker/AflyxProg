@@ -304,6 +304,9 @@ impl NumericValue {
         if (contract.require_finite || contract.trap_fp_exceptions) && !result.is_finite() {
             return Err(NumericRuntimeError::NonFinite);
         }
+        if contract.absolute_error.is_some() || contract.relative_error.is_some() {
+            enforce_error_bounds(self, rhs, &result, operator, contract)?;
+        }
         Ok(result)
     }
 
@@ -503,6 +506,40 @@ impl NumericValue {
             Self::Float(value) => value.to_f64().to_string(),
             _ => return Err(NumericRuntimeError::UnsupportedOperation),
         })
+    }
+
+    fn exact_real_rational(&self) -> Result<Rational, NumericRuntimeError> {
+        match self {
+            Self::Integer { value, .. } => Ok(Rational::integer(value.clone())),
+            Self::BigInt(value) => Ok(Rational::integer(value.as_inner().clone())),
+            Self::Rational(value) => Ok(value.clone()),
+            Self::Decimal { value, .. } if value.is_finite() => {
+                let mut numerator = value.coefficient().clone();
+                if value.sign_negative() {
+                    numerator = -numerator;
+                }
+                if value.exponent() >= 0 {
+                    numerator *= BigInt::from(10_u8).pow(
+                        u32::try_from(value.exponent())
+                            .map_err(|_| NumericRuntimeError::InvalidPrecision)?,
+                    );
+                    Rational::new(numerator, BigInt::one())
+                } else {
+                    let denominator = BigInt::from(10_u8).pow(
+                        u32::try_from(-value.exponent())
+                            .map_err(|_| NumericRuntimeError::InvalidPrecision)?,
+                    );
+                    Rational::new(numerator, denominator)
+                }
+            }
+            Self::Float(value) => rational_from_f64_exact(value.to_f64()),
+            Self::Quantized(value) => {
+                let scale = rational_from_f64_exact(f64::from(value.scale))?;
+                let centered = Rational::integer(BigInt::from(value.raw - value.zero_point));
+                Ok(centered.checked_mul(&scale))
+            }
+            _ => Err(NumericRuntimeError::UnsupportedOperation),
+        }
     }
 
     pub fn compare(&self, rhs: &Self) -> Result<Option<std::cmp::Ordering>, NumericRuntimeError> {
