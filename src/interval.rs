@@ -907,11 +907,11 @@ fn analyze_cfg(
         let Some(mut output) = in_states[block_id].clone() else {
             continue;
         };
-        let Some(relational_input) = relational.in_states.get(block_id).and_then(Option::as_ref)
-        else {
-            continue;
-        };
-        refine_environment_with_dbm(&mut output, relational_input);
+        if let Some(relational_input) =
+            relational.in_states.get(block_id).and_then(Option::as_ref)
+        {
+            refine_environment_with_dbm(&mut output, relational_input);
+        }
         if !environment_reachable(&output) {
             continue;
         }
