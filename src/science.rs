@@ -58,12 +58,23 @@ pub enum ComputeTarget { Host, Cuda, Rocm, Metal, Vulkan, WebGpu }
 pub enum MemoryLayout { RowMajor, ColumnMajor, ExplicitStrides }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ShapeConstraint {
+    Broadcastable { axis: usize },
+    MatmulInnerDimensions,
+    ConvolutionInputChannels { groups: u64 },
+    ConvolutionOutputChannelsDivisible { groups: u64 },
+    ConcatenationDimensionsEqual { axis: usize },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TensorType {
     /// None means a symbolic/dynamic extent, not zero.
     pub shape: Vec<Option<u64>>,
     pub element: NumericType,
     pub target: ComputeTarget,
     pub layout: MemoryLayout,
+    /// Runtime guards required because one or more dimensions are dynamic.
+    pub constraints: Vec<ShapeConstraint>,
 }
 
 impl TensorType {
@@ -79,13 +90,16 @@ impl TensorType {
         let element = self.element.promote(other.element)?;
         let rank = self.rank().max(other.rank());
         let mut shape = Vec::with_capacity(rank);
+        let mut constraints = self.constraints.iter().chain(&other.constraints).cloned().collect::<Vec<_>>();
         for axis in 0..rank {
             let a = self.shape.iter().rev().nth(axis).copied().unwrap_or(Some(1));
             let b = other.shape.iter().rev().nth(axis).copied().unwrap_or(Some(1));
-            shape.push(broadcast_dim(a, b)?);
+            let (dimension, needs_guard) = broadcast_dim(a, b)?;
+            if needs_guard { constraints.push(ShapeConstraint::Broadcastable { axis: rank - 1 - axis }); }
+            shape.push(dimension);
         }
         shape.reverse();
-        Ok(Self { shape, element, target: self.target, layout: MemoryLayout::RowMajor })
+        Ok(Self { shape, element, target: self.target, layout: MemoryLayout::RowMajor, constraints })
     }
 
     /// NumPy/PyTorch-style batched matrix multiplication shape inference.
@@ -99,12 +113,15 @@ impl TensorType {
         if let (Some(a), Some(b)) = (kl, kr) {
             if a != b { return Err(ShapeError::MatmulInnerDimension { left: a, right: b }); }
         }
-        let left = Self { shape: self.shape[..self.rank()-2].to_vec(), element: self.element, target: self.target, layout: self.layout };
-        let right = Self { shape: other.shape[..other.rank()-2].to_vec(), element: other.element, target: other.target, layout: other.layout };
-        let mut shape = left.broadcast(&right)?.shape;
+        let left = Self { shape: self.shape[..self.rank()-2].to_vec(), element: self.element, target: self.target, layout: self.layout, constraints: self.constraints.clone() };
+        let right = Self { shape: other.shape[..other.rank()-2].to_vec(), element: other.element, target: other.target, layout: other.layout, constraints: other.constraints.clone() };
+        let batch = left.broadcast(&right)?;
+        let mut shape = batch.shape;
         shape.push(m);
         shape.push(n);
-        Ok(Self { shape, element: self.element.promote(other.element)?, target: self.target, layout: MemoryLayout::RowMajor })
+        let mut constraints = batch.constraints;
+        if kl.is_none() || kr.is_none() { constraints.push(ShapeConstraint::MatmulInnerDimensions); }
+        Ok(Self { shape, element: self.element.promote(other.element)?, target: self.target, layout: MemoryLayout::RowMajor, constraints })
     }
 
     /// Infer NCHW 2-D convolution output; padding is symmetric per spatial axis.
@@ -117,12 +134,18 @@ impl TensorType {
         if let Some(output_channels) = outputs {
             if output_channels % groups != 0 { return Err(ShapeError::ConvolutionChannels); }
         }
+        let mut constraints = self.constraints.iter().chain(&weight.constraints).cloned().collect::<Vec<_>>();
         if let (Some(c), Some(wc)) = (channels, per_group) {
             if c != wc.checked_mul(groups).ok_or(ShapeError::DimensionOverflow)? { return Err(ShapeError::ConvolutionChannels); }
+        } else {
+            constraints.push(ShapeConstraint::ConvolutionInputChannels { groups });
+        }
+        if outputs.is_none() && groups > 1 {
+            constraints.push(ShapeConstraint::ConvolutionOutputChannelsDivisible { groups });
         }
         let oh = conv_output(height, kh, stride[0], padding[0], dilation[0])?;
         let ow = conv_output(width, kw, stride[1], padding[1], dilation[1])?;
-        Ok(Self { shape: vec![batch, outputs, oh, ow], element: self.element.promote(weight.element)?, target: self.target, layout: MemoryLayout::RowMajor })
+        Ok(Self { shape: vec![batch, outputs, oh, ow], element: self.element.promote(weight.element)?, target: self.target, layout: MemoryLayout::RowMajor, constraints })
     }
 
     pub fn reduce_sum(&self, axes: &[usize], keep_dimensions: bool) -> Result<Self, ShapeError> {
@@ -133,7 +156,7 @@ impl TensorType {
         let shape = self.shape.iter().enumerate().filter_map(|(axis, dim)| {
             if normalized.binary_search(&axis).is_ok() { keep_dimensions.then_some(Some(1)) } else { Some(*dim) }
         }).collect();
-        Ok(Self { shape, element: self.element, target: self.target, layout: MemoryLayout::RowMajor })
+        Ok(Self { shape, element: self.element, target: self.target, layout: MemoryLayout::RowMajor, constraints: self.constraints.clone() })
     }
     pub fn reshape(&self, new_shape: Vec<Option<u64>>) -> Result<Self, ShapeError> {
         let old_count = self.numel();
@@ -141,7 +164,7 @@ impl TensorType {
         if let (Some(old), Some(new)) = (old_count, new_count) {
             if old != new { return Err(ShapeError::ReshapeElementCount { old, new }); }
         }
-        Ok(Self { shape: new_shape, element: self.element, target: self.target, layout: MemoryLayout::RowMajor })
+        Ok(Self { shape: new_shape, element: self.element, target: self.target, layout: MemoryLayout::RowMajor, constraints: self.constraints.clone() })
     }
 
     pub fn transpose(&self, axes: &[usize]) -> Result<Self, ShapeError> {
@@ -152,7 +175,7 @@ impl TensorType {
             seen[*axis] = true;
         }
         let shape = axes.iter().map(|axis| self.shape[*axis]).collect();
-        Ok(Self { shape, element: self.element, target: self.target, layout: MemoryLayout::ExplicitStrides })
+        Ok(Self { shape, element: self.element, target: self.target, layout: MemoryLayout::ExplicitStrides, constraints: self.constraints.clone() })
     }
 
     pub fn concatenate(tensors: &[Self], axis: usize) -> Result<Self, ShapeError> {
@@ -161,6 +184,7 @@ impl TensorType {
         let mut shape = first.shape.clone();
         let mut total = Some(0_u64);
         let mut element = first.element;
+        let mut constraints = tensors.iter().flat_map(|tensor| tensor.constraints.iter().cloned()).collect::<Vec<_>>();
         for tensor in tensors {
             if tensor.rank() != first.rank() { return Err(ShapeError::ConcatenationRank); }
             if tensor.target != first.target { return Err(ShapeError::TargetMismatch); }
@@ -169,7 +193,10 @@ impl TensorType {
                 if dim != axis {
                     match (*output_dimension, tensor.shape[dim]) {
                         (Some(a), Some(b)) if a != b => return Err(ShapeError::ConcatenationDimension),
-                        (None, _) | (_, None) => *output_dimension = None,
+                        (None, _) | (_, None) => {
+                            *output_dimension = None;
+                            constraints.push(ShapeConstraint::ConcatenationDimensionsEqual { axis: dim });
+                        },
                         _ => {}
                     }
                 }
@@ -180,7 +207,7 @@ impl TensorType {
             };
         }
         shape[axis] = total;
-        Ok(Self { shape, element, target: first.target, layout: MemoryLayout::RowMajor })
+        Ok(Self { shape, element, target: first.target, layout: MemoryLayout::RowMajor, constraints })
     }
 
     /// Reduction accumulation type, independent from the stored output type.
@@ -195,16 +222,16 @@ impl TensorType {
     /// Softmax preserves shape; low-precision accumulation is promoted to F32.
     pub fn softmax_output(&self, axis: usize) -> Result<Self, ShapeError> {
         if axis >= self.rank() { return Err(ShapeError::AxisOutOfBounds); }
-        Ok(Self { shape: self.shape.clone(), element: self.accumulation_type(), target: self.target, layout: self.layout })
+        Ok(Self { shape: self.shape.clone(), element: self.accumulation_type(), target: self.target, layout: self.layout, constraints: self.constraints.clone() })
     }
 
 }
 
-fn broadcast_dim(a: Option<u64>, b: Option<u64>) -> Result<Option<u64>, ShapeError> {
+fn broadcast_dim(a: Option<u64>, b: Option<u64>) -> Result<(Option<u64>, bool), ShapeError> {
     match (a, b) {
-        (Some(1), value) | (value, Some(1)) => Ok(value),
-        (Some(x), Some(y)) if x == y => Ok(Some(x)),
-        (None, None) | (None, Some(_)) | (Some(_), None) => Ok(None),
+        (Some(1), value) | (value, Some(1)) => Ok((value, false)),
+        (Some(x), Some(y)) if x == y => Ok((Some(x), false)),
+        (None, None) | (None, Some(_)) | (Some(_), None) => Ok((None, true)),
         (Some(x), Some(y)) => Err(ShapeError::BroadcastMismatch { left: x, right: y }),
     }
 }
