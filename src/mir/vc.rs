@@ -27,6 +27,10 @@ pub enum VcExprKind {
     Integer(i128),
     Natural(u128),
     BigInteger(String),
+    Decimal {
+        ty: crate::numeric::NumericType,
+        value: String,
+    },
     Float32(u32),
     Float64(u64),
     Boolean(bool),

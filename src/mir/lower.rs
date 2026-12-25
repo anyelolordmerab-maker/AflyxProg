@@ -325,9 +325,9 @@ impl Builder<'_> {
                 zero_point,
             } => MirOperation::Quantized {
                 ty: *ty,
-                raw: self.lower_expr(raw, environment)?,
-                scale: self.lower_expr(scale, environment)?,
-                zero_point: self.lower_expr(zero_point, environment)?,
+                raw: self.expression(raw, env, local_types)?,
+                scale: self.expression(scale, env, local_types)?,
+                zero_point: self.expression(zero_point, env, local_types)?,
             },
             HirExprKind::Float32(bits) => MirOperation::Float32(*bits),
             HirExprKind::Float64(bits) => MirOperation::Float64(*bits),
@@ -1508,9 +1508,7 @@ mod tests {
             .iter()
             .flat_map(|function| function.blocks.iter())
             .flat_map(|block| block.instructions.iter())
-            .filter(|instruction| {
-                matches!(&instruction.operation, MirOperation::Quantized { .. })
-            })
+            .filter(|instruction| matches!(&instruction.operation, MirOperation::Quantized { .. }))
             .count();
         assert_eq!(quantized, 3);
     }

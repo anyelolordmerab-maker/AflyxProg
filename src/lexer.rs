@@ -237,12 +237,18 @@ impl<'a> Lexer<'a> {
         if matches!(self.peek(), Some('d' | 'D')) {
             let suffix_start = self.position;
             self.advance();
-            while self.peek().is_some_and(|character| character.is_ascii_digit()) {
+            while self
+                .peek()
+                .is_some_and(|character| character.is_ascii_digit())
+            {
                 self.advance();
             }
             let suffix = &self.source[suffix_start..self.position];
             if !matches!(suffix, "d32" | "D32" | "d64" | "D64") {
-                self.error("Sufijo decimal no válido; se esperaba d32 o d64", suffix_start);
+                self.error(
+                    "Sufijo decimal no válido; se esperaba d32 o d64",
+                    suffix_start,
+                );
             }
         }
         let literal = &self.source[start..self.position];

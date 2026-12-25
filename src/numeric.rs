@@ -848,9 +848,7 @@ fn is_valid_decimal_literal_body(value: &str) -> bool {
         || !mantissa
             .chars()
             .all(|character| character.is_ascii_digit() || character == '.')
-        || !mantissa
-            .chars()
-            .any(|character| character.is_ascii_digit())
+        || !mantissa.chars().any(|character| character.is_ascii_digit())
     {
         return false;
     }
@@ -860,11 +858,7 @@ fn is_valid_decimal_literal_body(value: &str) -> bool {
             .strip_prefix('+')
             .or_else(|| exponent.strip_prefix('-'))
             .unwrap_or(exponent.as_str());
-        if exponent.is_empty()
-            || !exponent
-                .chars()
-                .all(|character| character.is_ascii_digit())
-        {
+        if exponent.is_empty() || !exponent.chars().all(|character| character.is_ascii_digit()) {
             return false;
         }
     }

@@ -2112,7 +2112,9 @@ fn analyze_expr_expected(
             arguments,
             span,
         } => {
-            if let Expr::Name(name, _) = callee.as_ref() && name == "finito" {
+            if let Expr::Name(name, _) = callee.as_ref()
+                && name == "finito"
+            {
                 if arguments.len() != 1 {
                     diagnostic(
                         diagnostics,
@@ -2177,11 +2179,7 @@ fn analyze_expr_expected(
                     {
                         let target_numeric = target.numeric_type().unwrap();
                         let unsigned = target_numeric == crate::numeric::NumericType::QUInt8;
-                        let integer_type = if unsigned {
-                            Type::Natural
-                        } else {
-                            Type::Int8
-                        };
+                        let integer_type = if unsigned { Type::Natural } else { Type::Int8 };
                         let scale_type = Type::Numeric(crate::numeric::NumericType::F32);
                         let raw = analyze_expr_expected(
                             &arguments[0],
@@ -2204,7 +2202,8 @@ fn analyze_expr_expected(
                             diagnostics,
                             Some(integer_type),
                         );
-                        if raw != integer_type || scale != scale_type || zero_point != integer_type {
+                        if raw != integer_type || scale != scale_type || zero_point != integer_type
+                        {
                             diagnostic(
                                 diagnostics,
                                 format!(

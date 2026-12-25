@@ -1436,7 +1436,11 @@ fn validate_expr(
                         && expression.ty == operand.ty
                 }
                 "finito" => {
-                    operand.ty.numeric_type().is_some() && expression.ty == HirType::Bool
+                    operand
+                        .ty
+                        .numeric_type()
+                        .is_some_and(|numeric| numeric != crate::numeric::NumericType::Bool)
+                        && expression.ty == HirType::Bool
                 }
                 "abs" => {
                     operand.ty.numeric_type().is_some_and(|numeric| {
@@ -2197,30 +2201,16 @@ impl HirLowerer<'_> {
                             signed: !unsigned,
                         };
                         let scale_type = HirType::Numeric(crate::numeric::NumericType::F32);
-                        let raw = self.lower_expr(
-                            &arguments[0],
-                            environment,
-                            Some(integer_type),
-                        );
-                        let scale = self.lower_expr(
-                            &arguments[1],
-                            environment,
-                            Some(scale_type),
-                        );
-                        let zero_point = self.lower_expr(
-                            &arguments[2],
-                            environment,
-                            Some(integer_type),
-                        );
+                        let raw = self.lower_expr(&arguments[0], environment, Some(integer_type));
+                        let scale = self.lower_expr(&arguments[1], environment, Some(scale_type));
+                        let zero_point =
+                            self.lower_expr(&arguments[2], environment, Some(integer_type));
                         if raw.ty != integer_type
                             || scale.ty != scale_type
                             || zero_point.ty != integer_type
                         {
                             self.error(
-                                format!(
-                                    "{} requiere raw/zero_point enteros y scale Real32",
-                                    name
-                                ),
+                                format!("{} requiere raw/zero_point enteros y scale Real32", name),
                                 span,
                             );
                             return HirExpr {
@@ -2260,16 +2250,10 @@ impl HirLowerer<'_> {
                             _ => crate::numeric::NumericType::F64,
                         };
                         let component_type = HirType::Numeric(component_numeric);
-                        let first = self.lower_expr(
-                            &arguments[0],
-                            environment,
-                            Some(component_type),
-                        );
-                        let second = self.lower_expr(
-                            &arguments[1],
-                            environment,
-                            Some(component_type),
-                        );
+                        let first =
+                            self.lower_expr(&arguments[0], environment, Some(component_type));
+                        let second =
+                            self.lower_expr(&arguments[1], environment, Some(component_type));
                         if first.ty != component_type || second.ty != component_type {
                             self.error(
                                 format!(

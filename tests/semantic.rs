@@ -1346,7 +1346,6 @@ fn rejects_non_boolean_contract_expressions() {
     );
 }
 
-
 #[test]
 fn supports_decimal_suffix_literals_with_explicit_precision() {
     let errors = check(concat!(
@@ -1423,11 +1422,15 @@ fn rejects_quantized_literals_outside_range_or_with_invalid_scale() {
         "    retornar CuantizadoNatural8(256, 0.5, 0)\n",
     ));
     assert!(
-        errors.iter().any(|error| error.contains("raw y zero_point en")),
+        errors
+            .iter()
+            .any(|error| error.contains("raw y zero_point en")),
         "{errors:#?}"
     );
     assert!(
-        errors.iter().any(|error| error.contains("escala de un valor cuantizado")),
+        errors
+            .iter()
+            .any(|error| error.contains("escala de un valor cuantizado")),
         "{errors:#?}"
     );
 }
