@@ -5,6 +5,7 @@
 //! explicit and independently verifiable before backend lowering.
 
 pub mod lower;
+pub mod vc;
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
