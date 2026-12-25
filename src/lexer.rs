@@ -294,6 +294,9 @@ impl<'a> Lexer<'a> {
         let digits_end = self.position;
         let digits = self.source[digits_start..digits_end].to_owned();
 
+        let has_invalid_tail = self
+            .peek()
+            .is_some_and(|ch| !matches!(ch, '}' | '"' | '\n' | '\r'));
         let closed = if self.peek() == Some('}') {
             self.advance();
             true
@@ -312,7 +315,7 @@ impl<'a> Lexer<'a> {
             }
         };
 
-        if !closed || digits.is_empty() || digits.len() > 6 {
+        if !closed || has_invalid_tail || digits.is_empty() || digits.len() > 6 {
             self.error("Escape Unicode inválido; utiliza entre 1 y 6 dígitos hexadecimales", escape_start);
             return None;
         }
@@ -916,8 +919,9 @@ mod tests {
 
     #[test]
     fn malformed_unicode_escapes_report_diagnostics_and_recover() {
-        let (tokens, diagnostics) = Lexer::new(r#""\u{}" "\u{110000}" "ok""#).tokenize();
-        assert_eq!(diagnostics.len(), 2, "{diagnostics:?}");
+        let (tokens, diagnostics) =
+            Lexer::new(r#""\u{}" "\u{110000}" "\u{1G}" "ok""#).tokenize();
+        assert_eq!(diagnostics.len(), 3, "{diagnostics:?}");
         assert!(matches!(tokens.last().map(|token| &token.kind), Some(TokenKind::Eof)));
         assert!(tokens.iter().any(|token| matches!(&token.kind, TokenKind::String(value) if value == "ok")));
     }
