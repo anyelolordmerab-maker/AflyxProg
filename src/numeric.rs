@@ -830,7 +830,7 @@ impl NumericContract {
         let quantized_contract = self.value_type.is_quantized()
             && self.accumulation_type.is_quantized()
             && self.result_type.is_quantized();
-        if (self.quantized_output_scale.is_some() || self.quantized_output_zero_point.is_some()) {
+        if self.quantized_output_scale.is_some() || self.quantized_output_zero_point.is_some() {
             if !quantized_contract {
                 return Err(ContractError::QuantizationPolicyNotApplicable);
             }
@@ -1634,10 +1634,7 @@ mod tests {
         let contract = NumericContract::checked(NumericType::QInt8)
             .with_quantized_output(0.25, 10)
             .unwrap();
-        assert_eq!(
-            contract.quantized_output_scale.unwrap().value(),
-            0.25
-        );
+        assert_eq!(contract.quantized_output_scale.unwrap().value(), 0.25);
         assert_eq!(contract.quantized_output_zero_point, Some(10));
 
         assert_eq!(
