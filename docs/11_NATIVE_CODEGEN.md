@@ -89,3 +89,9 @@ El incremento inicial ya incluye:
 - `src/backend/object_writer.rs`: ELF64 ET_REL para el subconjunto aceptado.
 
 Todo lo anterior sigue experimental y sin validación del SHA de trabajo. No hay aún spill/reload real, ABI de llamadas, relocations, linker driver, runtime ABI ni ejecutable nativo general.
+
+
+## Documentos relacionados
+
+- Arquitectura y aceptación de HIR/THIR/MIR/LIR: [docs/15_IR_DESIGN_AND_ACCEPTANCE.md](15_IR_DESIGN_AND_ACCEPTANCE.md).
+- Auditoría del frontend: [docs/14_FRONTEND_ARCHITECTURE.md](14_FRONTEND_ARCHITECTURE.md).

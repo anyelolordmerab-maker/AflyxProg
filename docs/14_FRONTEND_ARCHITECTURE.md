@@ -94,6 +94,8 @@ La inspección se hizo sobre los archivos del SHA indicado, no sólo sobre nombr
 - Se debe fijar una política de precedencia/associatividad exhaustiva y generada desde una tabla declarativa; cada operador necesita tests de pares y combinaciones.
 - La gramática necesita tests de ambigüedad, golden AST, snapshots de errores y pruebas de no-panic sobre entradas truncadas y malformadas.
 
+**Detalle de implementación/performance:** `ProgramParser::advance` mueve tokens consumidos mediante `mem::replace`, mientras el parser de expresiones en `src/parser.rs` clona el token desde `peek()`. Son rutas distintas; no debe documentarse que todo el parser ya evita clones. Unificar el cursor/token ownership sólo después de benchmarks y sin introducir referencias inválidas.
+
 **Dictamen:** buena base manual y acotada; no es aún un parser de lenguaje general de nivel Rust/Swift/Go.
 
 ### 3.3 Diagnósticos y fuente
@@ -116,7 +118,8 @@ El compilador ya tiene `Span` byte-based y `Diagnostic { message, span }`, y `ma
 - HIR vuelve a validar símbolos, tipos, flujo, contratos y efectos; `Unknown` no es tipo válido en HIR validada.
 
 **Brechas**
-- `semantic.rs` conserva un tipo interno propio y `hir.rs` define `HirType`; esta duplicación puede divergir. Debe existir una representación canónica de tipos/identidades o conversiones explícitas y exhaustivamente verificadas.
+- `semantic.rs` conserva un tipo interno propio y `hir.rs` define `HirType`; esta duplicación puede divergir.
+- El resolver `symbols.rs` produce `SymbolId`, pero el checker de tipos/flujo también mantiene scopes basados en `HashMap<String, Binding>`. La semántica debe consumir identidades resueltas de forma consistente, o demostrar formalmente por qué ambas tablas no pueden divergir. La ruta de HIR ya consume `Resolution`, por lo que hay actualmente más de una representación de entorno. Debe existir una representación canónica de tipos/identidades o conversiones explícitas y exhaustivamente verificadas.
 - `Unknown` es útil para recuperación, pero debe distinguirse de error, inferencia pendiente y tipo dinámico. Nunca debe atravesar una frontera validada como si fuera un tipo normal.
 - La resolución actual no equivale a un sistema completo de módulos, imports, visibilidad, namespaces, reexports, interfaces o ciclos de dependencia.
 - Faltan tipos algebraicos/compuestos, genéricos, traits/interfaces, funciones como valores, closures, referencias, lifetimes, coerciones, overload resolution y un algoritmo de inferencia especificado.

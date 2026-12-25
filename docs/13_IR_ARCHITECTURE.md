@@ -176,3 +176,9 @@ Una IR no se declara madura por cantidad de structs ni por compilar. Cada gate r
 8. MLIR Canonicalization: https://mlir.llvm.org/docs/Canonicalization/
 
 Fuentes consultadas el 25-12-2026. Las referencias muestran diseños y decisiones de proyectos reales; no son estándares universales ni sustituyen la semántica normativa propia de Aflyx.
+
+
+## Documentos relacionados
+
+- Auditoría del frontend, lexer/parser/diagnósticos y gates: [docs/14_FRONTEND_ARCHITECTURE.md](14_FRONTEND_ARCHITECTURE.md).
+- Contratos de HIR/THIR/MIR/LIR y aceptación: [docs/15_IR_DESIGN_AND_ACCEPTANCE.md](15_IR_DESIGN_AND_ACCEPTANCE.md).
