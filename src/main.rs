@@ -113,6 +113,7 @@ fn fail(message: impl std::fmt::Display, code: i32) -> ! {
 }
 
 struct AnalyzedProgram {
+    typeck: aflyx::typeck::TypeckResults,
     hir: aflyx::hir::HirProgram,
     mir: aflyx::mir::MirProgram,
 }
@@ -157,6 +158,22 @@ fn analyze_source(source: &str) -> Result<AnalyzedProgram, Vec<Diagnostic>> {
         None
     };
 
+    let typeck = if diagnostics.is_empty() {
+        if let Some(hir) = hir.as_ref() {
+            match aflyx::typeck::TypeckResults::from_hir(hir, &semantic_model) {
+                Ok(results) => Some(results),
+                Err(typeck_diagnostics) => {
+                    diagnostics.extend(typeck_diagnostics);
+                    None
+                }
+            }
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+
     let mir = if diagnostics.is_empty() {
         if let Some(hir) = hir.as_ref() {
             match aflyx::mir::lower::lower(hir) {
@@ -189,6 +206,7 @@ fn analyze_source(source: &str) -> Result<AnalyzedProgram, Vec<Diagnostic>> {
 
     if diagnostics.is_empty() {
         Ok(AnalyzedProgram {
+            typeck: typeck.expect("validated TypeckResults must exist"),
             hir: hir.expect("validated HIR must exist"),
             mir: mir.expect("validated MIR must exist"),
         })
@@ -286,7 +304,10 @@ fn main() {
             }
         }
         Command::Check => match analyze_source(&source) {
-            Ok(_) => println!("Aflyx: sintaxis, semántica, efectos, HIR, MIR y CFG válidos"),
+            Ok(analyzed) => println!(
+                "Aflyx: sintaxis, semántica, TypeckResults ({} expresiones), HIR, MIR y CFG válidos",
+                analyzed.typeck.expression_count()
+            ),
             Err(diagnostics) => {
                 print_diagnostics(&source, &diagnostics);
                 process::exit(1);
