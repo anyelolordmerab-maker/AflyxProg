@@ -1195,6 +1195,23 @@ mod tests {
     }
 
     #[test]
+    fn integer_range_contract_is_enforced_for_runtime_operands() {
+        let mut bounded = contract(NumericType::I8);
+        bounded.integer_range = Some(crate::numeric::IntegerRange {
+            minimum: 0,
+            maximum: 10,
+        });
+        let four = NumericValue::integer(NumericType::I8, BigInt::from(4)).unwrap();
+        let five = NumericValue::integer(NumericType::I8, BigInt::from(5)).unwrap();
+        assert!(four.binary(&five, NumericOperator::Add, bounded).is_ok());
+        let eleven = NumericValue::integer(NumericType::I8, BigInt::from(11)).unwrap();
+        assert_eq!(
+            eleven.binary(&five, NumericOperator::Add, bounded),
+            Err(NumericRuntimeError::InvalidContract)
+        );
+    }
+
+    #[test]
     fn fixed_integer_overflow_policies_are_applied() {
         let max = NumericValue::integer(NumericType::I8, BigInt::from(127)).unwrap();
         let one = NumericValue::integer(NumericType::I8, BigInt::one()).unwrap();
