@@ -1,12 +1,12 @@
 # Aflyx — Roadmap maestro único
-**Versión:** 1.2
-**Fecha de auditoría:** 2026-12-25
+**Versión:** 1.3
+**Fecha de auditoría:** 2026-12-25 (revisión CI #838)
 **Rama auditada:** work/congruence-analysis
 **Último SHA con CI:** 08bc9810d03b90f1ff6ce755877250e5cf499a07
-**HEAD de código auditado sin CI:** 4403a61633f6185a82a50b85df3ca81de533f2e2
+**HEAD actual auditado:** 8c1d80ce1bf1682e9c073dd80f0c45a5a4958f4c
 **Blob del roadmap en el HEAD de código auditado:** 80424a186815b1de1ba4866521d1172393f8e25a
 **Último HEAD de rama (documentación posterior, sin cambios de código):** e5992a59128b9a382b88b0fa2a85b604deef06d8
-**CI de evidencia:** run #834 — FAILED (https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/51811817593)
+**CI de evidencia más reciente:** run #838 — FAILED (https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/51814765100). PR10 tiene run #361 SUCCESS sobre su HEAD actual.
 **Estado global:** EN DESARROLLO. Aflyx todavía no es un lenguaje de uso general funcional de extremo a extremo.
 **Autoridad:** este documento es la única fuente de verdad para alcance, orden, criterios de cierre y estado de bloques.
 
@@ -705,9 +705,9 @@ Registrar en esta misma hoja:
 
 ## 10. Registro vivo de la rama auditada
 
-**Último CI observado:** run #834 FAILED, ejecutado sobre el merge SHA `79146f494d495232fcf059de165b649b6ba02855` (HEAD de PR entonces `08bc9810d03b90f1ff6ce755877250e5cf499a07`). No valida el HEAD actual `4403a61633f6185a82a50b85df3ca81de533f2e2`.
+**Auditoría histórica anterior:** run #834 FAILED, ejecutado sobre el merge SHA `79146f494d495232fcf059de165b649b6ba02855`. Fue supersedido por la auditoría #838 añadida en la sección 12.
 **Actualizaciones posteriores sin CI:** 69d1907f2a5f57f695a2cdb5bef70fc33ea13298 (auditoría incremental); 89d72a4f3bdb7a3a0d400d735b6967eee94bbc55 (formato y compilación de pruebas); 80d36851d907a374dd4b6988ceef3886e98ac963 (IDs/roadmap); e6db8ce77211b2df31c311131ddf2bb55b757f99 (radix y diagnóstico de parámetros); c809c889be7dcb917c644d6fbcd4d97ca67ed9e2 (tests de regresión); e1aa5030d82d8439f015dd51e9d0d4cdc9f6f551 (diagnóstico de parámetros y formato); 4eb1655ecbbb2251d4f396d54a5ac50a8401c92e (investigación Blood 0.0.23); 4fb6b218f5316b0c424531bf1313399807b0b691 (README y estado); 8b7afada888aa4c0196f8d3954bfcb589ca67068 (registro documental).
-**HEAD de código auditado:** `4403a61633f6185a82a50b85df3ca81de533f2e2`. **Roadmap en ese HEAD:** blob `4dfba603f1cf83a4ff8d45476e4cd6950a241c35`. Entre el SHA validado por el run #834 y este HEAD hay 23 commits posteriores; están marcados `[skip ci]` y no tienen validación CI.
+**HEAD actual de código auditado:** `8c1d80ce1bf1682e9c073dd80f0c45a5a4958f4c`. La última validación de esa rama es #838 y falló; no existe CI verde para este SHA.
 **Run #834:** https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/51811817593 — FAILED.
 - Linux Format: FAILED por 78 diferencias rustfmt en 14 archivos de código/test/benchmark.
 - Linux Clippy: FAILED por dos literales f32 con precisión excesiva y dos llamadas del benchmark que pasaban BigInteger donde la API exige BigInt.
@@ -731,3 +731,99 @@ Registrar en esta misma hoja:
 Este archivo reemplaza el uso de `docs/05_ROADMAP_ACCEPTANCE.md` y `IMPLEMENTATION_STATUS.md` como roadmaps independientes. Esos archivos, junto con `docs/00_MASTER_SPEC.md`, `docs/11_NATIVE_CODEGEN.md`, `docs/08_SCIENTIFIC_COMPUTING_AND_AI.md`, `docs/09_REFERENCE_STUDY.md` y los documentos especializados, pasan a ser referencias técnicas subordinadas: pueden explicar semántica o decisiones, pero no mantener estados alternativos ni contradecir el orden/alcance de este roadmap.
 
 Toda actualización futura de estado debe editar primero este documento. Los documentos técnicos pueden ampliar el cómo; no pueden redefinir el qué, el cuándo ni el estado de cierre.
+
+
+---
+
+## 12. Auditoría viva — PR10, PR11 y CI #838 (25-12-2026)
+
+Esta sección es la referencia temporal más reciente y prevalece sobre las observaciones históricas de las secciones anteriores cuando exista contradicción.
+
+### 12.1 Repositorio y ramas
+
+- Repositorio: `anyelolordmerab-maker/AflyxProg`.
+- Tamaño informado por GitHub: `3221 KB` (aprox. 3,15 MiB de almacenamiento GitHub; no equivale al tamaño del ZIP ni incluye una medición del clon local).
+- Rama por defecto: `main`, HEAD consultado: `29280b9288bb8d48404355586284f8134760a93e`.
+- La rama `main` aparece sin protección en la consulta actual. Activar reglas de protección antes de integrar trabajo posterior; exigir checks, revisión y prohibición de force-push.
+- Rama PR10: `work/complete-existing-front-end`, HEAD `19163f78bd8393527319e32803a886c051d642a0`.
+- Rama PR11: `work/congruence-analysis`, HEAD `8c1d80ce1bf1682e9c073dd80f0c45a5a4958f4c`.
+- PR11 tiene base `work/complete-existing-front-end`; es una PR dependiente de PR10. No cambiar su base ni borrar su rama hasta integrar PR10 y comparar el diff contra `main`.
+
+### 12.2 Estado exacto de las PR
+
+| PR | Estado | Base → head | CI del HEAD | Mergeable | Decisión |
+|---|---|---|---|---|---|
+| #10 | OPEN | `main` → `work/complete-existing-front-end` | #361 SUCCESS, SHA exacto `19163f78bd8393527319e32803a886c051d642a0` | Sí | Lista para merge tras comprobar revisiones/checks obligatorios; integrar primero. |
+| #11 | OPEN | `work/complete-existing-front-end` → `work/congruence-analysis` | #838 FAILED, SHA `8c1d80ce1bf1682e9c073dd80f0c45a5a4958f4c` | Sí | NO integrar. Resolver todos los fallos, revalidar y cambiar base a `main` solo después del merge de #10 y de revisar el diff resultante. |
+
+PR10 contiene 4 commits y 25 archivos modificados. Su validación #361 es verde en su SHA actual, con 294 tests, fmt, Clippy estricto, release, CLI smoke, diff y cross-check Android ARM64/Bionic según la evidencia registrada. Android sigue siendo cross-check de compilación, no ejecución nativa Termux.
+
+PR11 contiene 797 commits reportados por GitHub, 63 archivos, aproximadamente 30.925 adiciones y 1.002 eliminaciones. El tamaño y la historia hacen obligatoria una revisión de diff después de integrar la base. No se debe cerrar por antigüedad ni por conveniencia.
+
+### 12.3 CI #838: resultado exacto
+
+Run: https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/51814765100  
+SHA: `8c1d80ce1bf1682e9c073dd80f0c45a5a4958f4c`.
+
+- Linux Format: FAILED. rustfmt detectó diferencias en `src/numeric.rs`, `src/numeric_runtime/quantized.rs`, `src/numeric_runtime/value.rs` y `tests/s1_numeric_e2e.rs`.
+- Linux Clippy: FAILED por `unused_parens` en `src/numeric.rs:833`; con `-D warnings` es error.
+- Linux Tests: FAILED. Biblioteca: 337 passed / 9 failed. `s1_numeric_e2e`: 1 passed / 2 failed. `semantic`: 132 passed / 3 failed. Los demás targets de tests listados en el job pasaron.
+- Release build: PASSED.
+- CLI smoke (`--version` y `check examples/hello.aflyx`): PASSED.
+- Android ARM64/Bionic target check: PASSED (compilación cruzada solamente).
+- No hay validación de ejecución nativa de programas Aflyx en Termux.
+
+### 12.4 Inventario nominal de fallos de #838
+
+Biblioteca (9):
+1. `lexer::tests::malformed_radix_and_exponent_literals_report_diagnostics_without_panicking`.
+2. `lexer::tests::radix_prefixed_integer_literals_preserve_their_base`.
+3. `lexer::tests::recognizes_radix_decimal_exponent_and_floor_division_literals`.
+4. `mir::execute::tests::enforces_integer_overflow_and_division_contracts_at_runtime`.
+5. `mir::execute::tests::executes_bigint_radix_literals_without_losing_their_base`.
+6. `mir::lower::tests::checker_rejects_unsafe_promotions_and_accepts_quantized_same_type_arithmetic`.
+7. `mir::lower::tests::lowers_radix_integer_literals_and_contracts`.
+8. `numeric_runtime::interval::tests::interval_multiplication_handles_zero_and_unbounded_endpoints`.
+9. `numeric_runtime::value::tests::directed_rounding_is_applied_for_every_ieee_storage_format`.
+
+Integración S1 (2):
+10. `s1_numeric_domains_execute_from_source_through_mir`.
+11. `source_transcendental_operations_report_ieee_exception_flags`.
+
+Semántica (3):
+12. `detects_arithmetic_type_mismatch`.
+13. `rejects_implicit_float_integer_and_accepts_same_quantized_domain`.
+14. `rejects_mixed_text_and_integer_addition`.
+
+Causas ya identificadas, sin asumir que están corregidas:
+- El lexer consume el primer carácter numérico en `tokenize`, pero `scan_number` vuelve a consumir un carácter antes de leer el prefijo radix. El `unreachable!` de `src/lexer.rs` se activa con `0x`, `0b` y `0o`. Esto explica los tres tests del lexer y los tests fuente/MIR que contienen literales radix.
+- `src/symbols.rs` solo reconoce `finito`, `abs` y `valor_absoluto` como intrínsecos en resolución de nombres, mientras semántica y MIR reconocen además funciones trascendentales. Debe unificarse el catálogo de intrínsecos y sus firmas para evitar que `sqrt/exp/ln/sin/cos` sean rechazadas antes de lowering.
+- Los tests de semántica todavía filtran el texto antiguo `promoción numérica segura`, mientras el diagnóstico real actual es `El operador '+' no está soportado para ...`. Actualizar el contrato del diagnóstico o las expectativas de forma coherente; no debilitar la comprobación.
+- `src/numeric.rs:833` tiene paréntesis innecesarios.
+- El formato de `quantized.rs`, `value.rs` y `s1_numeric_e2e.rs` requiere aplicar rustfmt.
+- Overflow/MIR, multiplicación intervalar y redondeo dirigido son fallos funcionales independientes que deben aislarse; no atribuirlos al lexer sin evidencia.
+
+### 12.5 Orden de integración para limpiar PR10/PR11
+
+1. No cerrar manualmente ninguna PR ni borrar ramas ahora.
+2. Integrar PR10 primero: su HEAD actual está validado por #361 y GitHub lo marca mergeable. Antes del merge, confirmar que no haya revisión pendiente ni checks requeridos ausentes.
+3. Tras integrar #10, actualizar la base de PR11 a `main` y revisar el nuevo diff completo. No asumir que cambiar la base conserva el mismo conjunto de cambios.
+4. Corregir todos los fallos de #838, además de volver a ejecutar el inventario histórico de #830 y los tests de contratos. No eliminar tests, reducir asserts ni sustituir errores por éxito.
+5. Agrupar las correcciones en commits coherentes; ejecutar una sola validación integral cuando la revisión estática del diff y la compilación local/CI disponible no muestren defectos conocidos.
+6. Merge PR11 únicamente con CI verde sobre el HEAD exacto, diff revisado, sin regresiones, y con el estado documental actualizado.
+7. Crear una rama nueva de trabajo desde `main` ya integrada y validada. Solo entonces archivar/eliminar ramas antiguas que no sean necesarias y declarar el espacio de trabajo limpio.
+
+### 12.6 Gate de S1 actualizado
+
+S1 no está cerrada. La compilación release y el smoke CLI no demuestran la corrección del runtime numérico. Antes de cerrar S1 deben pasar:
+- las 14 pruebas fallidas de #838;
+- las 14 regresiones históricas de #830 (11 unitarias, 2 de contratos, 1 semántica);
+- pruebas de límites/rangos, overflow, división, redondeo, NaN/Inf, subnormales, intervalos acotados/no acotados, decimal, racional, complejos y cuantización;
+- ejecución fuente → AST/HIR → MIR → intérprete con valores y flags esperados;
+- contratos de precisión, overflow, saturación, error/tolerancia y convergencia aplicados realmente en runtime;
+- pruebas diferenciales con referencia independiente donde sea aplicable;
+- Linux x86_64 y Android ARM64/Bionic en el nivel que corresponda;
+- CI verde en el SHA exacto que se pretenda cerrar.
+
+No declarar el backend AOT ni el backend nativo propio como parte de S1 si el roadmap los sitúa en B09/R2/R10. S1 debe quedar completa como subsistema numérico y semántico ejecutable por el intérprete MIR; AOT es el bloque siguiente.
+
