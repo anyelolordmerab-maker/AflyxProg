@@ -122,7 +122,7 @@ Los estados siguientes describen el código y la evidencia vigentes. S1 quedó c
 | B06 | Checker matemático/contratos | EXPERIMENTAL | Aritmética sound, invariantes de bucle, contraejemplos y certificados/kernel de confianza según niveles. |
 | B07 | S1 numérica y runtime | VALIDADO / CERRADO | S1.01–S1.13 y S1.18 cerrados en merge `970697e`; 680 tests y CI #880/#881 verdes en Linux y Android ARM64/Bionic. AOT/ABI/backend permanecen en B09. |
 | B08 | Runtime general y memoria | PARCIAL | Ownership, borrowing, lifetimes, destrucción, colecciones y recursos. |
-| B09 | Backend AOT y codegen | PARCIAL / EXPERIMENTAL | TargetSpec, LIR, selector, linear scan, frame plan, encoder leaf y ELF64 ET_REL; faltan CFG/calls/relocations, runtime, linker, ejecutables y debug info. |
+| B09 | Backend AOT y codegen | PARCIAL / EXPERIMENTAL | TargetSpec, LIR con verify semántico, selector, linear scan, frames leaf con preservación de registros, encoder CFG branch/jump y ELF64 ET_REL; faltan spills/reloads, block params, ABI/calls, relocations, runtime, linker, ejecutables y debug info. Sin CI para el HEAD de trabajo. |
 | B10 | CLI/toolchain | PARCIAL | `check/run/verify/vc` y `obj` experimental; faltan build/link/run nativo, test/fmt/clean y target/config completos. |
 | B11 | Biblioteca estándar | NO INICIADO como biblioteca de producto | I/O, archivos, procesos, colecciones, texto, errores, tiempo, filesystem y test API estables. |
 | B12 | Módulos, paquetes y dependencias | NO INICIADO | Gestor de paquetes, lockfile, resolución, caché y distribución. |
@@ -208,7 +208,7 @@ La evaluación técnica y las brechas de diseño están desarrolladas en [docs/1
 
 - B04/HIR: tipos algebraicos, genéricos, módulos, nodos estables/internados y lowering completo pendientes.
 - B05/MIR: place/projection, moves, borrowing/loans, drops/storage, memoria agregada, calls con control de errores/unwind y operaciones atómicas pendientes; no afirmar borrow checker.
-- B09/LIR: reemplazar operadores textuales por opcodes tipados y legalizables, definir memoria/layout/calls/control explícitos, verificador completo de LIR y una frontera separada entre LIR neutral y machine IR.
+- B09/LIR: ya existe LirProgram::verify mediante adaptador exhaustivo al verificador MIR; sigue pendiente reemplazar operadores textuales por opcodes tipados/legalizables, definir memoria/layout/calls/control explícitos y separar LIR neutral de machine IR.
 - THIR no se añadirá por imitación: se incorporará cuando pattern matching exhaustivo, coerciones, closures, async o desugaring complejo necesiten una frontera tipada intermedia verificable.
 
 ### 2.1 Frontend, semántica e IR
@@ -217,7 +217,7 @@ La evaluación técnica y las brechas de diseño están desarrolladas en [docs/1
 - Símbolos y semántica: resolución léxica, SymbolId, scopes, tipos base, inicialización definida, efectos básicos y diagnósticos; genéricos/traits/structs/enums completos no están cerrados.
 - CFG/dataflow: CFG, dominadores, liveness, reaching definitions e inicialización definida existen parcialmente; no prueban ownership ni ausencia de data races.
 - HIR: lowering y verificador estructural/semántico existen; resolución y ejecución integral de módulos faltan.
-- MIR/SSA: MIR tipada, lowering HIR→MIR, CFG explícito, parámetros de bloque SSA y verificador existen en el alcance S1 validado; el intérprete MIR pasa CI #880/#881, pero no equivale a AOT.
+- MIR/SSA: MIR tipada, lowering HIR→MIR, CFG explícito, parámetros de bloque SSA y verificador existen en el alcance S1 validado; el intérprete MIR pasa CI #880/#881, pero no equivale a AOT. LIR posterior incorpora verify semántico antes de selección.
 - CLI: `check`, `vc`, `verify` y `run` tienen alcance parcial/experimental. `run` actual usa intérprete MIR; no es prueba de compilación nativa. `obj` emite ELF64 ET_REL para un subconjunto leaf experimental; `build`, enlace, runtime y `emit-obj` general siguen pendientes.
 
 ### 2.2 Checker y verificación
