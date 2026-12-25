@@ -116,3 +116,16 @@ fn affine_return_comparison_proves_simple_increment_postcondition() {
             .all(|obligation| obligation.status == ContractStatus::Proven)
     );
 }
+
+
+#[test]
+fn affine_return_without_overflow_precondition_remains_unknown() {
+    let hir = lower(concat!(
+        "funcion incrementar(x: Entero64) -> Entero64:\n",
+        "    garantiza resultado > x\n",
+        "    retornar x + 1\n",
+    ));
+    let report = verify_contracts(&hir);
+    assert_eq!(report.obligations.len(), 1);
+    assert_eq!(report.obligations[0].status, ContractStatus::Unknown);
+}
