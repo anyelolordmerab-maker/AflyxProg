@@ -1533,6 +1533,17 @@ fn binary_float_with_rounding(
     if !left.is_finite() || !right.is_finite() {
         return left.binary(right, operation);
     }
+    if rounding == RoundingMode::TiesToEven
+        && matches!(
+            operation,
+            FloatOperation::Add
+                | FloatOperation::Subtract
+                | FloatOperation::Multiply
+                | FloatOperation::Divide
+        )
+    {
+        return left.binary(right, operation);
+    }
 
     let left_exact = rational_from_f64_exact(left.to_f64())?;
     let right_exact = rational_from_f64_exact(right.to_f64())?;
