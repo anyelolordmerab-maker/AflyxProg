@@ -386,6 +386,21 @@ mod tests {
     }
 
     #[test]
+    fn rational_powers_and_integer_rounding_are_exact() {
+        let two_thirds = Rational::new(InnerBigInt::from(2), InnerBigInt::from(3)).unwrap();
+        assert_eq!(two_thirds.checked_pow(3).unwrap().to_string(), "8/27");
+        assert_eq!(two_thirds.checked_pow(-2).unwrap().to_string(), "9/4");
+        let negative = Rational::new(InnerBigInt::from(-1), InnerBigInt::from(3)).unwrap();
+        assert_eq!(negative.floor(), InnerBigInt::from(-1));
+        assert_eq!(negative.ceil(), InnerBigInt::from(0));
+        assert_eq!(negative.trunc(), InnerBigInt::from(0));
+        assert_eq!(
+            Rational::integer(0).checked_pow(-1),
+            Err(NumericRuntimeError::DivisionByZero)
+        );
+    }
+
+    #[test]
     fn rational_comparison_never_uses_floating_point() {
         let a = Rational::new(InnerBigInt::from(1), InnerBigInt::from(10)).unwrap();
         let b = Rational::new(InnerBigInt::from(10000000000000001_i64),
