@@ -3683,4 +3683,16 @@ mod tests {
         ));
     }
 
+    #[test]
+    fn floating_exception_trap_covers_rational_to_float_result_conversion() {
+        let third = NumericValue::Rational(Rational::new(1, 3).unwrap());
+        let mut contract = contract(NumericType::Rational);
+        contract.result_type = NumericType::F32;
+        contract.trap_fp_exceptions = true;
+        assert!(matches!(
+            third.binary(&third, NumericOperator::Add, contract),
+            Err(NumericRuntimeError::FloatingPointException)
+        ));
+    }
+
 }
