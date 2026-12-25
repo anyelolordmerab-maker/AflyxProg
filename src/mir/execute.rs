@@ -571,6 +571,7 @@ impl<'a> Interpreter<'a> {
                 target,
                 contract.rounding,
                 contract.overflow,
+                contract.decimal_precision,
             )?;
             let mut status = FloatStatus::default();
             if let NumericValue::Float(value) = &converted {
@@ -803,12 +804,14 @@ impl<'a> Interpreter<'a> {
                 target,
                 contract.rounding,
                 contract.overflow,
+                contract.decimal_precision,
             )?;
             let converted_right = convert_numeric_with_policy(
                 right.clone(),
                 target,
                 contract.rounding,
                 contract.overflow,
+                contract.decimal_precision,
             )?;
             let mut status = FloatStatus::default();
             if target.is_float() {
@@ -857,12 +860,14 @@ impl<'a> Interpreter<'a> {
                 target,
                 contract.rounding,
                 contract.overflow,
+                contract.decimal_precision,
             )?;
             let right = convert_numeric_with_policy(
                 right.clone(),
                 target,
                 contract.rounding,
                 contract.overflow,
+                contract.decimal_precision,
             )?;
             if let (
                 NumericValue::Decimal {
@@ -1170,7 +1175,37 @@ fn convert_numeric_with_policy(
     target: NumericType,
     rounding: RoundingMode,
     overflow: OverflowMode,
+    decimal_precision: Option<u32>,
 ) -> Result<NumericValue, NumericRuntimeError> {
+    if let Some(precision) = decimal_precision
+        && matches!(target, NumericType::Decimal32 | NumericType::Decimal64)
+        && value.is_finite()
+    {
+        let exact = value.convert_to(
+            NumericType::Rational,
+            RoundingMode::TiesToEven,
+            OverflowMode::Checked,
+        )?;
+        let NumericValue::Rational(exact) = exact else {
+            return Err(NumericRuntimeError::UnsupportedOperation);
+        };
+        let format = if target == NumericType::Decimal32 {
+            DecimalFormat::Decimal32
+        } else {
+            DecimalFormat::Decimal64
+        };
+        let mut context = match format {
+            DecimalFormat::Decimal32 => DecimalContext::decimal32(),
+            DecimalFormat::Decimal64 => DecimalContext::decimal64(),
+        };
+        context.rounding = decimal_rounding(rounding)?;
+        context.precision = precision;
+        let converted = DecimalValue::from_ratio(exact.numerator(), exact.denominator(), context)?;
+        return Ok(NumericValue::Decimal {
+            format,
+            value: converted.value,
+        });
+    }
     value.convert_to(target, rounding, overflow)
 }
 
@@ -1229,6 +1264,7 @@ fn eval_unary_with_contract(
                 target,
                 contract.rounding,
                 contract.overflow,
+                contract.decimal_precision,
             )?))
         }
         _ => Err(NumericRuntimeError::UnsupportedOperation),
@@ -1515,9 +1551,21 @@ fn eval_binary_value(
                 contract
             });
             let left =
-                convert_numeric_with_policy(left, target, contract.rounding, contract.overflow)?;
+                convert_numeric_with_policy(
+                    left,
+                    target,
+                    contract.rounding,
+                    contract.overflow,
+                    contract.decimal_precision,
+                )?;
             let right =
-                convert_numeric_with_policy(right, target, contract.rounding, contract.overflow)?;
+                convert_numeric_with_policy(
+                    right,
+                    target,
+                    contract.rounding,
+                    contract.overflow,
+                    contract.decimal_precision,
+                )?;
             Ok(RuntimeValue::Numeric(
                 left.binary(&right, operator, contract)?,
             ))
