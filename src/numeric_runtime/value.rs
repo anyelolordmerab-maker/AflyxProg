@@ -3172,7 +3172,7 @@ mod tests {
                 "{ty:?}: downward result {down:?} exceeded exact 1/10"
             );
             assert!(
-                up_error.is_ok_and(|difference| difference.is_negative() || difference.is_zero()),
+                up_error.numerator().is_negative() || up_error.is_zero(),
                 "{ty:?}: upward result {up:?} fell below exact 1/10"
             );
             assert!(down.to_f64() < up.to_f64(), "{ty:?}");

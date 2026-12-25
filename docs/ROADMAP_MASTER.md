@@ -762,7 +762,7 @@ PR11 contiene 797 commits reportados por GitHub, 63 archivos, aproximadamente 30
 
 ### 12.3 CI #838: resultado exacto
 
-Run: https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/51814765100  
+Run: https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/51814765100
 SHA: `8c1d80ce1bf1682e9c073dd80f0c45a5a4958f4c`.
 
 - Linux Format: FAILED. rustfmt detectó diferencias en `src/numeric.rs`, `src/numeric_runtime/quantized.rs`, `src/numeric_runtime/value.rs` y `tests/s1_numeric_e2e.rs`.
@@ -1319,4 +1319,3 @@ La dirección de Aflyx es más amplia: una representación portable propia que p
 ### 21.5 Regla de identidad de bloques
 
 B21 es el bloque de plataformas y conserva sus IDs: B21.1 Linux, B21.2 Android, B21.3 Windows, B21.4 macOS, B21.5 WASM/WASI, B21.6 iOS/plataformas adicionales y B21.7 CI matrix. Las pruebas de seguridad del traductor y loader se identifican como B24.7; no se reutiliza B21.6 para dos alcances distintos.
-

@@ -81,11 +81,7 @@ fn function_scopes_are_independent() {
 #[test]
 fn detects_arithmetic_type_mismatch() {
     let errors = check("principal:\n    let x = 1 + \"dos\"\n");
-    assert!(
-        errors
-            .iter()
-            .any(|e| e.contains("no está soportado"))
-    );
+    assert!(errors.iter().any(|e| e.contains("no está soportado")));
 }
 
 #[test]
