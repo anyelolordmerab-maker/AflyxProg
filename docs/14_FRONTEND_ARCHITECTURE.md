@@ -1,7 +1,7 @@
 # Aflyx v6 — auditoría y arquitectura profesional del frontend
 
 **Propiedad:** Aflyx y sus especificaciones pertenecen al proyecto Aflyx.
-**Estado:** auditoría de código en `work/b09-foundation`, HEAD inspeccionado `db2cee4e23ff74a36a489b607d53d83e9bf0fd20`. No implica validación Rust/CI de ese SHA.
+**Estado:** auditoría estática ampliada en `work/frontend-foundation`, derivada de `work/b09-professional`. Cambios del frontend implementados en esta rama; pendientes de `cargo fmt`, Clippy, tests, release y CI del SHA final.
 **Autoridad:** `docs/ROADMAP_MASTER.md` define el estado y el orden del trabajo.
 
 ## 1. Objetivo
@@ -62,34 +62,34 @@ La inspección se hizo sobre los archivos del SHA indicado, no sólo sobre nombr
 **Fortalezas observadas**
 - Cursor UTF-8 que avanza por longitud de bytes de cada carácter; los spans usan offsets de bytes.
 - Tokens con spans y diagnósticos independientes del AST.
-- Identificadores Unicode mediante `is_alphabetic`/`is_alphanumeric`, con exclusión explícita de símbolos matemáticos que deben tener tokens propios.
+- Identificadores Unicode con `unicode-ident` XID_Start/XID_Continue, exclusión explícita de símbolos matemáticos con tokens propios y normalización NFC mediante `unicode-normalization`; el span conserva la grafía fuente original.
 - Escaneo de enteros en bases 2/8/10/16, separadores, decimales, exponentes y sufijos decimales.
-- Cadenas con escapes reconocidos y errores para escapes desconocidos/incompletos y cadenas sin cerrar.
+- Cadenas con escapes `\\0`, `\\n`, `\\r`, `\\t`, `\\\"`, `\\\\` y `\\u{HEX}`; escapes inválidos/incompletos y cadenas sin cerrar producen diagnósticos.
 - Catálogo amplio de operadores, símbolos de conjuntos, lógica, cálculo y álgebra.
 - Tests para operadores extendidos, notación Unicode, literales malformados y Unicode en identificadores.
 
 **Brechas que impiden llamarlo de nivel líder**
-- La regla actual de identificadores usa propiedades generales de caracteres, no una política normativa Unicode XID_Start/XID_Continue ni normalización NFC. Debe definirse explícitamente qué equivalencias se aceptan y cómo se evitan identificadores visualmente engañosos.
-- No está demostrada una política completa de caracteres invisibles, controles bidireccionales, homoglifos, whitespace Unicode ni seguridad de texto.
-- El token `String` almacena valor cocinado; falta una representación que conserve simultáneamente spelling/raw source, valor decodificado y errores por subrango para herramientas y fix-its.
+- XID y NFC ya están implementados en `work/frontend-foundation`, con versiones fijadas en Cargo.toml/lock. Falta fijar explícitamente la versión Unicode exacta publicada por la tabla del crate y definir política de confusables/homoglifos por scripts.
+- El lexer ahora rechaza controles bidi, ZWNJ/ZWJ y whitespace Unicode fuera de strings; la política todavía no inspecciona el contenido de comentarios y no calcula confusable skeletons. Los strings permiten expresar caracteres Unicode mediante escapes.
+- El token `String` almacena valor cocinado y su span cubre la grafía original; falta exponer raw spelling, subspans de escapes y mapa de origen para herramientas/fix-its.
 - La gran familia matemática del lexer excede la gramática del parser actual. Un token reconocido no significa que la construcción esté soportada por AST, semántica, MIR o runtime.
 - No hay evidencia en este audit de fuzzing sostenido, propiedades de progreso/terminación ni límites configurables de recursos para fuentes adversarias.
 - Debe verificarse la semántica de CRLF, tabulación, EOF, nesting y tokens de error en todo el corpus, no sólo casos aislados.
 
-**Dictamen:** lexer competente como base del subconjunto actual, pero todavía no al nivel de rustc/Clang. La siguiente mejora no es añadir más símbolos; es cerrar Unicode, seguridad, fidelidad de fuente, errores recuperables y fuzzing.
+**Dictamen:** mejorado con XID/NFC y escapes Unicode en esta rama, aún no al nivel de rustc/Clang. Pendientes: raw spans de escapes, Unicode security completa, fuzz/property tests y validación ejecutable del SHA.
 
 ### 3.2 Parser — `src/parser.rs` y `src/program.rs`
 
 **Fortalezas observadas**
-- Parser de expresiones por precedencia (Pratt/precedence climbing), con asociatividad derecha para potencia.
+- Parser de expresiones por precedencia (Pratt/precedence climbing), con asociatividad derecha para potencia; se corrigió la precedencia unaria para que potencia ligue más fuerte que el signo y multiplicación más débil.
 - Preserva spans y construye AST explícito para literales, nombres, llamadas y operadores.
 - Limita profundidad de expresiones y de bloques.
 - `program.rs` implementa parser de programa con layout/indentación, bloques, funciones, declaraciones, efectos, contratos y políticas numéricas.
-- El layout calcula transiciones en un recorrido monotónico y existen tests para líneas vacías, indentación anidada y movimiento de tokens.
+- El layout calcula transiciones en un recorrido monotónico; ahora detecta indentación inicial incluso después de líneas vacías y recupera la línea como top-level. Se agregaron tests de prefijos truncados y acumulación de errores.
 
 **Brechas**
 - `src/parser.rs` es un parser de expresiones; no representa por sí solo el parser completo del lenguaje. La gramática de programa reside en `program.rs` y debe documentarse en una única gramática normativa.
-- La recuperación debe probarse por categorías: delimitadores, expresiones incompletas, bloques truncados, indentación inconsistente, errores en listas y errores dentro de contratos. La capacidad de acumular diagnósticos no demuestra por sí sola que el parser pueda continuar sin cascadas o pérdida de nodos.
+- La recuperación se prueba inicialmente con prefijos truncados de programas, expresiones incompletas y múltiples errores de sentencias; faltan corpus por delimitadores/listas/contratos, snapshots de cascadas y garantía de nodos recuperados.
 - La AST actual de expresiones es pequeña frente al catálogo de tokens: faltan nodos explícitos para muchas familias matemáticas, rangos, acceso/indexado, agregados, patrones, lambdas, tipos compuestos y otras construcciones objetivo.
 - Se debe fijar una política de precedencia/associatividad exhaustiva y generada desde una tabla declarativa; cada operador necesita tests de pares y combinaciones.
 - La gramática necesita tests de ambigüedad, golden AST, snapshots de errores y pruebas de no-panic sobre entradas truncadas y malformadas.
