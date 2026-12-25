@@ -442,3 +442,11 @@ Este bloque completa y conecta capacidades que ya existían parcialmente; no int
 - Las pruebas cubren transitividad, contradicciones, límites absolutos, igualdad, join/meet, olvido y overflow.
 
 **Límite:** este dominio es una primitiva matemática aislada; todavía no está conectado al CFG, al refinamiento de ramas ni a aflyx check. No es aún un dominio octagonal, polyhedral ni SMT, y no verifica contratos.
+
+
+### Seguimiento de validación del bloque 1.11
+
+- El run #380 sobre el head anterior falló en Linux por formato de `src/lib.rs` y por `clippy::needless_range_loop` en la inicialización de la matriz. La suite de tests, el build release, el smoke CLI y el Android ARM64/Bionic cross-check sí terminaron correctamente en ese run.
+- Corrección aplicada después: el dominio se movió a `src/relational.rs`, se dejó `src/lib.rs` con una declaración de módulo y la inicialización diagonal usa iteración con `enumerate`.
+- Commit correctivo: `063e9cb422bd9b0cb5b7a941fdb5b52a04836a89`.
+- **Estado: validación pendiente.** El run #380 no valida este commit correctivo. No declarar el bloque 1.11 validado hasta que CI pase sobre el SHA exacto.
