@@ -1655,6 +1655,19 @@ mod tests {
                 value: BigInt::from(-3),
             })
         );
+        let negative_divisor =
+            NumericValue::integer(NumericType::I32, BigInt::from(-3)).unwrap();
+        assert_eq!(
+            left.binary(
+                &negative_divisor,
+                NumericOperator::FloorDivide,
+                contract(NumericType::I32),
+            ),
+            Ok(NumericValue::Integer {
+                ty: NumericType::I32,
+                value: BigInt::from(2),
+            })
+        );
     }
 
     #[test]
