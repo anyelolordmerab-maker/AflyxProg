@@ -285,18 +285,40 @@ impl NumericValue {
                 }
                 Self::Float(left.binary(*right, operation)?)
             }
-            (Self::Complex64(left), Self::Complex64(right)) =>
-            {
-                Self::Complex64(match operator {
-                    NumericOperator::Add => left.checked_add(*right),
-                    NumericOperator::Subtract => left.checked_sub(*right),
-                    NumericOperator::Multiply => left.checked_mul(*right),
-                    NumericOperator::Divide => left.checked_div(*right)?,
+            (Self::Complex64(left), Self::Complex64(right)) => {
+                let left_accumulated = Self::Complex64(*left).convert_to(
+                    contract.accumulation_type,
+                    contract.rounding,
+                    contract.overflow,
+                )?;
+                let right_accumulated = Self::Complex64(*right).convert_to(
+                    contract.accumulation_type,
+                    contract.rounding,
+                    contract.overflow,
+                )?;
+                match (&left_accumulated, &right_accumulated) {
+                    (Self::Complex64(left), Self::Complex64(right)) => {
+                        Self::Complex64(match operator {
+                            NumericOperator::Add => left.checked_add(*right),
+                            NumericOperator::Subtract => left.checked_sub(*right),
+                            NumericOperator::Multiply => left.checked_mul(*right),
+                            NumericOperator::Divide => left.checked_div(*right)?,
+                            _ => return Err(NumericRuntimeError::UnsupportedOperation),
+                        })
+                    }
+                    (Self::Complex128(left), Self::Complex128(right)) => {
+                        Self::Complex128(match operator {
+                            NumericOperator::Add => left.checked_add(*right),
+                            NumericOperator::Subtract => left.checked_sub(*right),
+                            NumericOperator::Multiply => left.checked_mul(*right),
+                            NumericOperator::Divide => left.checked_div(*right)?,
+                            _ => return Err(NumericRuntimeError::UnsupportedOperation),
+                        })
+                    }
                     _ => return Err(NumericRuntimeError::UnsupportedOperation),
-                })
+                }
             }
-            (Self::Complex128(left), Self::Complex128(right)) =>
-            {
+            (Self::Complex128(left), Self::Complex128(right)) => {
                 Self::Complex128(match operator {
                     NumericOperator::Add => left.checked_add(*right),
                     NumericOperator::Subtract => left.checked_sub(*right),
