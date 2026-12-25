@@ -334,6 +334,50 @@ fn source_u128_overflow_is_checked_for_dynamic_operands() {
 }
 
 #[test]
+fn interval_constructors_support_open_and_closed_source_bounds() {
+    let program = compile(concat!(
+        "funcion lower_open() -> Interval64:\n",
+        "    retornar Interval64(0.0, 1.0, verdadero, falso)\n",
+        "funcion upper_open() -> Interval32:\n",
+        "    retornar Interval32(0.0, 1.0, falso, verdadero)\n",
+        "funcion both_open() -> Interval64:\n",
+        "    retornar Interval64(0.0, 1.0, verdadero, verdadero)\n",
+        "funcion closed() -> Interval64:\n",
+        "    retornar Interval64(0.0, 1.0)\n",
+        "principal:\n",
+        "    let listo = 1\n",
+    ));
+
+    let lower_open = run_with_args(&program, "lower_open", vec![]).unwrap();
+    let RuntimeValue::Numeric(NumericValue::Interval64(lower_open)) = lower_open.value else {
+        panic!("expected Interval64");
+    };
+    assert!(lower_open.lower_open());
+    assert!(!lower_open.upper_open());
+    assert!(!lower_open.contains(0.0));
+
+    let upper_open = run_with_args(&program, "upper_open", vec![]).unwrap();
+    let RuntimeValue::Numeric(NumericValue::Interval32(upper_open)) = upper_open.value else {
+        panic!("expected Interval32");
+    };
+    assert!(!upper_open.lower_open());
+    assert!(upper_open.upper_open());
+    assert!(!upper_open.contains(1.0));
+
+    let both_open = run_with_args(&program, "both_open", vec![]).unwrap();
+    let RuntimeValue::Numeric(NumericValue::Interval64(both_open)) = both_open.value else {
+        panic!("expected Interval64");
+    };
+    assert!(both_open.lower_open() && both_open.upper_open());
+
+    let closed = run_with_args(&program, "closed", vec![]).unwrap();
+    let RuntimeValue::Numeric(NumericValue::Interval64(closed)) = closed.value else {
+        panic!("expected Interval64");
+    };
+    assert!(!closed.lower_open() && !closed.upper_open());
+}
+
+#[test]
 fn unary_numeric_error_bounds_are_enforced_or_rejected_explicitly() {
     let program = compile(concat!(
         "funcion negar_saturado(x: Entero8) -> Entero8 numerico overflow=saturating error_abs=0/1:\n",
