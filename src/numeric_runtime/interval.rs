@@ -218,15 +218,23 @@ impl Interval64 {
             self.upper * rhs.lower,
             self.upper * rhs.upper,
         ];
-        if products.iter().any(|value| value.is_nan()) {
-            return Ok(Self::new(f64::NEG_INFINITY, f64::INFINITY)?
-                .with_decoration(self.decoration.combine(rhs.decoration).combine(Decoration::Trv)));
-        }
-        let mut lower = products.iter().copied().fold(f64::INFINITY, f64::min);
-        let mut upper = products.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        let mut lower = products
+            .iter()
+            .copied()
+            .filter(|value| !value.is_nan())
+            .fold(f64::INFINITY, f64::min);
+        let mut upper = products
+            .iter()
+            .copied()
+            .filter(|value| !value.is_nan())
+            .fold(f64::NEG_INFINITY, f64::max);
         if self.contains_zero() || rhs.contains_zero() {
             lower = lower.min(0.0);
             upper = upper.max(0.0);
+        }
+        if lower == f64::INFINITY && upper == f64::NEG_INFINITY {
+            lower = 0.0;
+            upper = 0.0;
         }
         Ok(Self::new(next_down_f64(lower), next_up_f64(upper))?
             .with_decoration(self.decoration.combine(rhs.decoration)))
@@ -510,15 +518,23 @@ impl Interval32 {
             f64::from(self.upper) * f64::from(rhs.lower),
             f64::from(self.upper) * f64::from(rhs.upper),
         ];
-        if products.iter().any(|value| value.is_nan()) {
-            return Ok(Self::new(f32::NEG_INFINITY, f32::INFINITY)?
-                .with_decoration(self.decoration.combine(rhs.decoration).combine(Decoration::Trv)));
-        }
-        let mut lower = products.iter().copied().fold(f64::INFINITY, f64::min);
-        let mut upper = products.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        let mut lower = products
+            .iter()
+            .copied()
+            .filter(|value| !value.is_nan())
+            .fold(f64::INFINITY, f64::min);
+        let mut upper = products
+            .iter()
+            .copied()
+            .filter(|value| !value.is_nan())
+            .fold(f64::NEG_INFINITY, f64::max);
         if self.contains_zero() || rhs.contains_zero() {
             lower = lower.min(0.0);
             upper = upper.max(0.0);
+        }
+        if lower == f64::INFINITY && upper == f64::NEG_INFINITY {
+            lower = 0.0;
+            upper = 0.0;
         }
         Ok(Self::new(next_down_f32(lower as f32), next_up_f32(upper as f32))?
             .with_decoration(self.decoration.combine(rhs.decoration)))
