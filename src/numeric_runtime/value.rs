@@ -1,0 +1,395 @@
+//! Runtime values and arithmetic dispatch using the shared numeric catalog.
+use num_bigint::BigInt;
+use num_integer::Integer;
+use num_traits::{One, Zero};
+
+use crate::numeric::{NumericContract, NumericType, OverflowMode, RoundingMode};
+
+use super::{
+    BigInteger, NumericRuntimeError, Rational,
+    complex::{Complex64, Complex128},
+    decimal::{DecimalContext, DecimalFormat, DecimalRounding, DecimalValue},
+    float::{BinaryFloat, FloatOperation},
+    interval::{Interval32, Interval64},
+    quantized::{Quantized, QuantizedDType},
+};
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum NumericValue {
+    Integer { ty: NumericType, value: BigInt },
+    BigInt(BigInteger),
+    Rational(Rational),
+    Decimal { format: DecimalFormat, value: DecimalValue },
+    Float(BinaryFloat),
+    Complex64(Complex64),
+    Complex128(Complex128),
+    Interval32(Interval32),
+    Interval64(Interval64),
+    Quantized(Quantized),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NumericOperator {
+    Add,
+    Subtract,
+    Multiply,
+    Divide,
+    Remainder,
+    EuclideanRemainder,
+    Power,
+    BitAnd,
+    BitOr,
+    BitXor,
+    ShiftLeft,
+    ShiftRight,
+}
+
+impl NumericOperator {
+    pub fn from_source(operator: &str) -> Option<Self> {
+        Some(match operator {
+            "+" => Self::Add,
+            "-" => Self::Subtract,
+            "*" => Self::Multiply,
+            "/" => Self::Divide,
+            "%" => Self::Remainder,
+            "//" => Self::EuclideanRemainder,
+            "**" => Self::Power,
+            "&" => Self::BitAnd,
+            "|" => Self::BitOr,
+            "^" => Self::BitXor,
+            "<<" => Self::ShiftLeft,
+            ">>" => Self::ShiftRight,
+            _ => return None,
+        })
+    }
+}
+
+impl NumericValue {
+    pub fn integer(ty: NumericType, value: BigInt) -> Result<Self, NumericRuntimeError> {
+        if !ty.is_fixed_integer() {
+            return Err(NumericRuntimeError::UnsupportedOperation);
+        }
+        let bits = ty.integer_bits().ok_or(NumericRuntimeError::UnsupportedOperation)?;
+        let signed = ty.is_signed_integer();
+        let (minimum, maximum) = crate::numeric::integer_bounds(bits, signed)
+            .ok_or(NumericRuntimeError::UnsupportedOperation)?;
+        let minimum = BigInt::from(minimum);
+        let maximum = BigInt::from(maximum);
+        if value < minimum || value > maximum {
+            return Err(NumericRuntimeError::Overflow);
+        }
+        Ok(Self::Integer { ty, value })
+    }
+
+    pub fn binary(
+        &self,
+        rhs: &Self,
+        operator: NumericOperator,
+        contract: NumericContract,
+    ) -> Result<Self, NumericRuntimeError> {
+        match (self, rhs) {
+            (Self::Integer { ty: left_ty, value: left }, Self::Integer { ty: right_ty, value: right })
+                if left_ty == right_ty && *left_ty == contract.value_type =>
+            {
+                let raw = integer_operation(left, right, operator, contract.division)?;
+                let checked = apply_overflow(raw, *left_ty, contract.overflow)?;
+                Self::integer(*left_ty, checked)
+            }
+            (Self::BigInt(left), Self::BigInt(right)) if contract.value_type == NumericType::BigInt => {
+                let value = match operator {
+                    NumericOperator::Add => left.checked_add(right),
+                    NumericOperator::Subtract => left.checked_sub(right),
+                    NumericOperator::Multiply => left.checked_mul(right),
+                    NumericOperator::Divide | NumericOperator::Remainder | NumericOperator::EuclideanRemainder => {
+                        let (q, r) = left.checked_div_rem(right)?;
+                        if operator == NumericOperator::Divide { q } else if operator == NumericOperator::EuclideanRemainder {
+                            let modulus = right.abs();
+                            let rem = r.as_inner().mod_floor(modulus.as_inner());
+                            BigInteger::parse(&rem.to_str_radix(10), 10)?
+                        } else { r }
+                    }
+                    NumericOperator::Power => {
+                        let exponent = right.as_inner().to_u32().ok_or(NumericRuntimeError::InvalidPrecision)?;
+                        left.checked_pow(exponent)
+                    }
+                    _ => return Err(NumericRuntimeError::UnsupportedOperation),
+                };
+                Ok(Self::BigInt(value))
+            }
+            (Self::Rational(left), Self::Rational(right)) if contract.value_type == NumericType::Rational => {
+                Ok(Self::Rational(match operator {
+                    NumericOperator::Add => left.checked_add(right),
+                    NumericOperator::Subtract => left.checked_sub(right),
+                    NumericOperator::Multiply => left.checked_mul(right),
+                    NumericOperator::Divide => left.checked_div(right)?,
+                    _ => return Err(NumericRuntimeError::UnsupportedOperation),
+                }))
+            }
+            (Self::Decimal { format, value: left }, Self::Decimal { format: rhs_format, value: right })
+                if format == rhs_format && contract.value_type == decimal_numeric_type(*format) =>
+            {
+                let context = decimal_context(*format, contract.rounding)?;
+                let result = match operator {
+                    NumericOperator::Add => left.add(right, context)?,
+                    NumericOperator::Subtract => left.sub(right, context)?,
+                    NumericOperator::Multiply => left.mul(right, context)?,
+                    NumericOperator::Divide => left.div(right, context)?,
+                    _ => return Err(NumericRuntimeError::UnsupportedOperation),
+                };
+                Ok(Self::Decimal { format: *format, value: result.value })
+            }
+            (Self::Float(left), Self::Float(right)) if left.format() == right.format() => {
+                let operation = match operator {
+                    NumericOperator::Add => FloatOperation::Add,
+                    NumericOperator::Subtract => FloatOperation::Subtract,
+                    NumericOperator::Multiply => FloatOperation::Multiply,
+                    NumericOperator::Divide => FloatOperation::Divide,
+                    _ => return Err(NumericRuntimeError::UnsupportedOperation),
+                };
+                Ok(Self::Float(left.binary(*right, operation)?))
+            }
+            (Self::Complex64(left), Self::Complex64(right)) => {
+                Ok(Self::Complex64(match operator {
+                    NumericOperator::Add => left.add(*right),
+                    NumericOperator::Subtract => left.sub(*right),
+                    NumericOperator::Multiply => left.mul(*right),
+                    NumericOperator::Divide => left.div(*right)?,
+                    _ => return Err(NumericRuntimeError::UnsupportedOperation),
+                }))
+            }
+            (Self::Complex128(left), Self::Complex128(right)) => {
+                Ok(Self::Complex128(match operator {
+                    NumericOperator::Add => left.add(*right),
+                    NumericOperator::Subtract => left.sub(*right),
+                    NumericOperator::Multiply => left.mul(*right),
+                    NumericOperator::Divide => left.div(*right)?,
+                    _ => return Err(NumericRuntimeError::UnsupportedOperation),
+                }))
+            }
+            (Self::Interval32(left), Self::Interval32(right)) => {
+                Ok(Self::Interval32(match operator {
+                    NumericOperator::Add => left.add(*right)?,
+                    NumericOperator::Subtract => left.sub(*right)?,
+                    NumericOperator::Multiply => left.mul(*right)?,
+                    NumericOperator::Divide => left.div(*right)?,
+                    _ => return Err(NumericRuntimeError::UnsupportedOperation),
+                }))
+            }
+            (Self::Interval64(left), Self::Interval64(right)) => {
+                Ok(Self::Interval64(match operator {
+                    NumericOperator::Add => left.add(*right)?,
+                    NumericOperator::Subtract => left.sub(*right)?,
+                    NumericOperator::Multiply => left.mul(*right)?,
+                    NumericOperator::Divide => left.div(*right)?,
+                    _ => return Err(NumericRuntimeError::UnsupportedOperation),
+                }))
+            }
+            (Self::Quantized(left), Self::Quantized(right)) => {
+                let output_scale = left.scale;
+                let output_zero_point = left.zero_point;
+                let rounding = contract.rounding;
+                let result = match operator {
+                    NumericOperator::Add => left.add(*right, output_scale, output_zero_point, rounding)?,
+                    NumericOperator::Multiply => left.multiply(*right, output_scale, output_zero_point, rounding)?,
+                    _ => return Err(NumericRuntimeError::UnsupportedOperation),
+                };
+                Ok(Self::Quantized(result.value))
+            }
+            _ => Err(NumericRuntimeError::UnsupportedOperation),
+        }
+    }
+
+    pub fn is_finite(&self) -> bool {
+        match self {
+            Self::Decimal { value, .. } => value.is_finite(),
+            Self::Float(value) => value.is_finite(),
+            Self::Complex64(value) => value.re.is_finite() && value.im.is_finite(),
+            Self::Complex128(value) => value.re.is_finite() && value.im.is_finite(),
+            Self::Interval32(value) => value.lower.is_finite() && value.upper.is_finite(),
+            Self::Interval64(value) => value.lower.is_finite() && value.upper.is_finite(),
+            Self::Quantized(_) | Self::Integer { .. } | Self::BigInt(_) | Self::Rational(_) => true,
+        }
+    }
+
+    pub fn numeric_type(&self) -> NumericType {
+        match self {
+            Self::Integer { ty, .. } => *ty,
+            Self::BigInt(_) => NumericType::BigInt,
+            Self::Rational(_) => NumericType::Rational,
+            Self::Decimal { format: DecimalFormat::Decimal32, .. } => NumericType::Decimal32,
+            Self::Decimal { format: DecimalFormat::Decimal64, .. } => NumericType::Decimal64,
+            Self::Float(value) => match value.format() {
+                super::float::FloatFormat::F16 => NumericType::F16,
+                super::float::FloatFormat::BF16 => NumericType::BF16,
+                super::float::FloatFormat::F32 => NumericType::F32,
+                super::float::FloatFormat::F64 => NumericType::F64,
+            },
+            Self::Complex64(_) => NumericType::C64,
+            Self::Complex128(_) => NumericType::C128,
+            Self::Interval32(_) => NumericType::Interval32,
+            Self::Interval64(_) => NumericType::Interval64,
+            Self::Quantized(value) => match value.dtype {
+                QuantizedDType::QInt4 => NumericType::QInt4,
+                QuantizedDType::QInt8 => NumericType::QInt8,
+                QuantizedDType::QUInt8 => NumericType::QUInt8,
+            },
+        }
+    }
+}
+
+fn decimal_numeric_type(format: DecimalFormat) -> NumericType {
+    match format {
+        DecimalFormat::Decimal32 => NumericType::Decimal32,
+        DecimalFormat::Decimal64 => NumericType::Decimal64,
+    }
+}
+
+fn decimal_context(
+    format: DecimalFormat,
+    rounding: RoundingMode,
+) -> Result<DecimalContext, NumericRuntimeError> {
+    let rounding = match rounding {
+        RoundingMode::TiesToEven => DecimalRounding::TiesToEven,
+        RoundingMode::TiesAway => DecimalRounding::TiesAway,
+        RoundingMode::TowardZero => DecimalRounding::TowardZero,
+        RoundingMode::TowardPositive => DecimalRounding::TowardPositive,
+        RoundingMode::TowardNegative => DecimalRounding::TowardNegative,
+        RoundingMode::Outward => return Err(NumericRuntimeError::UnsupportedOperation),
+    };
+    let mut context = match format {
+        DecimalFormat::Decimal32 => DecimalContext::decimal32(),
+        DecimalFormat::Decimal64 => DecimalContext::decimal64(),
+    };
+    context.rounding = rounding;
+    Ok(context)
+}
+
+fn integer_operation(
+    left: &BigInt,
+    right: &BigInt,
+    operator: NumericOperator,
+    division: crate::numeric::DivisionMode,
+) -> Result<BigInt, NumericRuntimeError> {
+    Ok(match operator {
+        NumericOperator::Add => left + right,
+        NumericOperator::Subtract => left - right,
+        NumericOperator::Multiply => left * right,
+        NumericOperator::Divide => {
+            if right.is_zero() {
+                return Err(NumericRuntimeError::DivisionByZero);
+            }
+            if division == crate::numeric::DivisionMode::Euclidean {
+                left.div_floor(right)
+            } else {
+                left / right
+            }
+        }
+        NumericOperator::Remainder | NumericOperator::EuclideanRemainder => {
+            if right.is_zero() {
+                return Err(NumericRuntimeError::DivisionByZero);
+            }
+            if operator == NumericOperator::EuclideanRemainder || division == crate::numeric::DivisionMode::Euclidean {
+                left.mod_floor(right)
+            } else {
+                left % right
+            }
+        }
+        NumericOperator::Power => {
+            let exponent = right.to_u32().ok_or(NumericRuntimeError::InvalidPrecision)?;
+            left.pow(exponent)
+        }
+        NumericOperator::BitAnd => left & right,
+        NumericOperator::BitOr => left | right,
+        NumericOperator::BitXor => left ^ right,
+        NumericOperator::ShiftLeft | NumericOperator::ShiftRight => {
+            let shift = right.to_usize().ok_or(NumericRuntimeError::InvalidPrecision)?;
+            if shift > 1_000_000 {
+                return Err(NumericRuntimeError::InvalidPrecision);
+            }
+            if operator == NumericOperator::ShiftLeft { left << shift } else { left >> shift }
+        }
+    })
+}
+
+fn apply_overflow(
+    value: BigInt,
+    ty: NumericType,
+    mode: OverflowMode,
+) -> Result<BigInt, NumericRuntimeError> {
+    let bits = ty.integer_bits().ok_or(NumericRuntimeError::UnsupportedOperation)?;
+    let signed = ty.is_signed_integer();
+    let (minimum, maximum) = crate::numeric::integer_bounds(bits, signed)
+        .ok_or(NumericRuntimeError::UnsupportedOperation)?;
+    let minimum = BigInt::from(minimum);
+    let maximum = BigInt::from(maximum);
+    if value >= minimum && value <= maximum {
+        return Ok(value);
+    }
+    match mode {
+        OverflowMode::Checked | OverflowMode::Trap => Err(NumericRuntimeError::Overflow),
+        OverflowMode::Saturating => Ok(value.max(minimum).min(maximum)),
+        OverflowMode::Wrapping => {
+            let modulus = BigInt::one() << usize::from(bits);
+            let mut wrapped = value.mod_floor(&modulus);
+            if signed {
+                let sign_bit = BigInt::one() << usize::from(bits - 1);
+                if wrapped >= sign_bit {
+                    wrapped -= modulus;
+                }
+            }
+            Ok(wrapped)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn contract(ty: NumericType) -> NumericContract {
+        NumericContract::checked(ty)
+    }
+
+    #[test]
+    fn fixed_integer_overflow_policies_are_applied() {
+        let max = NumericValue::integer(NumericType::I8, BigInt::from(127)).unwrap();
+        let one = NumericValue::integer(NumericType::I8, BigInt::one()).unwrap();
+        assert_eq!(
+            max.binary(&one, NumericOperator::Add, contract(NumericType::I8)),
+            Err(NumericRuntimeError::Overflow)
+        );
+        let mut wrapping = contract(NumericType::I8);
+        wrapping.overflow = OverflowMode::Wrapping;
+        assert_eq!(
+            max.binary(&one, NumericOperator::Add, wrapping),
+            Ok(NumericValue::Integer { ty: NumericType::I8, value: BigInt::from(-128) })
+        );
+        let mut saturating = contract(NumericType::I8);
+        saturating.overflow = OverflowMode::Saturating;
+        assert_eq!(
+            max.binary(&one, NumericOperator::Add, saturating),
+            Ok(max)
+        );
+    }
+
+    #[test]
+    fn big_integer_and_rational_operators_execute() {
+        let big = NumericValue::BigInt(BigInteger::from(1_i128).checked_pow(200));
+        let two = NumericValue::BigInt(BigInteger::from(2_i128));
+        let result = big.binary(&two, NumericOperator::Multiply, contract(NumericType::BigInt)).unwrap();
+        assert_eq!(result.numeric_type(), NumericType::BigInt);
+
+        let half = NumericValue::Rational(Rational::new(1, 2).unwrap());
+        let third = NumericValue::Rational(Rational::new(1, 3).unwrap());
+        let sum = half.binary(&third, NumericOperator::Add, contract(NumericType::Rational)).unwrap();
+        assert_eq!(sum, NumericValue::Rational(Rational::new(5, 6).unwrap()));
+    }
+
+    #[test]
+    fn integer_euclidean_remainder_is_nonnegative() {
+        let left = NumericValue::integer(NumericType::I32, BigInt::from(-7)).unwrap();
+        let right = NumericValue::integer(NumericType::I32, BigInt::from(3)).unwrap();
+        let result = left.binary(&right, NumericOperator::EuclideanRemainder, contract(NumericType::I32)).unwrap();
+        assert_eq!(result, NumericValue::Integer { ty: NumericType::I32, value: BigInt::from(2) });
+    }
+}
