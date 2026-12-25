@@ -549,6 +549,9 @@ impl NumericValue {
                         )?,
                         _ => return Err(NumericRuntimeError::UnsupportedOperation),
                     };
+                    if result.saturated {
+                        return Err(NumericRuntimeError::Overflow);
+                    }
                     Self::Quantized(result.value)
                 }
                 _ => return Err(NumericRuntimeError::UnsupportedOperation),
@@ -962,11 +965,18 @@ impl NumericValue {
                     self.clone()
                 }
             }
-            Self::Quantized(value) => Self::Quantized(
-                value
-                    .requantize(value.dtype(), value.scale(), value.zero_point(), rounding)?
-                    .value,
-            ),
+            Self::Quantized(value) => {
+                let result = value.requantize(
+                    value.dtype(),
+                    value.scale(),
+                    value.zero_point(),
+                    rounding,
+                )?;
+                if result.saturated && matches!(overflow, OverflowMode::Checked | OverflowMode::Trap) {
+                    return Err(NumericRuntimeError::Overflow);
+                }
+                Self::Quantized(result.value)
+            },
         })
     }
 
