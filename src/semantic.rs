@@ -1637,7 +1637,12 @@ fn analyze_expr_expected(
             if wants_big_integer {
                 return Type::Numeric(crate::numeric::NumericType::BigInt);
             }
-            let ty = expected.filter(|ty| ty.is_integer()).unwrap_or(Type::Integer { bits: 64, signed: true });
+            let ty = expected
+                .filter(|ty| ty.is_integer())
+                .unwrap_or(Type::Integer {
+                    bits: 64,
+                    signed: true,
+                });
             match magnitude {
                 Some(magnitude) if magnitude <= ty.integer_range().unwrap().1 => ty,
                 _ => {
@@ -2136,7 +2141,17 @@ fn analyze_expr_expected(
                     {
                         let target_numeric = target.numeric_type().unwrap();
                         let unsigned = target_numeric == crate::numeric::NumericType::QUInt8;
-                        let integer_type = if unsigned { Type::Integer { bits: 128, signed: false } } else { Type::Integer { bits: 8, signed: true } };
+                        let integer_type = if unsigned {
+                            Type::Integer {
+                                bits: 128,
+                                signed: false,
+                            }
+                        } else {
+                            Type::Integer {
+                                bits: 8,
+                                signed: true,
+                            }
+                        };
                         let scale_type = Type::Numeric(crate::numeric::NumericType::F32);
                         let raw = analyze_expr_expected(
                             &arguments[0],
@@ -2323,7 +2338,13 @@ fn analyze_expr_expected(
                             diagnostics,
                             Some(Type::Integer { bits: 128, signed: false }),
                         );
-                        if !numerator.is_signed_integer() || denominator != Type::Integer { bits: 128, signed: false } {
+                        if !numerator.is_signed_integer()
+                            || denominator
+                                != (Type::Integer {
+                                    bits: 128,
+                                    signed: false,
+                                })
+                        {
                             diagnostic(
                                 diagnostics,
                                 "Racional(numerador, denominador) requiere numerador Entero y denominador Natural",
