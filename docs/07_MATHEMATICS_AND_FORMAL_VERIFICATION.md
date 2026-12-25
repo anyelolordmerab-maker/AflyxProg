@@ -83,3 +83,22 @@ Son fuentes de ideas, no promesas de compatibilidad ni superioridad global.
 ## Fuentes técnicas
 
 La base bibliográfica por fase, las limitaciones de las referencias y los ejemplos comparados están en [Estudio de fuentes y ejemplos de lenguajes](09_REFERENCE_STUDY.md). Las fuentes no implican que las capacidades descritas estén implementadas.
+
+## 7. Implemented foundations (not yet source-language features)
+
+The compiler crate now exposes `aflyx::math` with:
+- normalized exact rationals backed by checked `i128/u128` arithmetic;
+- finite sets with union, intersection, difference, membership and subset operations;
+- integer divisibility and modular congruence predicates;
+- finite-domain universal and existential quantification.
+
+These primitives are deliberately separate from source syntax at this stage. They are reusable semantic building blocks, not a claim that Aflyx programs can already declare rational or set values, nor that the compiler has a first-order theorem prover. Arithmetic that cannot be represented exactly returns an explicit error; it never silently falls back to floating point.
+
+The lexer now recognizes additional structural operators (`**`, shifts, ranges, `=>`, `::`, bitwise punctuation) and mathematical Unicode notation (`∀ ∃ ∈ ∉ ⊂ ⊆ ∪ ∩ ∧ ∨ ¬ ⇒ ⇔ ≠ ≤ ≥ × ÷`). Token recognition alone does not grant these operators parser or type-checker semantics. They become language features only after AST/HIR typing, evaluation or lowering, diagnostics and end-to-end tests are added.
+
+Next integration sequence:
+1. Add typed AST nodes and parser precedence for set literals, membership, subset, ranges, quantifiers and implication/equivalence.
+2. Add type rules for finite/infinite sets, predicates and quantified expressions; prevent accidental truth-value coercions.
+3. Define numeric domains (machine integers, exact rationals, decimal and IEEE-754) independently, including overflow and rounding.
+4. Lower supported constructs to HIR/MIR and connect only sound fragments to the verifier.
+5. Keep unsupported theories and unbounded quantifiers as `UNKNOWN`; finite-domain evaluation must never be presented as a proof over an infinite domain.
