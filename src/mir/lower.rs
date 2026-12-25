@@ -1285,7 +1285,7 @@ mod tests {
     #[test]
     fn source_numeric_policy_reaches_verified_mir() {
         let program = lower_source(concat!(
-            "funcion sumar(x: Entero8, z: Entero8) -> Entero8 numerico overflow=wrapping division=truncating:\n",
+            "funcion sumar(x: Entero8, z: Entero8) -> Entero8 numerico overflow=wrapping division=truncating error_abs=1/100 error_rel=1/200 rango=-128..127:\n",
             "    retornar x + z\n",
             "principal:\n",
             "    let dummy = 0\n",
@@ -1309,6 +1309,21 @@ mod tests {
             panic!("numeric operation must carry its source contract");
         };
         assert_eq!(contract.overflow, crate::numeric::OverflowMode::Wrapping);
+        assert_eq!(
+            contract.absolute_error.map(|error| (error.numerator(), error.denominator())),
+            Some((1, 100))
+        );
+        assert_eq!(
+            contract.relative_error.map(|error| (error.numerator(), error.denominator())),
+            Some((1, 200))
+        );
+        assert_eq!(
+            contract.integer_range,
+            Some(crate::numeric::IntegerRange {
+                minimum: -128,
+                maximum: 127,
+            })
+        );
         assert!(contract.validate().is_ok());
 
         let result = crate::mir::execute::execute(
@@ -1407,6 +1422,35 @@ mod tests {
             panic!("real function must return a float");
         };
         assert!(real_result.to_f64() > f64::from(1.0_f32 / 25.0_f32));
+
+        let quantized_program = lower_source(concat!(
+            "funcion sumar_cuantizado(a: CuantizadoInt8, b: CuantizadoInt8) -> CuantizadoInt8 numerico escala_salida=0.25 punto_cero=0:\n",
+            "    retornar a + b\n",
+            "principal:\n",
+            "    let dummy = 0\n",
+        ));
+        let quantized_contract = quantized_program
+            .functions
+            .iter()
+            .find(|function| function.name == "sumar_cuantizado")
+            .expect("quantized function must be lowered")
+            .blocks
+            .iter()
+            .flat_map(|block| &block.instructions)
+            .find_map(|instruction| match &instruction.operation {
+                MirOperation::Binary {
+                    contract: Some(contract),
+                    ..
+                } => Some(contract),
+                _ => None,
+            })
+            .expect("quantized operation must carry its source contract");
+        assert_eq!(
+            quantized_contract.quantized_output_scale.map(|scale| scale.value()),
+            Some(0.25)
+        );
+        assert_eq!(quantized_contract.quantized_output_zero_point, Some(0));
+        assert!(quantized_contract.validate().is_ok());
 
         let trapped = crate::mir::execute::execute(
             &real_program,
