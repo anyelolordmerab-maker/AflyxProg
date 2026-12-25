@@ -643,16 +643,47 @@ impl<'a> Interpreter<'a> {
 
         let left_bits = left.estimated_bits().max(1);
         let right_bits = right.estimated_bits().max(1);
+        let is_zero = |value: &NumericValue| match value {
+            NumericValue::Integer { value, .. } => value.to_i64() == Some(0),
+            NumericValue::BigInt(value) => value.as_inner().to_i64() == Some(0),
+            NumericValue::Rational(value) => value.numerator().to_i64() == Some(0),
+            _ => false,
+        };
+        let is_unit = |value: &NumericValue| match value {
+            NumericValue::Integer { value, .. } => {
+                matches!(value.to_i64(), Some(-1 | 1))
+            }
+            NumericValue::BigInt(value) => {
+                matches!(value.as_inner().to_i64(), Some(-1 | 1))
+            }
+            NumericValue::Rational(value) => {
+                matches!(value.numerator().to_i64(), Some(-1 | 1))
+                    && value.denominator().to_i64() == Some(1)
+            }
+            _ => false,
+        };
+        let left_zero = is_zero(left);
+        let right_zero = is_zero(right);
+        let left_unit = is_unit(left);
+        let right_unit = is_unit(right);
+
         let bound = if target == NumericType::BigInt {
             match operator {
+                "+" | "-" if left_zero => right_bits,
+                "+" | "-" if right_zero => left_bits,
                 "+" | "-" => left_bits.max(right_bits).saturating_add(1),
+                "*" if left_zero || right_zero => 1,
+                "*" if left_unit => right_bits,
+                "*" if right_unit => left_bits,
                 "*" => left_bits.saturating_add(right_bits),
+                "<<" if left_zero => 1,
                 "<<" => {
                     let shift = numeric_i64(&RuntimeValue::Numeric(right.clone()))
                         .filter(|value| *value >= 0)
                         .ok_or(NumericRuntimeError::InvalidPrecision)? as u64;
                     left_bits.saturating_add(shift)
                 }
+                "**" if left_zero || left_unit => 1,
                 "**" => {
                     let exponent = numeric_i64(&RuntimeValue::Numeric(right.clone()))
                         .ok_or(NumericRuntimeError::InvalidPrecision)?;
@@ -675,24 +706,32 @@ impl<'a> Interpreter<'a> {
             let (right_num, right_den) =
                 rational_parts(right).ok_or(NumericRuntimeError::UnsupportedOperation)?;
             match operator {
+                "+" | "-" if left_zero => right_bits,
+                "+" | "-" if right_zero => left_bits,
                 "+" | "-" => left_num
                     .saturating_add(right_den)
                     .max(right_num.saturating_add(left_den))
                     .saturating_add(1)
                     .saturating_add(left_den)
                     .saturating_add(right_den),
+                "*" if left_zero || right_zero => 1,
+                "*" if left_unit => right_bits,
+                "*" if right_unit => left_bits,
                 "*" => left_num
                     .saturating_add(right_num)
                     .saturating_add(left_den)
                     .saturating_add(right_den),
+                "/" if left_zero || right_zero || right_unit => left_bits,
                 "/" => left_num
                     .saturating_add(right_den)
                     .saturating_add(left_den)
                     .saturating_add(right_num),
+                "%" | "%%" if left_zero || right_zero || right_unit => 1,
                 "%" | "%%" => left_bits
                     .saturating_add(right_bits)
                     .saturating_mul(2)
                     .saturating_add(2),
+                "**" if left_zero || left_unit => 1,
                 "**" => {
                     let exponent = numeric_i64(&RuntimeValue::Numeric(right.clone()))
                         .ok_or(NumericRuntimeError::InvalidPrecision)?;
@@ -700,6 +739,10 @@ impl<'a> Interpreter<'a> {
                         .saturating_add(left_den)
                         .saturating_mul(exponent.unsigned_abs().max(1))
                 }
+                "//" => left_num
+                    .saturating_add(right_den)
+                    .max(left_den.saturating_add(right_num))
+                    .saturating_add(1),
                 _ => left_bits.saturating_add(right_bits),
             }
         };
