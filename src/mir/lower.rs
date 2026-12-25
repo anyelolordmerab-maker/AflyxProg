@@ -1530,4 +1530,5 @@ mod tests {
             "    let dummy = 0\n",
         ));
         assert!(program.verify().is_ok());
-    }}
+    }
+}
