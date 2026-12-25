@@ -14,10 +14,11 @@ use super::{
 };
 use crate::numeric::{NumericContract, NumericType, OverflowMode, RoundingMode};
 use crate::numeric_runtime::{
-    BigInteger, FloatStatus, NumericOperator, NumericRuntimeError, NumericValue, Rational,
+    BigInteger, FloatStatus, NumericOperator, NumericRuntimeError, NumericValue,
     complex::{Complex64, Complex128},
     decimal::{DecimalContext, DecimalFormat, DecimalRounding, DecimalStatus, DecimalValue},
     float::BinaryFloat,
+    interval::Interval64,
     quantized::{Quantized, QuantizedDType},
 };
 use crate::Span;
@@ -190,7 +191,7 @@ impl<'a> Interpreter<'a> {
             }
         }
 
-        let entry = function
+        let _entry = function
             .blocks
             .get(function.entry.0 as usize)
             .ok_or_else(|| {
@@ -678,7 +679,7 @@ impl<'a> Interpreter<'a> {
     ) -> Result<RuntimeValue, ExecutionError> {
         let name = &function.name;
         let span = expression.span;
-        self.tick(name, None, span)?;
+        self.tick(name, function.entry, span)?;
         let numeric_error = |error: NumericRuntimeError| {
             Self::error(name, None, span, error.to_string())
         };
