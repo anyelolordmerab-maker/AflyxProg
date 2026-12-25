@@ -50,7 +50,10 @@ impl Rational {
             return Err(MathError::DivisionByZero);
         }
         if numerator == 0 {
-            return Ok(Self { numerator: 0, denominator: 1 });
+            return Ok(Self {
+                numerator: 0,
+                denominator: 1,
+            });
         }
         let divisor = gcd(magnitude(numerator), denominator);
         Ok(Self {
@@ -76,20 +79,35 @@ impl Rational {
 
     pub fn checked_add(self, other: Self) -> Result<Self, MathError> {
         let common = gcd(self.denominator, other.denominator);
-        let left_scale = other.denominator / common;
-        let right_scale = self.denominator / common;
-        let left = self.numerator.checked_mul(i128::try_from(left_scale).map_err(|_| MathError::Overflow)?)
+        let left_scale =
+            i128::try_from(other.denominator / common).map_err(|_| MathError::Overflow)?;
+        let right_scale =
+            i128::try_from(self.denominator / common).map_err(|_| MathError::Overflow)?;
+        let left = self
+            .numerator
+            .checked_mul(left_scale)
             .ok_or(MathError::Overflow)?;
-        let right = other.numerator.checked_mul(i128::try_from(right_scale).map_err(|_| MathError::Overflow)?)
+        let right = other
+            .numerator
+            .checked_mul(right_scale)
             .ok_or(MathError::Overflow)?;
         let numerator = left.checked_add(right).ok_or(MathError::Overflow)?;
-        let denominator = self.denominator.checked_mul(left_scale).ok_or(MathError::Overflow)?;
+        let denominator = self
+            .denominator
+            .checked_mul(other.denominator / common)
+            .ok_or(MathError::Overflow)?;
         Self::new(numerator, denominator)
     }
 
     pub fn checked_sub(self, other: Self) -> Result<Self, MathError> {
-        let negated = other.numerator.checked_neg().ok_or(MathError::Overflow)?;
-        self.checked_add(Self { numerator: negated, denominator: other.denominator })
+        let negated = other
+            .numerator
+            .checked_neg()
+            .ok_or(MathError::Overflow)?;
+        self.checked_add(Self {
+            numerator: negated,
+            denominator: other.denominator,
+        })
     }
 
     pub fn checked_mul(self, other: Self) -> Result<Self, MathError> {
@@ -99,8 +117,12 @@ impl Rational {
         let right_num = divide_signed(other.numerator, cross_right)?;
         let left_den = self.denominator / cross_right;
         let right_den = other.denominator / cross_left;
-        let numerator = left_num.checked_mul(right_num).ok_or(MathError::Overflow)?;
-        let denominator = left_den.checked_mul(right_den).ok_or(MathError::Overflow)?;
+        let numerator = left_num
+            .checked_mul(right_num)
+            .ok_or(MathError::Overflow)?;
+        let denominator = left_den
+            .checked_mul(right_den)
+            .ok_or(MathError::Overflow)?;
         Self::new(numerator, denominator)
     }
 
@@ -112,18 +134,33 @@ impl Rational {
             return Ok(Self::integer(0));
         }
         let sign = if other.numerator < 0 { -1_i128 } else { 1_i128 };
-        let numerator = self.numerator.checked_mul(i128::try_from(other.denominator).map_err(|_| MathError::Overflow)?)
+        let other_denominator =
+            i128::try_from(other.denominator).map_err(|_| MathError::Overflow)?;
+        let numerator = self
+            .numerator
+            .checked_mul(other_denominator)
             .and_then(|value| value.checked_mul(sign))
             .ok_or(MathError::Overflow)?;
-        let denominator = self.denominator.checked_mul(magnitude(other.numerator)).ok_or(MathError::Overflow)?;
+        let denominator = self
+            .denominator
+            .checked_mul(magnitude(other.numerator))
+            .ok_or(MathError::Overflow)?;
         Self::new(numerator, denominator)
     }
 
     /// Exact comparison; returns Overflow rather than using an inexact float.
     pub fn checked_cmp(self, other: Self) -> Result<Ordering, MathError> {
-        let left = self.numerator.checked_mul(i128::try_from(other.denominator).map_err(|_| MathError::Overflow)?)
+        let left_scale =
+            i128::try_from(other.denominator).map_err(|_| MathError::Overflow)?;
+        let right_scale =
+            i128::try_from(self.denominator).map_err(|_| MathError::Overflow)?;
+        let left = self
+            .numerator
+            .checked_mul(left_scale)
             .ok_or(MathError::Overflow)?;
-        let right = other.numerator.checked_mul(i128::try_from(self.denominator).map_err(|_| MathError::Overflow)?)
+        let right = other
+            .numerator
+            .checked_mul(right_scale)
             .ok_or(MathError::Overflow)?;
         Ok(left.cmp(&right))
     }
@@ -137,7 +174,9 @@ pub struct FiniteSet<T: Ord> {
 
 impl<T: Ord> FiniteSet<T> {
     pub fn new(elements: impl IntoIterator<Item = T>) -> Self {
-        Self { elements: elements.into_iter().collect() }
+        Self {
+            elements: elements.into_iter().collect(),
+        }
     }
 
     pub fn contains(&self, value: &T) -> bool {
@@ -149,18 +188,34 @@ impl<T: Ord> FiniteSet<T> {
     }
 
     pub fn union(&self, other: &Self) -> Self
-    where T: Clone {
-        Self { elements: self.elements.union(&other.elements).cloned().collect() }
+    where
+        T: Clone,
+    {
+        Self {
+            elements: self.elements.union(&other.elements).cloned().collect(),
+        }
     }
 
     pub fn intersection(&self, other: &Self) -> Self
-    where T: Clone {
-        Self { elements: self.elements.intersection(&other.elements).cloned().collect() }
+    where
+        T: Clone,
+    {
+        Self {
+            elements: self
+                .elements
+                .intersection(&other.elements)
+                .cloned()
+                .collect(),
+        }
     }
 
     pub fn difference(&self, other: &Self) -> Self
-    where T: Clone {
-        Self { elements: self.elements.difference(&other.elements).cloned().collect() }
+    where
+        T: Clone,
+    {
+        Self {
+            elements: self.elements.difference(&other.elements).cloned().collect(),
+        }
     }
 
     pub fn len(&self) -> usize {
@@ -179,7 +234,11 @@ impl<T: Ord> FiniteSet<T> {
 /// Mathematical divisibility: d | n iff some integer k satisfies n = d*k.
 /// Consequently, 0 divides only 0.
 pub const fn divides(divisor: i128, value: i128) -> bool {
-    if divisor == 0 { value == 0 } else { value % divisor == 0 }
+    if divisor == 0 {
+        value == 0
+    } else {
+        value % divisor == 0
+    }
 }
 
 /// Congruence modulo a positive modulus: a ≡ b (mod m).
@@ -193,12 +252,18 @@ pub fn congruent(left: i128, right: i128, modulus: u128) -> Result<bool, MathErr
 }
 
 /// Finite-domain semantics for universal quantification.
-pub fn forall<T>(domain: impl IntoIterator<Item = T>, mut predicate: impl FnMut(&T) -> bool) -> bool {
+pub fn forall<T>(
+    domain: impl IntoIterator<Item = T>,
+    mut predicate: impl FnMut(&T) -> bool,
+) -> bool {
     domain.into_iter().all(|value| predicate(&value))
 }
 
 /// Finite-domain semantics for existential quantification.
-pub fn exists<T>(domain: impl IntoIterator<Item = T>, mut predicate: impl FnMut(&T) -> bool) -> bool {
+pub fn exists<T>(
+    domain: impl IntoIterator<Item = T>,
+    mut predicate: impl FnMut(&T) -> bool,
+) -> bool {
     domain.into_iter().any(|value| predicate(&value))
 }
 
@@ -212,7 +277,10 @@ mod tests {
         let half = Rational::new(2, 4).unwrap();
         let third = Rational::new(1, 3).unwrap();
         assert_eq!(half, Rational::new(1, 2).unwrap());
-        assert_eq!(Rational::new(i128::MIN, 1_u128 << 127).unwrap(), Rational::integer(-1));
+        assert_eq!(
+            Rational::new(i128::MIN, 1_u128 << 127).unwrap(),
+            Rational::integer(-1)
+        );
         assert_eq!(Rational::new(0, u128::MAX).unwrap(), Rational::integer(0));
         assert_eq!(half.checked_add(third).unwrap(), Rational::new(5, 6).unwrap());
         assert_eq!(half.checked_mul(third).unwrap(), Rational::new(1, 6).unwrap());
@@ -223,8 +291,14 @@ mod tests {
     #[test]
     fn rational_arithmetic_reports_zero_division_and_overflow() {
         assert_eq!(Rational::new(1, 0), Err(MathError::DivisionByZero));
-        assert_eq!(Rational::integer(1).checked_div(Rational::integer(0)), Err(MathError::DivisionByZero));
-        assert_eq!(Rational::integer(i128::MAX).checked_add(Rational::integer(1)), Err(MathError::Overflow));
+        assert_eq!(
+            Rational::integer(1).checked_div(Rational::integer(0)),
+            Err(MathError::DivisionByZero)
+        );
+        assert_eq!(
+            Rational::integer(i128::MAX).checked_add(Rational::integer(1)),
+            Err(MathError::Overflow)
+        );
     }
 
     #[test]
