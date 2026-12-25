@@ -1187,6 +1187,18 @@ mod tests {
             "    let dummy = 0\n",
         ));
         assert!(program.verify().is_ok());
+        for function in &program.functions {
+            for instruction in function.blocks.iter().flat_map(|block| &block.instructions) {
+                if let MirOperation::Binary { contract, .. } = &instruction.operation
+                    && let Some(result_type) = instruction.ty.numeric_type()
+                {
+                    let contract = contract.expect("numeric MIR operation must carry a contract");
+                    assert_eq!(contract.value_type, result_type);
+                    assert_eq!(contract.result_type, result_type);
+                    assert!(contract.validate().is_ok());
+                }
+            }
+        }
 
         let result_type = |name: &str| {
             let function = program
