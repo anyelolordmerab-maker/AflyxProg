@@ -1,0 +1,10 @@
+modulo native_branch
+
+funcion elegir() -> Entero64:
+    si 20 < 22:
+        retornar 1
+    sino:
+        retornar 0
+
+principal:
+    let resultado = 1

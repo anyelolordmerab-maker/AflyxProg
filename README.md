@@ -10,23 +10,35 @@ Aflyx sigue en desarrollo y **todavía no es un lenguaje generalista funcional d
 
 - Frontend, resolución semántica y análisis de flujo: parciales.
 - HIR: implementada en su base tipada; módulos y semántica avanzada incompletos.
-- MIR/SSA y verificador: experimentales; falta cerrar invariantes y validación del HEAD actual.
+- MIR/SSA y verificador: implementados en el alcance S1 validado. B09.1/B09.2 tienen cimientos parciales; B09.3 selector y encoder leaf experimentales; B09.4 allocator parcial; B09.5 emite prólogos/epílogos para preservar registros callee-saved en funciones leaf. Spill/reload, ABI general, calls, relocations y ejecutables siguen pendientes. LIR incorpora verify para volver a comprobar invariantes SSA/tipos/dominancia/contratos. Nada de esto está validado por CI en el SHA de trabajo.
 - Checker: análisis de intervalos, DBM, congruencias, SAT proposicional y VCs parciales; no es SMT aritmético completo ni prueba formal end-to-end.
-- S1 numérica: el candidato integra enteros, BigInt, racionales, Decimal, IEEE, complejos, intervalos, cuantizados, contratos fuente, matriz de operadores y runtime MIR con límites de pasos, profundidad, bits por valor/agregados y memoria estimada; sigue ABIERTA hasta validar el SHA final en CI.
+- S1 numérica: CERRADA e integrada en main mediante PR #11; 680 tests pasan en CI #880 y CI post-merge #881.
 - Intérprete MIR: experimental. No equivale a compilación nativa.
-- Backend AOT y generación de objetos ELF: no implementados de forma funcional.
-- Backend de máquina propio: objetivo obligatorio de Aflyx, todavía no implementado.
+- Backend AOT: experimental; encoder y writer ELF64 cubren funciones leaf sin parámetros ni calls, con branches/jumps y frames para registros callee-saved; block params, spills/reloads y relocations siguen sin soporte.
+- Backend de máquina propio: objetivo obligatorio; TargetSpec, LIR neutral y selección inicial x86_64/AArch64 ya están en desarrollo, pero encoder general, ELF writer general, relocations, spill/reload real, ABI de llamadas, control de flujo nativo y ejecutables siguen pendientes.
 - Runtime general, ownership/borrowing/lifetimes, biblioteca estándar, módulos/paquetes, optimizador, concurrencia, UI-IR, IDE y auto-hospedaje: pendientes o especificados parcialmente.
 - Android ARM64/Bionic: el cross-check de CI demuestra compilación cruzada, no ejecución nativa en Termux.
 
-El último CI completo verde es el run #868 sobre el SHA d8bad26d8f9980137c8d3bb0759f874f0ba78f1f. El candidato actual de work/s1-finalize desciende de ese SHA, pero no tiene CI asociado; ese verde no valida los commits posteriores. S1 sigue ABIERTA hasta que el SHA exacto de PR #11 pase formato, Clippy estricto, tests completos, release, CLI smoke, diff check y Android ARM64/Bionic. El workflow comprueba el SHA exacto de la cabeza de PR en Linux y Android, reúne los errores independientes en una sola ejecución, no usa [skip ci] y no cancela runs previos. El estado detallado está en el roadmap maestro.
+S1 quedó integrada en `970697ebeb88bdfa9623f194c593f28a6afbc483`; CI #880 validó el HEAD de PR #11 y CI #881 validó el merge en `main`. Android ARM64/Bionic pasó cross-check de compilación; esto no demuestra ejecución nativa de programas Aflyx en Termux. El estado vigente y los límites están en el roadmap maestro.
+
+## Rendimiento
+
+Aflyx optimiza por separado el tiempo de compilación y la velocidad de los programas nativos. La semántica, contratos, efectos y garantías numéricas no se sacrifican por rendimiento. El plan está en [docs/12_COMPILER_PERFORMANCE.md](docs/12_COMPILER_PERFORMANCE.md); no se publican cifras hasta tener mediciones reproducibles.
+
+## Emisión experimental de objetos
+
+El comando `aflyx obj archivo.aflyx linux-x86_64 salida.o` o `aflyx obj archivo.aflyx android-aarch64:28 salida.o` genera ELF64 ET_REL para el subconjunto leaf experimental. No enlaza ejecutables ni implica soporte general de ABI.
 
 ## Arquitectura
+
+- Auditoría profesional del frontend y sus gates: [docs/14_FRONTEND_ARCHITECTURE.md](docs/14_FRONTEND_ARCHITECTURE.md).
+- Contratos y aceptación de HIR/THIR/MIR/LIR/backend: [docs/15_IR_DESIGN_AND_ACCEPTANCE.md](docs/15_IR_DESIGN_AND_ACCEPTANCE.md).
+- Comparación competitiva, auditoría de lexer/semántica/IR y brechas de B09: [docs/16_COMPILER_COMPETITIVENESS_AUDIT.md](docs/16_COMPILER_COMPETITIVENESS_AUDIT.md).
 
 - El compilador inicial está escrito en Rust.
 - Pipeline propio: lexer/parser → AST → semántica → CFG → HIR → MIR/SSA → verificación → optimización → LIR → backend → objeto → linker/runtime.
 - HIR y MIR son capas distintas y permanentes; el backend consume MIR verificada o LIR derivada, nunca sustituye las IR ni genera directamente desde AST.
-- El backend final, la selección de instrucciones, la asignación de registros, los frames, ABI y emisión de objetos pertenecen a Aflyx y se implementarán en Rust.
+- El backend final, la selección de instrucciones, la asignación de registros, los frames, ABI y emisión de objetos pertenecen a Aflyx y se implementarán en Rust; el encoder/ELF writer inicial ya está en Rust, pero su alcance es experimental.
 - Cranelift puede ser un proveedor AOT temporal y referencia diferencial, no la semántica ni el backend definitivo.
 - Linux x86_64 y Android ARM64/Bionic son los primeros targets. Android debe funcionar de forma nativa con Bionic, sin proot/glibc como sustituto.
 - GitHub es la fuente de verdad del desarrollo, ramas, commits, PR y CI. Termux es un destino de compatibilidad/ejecución nativa; no se exige ejecutar Actions desde el teléfono.
@@ -37,6 +49,9 @@ El último CI completo verde es el run #868 sobre el SHA d8bad26d8f9980137c8d3bb
 - [Especificación maestra](docs/00_MASTER_SPEC.md) — principios y semántica objetivo.
 - [Núcleo del lenguaje](docs/01_LANGUAGE_CORE.md).
 - [Backend nativo y codegen](docs/11_NATIVE_CODEGEN.md).
+- [Auditoría y arquitectura de HIR, MIR y LIR](docs/13_IR_ARCHITECTURE.md).
+- [Auditoría comparativa de competitividad del compilador](docs/16_COMPILER_COMPETITIVENESS_AUDIT.md).
+- [Rendimiento del compilador y optimización](docs/12_COMPILER_PERFORMANCE.md), incluidos los benchmarks `compiler_pipeline` y `native_backend`.
 - [Modelo numérico](docs/adr/ADR-001-numeric-model.md).
 - [Computación científica e IA](docs/08_SCIENTIFIC_COMPUTING_AND_AI.md).
 - [Estudio de referencias](docs/09_REFERENCE_STUDY.md).
