@@ -93,3 +93,25 @@ fn guarded_or_symbolic_call_preconditions_remain_unknown() {
         vec![ContractStatus::Unknown, ContractStatus::Unknown]
     );
 }
+
+
+#[test]
+fn affine_return_comparison_proves_simple_increment_postcondition() {
+    let hir = lower(concat!(
+        "funcion incrementar(x: Entero64) -> Entero64:\n",
+        "    garantiza resultado > x\n",
+        "    retornar x + 1\n",
+        "funcion decrementar(x: Entero64) -> Entero64:\n",
+        "    garantiza resultado < x\n",
+        "    retornar x - 1\n",
+    ));
+    let report = verify_contracts(&hir);
+    assert!(report.valid_hir);
+    assert_eq!(report.obligations.len(), 2);
+    assert!(
+        report
+            .obligations
+            .iter()
+            .all(|obligation| obligation.status == ContractStatus::Proven)
+    );
+}
