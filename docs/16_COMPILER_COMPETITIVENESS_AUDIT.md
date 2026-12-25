@@ -18,7 +18,7 @@ No se atribuyen a Aflyx garantías de ownership/borrowing, seguridad de memoria 
 
 | Referencia | Práctica documentada | Decisión para Aflyx | Brecha actual |
 |---|---|---|---|
-| Rust / rustc | Lexer desacoplado de diagnósticos; parser/AST con spans; resolución antes de HIR; THIR post-type-checking, plenamente tipada y desazucarada; MIR para borrow checking; queries con caché e invalidación incremental. | Mantener fronteras explícitas, THIR por body sólo cuando aporte valor, MIR como base de análisis y queries por unidad semántica. | Tipos/identidades duplicados en semántica y HIR; sin Place/borrow checker completo; sin query engine incremental de producto. |
+| Rust / rustc | Lexer desacoplado de diagnósticos; parser/AST con spans; resolución antes de HIR; THIR post-type-checking, plenamente tipada y desazucarada; MIR para borrow checking; queries con caché e invalidación incremental. | Mantener fronteras explícitas, THIR por body sólo cuando aporte valor, MIR como base de análisis y queries por unidad semántica. | Tipo source-level unificado en `types.rs`; falta integrar SymbolId/TypeckResults en todo el checker, Place/borrow checker y query engine incremental. |
 | Swift / SIL / OSSA | SIL conserva semántica de Swift; estados raw/canonical; optimizaciones obligatorias detectan errores de flujo; OSSA impone ownership verificable sobre valores SSA. | Separar IR semántica de IR low-level; introducir estados verificables y ownership SSA cuando Aflyx defina moves/borrows/drops. | MIR no representa ownership; no hay fases raw/canonical ni verifier de lifetime/consumo. |
 | Go | Gramática EBNF pública; reglas léxicas precisas; AST/IR separados; SSA con IDs compactos, reglas y pases machine-independent. | Una gramática normativa versionada, AST separado, MIR y pases con contratos. | La gramática implementada no cubre el lenguaje objetivo; catálogo del lexer supera lo que AST/parser/semántica aceptan. |
 | Clang | Lexer de alto rendimiento sobre buffers; parser recursivo; AST inmutable/canonicalizable; diagnósticos con rangos, notas y fix-it. | Diagnósticos como datos, source manager y AST estable; no acoplar análisis con salida CLI. | Diagnostic aún es básico (message + span); faltan labels, notes, help, códigos, severidad, fix-its y source IDs. |
@@ -75,8 +75,8 @@ La gramática del subset implementado se ha separado de la visión completa en [
 - HIR vuelve a validar símbolos, tipos, flujo, contratos y efectos.
 
 **Brechas críticas**
-- semantic.rs mantiene un tipo propio mientras hir.rs declara HirType; crear un modelo canónico de tipos o una conversión única exhaustiva.
-- Resolver usa SymbolId, pero partes del checker vuelven a usar HashMap<String, Binding>; la semántica debe operar sobre identidades resueltas.
+- `semantic.rs` y HIR ya comparten `types::Type`; falta TypeContext/TypeId e integración de TypeckResults.
+- Resolver usa SymbolId y HIR lo consume, pero partes del checker aún usan `HashMap<String, Binding>`; migrar type checking a SymbolId.
 - Diferenciar ErrorType, inferencia pendiente y tipo dinámico; nunca permitir que Unknown funcione como comodín de compatibilidad en una frontera aceptada.
 - Convertir el análisis estructurado de flujo a análisis CFG para inicialización definitiva, retornos, break/continue y loops.
 - Especificar conversiones, inferencia, subtipado, nulabilidad, ADTs, genéricos, traits, closures y overloads antes de implementarlos.
@@ -84,6 +84,7 @@ La gramática del subset implementado se ha separado de la visión completa en [
 - Formalizar el lenguaje de contratos: ámbito, evaluación, llamadas, overflow, cuantificación y estados de prueba.
 
 ### 3.4 HIR — frontera válida para el subset
+- `src/types.rs` es el modelo source-level canónico compartido por semantic/HIR; la duplicación de enums está cerrada en `work/frontend-foundation`.
 
 **Fortalezas**
 - AST separado; símbolos resueltos a IDs; tipos por expresión; spans, módulos, efectos, contratos y política numérica.
@@ -97,6 +98,7 @@ La gramática del subset implementado se ha separado de la visión completa en [
 - Validación de módulos/visibilidad completa y pruebas independientes del lowerer.
 
 ### 3.5 THIR — preparar interfaces, no crear un clon vacío
+- Arquitectura y criterios de aceptación: [`docs/19_CANONICAL_TYPES_AND_THIR.md`](19_CANONICAL_TYPES_AND_THIR.md).
 
 La decisión de no añadir THIR por moda se mantiene. Crear THIR por body cuando patrones/exhaustividad, coerciones, métodos/overloads, autoref/autoderef, closures/capturas, temporales/drop o async/await necesiten una representación totalmente tipada y desazucarada.
 
