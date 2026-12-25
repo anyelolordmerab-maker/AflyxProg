@@ -337,9 +337,9 @@ struct Affine {
 }
 
 fn affine_atom(expression: &HirExpr) -> Option<Affine> {
-    match expression.kind {
+    match &expression.kind {
         HirExprKind::Local(symbol) => Some(Affine {
-            base: Some(symbol),
+            base: Some(*symbol),
             offset: 0,
         }),
         HirExprKind::Integer(_) => Some(Affine {
@@ -440,14 +440,14 @@ fn postcondition_value(expression: &HirExpr, return_value: &HirExpr) -> Option<b
             operator.as_str(),
             "==" | "!=" | "<" | "<=" | ">" | ">="
         ) => {
-            if matches!(left.kind, HirExprKind::Result)
+            if matches!(&left.kind, HirExprKind::Result)
                 && let (Some(left), Some(right)) =
                     (affine_return(return_value), affine_atom(right))
                 && let Some(value) = compare_affine(operator, left, right)
             {
                 return Some(value);
             }
-            if matches!(right.kind, HirExprKind::Result)
+            if matches!(&right.kind, HirExprKind::Result)
                 && let (Some(left), Some(right)) =
                     (affine_atom(left), affine_return(return_value))
                 && let Some(value) = compare_affine(operator, left, right)
