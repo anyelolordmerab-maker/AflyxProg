@@ -1689,5 +1689,4 @@ mod tests {
         assert!(!analysis.reachable[impossible]);
         assert!(analysis.in_states[impossible].is_none());
     }
-
 }
