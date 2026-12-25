@@ -551,9 +551,50 @@ pub enum DivisionMode {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IntegerBound {
+    Signed(i128),
+    Unsigned(u128),
+}
+
+impl IntegerBound {
+    pub const fn as_signed(self) -> Option<i128> {
+        match self {
+            Self::Signed(value) => Some(value),
+            Self::Unsigned(value) if value <= i128::MAX as u128 => Some(value as i128),
+            Self::Unsigned(_) => None,
+        }
+    }
+
+    pub const fn as_unsigned(self) -> Option<u128> {
+        match self {
+            Self::Unsigned(value) => Some(value),
+            Self::Signed(value) if value >= 0 => Some(value as u128),
+            Self::Signed(_) => None,
+        }
+    }
+}
+
+/// Inclusive bounds retain endpoint signedness, including negative maxima and U128.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct IntegerRange {
-    pub minimum: i128,
-    pub maximum: u128,
+    pub minimum: IntegerBound,
+    pub maximum: IntegerBound,
+}
+
+impl IntegerRange {
+    pub const fn signed(minimum: i128, maximum: i128) -> Self {
+        Self {
+            minimum: IntegerBound::Signed(minimum),
+            maximum: IntegerBound::Signed(maximum),
+        }
+    }
+
+    pub const fn unsigned(minimum: u128, maximum: u128) -> Self {
+        Self {
+            minimum: IntegerBound::Unsigned(minimum),
+            maximum: IntegerBound::Unsigned(maximum),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
