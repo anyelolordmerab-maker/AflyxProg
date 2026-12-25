@@ -563,6 +563,11 @@ impl Interval32 {
         if self.is_empty() || rhs.is_empty() {
             return Ok(Self::empty());
         }
+        if (self.lower == 0.0 && self.upper == 0.0)
+            || (rhs.lower == 0.0 && rhs.upper == 0.0)
+        {
+            return Ok(Self::point(0.0)?.with_decoration(self.decoration.combine(rhs.decoration)));
+        }
         let products = [
             f64::from(self.lower) * f64::from(rhs.lower),
             f64::from(self.lower) * f64::from(rhs.upper),
@@ -712,14 +717,9 @@ mod tests {
         let unbounded = Interval64::new(f64::NEG_INFINITY, f64::INFINITY).unwrap();
         let product = zero.checked_mul(unbounded).unwrap();
         assert!(product.contains(0.0));
-        assert_eq!(
-            product,
-            Interval64 {
-                lower: -f64::from_bits(1),
-                upper: f64::from_bits(1),
-                decoration: Decoration::Dac,
-            }
-        );
+        assert_eq!(product.lower(), 0.0);
+        assert_eq!(product.upper(), 0.0);
+        assert_eq!(product.decoration(), Decoration::Dac);
     }
 
     #[test]
@@ -742,6 +742,16 @@ mod tests {
             crossing.checked_powi(-1),
             Err(NumericRuntimeError::IntervalContainsZero)
         );
+    }
+
+    #[test]
+    fn interval32_zero_times_unbounded_interval_is_exact_zero() {
+        let zero = Interval32::point(0.0).unwrap();
+        let unbounded = Interval32::new(f32::NEG_INFINITY, f32::INFINITY).unwrap();
+        let product = zero.checked_mul(unbounded).unwrap();
+        assert_eq!(product.lower(), 0.0);
+        assert_eq!(product.upper(), 0.0);
+        assert_eq!(product.decoration(), Decoration::Dac);
     }
 
     #[test]
