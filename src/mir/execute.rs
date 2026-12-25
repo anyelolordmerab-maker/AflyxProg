@@ -1216,17 +1216,21 @@ mod tests {
             "    retornar a + b\n",
             "funcion sumar64(a: U64, b: U64) -> U64:\n",
             "    retornar a + b\n",
+            "funcion sumar128(a: U128, b: U128) -> U128:\n",
+            "    retornar a + b\n",
             "principal:\n",
             "    let a = sumar8(1, 2)\n",
             "    let b = sumar16(3, 4)\n",
             "    let c = sumar32(5, 6)\n",
             "    let d = sumar64(7, 8)\n",
+            "    let e = sumar128(9, 10)\n",
         ));
         for (function, ty, value) in [
             ("sumar8", NumericType::U8, 3_u128),
             ("sumar16", NumericType::U16, 7_u128),
             ("sumar32", NumericType::U32, 11_u128),
             ("sumar64", NumericType::U64, 15_u128),
+            ("sumar128", NumericType::U128, 19_u128),
         ] {
             let argument = |value| {
                 RuntimeValue::Numeric(
