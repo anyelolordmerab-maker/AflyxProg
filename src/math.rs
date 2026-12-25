@@ -26,6 +26,14 @@ fn magnitude(value: i128) -> u128 {
     value.unsigned_abs()
 }
 
+fn divide_signed(value: i128, divisor: u128) -> Result<i128, MathError> {
+    if divisor == (1_u128 << 127) && value == i128::MIN {
+        return Ok(-1);
+    }
+    let divisor = i128::try_from(divisor).map_err(|_| MathError::Overflow)?;
+    value.checked_div(divisor).ok_or(MathError::Overflow)
+}
+
 /// A normalized exact rational with a positive, nonzero unsigned denominator.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Rational {
@@ -38,9 +46,12 @@ impl Rational {
         if denominator == 0 {
             return Err(MathError::DivisionByZero);
         }
+        if numerator == 0 {
+            return Ok(Self { numerator: 0, denominator: 1 });
+        }
         let divisor = gcd(magnitude(numerator), denominator);
         Ok(Self {
-            numerator: numerator / i128::try_from(divisor).map_err(|_| MathError::Overflow)?,
+            numerator: divide_signed(numerator, divisor)?,
             denominator: denominator / divisor,
         })
     }
@@ -81,8 +92,8 @@ impl Rational {
     pub fn checked_mul(self, other: Self) -> Result<Self, MathError> {
         let cross_left = gcd(magnitude(self.numerator), other.denominator);
         let cross_right = gcd(magnitude(other.numerator), self.denominator);
-        let left_num = self.numerator / i128::try_from(cross_left).map_err(|_| MathError::Overflow)?;
-        let right_num = other.numerator / i128::try_from(cross_right).map_err(|_| MathError::Overflow)?;
+        let left_num = divide_signed(self.numerator, cross_left)?;
+        let right_num = divide_signed(other.numerator, cross_right)?;
         let left_den = self.denominator / cross_right;
         let right_den = other.denominator / cross_left;
         let numerator = left_num.checked_mul(right_num).ok_or(MathError::Overflow)?;
@@ -195,6 +206,8 @@ mod tests {
         let half = Rational::new(2, 4).unwrap();
         let third = Rational::new(1, 3).unwrap();
         assert_eq!(half, Rational::new(1, 2).unwrap());
+        assert_eq!(Rational::new(i128::MIN, 1_u128 << 127).unwrap(), Rational::integer(-1));
+        assert_eq!(Rational::new(0, u128::MAX).unwrap(), Rational::integer(0));
         assert_eq!(half.checked_add(third).unwrap(), Rational::new(5, 6).unwrap());
         assert_eq!(half.checked_mul(third).unwrap(), Rational::new(1, 6).unwrap());
         assert_eq!(half.checked_div(third).unwrap(), Rational::new(3, 2).unwrap());
