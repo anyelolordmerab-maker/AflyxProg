@@ -215,7 +215,7 @@ impl Builder<'_> {
         (id, values)
     }
 
-    fn emit(&mut self, ty: MirType, operation: MirOperation) -> ValueId {
+    fn emit(&mut self, ty: MirType, operation: MirOperation, span: Span) -> ValueId {
         let result = self.value();
         if let Some(block) = self
             .current
@@ -225,6 +225,7 @@ impl Builder<'_> {
                 result,
                 ty,
                 operation,
+                span,
             });
         } else {
             self.error(
@@ -404,7 +405,7 @@ impl Builder<'_> {
                 return None;
             }
         };
-        Some(self.emit(result_type, operation))
+        Some(self.emit(result_type, operation, expression.span))
     }
 
     fn compile_block(
