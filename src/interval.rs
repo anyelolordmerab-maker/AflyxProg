@@ -1905,4 +1905,88 @@ mod tests {
             (Some(true), false)
         );
     }
+
+    #[test]
+    fn dbm_equality_propagates_residues_between_congruence_classes() {
+        let x = crate::symbols::SymbolId(1);
+        let y = crate::symbols::SymbolId(2);
+        let mut relational = crate::relational::DifferenceBounds::new();
+        relational.constrain_equal(Some(x), Some(y), 1);
+        let mut congruence = crate::congruence::CongruenceEnvironment::new();
+        congruence.insert(y, crate::congruence::Congruence::new(0, 2));
+
+        assert!(reduce_dbm_congruence(&mut relational, &mut congruence));
+        assert_eq!(
+            congruence.get(&x),
+            Some(&crate::congruence::Congruence::new(1, 2))
+        );
+    }
+
+    #[test]
+    fn inconsistent_dbm_and_congruence_product_fails_open() {
+        let x = crate::symbols::SymbolId(1);
+        let y = crate::symbols::SymbolId(2);
+        let mut relational = crate::relational::DifferenceBounds::new();
+        relational.constrain_equal(Some(x), Some(y), 0);
+        let mut congruence = crate::congruence::CongruenceEnvironment::new();
+        congruence.insert(x, crate::congruence::Congruence::new(0, 2));
+        congruence.insert(y, crate::congruence::Congruence::new(1, 2));
+
+        assert!(!reduce_dbm_congruence(&mut relational, &mut congruence));
+    }
+
+    #[test]
+    fn relational_equality_and_congruence_prune_cross_domain_parity_branch() {
+        use crate::cfg::Terminator;
+        use crate::parser::Expr;
+        use crate::program::parse_program;
+        use crate::symbols::resolve;
+
+        let source = concat!(
+            "modulo prueba\n",
+            "funcion relacion(x: Entero64, limite: Entero64) -> Entero64:\n",
+            "    si x == limite + 1:\n",
+            "        si limite % 2 == 0:\n",
+            "            si x % 2 == 0:\n",
+            "                retornar 1\n",
+            "            retornar 2\n",
+            "        retornar 3\n",
+            "    retornar 4\n",
+            "principal:\n",
+            "    let resultado = relacion(3, 2)\n",
+        );
+        let (program, diagnostics) = parse_program(source);
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+        let resolution = resolve(&program);
+        assert!(resolution.is_valid(), "{:#?}", resolution.diagnostics);
+        let cfg = crate::cfg::build_program(&program)
+            .into_iter()
+            .find(|cfg| cfg.name == "relacion")
+            .expect("function CFG must exist");
+        let analysis = analyze_program(&program, &resolution)
+            .into_iter()
+            .find(|analysis| analysis.name == "relacion")
+            .expect("interval analysis must exist");
+        let impossible = cfg
+            .blocks
+            .iter()
+            .find_map(|block| match &block.terminator {
+                Terminator::Branch {
+                    condition: Expr::Binary { left, operator, .. },
+                    then_block,
+                    ..
+                } if operator == "=="
+                    && matches!(
+                        left.as_ref(),
+                        Expr::Binary { operator, .. } if operator == "%"
+                    ) =>
+                {
+                    Some(*then_block)
+                }
+                _ => None,
+            })
+            .expect("nested parity branch must exist");
+        assert!(!analysis.reachable[impossible]);
+    }
+
 }
