@@ -1085,7 +1085,18 @@ impl NumericValue {
                 Self::Interval64(value) if target == NumericType::Interval32 => {
                     let lower = Interval32::enclosing(value.lower())?;
                     let upper = Interval32::enclosing(value.upper())?;
-                    (f64::from(lower.lower()), f64::from(upper.upper()))
+                    let lower_exact = lower.lower() == lower.upper()
+                        && f64::from(lower.lower()) == value.lower();
+                    let upper_exact = upper.lower() == upper.upper()
+                        && f64::from(upper.upper()) == value.upper();
+                    let interval = Interval32::new_with_bounds(
+                        lower.lower(),
+                        upper.upper(),
+                        lower_exact && value.lower_open(),
+                        upper_exact && value.upper_open(),
+                    )?
+                    .with_decoration(value.decoration());
+                    return Ok(Self::Interval32(interval));
                 }
                 Self::Float(value) if target == NumericType::Interval64 => {
                     let point = Interval64::point(value.to_f64())?;
