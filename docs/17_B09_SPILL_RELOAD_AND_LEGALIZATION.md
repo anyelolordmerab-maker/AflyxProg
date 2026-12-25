@@ -1,6 +1,6 @@
 # B09 — Spill/reload y legalización LIR
 
-**Propiedad:** Aflyx.  
+**Propiedad:** Aflyx.
 **Estado:** spill/reload inicial implementado en la rama `work/b09-professional`; pendiente de compilación, tests y CI del SHA exacto. Legalización LIR general y Machine IR formal todavía no implementadas.
 
 ## 1. Investigación primaria y decisiones
