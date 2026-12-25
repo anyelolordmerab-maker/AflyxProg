@@ -186,7 +186,7 @@ impl Interval64 {
         if value.is_infinite() {
             return Self::point(value);
         }
-        Self::new(next_down_f64(value), next_up_f64(value))
+        Self::new_with_bounds(next_down_f64(value), next_up_f64(value), true, true)
     }
 
     pub const fn lower(self) -> f64 {
@@ -605,15 +605,18 @@ impl Interval32 {
         if value.is_nan() {
             return Err(NumericRuntimeError::InvalidInterval);
         }
+        if value.is_infinite() {
+            return Self::point(value as f32);
+        }
         if value > f64::from(f32::MAX) {
-            return Self::new(f32::MAX, f32::INFINITY);
+            return Self::new_with_bounds(f32::MAX, f32::INFINITY, true, true);
         }
         if value < -f64::from(f32::MAX) {
-            return Self::new(f32::NEG_INFINITY, -f32::MAX);
+            return Self::new_with_bounds(f32::NEG_INFINITY, -f32::MAX, true, true);
         }
         let rounded = value as f32;
         if rounded.is_infinite() {
-            return Self::new(
+            return Self::new_with_bounds(
                 if rounded.is_sign_positive() {
                     f32::MAX
                 } else {
@@ -624,12 +627,14 @@ impl Interval32 {
                 } else {
                     -f32::MAX
                 },
+                true,
+                true,
             );
         }
         if f64::from(rounded) == value {
             return Self::point(rounded);
         }
-        Self::new(next_down_f32(rounded), next_up_f32(rounded))
+        Self::new_with_bounds(next_down_f32(rounded), next_up_f32(rounded), true, true)
     }
 
     pub const fn lower(self) -> f32 {
@@ -1000,6 +1005,23 @@ mod tests {
         assert_eq!(degraded.lower(), 0.0);
         assert!(degraded.upper() >= 2.0);
         assert_eq!(degraded.decoration(), Decoration::Trv);
+    }
+
+    #[test]
+    fn enclosing_marks_outward_bounds_open_and_exact_values_closed() {
+        let enclosed64 = Interval64::enclosing(1.0).unwrap();
+        assert!(enclosed64.lower_open() && enclosed64.upper_open());
+
+        let exact32 = Interval32::enclosing(1.0).unwrap();
+        assert!(!exact32.lower_open() && !exact32.upper_open());
+
+        let rounded32 = Interval32::enclosing(1.1).unwrap();
+        assert!(rounded32.lower_open() && rounded32.upper_open());
+
+        let infinite32 = Interval32::enclosing(f64::INFINITY).unwrap();
+        assert_eq!(infinite32.lower(), f32::INFINITY);
+        assert_eq!(infinite32.upper(), f32::INFINITY);
+        assert!(!infinite32.lower_open() && !infinite32.upper_open());
     }
 
     #[test]
