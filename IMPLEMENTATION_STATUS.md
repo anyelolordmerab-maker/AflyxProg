@@ -65,7 +65,7 @@ Se corrigió también un hueco de seguridad de recursos que las pruebas posterio
 
 ## Auditoría S1 — ampliación runtime posterior al último run
 
-Código auditado hasta el SHA a7e2fe40550a39eba7667b0456a2f3f82d24b028; no existe CI para este SHA. No existe un run de CI para este SHA; todos los commits incrementales usan [skip ci] para reservar una única validación final.
+Código auditado hasta el SHA 31901f21688b97b338e2dc415e3883b2394ff71c; no existe CI para este SHA. No existe un run de CI para este SHA; todos los commits incrementales usan [skip ci] para reservar una única validación final.
 
 Cambios de implementación y pruebas añadidos desde la última auditoría:
 - Matriz de coherencia clasificador↔runtime para conversiones entre los 25 dominios numéricos; corrección de conversiones explícitas de enteros, racionales y decimales a complejos.
@@ -102,3 +102,10 @@ Límites que impiden cerrar S1: no existe aún sintaxis fuente para seleccionar 
 - Se añadieron pruebas para overflow de operación F64, overflow decimal, conversiones BigInt→F32/Decimal32/C64 y rechazo de Trap en Rational/Interval.
 - El trap de overflow en funciones unarias trascendentales y la selección de políticas desde sintaxis Aflyx siguen pendientes.
 - Estado: implementado con pruebas nuevas, sin ejecución local/CI en el SHA actual.
+
+
+### Auditoría de traps de excepciones Decimal
+
+- `NumericContract.trap_fp_exceptions` activa también traps Decimal para inexact y underflow, además de los traps estándar de invalid, division-by-zero y overflow del contexto decimal.
+- Se añadió regresión de 1/3 Decimal64 con trap de inexactitud. La política completa de flags por fuente todavía requiere sintaxis de contrato; el runtime API ya aplica el campo.
+- Pendiente de ejecución: no hay CI ni build local para el SHA 31901f2.
