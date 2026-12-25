@@ -956,6 +956,8 @@ fn analyze_statements(
                         allow_return,
                         loop_depth,
                         HashSet::new(),
+                        resolution,
+                        symbol_types,
                         diagnostics,
                     );
                     if possible {
@@ -1377,7 +1379,7 @@ mod semantic_model_tests {
 
         let Statement::Let {
             span: local_span, ..
-        } = function.body.statements[0]
+        } = &function.body.statements[0]
         else {
             panic!("expected local declaration");
         };
