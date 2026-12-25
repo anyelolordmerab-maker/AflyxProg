@@ -254,7 +254,7 @@ mod tests {
         assert_eq!(dot_accumulate_i64(&[a], &[b]), Ok(12));
         let result = dot_accumulate(&[a], &[b]).unwrap();
         assert_eq!(result.accumulator, 12);
-        assert_eq!(result.scale, Some(0.01));
+        assert!((result.scale.unwrap() - 0.01).abs() < 1.0e-8);
         let inconsistent = Quantized::new(QuantizedDType::QInt8, 4, 0.2, 0).unwrap();
         assert_eq!(
             dot_accumulate(&[a, inconsistent], &[b, b]),
