@@ -223,7 +223,13 @@ impl<'a> Lexer<'a> {
                 self.error("Exponente numérico sin dígitos", start);
             }
         }
-        self.emit(TokenKind::Number(self.source[start..self.position].to_owned()), start);
+        let literal = &self.source[start..self.position];
+        if literal.split(|ch| ch == 'e' || ch == 'E').any(|part| {
+            part.starts_with('_') || part.ends_with('_') || part.contains("__")
+        }) {
+            self.error("Separadores numéricos mal colocados", start);
+        }
+        self.emit(TokenKind::Number(literal.to_owned()), start);
     }
 
     fn scan_string(&mut self, start: usize) {
@@ -725,8 +731,8 @@ mod tests {
 
     #[test]
     fn malformed_radix_and_exponent_literals_report_diagnostics_without_panicking() {
-        let (_, diagnostics) = Lexer::new("0x 1e+").tokenize();
-        assert_eq!(diagnostics.len(), 2);
+        let (_, diagnostics) = Lexer::new("0x 1e+ 0b102 1__2").tokenize();
+        assert_eq!(diagnostics.len(), 4);
     }
 
 }
