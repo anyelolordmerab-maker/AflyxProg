@@ -794,8 +794,14 @@ impl NumericContract {
         if self.trap_fp_exceptions
             && !(self.accumulation_type.is_float()
                 || self.accumulation_type.is_complex()
+                || self.result_type.is_float()
+                || self.result_type.is_complex()
                 || matches!(
                     self.accumulation_type,
+                    NumericType::Decimal32 | NumericType::Decimal64
+                )
+                || matches!(
+                    self.result_type,
                     NumericType::Decimal32 | NumericType::Decimal64
                 ))
         {
@@ -1503,4 +1509,17 @@ mod tests {
         assert!(N::I8.supports_binary_operator("<<"));
         assert!(!N::F64.supports_binary_operator("<<"));
     }
+    #[test]
+    fn floating_exception_traps_apply_to_fp_result_conversions() {
+        let mut rational_to_float = NumericContract::checked(NumericType::Rational);
+        rational_to_float.result_type = NumericType::F32;
+        rational_to_float.trap_fp_exceptions = true;
+        assert_eq!(rational_to_float.validate(), Ok(()));
+
+        let mut integer_to_decimal = NumericContract::checked(NumericType::I32);
+        integer_to_decimal.result_type = NumericType::Decimal64;
+        integer_to_decimal.trap_fp_exceptions = true;
+        assert_eq!(integer_to_decimal.validate(), Ok(()));
+    }
+
 }
