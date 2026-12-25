@@ -1207,6 +1207,14 @@ fn verify_operation(
             if !valid {
                 fail("operación binaria o tipos incompatibles", errors);
             }
+            let needs_contract = matches!(
+                operator.as_str(),
+                "complex" | "interval" | "rational" | "+" | "-" | "*" | "/" | "//" | "%"
+                    | "**" | "&" | "|" | "^" | "<<" | ">>"
+            ) && i.ty.numeric_type().is_some();
+            if needs_contract && contract.is_none() {
+                fail("operación numérica MIR sin contrato explícito", errors);
+            }
             if contract.is_some_and(|policy| {
                 policy.validate().is_err()
                     || i.ty.numeric_type() != Some(policy.result_type)
