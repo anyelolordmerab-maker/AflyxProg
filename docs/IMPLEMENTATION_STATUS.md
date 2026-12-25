@@ -405,7 +405,7 @@ Este bloque completa y conecta capacidades que ya existían parcialmente; no int
 
 ## Bloque 1.9 — Lógica proposicional y motor SAT acotado
 
-**Implementado; validación CI del SHA final pendiente.**
+**Validado en GitHub Actions #372 sobre el SHA exacto `d9a6066ffed8099fe95b8bbef81b29fc4621b787`:** 315 pruebas Rust, 0 fallidas; rustfmt, Clippy con `-D warnings`, build release, smoke CLI, artefacto Linux, `git diff --check` y compilación cruzada Android ARM64/Bionic correctos. Android cross-check no equivale a ejecución nativa Termux.
 
 - Añade src/logic.rs con fórmulas booleanas: constantes, variables, negación, conjunción, disyunción, implicación y equivalencia.
 - Traduce fórmulas a CNF mediante variables auxiliares de Tseitin.
@@ -414,7 +414,7 @@ Este bloque completa y conecta capacidades que ya existían parcialmente; no int
 - Unknown nunca debe interpretarse como demostración.
 - Incluye pruebas para modelos, contradicciones, implicación, equivalencia, constantes, conectivos vacíos y límites de búsqueda.
 
-**Límite:** este motor solo razona sobre proposiciones booleanas. Todavía no traduce expresiones Aflyx, aritmética de enteros, contratos ni CFG a fórmulas. No es SMT ni un verificador formal integrado.
+**Límite:** el motor SAT es proposicional; no es SMT, no conoce aritmética de enteros ni demuestra contratos por sí solo. La integración con expresiones fuente se describe en el bloque 1.10.
 
 
 ## Bloque 1.10 — Integración inicial de lógica proposicional en condiciones
