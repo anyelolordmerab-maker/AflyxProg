@@ -281,9 +281,9 @@ mod tests {
     fn convolution_shape_checks_channels_and_parameters() {
         let input = TensorType::new(vec![Some(4), Some(8), Some(32), Some(32)], NumericType::F32);
         let weight = TensorType::new(vec![Some(16), Some(8), Some(3), Some(3)], NumericType::F32);
-        let output = input.conv2d_nchw(&weight, [1,1], [1,1], [1,1], 1).unwrap();
+        let output = input.conv2d_nchw(&weight, [1, 1], [1, 1], [1, 1], 1).unwrap();
         assert_eq!(output.shape, vec![Some(4), Some(16), Some(32), Some(32)]);
-        assert!(input.conv2d_nchw(&weight, [0,1], [1,1], [1,1], 1).is_err());
+        assert!(input.conv2d_nchw(&weight, [0, 1], [1, 1], [1, 1], 1).is_err());
     }
     #[test]
     fn reductions_and_dynamic_dimensions_are_preserved() {
@@ -308,4 +308,38 @@ mod tests {
         assert_eq!(z*w, Complex64::new(5.0,5.0));
         assert_eq!(z.conjugate(), Complex64::new(1.0,-2.0));
     }
+
+    #[test]
+    fn reshape_transpose_and_concatenation_validate_shapes() {
+        let tensor = TensorType::new(vec![Some(2), Some(3), Some(4)], NumericType::F32);
+        assert_eq!(tensor.reshape(vec![Some(6), Some(4)]).unwrap().shape, vec![Some(6), Some(4)]);
+        assert!(matches!(tensor.reshape(vec![Some(5), Some(4)]), Err(ShapeError::ReshapeElementCount { .. })));
+        assert_eq!(tensor.transpose(&[2, 0, 1]).unwrap().shape, vec![Some(4), Some(2), Some(3)]);
+        assert!(tensor.transpose(&[0, 0, 2]).is_err());
+        let a = TensorType::new(vec![Some(2), Some(3)], NumericType::F32);
+        let b = TensorType::new(vec![Some(2), Some(5)], NumericType::F16);
+        assert_eq!(TensorType::concatenate(&[a, b], 1).unwrap().shape, vec![Some(2), Some(8)]);
+    }
+
+    #[test]
+    fn low_precision_reductions_accumulate_in_wider_types() {
+        let half = TensorType::new(vec![Some(128), Some(64)], NumericType::F16);
+        assert_eq!(half.accumulation_type(), NumericType::F32);
+        assert_eq!(half.softmax_output(1).unwrap().element, NumericType::F32);
+        assert_eq!(half.reduce_sum(&[1], false).unwrap().shape, vec![Some(128)]);
+        assert_eq!(half.softmax_output(2), Err(ShapeError::AxisOutOfBounds));
+    }
+
+    #[test]
+    fn unsafe_integer_promotion_requires_explicit_cast() {
+        assert_eq!(NumericType::I64.promote(NumericType::U64), Err(ShapeError::UnsafeNumericPromotion));
+    }
+
+    #[test]
+    fn convolution_rejects_output_channels_not_divisible_by_groups() {
+        let input = TensorType::new(vec![Some(1), Some(4), Some(16), Some(16)], NumericType::F32);
+        let weight = TensorType::new(vec![Some(5), Some(2), Some(3), Some(3)], NumericType::F32);
+        assert_eq!(input.conv2d_nchw(&weight, [1,1], [0,0], [1,1], 2), Err(ShapeError::ConvolutionChannels));
+    }
+
 }
