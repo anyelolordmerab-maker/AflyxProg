@@ -3053,4 +3053,24 @@ mod tests {
         );
     }
 
+    #[test]
+    fn nan_to_interval_is_a_checked_conversion_not_an_exact_one() {
+        let nan = NumericValue::Float(BinaryFloat::from_f64(
+            f64::NAN,
+            super::float::FloatFormat::F64,
+        ));
+        assert_eq!(
+            NumericType::F64.conversion_to(NumericType::Interval64),
+            crate::numeric::ConversionKind::Checked
+        );
+        assert_eq!(
+            nan.convert_to(
+                NumericType::Interval64,
+                RoundingMode::TiesToEven,
+                OverflowMode::Checked,
+            ),
+            Err(NumericRuntimeError::InvalidInterval)
+        );
+    }
+
 }
