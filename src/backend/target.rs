@@ -5,15 +5,28 @@ use std::collections::HashSet;
 use std::fmt;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Architecture { X86_64, Aarch64 }
+pub enum Architecture {
+    X86_64,
+    Aarch64,
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum OperatingSystem { Linux, Android }
+pub enum OperatingSystem {
+    Linux,
+    Android,
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum ObjectFormat { Elf64 }
+pub enum ObjectFormat {
+    Elf64,
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum CallingConvention { SystemV64, Aapcs64 }
+pub enum CallingConvention {
+    SystemV64,
+    Aapcs64,
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Endianness { Little }
+pub enum Endianness {
+    Little,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct DataLayout {
@@ -47,10 +60,15 @@ pub enum TargetError {
 impl fmt::Display for TargetError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::UnsupportedAndroidApi(level) => write!(f, "Android AArch64 requires API level 21 or newer; got {level}"),
-            Self::InconsistentTarget => f.write_str("target triple, OS, architecture, object format or ABI are inconsistent"),
+            Self::UnsupportedAndroidApi(level) => write!(
+                f,
+                "Android AArch64 requires API level 21 or newer; got {level}"
+            ),
+            Self::InconsistentTarget => f.write_str(
+                "target triple, OS, architecture, object format or ABI are inconsistent",
+            ),
             Self::InvalidDataLayout => f.write_str("target data layout is invalid"),
-            Self::InvalidCpuFeature(feature) => write!(f, "invalid empty CPU feature"),
+            Self::InvalidCpuFeature(feature) => write!(f, "invalid CPU feature: {feature:?}"),
             Self::DuplicateCpuFeature(feature) => write!(f, "duplicate CPU feature: {feature}"),
         }
     }
@@ -65,21 +83,33 @@ impl TargetSpec {
             operating_system: OperatingSystem::Linux,
             object_format: ObjectFormat::Elf64,
             calling_convention: CallingConvention::SystemV64,
-            data_layout: DataLayout { pointer_bits: 64, pointer_alignment_bytes: 8, stack_alignment_bytes: 16, endianness: Endianness::Little },
+            data_layout: DataLayout {
+                pointer_bits: 64,
+                pointer_alignment_bytes: 8,
+                stack_alignment_bytes: 16,
+                endianness: Endianness::Little,
+            },
             cpu_features: Vec::new(),
             android_api_level: None,
         }
     }
 
     pub fn android_aarch64(api_level: u32) -> Result<Self, TargetError> {
-        if api_level < 21 { return Err(TargetError::UnsupportedAndroidApi(api_level)); }
+        if api_level < 21 {
+            return Err(TargetError::UnsupportedAndroidApi(api_level));
+        }
         let target = Self {
             triple: "aarch64-linux-android".into(),
             architecture: Architecture::Aarch64,
             operating_system: OperatingSystem::Android,
             object_format: ObjectFormat::Elf64,
             calling_convention: CallingConvention::Aapcs64,
-            data_layout: DataLayout { pointer_bits: 64, pointer_alignment_bytes: 8, stack_alignment_bytes: 16, endianness: Endianness::Little },
+            data_layout: DataLayout {
+                pointer_bits: 64,
+                pointer_alignment_bytes: 8,
+                stack_alignment_bytes: 16,
+                endianness: Endianness::Little,
+            },
             cpu_features: Vec::new(),
             android_api_level: Some(api_level),
         };
@@ -99,17 +129,30 @@ impl TargetSpec {
         }
         let mut features = HashSet::new();
         for feature in &self.cpu_features {
-            if feature.trim().is_empty() { return Err(TargetError::InvalidCpuFeature(feature.clone())); }
-            if !features.insert(feature) { return Err(TargetError::DuplicateCpuFeature(feature.clone())); }
+            if feature.trim().is_empty() {
+                return Err(TargetError::InvalidCpuFeature(feature.clone()));
+            }
+            if !features.insert(feature) {
+                return Err(TargetError::DuplicateCpuFeature(feature.clone()));
+            }
         }
-        let consistent = match (self.architecture, self.operating_system, self.calling_convention) {
-            (Architecture::X86_64, OperatingSystem::Linux, CallingConvention::SystemV64) =>
-                self.triple == "x86_64-unknown-linux-gnu" && self.android_api_level.is_none(),
-            (Architecture::Aarch64, OperatingSystem::Android, CallingConvention::Aapcs64) =>
-                self.triple == "aarch64-linux-android" && self.android_api_level.is_some_and(|level| level >= 21),
+        let consistent = match (
+            self.architecture,
+            self.operating_system,
+            self.calling_convention,
+        ) {
+            (Architecture::X86_64, OperatingSystem::Linux, CallingConvention::SystemV64) => {
+                self.triple == "x86_64-unknown-linux-gnu" && self.android_api_level.is_none()
+            }
+            (Architecture::Aarch64, OperatingSystem::Android, CallingConvention::Aapcs64) => {
+                self.triple == "aarch64-linux-android"
+                    && self.android_api_level.is_some_and(|level| level >= 21)
+            }
             _ => false,
         };
-        if !consistent || self.object_format != ObjectFormat::Elf64 { return Err(TargetError::InconsistentTarget); }
+        if !consistent || self.object_format != ObjectFormat::Elf64 {
+            return Err(TargetError::InconsistentTarget);
+        }
         Ok(())
     }
 }
@@ -127,7 +170,10 @@ mod tests {
 
     #[test]
     fn android_aarch64_requires_api_21() {
-        assert_eq!(TargetSpec::android_aarch64(20), Err(TargetError::UnsupportedAndroidApi(20)));
+        assert_eq!(
+            TargetSpec::android_aarch64(20),
+            Err(TargetError::UnsupportedAndroidApi(20))
+        );
         let target = TargetSpec::android_aarch64(21).expect("API 21 is the AArch64 minimum");
         assert_eq!(target.validate(), Ok(()));
         assert_eq!(target.calling_convention, CallingConvention::Aapcs64);
@@ -151,8 +197,14 @@ mod tests {
     fn empty_and_duplicate_cpu_features_are_rejected() {
         let mut target = TargetSpec::linux_x86_64();
         target.cpu_features = vec![" ".into()];
-        assert!(matches!(target.validate(), Err(TargetError::InvalidCpuFeature(_))));
+        assert!(matches!(
+            target.validate(),
+            Err(TargetError::InvalidCpuFeature(_))
+        ));
         target.cpu_features = vec!["sse2".into(), "sse2".into()];
-        assert!(matches!(target.validate(), Err(TargetError::DuplicateCpuFeature(_))));
+        assert!(matches!(
+            target.validate(),
+            Err(TargetError::DuplicateCpuFeature(_))
+        ));
     }
 }
