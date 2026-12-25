@@ -28,6 +28,8 @@ Perfiles previstos (a definir con métricas, no nombres vacíos):
 
 Los perfiles no pueden cambiar el resultado semántico de un programa; solo disponibilidad y rendimiento.
 
+La fase S1 cubre el catálogo numérico, contratos, constructores fuente y lowering tipado hasta HIR/MIR. La ejecución de esos dominios, kernels y backend pertenece a la capa runtime/backend y no se declara implementada por el mero hecho de existir tipos u operaciones MIR.
+
 ## 3. Mapa de cobertura
 
 ### 3.1 Matemática discreta y fundamentos

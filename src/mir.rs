@@ -221,6 +221,16 @@ pub enum MirOperation {
     Integer(i128),
     Natural(u128),
     BigInteger(String),
+    Decimal {
+        ty: crate::numeric::NumericType,
+        value: String,
+    },
+    Quantized {
+        ty: crate::numeric::NumericType,
+        raw: ValueId,
+        scale: ValueId,
+        zero_point: ValueId,
+    },
     Float32(u32),
     Float64(u64),
     Boolean(bool),
@@ -603,6 +613,17 @@ fn verify_contract_expression(
             verify_contract_expression(function, contract_kind, operand, signatures, errors);
             let valid = match operator.as_str() {
                 "!" => operand.ty == MirType::Bool && expression.ty == MirType::Bool,
+                "finito" => {
+                    operand.ty.numeric_type().is_some() && expression.ty == MirType::Bool
+                }
+                "abs" => {
+                    operand.ty.numeric_type().is_some_and(|numeric| {
+                        numeric.supports_arithmetic()
+                            && !numeric.is_complex()
+                            && !numeric.is_interval()
+                            && !numeric.is_quantized()
+                    }) && expression.ty == operand.ty
+                }
                 "-" => {
                     operand
                         .ty
@@ -847,10 +868,17 @@ fn operation_uses(op: &MirOperation) -> Vec<ValueId> {
         MirOperation::Copy(v) => vec![*v],
         MirOperation::Unary { operand, .. } => vec![*operand],
         MirOperation::Binary { left, right, .. } => vec![*left, *right],
+        MirOperation::Quantized {
+            raw,
+            scale,
+            zero_point,
+            ..
+        } => vec![*raw, *scale, *zero_point],
         MirOperation::Call { arguments, .. } => arguments.clone(),
         MirOperation::Integer(_)
         | MirOperation::Natural(_)
         | MirOperation::BigInteger(_)
+        | MirOperation::Decimal { .. }
         | MirOperation::Float32(_)
         | MirOperation::Float64(_)
         | MirOperation::Boolean(_)
@@ -905,6 +933,34 @@ fn verify_operation(
                 fail("literal BigInt no coincide con su tipo", errors);
             }
         }
+        MirOperation::Decimal { ty, value } => {
+            if i.ty != MirType::Numeric(*ty)
+                || crate::numeric::parse_decimal_literal(value) != Some(*ty)
+            {
+                fail("literal decimal no coincide con su tipo", errors);
+            }
+        }
+        MirOperation::Quantized {
+            ty: numeric_type,
+            raw,
+            scale,
+            zero_point,
+        } => {
+            let unsigned = *numeric_type == crate::numeric::NumericType::QUInt8;
+            let integer_type = MirType::Integer {
+                bits: if unsigned { 128 } else { 8 },
+                signed: !unsigned,
+            };
+            if !numeric_type.is_quantized()
+                || i.ty != MirType::Numeric(*numeric_type)
+                || ty(raw) != Some(integer_type)
+                || ty(scale)
+                    != Some(MirType::Numeric(crate::numeric::NumericType::F32))
+                || ty(zero_point) != Some(integer_type)
+            {
+                fail("constructor cuantizado con operandos o tipo incompatibles", errors);
+            }
+        }
         MirOperation::Float32(bits) => {
             if i.ty != MirType::Numeric(crate::numeric::NumericType::F32)
                 || !f32::from_bits(*bits).is_finite()
@@ -943,6 +999,17 @@ fn verify_operation(
                         source.conversion_to(target) != crate::numeric::ConversionKind::Unsupported
                     }),
                 ("!", Some(MirType::Bool)) => i.ty == MirType::Bool,
+                ("finito", Some(operand_type)) => {
+                    operand_type.numeric_type().is_some() && i.ty == MirType::Bool
+                }
+                ("abs", Some(operand_type)) => {
+                    operand_type.numeric_type().is_some_and(|numeric| {
+                        numeric.supports_arithmetic()
+                            && !numeric.is_complex()
+                            && !numeric.is_interval()
+                            && !numeric.is_quantized()
+                    }) && i.ty == operand_type
+                }
                 _ => false,
             };
             if !valid {
@@ -961,6 +1028,36 @@ fn verify_operation(
                 .zip(r.and_then(MirType::numeric_type))
                 .and_then(|(left, right)| left.promote(right).ok());
             let valid = match operator.as_str() {
+                "complex" => match i.ty.numeric_type() {
+                    Some(crate::numeric::NumericType::C64) => {
+                        l.and_then(MirType::numeric_type)
+                            == Some(crate::numeric::NumericType::F32)
+                            && r.and_then(MirType::numeric_type)
+                                == Some(crate::numeric::NumericType::F32)
+                    }
+                    Some(crate::numeric::NumericType::C128) => {
+                        l.and_then(MirType::numeric_type)
+                            == Some(crate::numeric::NumericType::F64)
+                            && r.and_then(MirType::numeric_type)
+                                == Some(crate::numeric::NumericType::F64)
+                    }
+                    _ => false,
+                },
+                "interval" => match i.ty.numeric_type() {
+                    Some(crate::numeric::NumericType::Interval32) => {
+                        l.and_then(MirType::numeric_type)
+                            == Some(crate::numeric::NumericType::F32)
+                            && r.and_then(MirType::numeric_type)
+                                == Some(crate::numeric::NumericType::F32)
+                    }
+                    Some(crate::numeric::NumericType::Interval64) => {
+                        l.and_then(MirType::numeric_type)
+                            == Some(crate::numeric::NumericType::F64)
+                            && r.and_then(MirType::numeric_type)
+                                == Some(crate::numeric::NumericType::F64)
+                    }
+                    _ => false,
+                },
                 "rational" => {
                     l.is_some_and(MirType::is_integer)
                         && r.is_some_and(MirType::is_integer)

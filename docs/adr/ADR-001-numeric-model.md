@@ -1,6 +1,6 @@
 # ADR-001 — Modelo numérico compartido y contratos
 
-- **Estado:** aceptado para el núcleo descriptivo; operaciones no conectadas al runtime siguen pendientes.
+- **Estado:** aceptado para la frontera semántica/HIR/MIR; ejecución en runtime/backend queda fuera de S1 y sigue pendiente.
 - **Alcance:** S1.1–S1.4.
 - **Fecha:** 2026-12-25.
 
@@ -8,9 +8,9 @@
 
 Aflyx mantiene un catálogo único en src/numeric.rs. Los dominios son enteros fijos (I/U8–128), BigInt, racionales, Decimal32/64, IEEE-754 F16/BF16/F32/F64, complejos C64/C128, intervalos y dtypes cuantizados QInt4/QInt8/QUInt8.
 
-Decimal32 y Decimal64 representan formatos decimales IEEE con 7 y 16 dígitos significativos; no son alias de f32/f64. Los dtypes cuantizados describen almacenamiento: escala y zero-point deben acompañar cada conversión. Los descriptores no implican parser, codificación ni runtime disponibles.
+Decimal32 y Decimal64 representan formatos decimales IEEE con 7 y 16 dígitos significativos; no son alias de f32/f64. Los dtypes cuantizados describen almacenamiento: escala y zero-point deben acompañar cada conversión. Los descriptores no implican runtime disponible; los constructores indicados sí están integrados a semantic/HIR/MIR.
 
-Estado fuente: Entero8/16/32/64/128 y Natural están conectados a semántica, HIR y MIR. EnteroArbitrario, Racional, Decimal32/64, Real16, BFloat16, Real32/64, Complejo64/128, Intervalo32/64 y CuantizadoInt4/Int8/Natural8 se reconocen en declaraciones, parámetros, retornos y HIR/MIR. Los operadores básicos +, -, * y / ya se comprueban y bajan a HIR/MIR con promoción segura; los casts explícitos Tipo(valor) clasifican conversiones exactas, comprobadas, redondeadas o potencialmente lossy. Los literales decimales/científicos Real32 y Real64 ya se analizan; Racional(numerador, denominador) ya construye racionales exactos tipados; Decimal32/64 ya admiten casts explícitos desde Real64 con redondeo; Complejo64/128 e Intervalo32/64 admiten embeddings escalares tipados. Faltan literales de dos componentes/extremos y cuantizados, además de ejecución en runtime/backend; los literales BigInt requieren contexto EnteroArbitrario. Cuantizados siguen sin aritmética hasta disponer de escala y zero-point.
+Estado fuente: Entero8/16/32/64/128, Natural, EnteroArbitrario, Racional, Decimal32/64, Real32/64, Complejo64/128, Intervalo32/64 y CuantizadoInt4/Int8/Natural8 se conectan a semántica, HIR y MIR. Los decimales usan sufijos d32/d64; Racional(n, d) construye racionales exactos; Complejo64/128(re, im) e Intervalo32/64(lo, hi) conservan sus componentes; los intervalos constantes comprueban lo <= hi; los cuantizados requieren raw, scale y zero_point constantes con rangos válidos. finito(x) y abs(x) permiten cláusulas numéricas fuente. Los operadores/casts soportados se clasifican y bajan con promoción conservadora. La ejecución de estos dominios en runtime/backend, las pruebas diferenciales de ejecución y la aritmética cuantizada siguen pendientes.
 
 ## Promoción segura
 
@@ -37,4 +37,4 @@ NumericContract separa tipo de almacenamiento, acumulación y resultado; declara
 
 ## Integración y límites
 
-El parser conserva lexemas y spans. semantic, HIR y MIR comparten el parser radix/rango de enteros. science::NumericType es alias del catálogo común y usa sus promociones. BigInt runtime, ejecución de las operaciones tipadas, literales decimales/complejos/intervalares/cuántizados, conversiones en runtime y backend numérico C quedan pendientes.
+El parser conserva lexemas y spans. semantic, HIR y MIR comparten el parser radix/rango de enteros. science::NumericType es alias del catálogo común y usa sus promociones. Runtime BigInt/decimal/complex/interval/quantized, kernels cuantizados y backend numérico C quedan pendientes.

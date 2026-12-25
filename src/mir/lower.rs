@@ -55,6 +55,16 @@ fn lower_contract_expression(
                 _ => return Err(fail("literal entero de contrato con tipo no entero".into())),
             }
         }
+        HirExprKind::Quantized { .. } => {
+            return Err(fail(
+                "constructores cuantizados aún no se admiten en contratos MIR".into(),
+            ));
+        }
+        HirExprKind::Decimal { .. } => {
+            return Err(fail(
+                "literales decimales aún no se admiten en contratos MIR".into(),
+            ));
+        }
         HirExprKind::BigInteger(_) => {
             return Err(fail(
                 "literales BigInt aún no se admiten en contratos MIR".into(),
@@ -98,9 +108,11 @@ fn lower_contract_expression(
                 functions,
             )?),
         },
-        HirExprKind::Binary { operator, .. } if operator == "rational" => {
+        HirExprKind::Binary { operator, .. }
+            if matches!(operator.as_str(), "rational" | "complex" | "interval") =>
+        {
             return Err(fail(
-                "constructores racionales aún no se admiten en contratos MIR".into(),
+                "constructores numéricos aún no se admiten en contratos MIR".into(),
             ));
         }
         HirExprKind::Binary {
@@ -302,6 +314,21 @@ impl Builder<'_> {
                 }
             }
             HirExprKind::BigInteger(value) => MirOperation::BigInteger(value.clone()),
+            HirExprKind::Decimal { ty, value } => MirOperation::Decimal {
+                ty: *ty,
+                value: value.clone(),
+            },
+            HirExprKind::Quantized {
+                ty,
+                raw,
+                scale,
+                zero_point,
+            } => MirOperation::Quantized {
+                ty: *ty,
+                raw: self.lower_expr(raw, environment)?,
+                scale: self.lower_expr(scale, environment)?,
+                zero_point: self.lower_expr(zero_point, environment)?,
+            },
             HirExprKind::Float32(bits) => MirOperation::Float32(*bits),
             HirExprKind::Float64(bits) => MirOperation::Float64(*bits),
             HirExprKind::Text(value) => MirOperation::Text(value.clone()),
@@ -1407,4 +1434,99 @@ mod tests {
             });
         assert!(has_rational_constructor);
     }
+    #[test]
+    fn lowers_decimal_suffix_literals_to_verified_mir() {
+        let program = lower_source(concat!(
+            "funcion decimal32() -> Decimal32:\n",
+            "    retornar 1.25d32\n",
+            "funcion decimal64() -> Decimal64:\n",
+            "    retornar 6.02e23d64\n",
+            "funcion negativo() -> Decimal32:\n",
+            "    retornar -0.125d32\n",
+            "principal:\n",
+            "    let dummy = 0\n",
+        ));
+        assert!(program.verify().is_ok());
+
+        let decimals = program
+            .functions
+            .iter()
+            .flat_map(|function| function.blocks.iter())
+            .flat_map(|block| block.instructions.iter())
+            .filter_map(|instruction| match &instruction.operation {
+                MirOperation::Decimal { ty, value } => Some((*ty, value.as_str())),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert!(decimals.contains(&(crate::numeric::NumericType::Decimal32, "1.25d32")));
+        assert!(decimals.contains(&(crate::numeric::NumericType::Decimal64, "6.02e23d64")));
+        assert!(decimals.contains(&(crate::numeric::NumericType::Decimal32, "0.125d32")));
+    }
+
+    #[test]
+    fn lowers_complex_and_interval_endpoint_constructors_to_verified_mir() {
+        let program = lower_source(concat!(
+            "funcion complejo() -> Complejo128:\n",
+            "    retornar Complejo128(1.0, -2.0)\n",
+            "funcion intervalo() -> Intervalo64:\n",
+            "    retornar Intervalo64(-1.0, 2.0)\n",
+            "principal:\n",
+            "    let dummy = 0\n",
+        ));
+        assert!(program.verify().is_ok());
+
+        let operators = program
+            .functions
+            .iter()
+            .flat_map(|function| function.blocks.iter())
+            .flat_map(|block| block.instructions.iter())
+            .filter_map(|instruction| match &instruction.operation {
+                MirOperation::Binary { operator, .. } => Some(operator.as_str()),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert!(operators.contains(&"complex"));
+        assert!(operators.contains(&"interval"));
+    }
+
+    #[test]
+    fn lowers_quantized_literal_constructors_to_verified_mir() {
+        let program = lower_source(concat!(
+            "funcion int4() -> CuantizadoInt4:\n",
+            "    retornar CuantizadoInt4(-7, 0.125, 0)\n",
+            "funcion int8() -> CuantizadoInt8:\n",
+            "    retornar CuantizadoInt8(-128, 0.5, 127)\n",
+            "funcion natural8() -> CuantizadoNatural8:\n",
+            "    retornar CuantizadoNatural8(255, 0.25, 128)\n",
+            "principal:\n",
+            "    let dummy = 0\n",
+        ));
+        assert!(program.verify().is_ok());
+
+        let quantized = program
+            .functions
+            .iter()
+            .flat_map(|function| function.blocks.iter())
+            .flat_map(|block| block.instructions.iter())
+            .filter(|instruction| {
+                matches!(&instruction.operation, MirOperation::Quantized { .. })
+            })
+            .count();
+        assert_eq!(quantized, 3);
+    }
+
+    #[test]
+    fn lowers_source_numeric_finiteness_and_range_contracts_to_verified_mir() {
+        let program = lower_source(concat!(
+            "funcion acotada(valor: Real64) -> Real64:\n",
+            "    requiere finito(valor)\n",
+            "    requiere abs(valor) <= 100.0\n",
+            "    garantiza finito(resultado)\n",
+            "    retornar valor\n",
+            "principal:\n",
+            "    let dummy = 0\n",
+        ));
+        assert!(program.verify().is_ok());
+    }
+
 }

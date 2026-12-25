@@ -104,11 +104,11 @@ Esta extensión es vinculante para el diseño y los contratos del lenguaje. No d
 
 **S1 — Fundamentos numéricos y contratos**
 
-Avance de implementación: catálogo compartido, tipos fuente propagados por semantic/HIR/MIR, contratos de rango y error, promociones conservadoras, aritmética básica tipada/bajada, casts explícitos clasificados, parser/rangos enteros centralizados y pruebas de propiedades/diferenciales para racionales, promociones enteras y IEEE-754. S1 no se cierra todavía: faltan literales nativos Decimal32/64, complejos de dos componentes, intervalos con extremos y cuantizados; el constructor Racional(numerador, denominador) ya está tipado y bajado, ejecución en runtime/backend y runtime BigInt; los literales BigInt ya requieren contexto explícito, cláusulas fuente para personalizar contratos y pruebas diferenciales de ejecución para los demás dominios.
-- [ ] ADR de semántica para enteros, big integers, racionales, decimales, IEEE-754, complejos, intervalos y cuantizados.
-- [ ] Contratos para dominio, rango, finitud, overflow, división, precisión, redondeo y error numérico.
-- [ ] Conectar tipos numéricos a AST/HIR/MIR y checker; rechazar conversiones/promociones ambiguas.
-- [ ] Tests diferenciales y property-based para operaciones exactas y aproximadas.
+Avance de implementación: ADR-001 y catálogo numérico común; enteros, BigInt contextual, racionales, Decimal32/64 con sufijos d32/d64, Real32/64, complejos de dos componentes, intervalos con extremos y cuantizados con parámetros estáticos conectados a semantic/HIR/MIR. NumericContract declara rango, overflow, división, precisión, redondeo, finitud y cotas de error; requiere/garantiza admiten finito y abs para restricciones fuente. Promociones y conversiones son conservadoras; pruebas positivas, negativas, de límites y diferenciales cubren enteros, racionales e IEEE-754. S1 queda cerrada en la frontera semántica/HIR/MIR. La ejecución numérica en runtime/backend, kernels cuantizados y validación nativa Termux/Bionic son gates posteriores y no se anuncian como implementados.
+- [x] ADR de semántica para enteros, big integers, racionales, decimales, IEEE-754, complejos, intervalos y cuantizados.
+- [x] Contratos para dominio, rango, finitud, overflow, división, precisión, redondeo y error numérico.
+- [x] Conectar tipos numéricos a AST/HIR/MIR y checker; rechazar conversiones/promociones ambiguas.
+- [x] Tests diferenciales y property-based para operaciones exactas y aproximadas.
 
 **S2 — Unidades y física dimensional**
 - [ ] Integrar `Quantity<T, Unit>` y dimensiones SI en tipos fuente y expresiones.

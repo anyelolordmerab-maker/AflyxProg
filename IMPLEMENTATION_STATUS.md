@@ -9,16 +9,16 @@ Un descriptor de tipo no implica runtime ni disponibilidad en programas fuente.
 | Enteros fijos en frontend | Implementado | Entero8/16/32/64/128 y Natural conectados a Semantic/HIR/MIR |
 | BigInt | Experimental | EnteroArbitrario en firmas y HIR/MIR; literales arbitrarios con contexto explícito y +, -, *, / tipados/bajados; runtime pendiente |
 | Racionales | Experimental | Racional(numerador, denominador) exacto tipado/bajado; +, -, *, / tipados; math::Rational exacto en Rust; runtime pendiente |
-| Decimales | Especificado | Decimal32/64; +, -, *, / tipados; casts explícitos desde Real64 con redondeo; literales nativos/runtime pendientes |
+| Decimales | Experimental (frontend/HIR/MIR) | Decimal32/64 con sufijos d32/d64, casts explícitos y literales preservados en MIR; runtime, rango decimal y ejecución pendientes |
 | IEEE-754 fuente | Experimental | Real32/Real64 admiten literales decimales/científicos; +, -, *, /, comparaciones y casts tipados; Real16/BFloat16 y runtime pendientes |
-| Complejos | Experimental | Complejo64/128; +, -, *, / y negación tipados; embedding explícito Real→Complejo; literales de dos componentes/runtime pendientes |
-| Intervalos | Especificado | Intervalo32/64; +, -, *, / y negación tipados; cast escalar a intervalo puntual; literales de extremos/ejecución certificada pendientes |
-| Cuantizados | Especificado | Tipos CuantizadoInt4/Int8/Natural8 en firmas y HIR/MIR; aritmética rechazada hasta definir escala/zero-point y kernels |
+| Complejos | Experimental (frontend/HIR/MIR) | Complejo64/128 con constructor de dos componentes tipados; runtime y kernels aritméticos pendientes |
+| Intervalos | Experimental (frontend/HIR/MIR) | Intervalo32/64 con constructor de extremos y orden estático de constantes; runtime y redondeo dirigido pendiente |
+| Cuantizados | Experimental (frontend/HIR/MIR) | Constructores CuantizadoInt4/Int8/Natural8 con raw, scale y zero-point constantes y rango comprobado; aritmética y kernels pendientes |
 | Promoción científica | Implementado | science::NumericType delega en catálogo común; mezclas inseguras rechazan |
-| Contratos de precisión/overflow | Parcial | NumericContract incluye rango, acumulación, redondeo, división, finitud y cotas racionales; HIR/MIR derivan defaults, sin cláusulas fuente personalizadas |
+| Contratos de precisión/overflow | Parcial | NumericContract incluye rango, acumulación, redondeo, división, finitud y cotas racionales; requiere/garantiza aceptan finito y abs; la prueba formal sigue limitada al VC experimental |
 | Checker de tipos numéricos | Parcial | Propaga promociones seguras en semantic/HIR/MIR; admite casts Tipo(valor) clasificados; rechaza conversiones no soportadas y aritmética cuantizada |
-| Checker de contratos numéricos | Parcial | NumericContract valida rango y políticas; aún no se adjunta a cláusulas fuente |
-| Pruebas diferenciales/property-based | Parcial | Promoción entera exhaustiva, racionales contra referencia, widening/suma IEEE-754, literales reales, casts y aritmética tipada bajada a MIR; otros dominios pendientes |
+| Checker de contratos numéricos | Parcial | Cláusulas fuente se bajan a contratos MIR; VCs acíclicas conservadoras, sin SMT aritmético general ni invariantes de bucle |
+| Pruebas diferenciales/property-based | Parcial | Promoción entera exhaustiva, racionales contra referencia, IEEE-754, sufijos decimales, constructores complejos/intervalares/cuantizados y contratos fuente; runtime diferencial de estos últimos pendiente |
 | Runtime numérico | Pendiente | No hay lowering de estos dominios a runtime/backend |
 | Android Termux/Bionic nativo | Pendiente de validación | CI cross-check no equivale a ejecución nativa dentro de Termux |
 

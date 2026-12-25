@@ -38,14 +38,14 @@
 - Conservative constant evaluation for signed and unsigned 128-bit integers, booleans and strings, including bounded text concatenation (1 MiB maximum fold); arithmetic uses checked operations, mixed signed/unsigned comparisons avoid lossy casts, and logical `y`/`o` short-circuit.
 - Invalid function calls still analyze every supplied argument, preserving diagnostics for undefined names and nested errors even when the callee or arity is invalid.
 - Numeric literal range validation for Entero8/16/32/64/128 and Natural, including signed minimum values and rejection of out-of-range magnitudes.
-- Explicit diagnostics for decimal literals until decimal types and operations are implemented.
+- Decimal32/64 literals with explicit d32/d64 suffixes; Real32/64 scientific literals; complex and interval constructors with typed components; quantized constructors with compile-time raw/scale/zero-point validation.
 - Constant conditions select reachable flow while all branches are still semantically analyzed.
 - Regression tests cover signed/unsigned 128-bit boundaries, overflow, underflow, division by zero, mixed comparisons and mixed-representation Natural arithmetic, boolean negation and logical short-circuiting, plus diagnostics inside invalid calls.
 - Sequential unreachable-statement diagnostics; unreachable code is analyzed in an isolated scope.
 
 ## Verification
 
-GitHub Actions #348 validó el SHA exacto `d573a595d63ffc01688c6305e18842ad8905df7f`: 294 pruebas, `cargo fmt --all -- --check`, Clippy con `-D warnings`, build release, smoke CLI, artefacto Linux, `git diff --check` y compilación cruzada Android ARM64/Bionic. Esto no demuestra ejecución nativa dentro de Termux.
+El registro #348 que sigue es histórico. La validación vigente debe consultarse en los checks de la PR #11 para el SHA más reciente; Android ARM64/Bionic es compilación cruzada y no demuestra ejecución nativa dentro de Termux.
 
 Required CI checks:
 - `cargo fmt --all -- --check`
@@ -55,6 +55,22 @@ Required CI checks:
 - Linux CLI smoke: `aflyx --version` y `aflyx check examples/hello.aflyx`
 - Android ARM64/Bionic cross-check: `cargo check --target aarch64-linux-android --locked`
 - `git diff --check`
+
+
+## S1 — Fundamentos numéricos y contratos (estado vigente)
+
+S1 está cerrada en la frontera semántica/HIR/MIR; no declara runtime numérico ejecutable.
+
+- Catálogo compartido en src/numeric.rs con contratos de rango, overflow, división, acumulación, redondeo, finitud y cotas de error.
+- Enteros fijos, Natural, BigInt contextual y Racional(n, d) conectados a semantic/HIR/MIR.
+- Decimal32/64 con literales d32/d64 preservados en HIR/MIR; conversiones explícitas clasificadas.
+- Real32/64 con literales IEEE; Complejo64/128(re, im) e Intervalo32/64(lo, hi) con componentes tipados; los extremos constantes de intervalos comprueban lo <= hi.
+- CuantizadoInt4/Int8/Natural8 con constructor de parámetros estáticos raw/scale/zero_point y validación de rango/escala; la aritmética cuantizada sigue rechazada.
+- requiere/garantiza admite finito(x) y abs(x) para condiciones de finitud y cotas; los contratos se preservan y bajan a MIR, y el generador de VCs sigue limitado a rutas acíclicas/abstracción conservadora.
+- Pruebas positivas, negativas y de límites para los constructores; pruebas diferenciales/property-based para enteros, racionales e IEEE-754.
+
+Fuera del cierre S1: ejecución de BigInt/Decimal/Complejo/Intervalo/Cuantizados en runtime/backend, kernels cuantizados, descarga SMT aritmética general, invariantes de bucle y ejecución nativa Termux/Bionic. No anunciar estos puntos como implementados.
+
 
 ## Bloque 1.1 — Análisis de flujo de datos
 
@@ -560,12 +576,11 @@ Este bloque completa y conecta capacidades que ya existían parcialmente; no int
 
 **Límites:** la reducción cubre igualdades y constantes; no transforma restricciones DBM no igualitarias en congruencias ni implementa octágonos/poliedros. Los análisis de cada dominio aún se ejecutan por separado y se reducen localmente en el análisis de intervalos.
 
-## Validación de contratos (etapa 1)
+## Validación de contratos (histórico; supersedido por bloques 1.17–1.22)
 
-- Parser: `requiere` y `garantiza` al inicio del cuerpo; cláusulas múltiples conjuntivas.
-- Semántica: exige tipo Booleano; `resultado` usa el tipo de retorno dentro de `garantiza`.
-- Aún no se exige su presencia en funciones heredadas; no se bajan a HIR/MIR y no se generan ni prueban VCs.
-- Por tanto, el checker no afirma que un contrato aceptado sea verdadero ni que el cuerpo lo satisfaga.
+- Parser y semántica tipan las cláusulas `requiere`/`garantiza`; HIR preserva referencias y `resultado`.
+- Los bloques 1.19–1.22 añaden lowering a contratos MIR, generación de VCs por rutas acíclicas y descarga proposicional conservadora.
+- No se exige todavía su presencia en todas las funciones; no hay SMT aritmético general, invariantes de bucle ni prueba completa. Aceptar una cláusula no implica que esté demostrada.
 
 
 ## Bloque 1.17 — Contratos preservados y validados en HIR

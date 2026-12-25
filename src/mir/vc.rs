@@ -215,6 +215,19 @@ fn operation_expression(
         MirOperation::Integer(value) => VcExprKind::Integer(*value),
         MirOperation::Natural(value) => VcExprKind::Natural(*value),
         MirOperation::BigInteger(value) => VcExprKind::BigInteger(value.clone()),
+        MirOperation::Decimal { ty, value } => VcExprKind::Decimal {
+            ty: *ty,
+            value: value.clone(),
+        },
+        MirOperation::Quantized {
+            ty,
+            raw,
+            scale,
+            zero_point,
+        } => VcExprKind::Call {
+            function: format!("__{}", ty.source_name()),
+            arguments: vec![operand(*raw), operand(*scale), operand(*zero_point)],
+        },
         MirOperation::Float32(bits) => VcExprKind::Float32(*bits),
         MirOperation::Float64(bits) => VcExprKind::Float64(*bits),
         MirOperation::Boolean(value) => VcExprKind::Boolean(*value),
@@ -605,6 +618,7 @@ impl std::fmt::Display for VcExpr {
             VcExprKind::Integer(value) => write!(formatter, "{value}"),
             VcExprKind::Natural(value) => write!(formatter, "{value}u"),
             VcExprKind::BigInteger(value) => formatter.write_str(value),
+            VcExprKind::Decimal { value, .. } => formatter.write_str(value),
             VcExprKind::Float32(bits) => write!(formatter, "{:?}f32", f32::from_bits(*bits)),
             VcExprKind::Float64(bits) => write!(formatter, "{:?}f64", f64::from_bits(*bits)),
             VcExprKind::Boolean(value) => write!(formatter, "{value}"),

@@ -798,6 +798,78 @@ pub fn is_valid_integer_literal(source: &str) -> bool {
             .all(|character| character.is_digit(radix))
 }
 
+/// Parses a Decimal32/Decimal64 literal with an explicit d32/d64 suffix.
+pub fn parse_decimal_literal(source: &str) -> Option<NumericType> {
+    let (ty, value) = if let Some(value) = source
+        .strip_suffix("d32")
+        .or_else(|| source.strip_suffix("D32"))
+    {
+        (NumericType::Decimal32, value)
+    } else if let Some(value) = source
+        .strip_suffix("d64")
+        .or_else(|| source.strip_suffix("D64"))
+    {
+        (NumericType::Decimal64, value)
+    } else {
+        return None;
+    };
+    if !is_valid_decimal_literal_body(value) {
+        return None;
+    }
+    Some(ty)
+}
+
+fn is_valid_decimal_literal_body(value: &str) -> bool {
+    if value.is_empty() {
+        return false;
+    }
+    let characters = value.chars().collect::<Vec<_>>();
+    for (index, character) in characters.iter().copied().enumerate() {
+        if character == '_'
+            && (index == 0
+                || index + 1 == characters.len()
+                || !characters[index - 1].is_ascii_digit()
+                || !characters[index + 1].is_ascii_digit())
+        {
+            return false;
+        }
+    }
+
+    let exponent_index = value.find(|character| matches!(character, 'e' | 'E'));
+    let (mantissa, exponent) = if let Some(index) = exponent_index {
+        let (mantissa, exponent) = value.split_at(index);
+        (mantissa, Some(&exponent[1..]))
+    } else {
+        (value, None)
+    };
+    let mantissa = mantissa.replace('_', "");
+    if mantissa.is_empty()
+        || mantissa.matches('.').count() > 1
+        || !mantissa
+            .chars()
+            .all(|character| character.is_ascii_digit() || character == '.')
+        || !mantissa
+            .chars()
+            .any(|character| character.is_ascii_digit())
+    {
+        return false;
+    }
+    if let Some(exponent) = exponent {
+        let exponent = exponent.replace('_', "");
+        let exponent = exponent
+            .strip_prefix('+')
+            .or_else(|| exponent.strip_prefix('-'))
+            .unwrap_or(exponent.as_str());
+        if exponent.is_empty()
+            || !exponent
+                .chars()
+                .all(|character| character.is_ascii_digit())
+        {
+            return false;
+        }
+    }
+    true
+}
 pub fn parse_float_literal(source: &str) -> Option<f64> {
     let normalized = source.replace('_', "");
     let parsed = normalized.parse::<f64>().ok()?;
@@ -1168,6 +1240,25 @@ mod tests {
         assert_eq!(parse_integer_literal(huge), None);
         assert!(!is_valid_integer_literal("0xGG"));
         assert!(!is_valid_integer_literal("12__34"));
+    }
+
+    #[test]
+    fn decimal_suffixes_preserve_explicit_decimal_precision() {
+        assert_eq!(
+            parse_decimal_literal("1.25d32"),
+            Some(NumericType::Decimal32)
+        );
+        assert_eq!(
+            parse_decimal_literal("6.02e23D64"),
+            Some(NumericType::Decimal64)
+        );
+        assert_eq!(parse_decimal_literal("1.25d16"), None);
+        assert_eq!(
+            parse_decimal_literal("1e999d64"),
+            Some(NumericType::Decimal64)
+        );
+        assert_eq!(parse_decimal_literal("1_.25d32"), None);
+        assert_eq!(parse_decimal_literal("1e+d32"), None);
     }
 
     #[test]

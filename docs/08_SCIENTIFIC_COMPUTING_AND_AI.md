@@ -1,6 +1,6 @@
 # Aflyx v6 — Matemática, computación científica e IA
 
-**Estado:** arquitectura y capacidades experimentales. Las primitivas internas probadas no implican que toda la sintaxis matemática o de tensores esté disponible en programas Aflyx.
+**Estado:** arquitectura y capacidades experimentales. Los dominios escalares enteros, racionales, decimales, IEEE-754, complejos, intervalos y cuantizados tienen integración tipada en semantic/HIR/MIR; su ejecución numérica en runtime/backend sigue pendiente. Esto no implica que la sintaxis tensorial o científica completa esté disponible.
 
 ## Objetivo
 

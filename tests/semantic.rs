@@ -1345,3 +1345,101 @@ fn rejects_non_boolean_contract_expressions() {
         "{errors:?}"
     );
 }
+
+
+#[test]
+fn supports_decimal_suffix_literals_with_explicit_precision() {
+    let errors = check(concat!(
+        "funcion decimal32() -> Decimal32:\n",
+        "    retornar 1.25d32\n",
+        "funcion decimal64() -> Decimal64:\n",
+        "    retornar 6.02e23d64\n",
+        "funcion negativo() -> Decimal32:\n",
+        "    retornar -0.125d32\n",
+    ));
+    assert!(errors.is_empty(), "{errors:#?}");
+}
+
+#[test]
+fn rejects_decimal_suffix_mismatches_without_implicit_precision_changes() {
+    let errors = check(concat!(
+        "funcion incorrecto() -> Decimal64:\n",
+        "    retornar 1.25d32\n",
+    ));
+    assert!(
+        errors
+            .iter()
+            .any(|error| error.contains("use una conversión explícita")),
+        "{errors:#?}"
+    );
+}
+
+#[test]
+fn supports_complex_and_interval_endpoint_constructors() {
+    let errors = check(concat!(
+        "funcion complejo() -> Complejo128:\n",
+        "    retornar Complejo128(1.0, -2.0)\n",
+        "funcion intervalo() -> Intervalo64:\n",
+        "    retornar Intervalo64(-1.0, 2.0)\n",
+    ));
+    assert!(errors.is_empty(), "{errors:#?}");
+}
+
+#[test]
+fn rejects_reversed_interval_literal_endpoints() {
+    let errors = check(concat!(
+        "funcion invalido() -> Intervalo64:\n",
+        "    retornar Intervalo64(2.0, 1.0)\n",
+    ));
+    assert!(
+        errors
+            .iter()
+            .any(|error| error.contains("límite inferior del intervalo supera")),
+        "{errors:#?}"
+    );
+}
+
+#[test]
+fn supports_quantized_literal_constructors_with_static_parameters() {
+    let errors = check(concat!(
+        "funcion int4() -> CuantizadoInt4:\n",
+        "    retornar CuantizadoInt4(-7, 0.125, 0)\n",
+        "funcion int8() -> CuantizadoInt8:\n",
+        "    retornar CuantizadoInt8(-128, 0.5, 127)\n",
+        "funcion natural8() -> CuantizadoNatural8:\n",
+        "    retornar CuantizadoNatural8(255, 0.25, 128)\n",
+    ));
+    assert!(errors.is_empty(), "{errors:#?}");
+}
+
+#[test]
+fn rejects_quantized_literals_outside_range_or_with_invalid_scale() {
+    let errors = check(concat!(
+        "funcion fuera_rango() -> CuantizadoInt4:\n",
+        "    retornar CuantizadoInt4(8, 0.5, 0)\n",
+        "funcion escala_cero() -> CuantizadoInt8:\n",
+        "    retornar CuantizadoInt8(1, 0.0, 0)\n",
+        "funcion natural_fuera_rango() -> CuantizadoNatural8:\n",
+        "    retornar CuantizadoNatural8(256, 0.5, 0)\n",
+    ));
+    assert!(
+        errors.iter().any(|error| error.contains("raw y zero_point en")),
+        "{errors:#?}"
+    );
+    assert!(
+        errors.iter().any(|error| error.contains("escala de un valor cuantizado")),
+        "{errors:#?}"
+    );
+}
+
+#[test]
+fn supports_source_numeric_finiteness_and_range_contracts() {
+    let errors = check(concat!(
+        "funcion acotada(valor: Real64) -> Real64:\n",
+        "    requiere finito(valor)\n",
+        "    requiere abs(valor) <= 100.0\n",
+        "    garantiza finito(resultado)\n",
+        "    retornar valor\n",
+    ));
+    assert!(errors.is_empty(), "{errors:#?}");
+}

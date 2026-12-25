@@ -234,6 +234,17 @@ impl<'a> Lexer<'a> {
                 self.error("Exponente numérico sin dígitos", start);
             }
         }
+        if matches!(self.peek(), Some('d' | 'D')) {
+            let suffix_start = self.position;
+            self.advance();
+            while self.peek().is_some_and(|character| character.is_ascii_digit()) {
+                self.advance();
+            }
+            let suffix = &self.source[suffix_start..self.position];
+            if !matches!(suffix, "d32" | "D32" | "d64" | "D64") {
+                self.error("Sufijo decimal no válido; se esperaba d32 o d64", suffix_start);
+            }
+        }
         let literal = &self.source[start..self.position];
         if literal
             .split(['e', 'E'])
@@ -773,7 +784,7 @@ mod tests {
     #[test]
     fn recognizes_radix_decimal_exponent_and_floor_division_literals() {
         assert_eq!(
-            kinds("0xff 0b1010 0o755 1_000 3.125 6.02e23 7E-2 9 // 2"),
+            kinds("0xff 0b1010 0o755 1_000 3.125 6.02e23 7E-2 1.25d32 6.02e23D64 9 // 2"),
             vec![
                 TokenKind::Number("0xff".into()),
                 TokenKind::Number("0b1010".into()),
@@ -782,6 +793,8 @@ mod tests {
                 TokenKind::Number("3.125".into()),
                 TokenKind::Number("6.02e23".into()),
                 TokenKind::Number("7E-2".into()),
+                TokenKind::Number("1.25d32".into()),
+                TokenKind::Number("6.02e23D64".into()),
                 TokenKind::Number("9".into()),
                 TokenKind::FloorDivide,
                 TokenKind::Number("2".into()),
