@@ -61,7 +61,7 @@ Crear un `SemanticModel` por unidad de compilación con:
 - `FlowResults`: inicialización, mutabilidad, ownership y control-flow por identidad.
 
 Invariantes:
-1. Resolver es la única autoridad para identidad de nombres. El checker debe migrar los lookups internos a SymbolId; el SemanticModel ya publica las firmas y tipos de declaraciones por identidad.
+1. Resolver es la única autoridad para identidad de nombres. El checker debe migrar los lookups internos a SymbolId; SemanticModel/HIR ya comparan firmas y tipos de declaraciones por identidad.
 2. Tipos de declaraciones y expresiones se indexan por IDs estables, no por offsets sueltos ni nombres.
 3. Los errores se representan con ErrorType; no se usa Unknown como comodín compatible.
 4. Coerciones y promociones quedan registradas explícitamente en resultados semánticos.
