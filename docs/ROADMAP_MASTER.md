@@ -1025,19 +1025,10 @@ Cada subbloque debe entregar: (a) especificación normativa, (b) código integra
 - B08.8 Capas por target sin dependencia implícita de glibc.
 - Dependencias: B02/B05/B07. Cierre: runtime probado por binarios nativos.
 
-### B09 — Código máquina y backend AOT
-- B09.1 Contrato: backend recibe MIR verificada/LIR; nunca AST.
-- B09.2 LIR neutral con tipos/layout/calls/control/debug.
-- B09.3 Cranelift como proveedor puente encapsulado, no como semántica Aflyx.
-- B09.4 ELF: secciones, símbolos, relocations, data/rodata.
-- B09.5 Linker driver, sysroot, librerías y diagnósticos.
-- B09.6 build/run nativo, argv/env/stdout/stderr/exit codes.
-- B09.7 Runtime startup, entrypoint, panic y helpers.
-- B09.8 Backend Aflyx AArch64: selección, registros, spill, frames, ABI y ELF.
-- B09.9 Backend Aflyx x86_64 y paridad.
-- B09.10 Diferencial intérprete↔binario, ABI, disassembly y reproducibilidad.
-- B09.11 Retirar proveedor solo tras paridad/estabilidad.
-- Dependencias: B05/B07/B08/B13. Cierre MVP: Linux x86_64 y Android Bionic ejecutan binarios reales; cierre backend propio: emisión Aflyx sin delegar instrucciones.
+### B09 — Código máquina y backend AOT (snapshot histórico)
+
+Este desglose de once tareas pertenece a una planificación histórica y **no define la numeración vigente**. La única descomposición canónica de B09 es la sección **“B09 — Backend AOT y linker”** de este documento, con exactamente ocho subbloques: (1) target/data layout/ABI; (2) LIR neutral; (3) selección; (4) asignación de registros; (5) stack frames; (6) calls/returns/relocations/object writer; (7) runtime linking/sysroot/linker driver; (8) debug info/stack traces. No crear ni cerrar B09.9–B09.11.
+
 
 ### B10 — CLI/toolchain
 - B10.1 new/check/build/run/test/fmt/doc/clean/target.
@@ -1542,26 +1533,27 @@ S1 no incluye runtime ABI para AOT, codegen AOT, objeto ELF de programas Aflyx, 
 ## 21. Estado vigente — S1 cerrada, B09 en implementación (2026-12-25)
 
 - S1: cerrada e integrada en `970697ebeb88bdfa9623f194c593f28a6afbc483`; CI #880/#881 SUCCESS, 680 tests. No confundir el cross-check Android del compilador con ejecución nativa Aflyx en Termux.
-- B09: rama `work/b09-foundation`. B09.1/B09.2 tienen base parcial; B09.3 selector/encoder leaf con comparaciones, bitwise y CFG branches/jumps; B09.4 linear scan; B09.5 plan de frames; B09.6 writer ELF64 ET_REL. B09.7/B09.8 siguen pendientes.
+- B09: rama `work/b09-foundation`; PR #12 sin fusionar. B09.1/B09.2 tienen base parcial; B09.3 selector/encoder leaf con comparaciones, bitwise y CFG branches/jumps; B09.4 linear scan con spills lógicos; B09.5 plan de frames y emisión de prólogos/epílogos para el subconjunto leaf; B09.6 writer ELF64 ET_REL sin relocations. B09.7/B09.8 siguen pendientes.
 - La CLI `aflyx obj` y `examples/native_leaf.aflyx` cubren el subconjunto leaf experimental en Linux x86_64 y Android AArch64.
 - El encoder falla de forma explícita ante operaciones/tipos, contratos, parámetros, CFG, calls, spills o frames que aún no puede preservar. No genera ejecutables generales ni enlaza runtime.
 - El allocator usa liveness por punto fijo y linear scan determinista con intervalos conservadores; no materializa un grafo de interferencias cuadrático ni crea buffers temporales por valor.
 - `benches/compiler_pipeline` y `benches/native_backend` miden fases separadas; aún no hay cifras oficiales comparativas.
-- Estado de validación de la rama B09: sin CI sobre su SHA final. No se debe marcar ningún subbloque B09 como VALIDADO hasta que el SHA exacto pase rustfmt, Clippy estricto, tests, release, CLI smoke, diff y cross-check Android.
+- Validación: CI #882 falló en formato/Clippy/build/tests/Android. Tras correcciones iniciales, CI #885 sobre SHA `6c00578bcbd88c0131cf98da6e9ae4e4c22d4d6e` pasó Android ARM64/Bionic, compilación de test targets, tests y release; falló formato, Clippy, CLI smoke y diff whitespace. Se corrigieron los hallazgos de #885 después de ese SHA; todavía no hay CI verde sobre el HEAD corregido. Ningún subbloque B09 puede marcarse VALIDADO hasta que el SHA exacto pase todos los gates.
 
 ## 22. B09 — ejecución y estado verificable
 
-**Base:** merge S1 `970697ebeb88bdfa9623f194c593f28a6afbc483`.  
-**Rama:** `work/b09-foundation`.  
+**Base:** merge S1 `970697ebeb88bdfa9623f194c593f28a6afbc483`.
+**Rama:** `work/b09-foundation`.
+
 **Incremento inicial:** B09.1 PARCIAL (perfiles explícitos y validación inicial); B09.2 PARCIAL (lowering exhaustivo MIR verificada→LIR neutral y validación estructural). Ninguno queda VALIDADO hasta que CI compruebe el SHA exacto de esta rama. B09.3 EXPERIMENTAL/PARCIAL (selector y encoder de funciones leaf); B09.4 PARCIAL (liveness, interferencias y asignación con spills lógicos); B09.5 PARCIAL (layout alineado de spills y registros preservados); B09.6 PARCIAL (ELF64 ET_REL sin relocations para funciones leaf); B09.7–B09.8 NO INICIADOS.
 
 | Subbloque | Estado inicial | Límite |
 |---|---|---|
 | B09.1 Target description/data layout/ABI | PARCIAL | Perfiles Linux x86_64/System V64 y Android AArch64/AAPCS64; faltan clasificación ABI completa e interoperabilidad. |
-| B09.2 LIR neutral | PARCIAL | Lowering de MIR verificada, contratos y spans; no emite instrucciones. |
-| B09.3 Selección de instrucciones | EXPERIMENTAL/PARCIAL | Selector x86_64/AArch64 para enteros/bool 8–64 bits y encoder de funciones leaf i64/u64 (constantes, move, add/sub/mul, bitwise, comparaciones signed/unsigned, logical-not, branches/jumps parcheados, return/trap con overflow controlado); sin block params/calls/relocations. |
-| B09.4 Asignación de registros | PARCIAL | Liveness CFG por worklist de predecesores, intervalos conservadores, caller/callee-saved, linear scan determinista y spills lógicos; faltan inserción real de spill/reload, restricciones ABI completas y validación. |
-| B09.5 Stack frames | PARCIAL | Plan de frame alineado con offsets de spills y registros preservados; faltan argumentos/locales, outgoing area, instrucciones reales y unwind. |
+| B09.2 LIR neutral | PARCIAL | Lowering de MIR verificada; `LirProgram::verify` revalida mediante adaptación al verificador MIR. No es un verifier LIR independiente y la LIR sigue siendo demasiado isomórfica a MIR. |
+| B09.3 Selección de instrucciones | EXPERIMENTAL/PARCIAL | Selector x86_64/AArch64 para enteros/bool 8–64 bits y encoder leaf (constantes, move, add/sub/mul, bitwise, comparaciones signed/unsigned, logical-not, branches/jumps parcheados, return/trap y overflow controlado); sin block params/calls/relocations. |
+| B09.4 Asignación de registros | PARCIAL | Liveness CFG por worklist de predecesores, intervalos conservadores, caller/callee-saved, linear scan determinista y spills lógicos; faltan inserción real de spill/reload, eviction/splitting y restricciones ABI completas. |
+| B09.5 Stack frames | PARCIAL | Plan alineado y emisión real de prólogo/epílogo leaf para registros callee-saved en x86-64/AArch64; faltan spill/reload, locales, argumentos, outgoing area y unwind. |
 | B09.6 Calls/returns/relocations/object writer | PARCIAL | Writer ELF64 ET_REL con .text, símbolo local STT_SECTION, símbolos globales STT_FUNC, .symtab/.strtab/.shstrtab/.note.GNU-stack; sin relocations, llamadas ni ABI general. |
 | B09.7 Runtime linking/sysroot/linker driver | NO INICIADO | Sin runtime ABI AOT ni linker driver. |
 | B09.8 Debug info/stack traces | NO INICIADO | Sin DWARF ni unwinding nativo. |
@@ -1569,12 +1561,12 @@ S1 no incluye runtime ABI para AOT, codegen AOT, objeto ELF de programas Aflyx, 
 
 ### Implementación B09.3–B09.6 (sin validar todavía)
 
-- `src/backend/select.rs`: selector Aflyx para x86_64/AArch64. Acepta MIR verificada, conserva `NumericContract` íntegro, distingue signed/unsigned en operaciones enteras de 8–64 bits y booleanos. Los dominios `NumericType` canónicos I/U8–64 están cubiertos; I/U128, BigInt, racionales, Decimal, IEEE, complejos, intervalos, cuantizados y texto siguen rechazados hasta legalización exacta. 
+- `src/backend/select.rs`: selector Aflyx para x86_64/AArch64. Acepta MIR verificada, conserva `NumericContract` íntegro, distingue signed/unsigned en operaciones enteras de 8–64 bits y booleanos. Los dominios `NumericType` canónicos I/U8–64 están cubiertos; I/U128, BigInt, racionales, Decimal, IEEE, complejos, intervalos, cuantizados y texto siguen rechazados hasta legalización exacta.
 - `src/backend/encode.rs`: encoder propio inicial de bytes x86_64/AArch64 para funciones leaf sin parámetros/spills/callee-saved ni calls/relocations; admite bloques CFG y branches/jumps sin block params. Emite constantes i64/u64, movimientos, add/sub, multiplicación wrapping (y checked signed en x86_64), bitwise, comparaciones signed/unsigned, logical-not, branches/jumps con patching, retorno ABI y trap. Checked add/sub generan guardas de overflow; operaciones sin semántica exacta, saturating, anchos menores, división/remainder, llamadas, saltos, contratos de función sin lowering y frames no soportados se rechazan.
 - `src/backend/object_writer.rs`: writer ELF64 ET_REL propio para módulos de funciones leaf, con `.text`, símbolo local STT_SECTION, símbolos globales STT_FUNC, `.symtab`, `.strtab`, `.shstrtab` y `.note.GNU-stack`. Aún no emite relocations, símbolos externos, unwind ni DWARF. La CLI expone `aflyx obj` con targets explícitos; `examples/native_leaf.aflyx` es el fixture de humo.
 - `src/backend/regalloc.rs`: liveness por CFG hasta punto fijo, interferencia SSA, valores vivos a través de calls, linear scan determinista, preferencia caller-saved y fallback callee-saved, spills numerados. No inserta loads/stores ni resuelve restricciones de operandos fijos.
 - `src/backend/frame.rs`: offsets negativos desde FP, spills de 8 bytes, guardado de callee-saved y tamaño alineado según target (16 bytes en ambos perfiles iniciales). El frame record se modela como acción; aún no se codifica.
-- Los tests unitarios incluidos cubren ambos perfiles, selección y bytes conocidos, overflow traps, preservación de registros a través de llamadas, clobbers de división, presión de registros/spills, alineación y rechazo de target incompatible. `benches/native_backend.rs` mide selección, linear scan, encoder, frames, ELF writer y MIR→ELF en ambos targets. Están pendientes de ejecución local/CI sobre el SHA final.
+- Los tests unitarios incluidos cubren ambos perfiles, selección y bytes conocidos, overflow traps, preservación de registros, clobbers de división, presión de registros/spills, alineación y rechazo de target incompatible. `benches/native_backend.rs` mide selección, linear scan, encoder, frames, ELF writer y MIR→ELF en ambos targets. CI #885 confirmó que todos los test targets compilan y las pruebas/release pasan, pero ese SHA aún falló otros gates; las correcciones posteriores esperan una nueva ejecución.
 
 ### Reglas de ejecución B09
 
@@ -1656,4 +1648,3 @@ Documentos normativos añadidos:
 ### Regla de aceptación
 
 Cada cambio debe actualizar el documento de su capa, tests y corpus; indicar evidencia, SHA, límites y criterios que faltan. Ninguna capa se etiqueta como profesional/completa por similitud de diseño. Se requiere verifier, pruebas positivas/negativas, fuzz/property tests, determinismo, benchmarks y CI del SHA exacto. No se inicia CI mientras el candidato no haya pasado validación local con Rust toolchain disponible.
-
