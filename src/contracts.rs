@@ -6,9 +6,7 @@
 use std::collections::HashMap;
 
 use crate::Span;
-use crate::hir::{
-    HirBlock, HirExpr, HirExprKind, HirFunction, HirProgram, HirStatement, HirType,
-};
+use crate::hir::{HirBlock, HirExpr, HirExprKind, HirFunction, HirProgram, HirStatement, HirType};
 use crate::symbols::SymbolId;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,8 +64,7 @@ fn equivalent(left: &HirExpr, right: &HirExpr) -> bool {
     }
     match (&left.kind, &right.kind) {
         (HirExprKind::Integer(a), HirExprKind::Integer(b)) => {
-            a.replace('_', "").parse::<i128>().ok()
-                == b.replace('_', "").parse::<i128>().ok()
+            a.replace('_', "").parse::<i128>().ok() == b.replace('_', "").parse::<i128>().ok()
         }
         (HirExprKind::Text(a), HirExprKind::Text(b)) => a == b,
         (HirExprKind::Bool(a), HirExprKind::Bool(b)) => a == b,
@@ -184,10 +181,7 @@ fn boolean_value(expression: &HirExpr) -> Option<bool> {
             left,
             operator,
             right,
-        } if matches!(
-            operator.as_str(),
-            "==" | "!=" | "<" | "<=" | ">" | ">="
-        ) => {
+        } if matches!(operator.as_str(), "==" | "!=" | "<" | "<=" | ">" | ">=") => {
             if equivalent(left, right) {
                 return match operator.as_str() {
                     "==" | "<=" | ">=" => Some(true),
@@ -206,9 +200,7 @@ fn boolean_value(expression: &HirExpr) -> Option<bool> {
                     _ => None,
                 };
             }
-            if let (HirExprKind::Text(left), HirExprKind::Text(right)) =
-                (&left.kind, &right.kind)
-            {
+            if let (HirExprKind::Text(left), HirExprKind::Text(right)) = (&left.kind, &right.kind) {
                 return match operator.as_str() {
                     "==" => Some(left == right),
                     "!=" => Some(left != right),
@@ -268,9 +260,11 @@ fn substitute(
 
 fn single_return(function: &HirFunction) -> Option<&HirExpr> {
     match function.body.statements.as_slice() {
-        [HirStatement::Return {
-            value: Some(value), ..
-        }] => Some(value),
+        [
+            HirStatement::Return {
+                value: Some(value), ..
+            },
+        ] => Some(value),
         _ => None,
     }
 }
