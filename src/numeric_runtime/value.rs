@@ -3940,6 +3940,54 @@ mod tests {
         ));
     }
     #[test]
+    fn interval_endpoint_openness_survives_conversion_and_unary_operations() {
+        let open = NumericValue::Interval64(
+            Interval64::new_with_bounds(-2.0, 0.0, true, true).unwrap(),
+        );
+        let negated = open.negate(OverflowMode::Checked).unwrap();
+        assert!(matches!(
+            negated,
+            NumericValue::Interval64(value) if value.lower_open() && value.upper_open()
+        ));
+        let absolute = open.abs(OverflowMode::Checked, RoundingMode::Outward).unwrap();
+        assert!(matches!(
+            absolute,
+            NumericValue::Interval64(value)
+                if value.lower() == 0.0
+                    && value.upper() == 2.0
+                    && value.lower_open()
+                    && value.upper_open()
+        ));
+
+        let narrow = NumericValue::Interval32(
+            Interval32::new_with_bounds(0.0, 1.0, true, false).unwrap(),
+        );
+        let wide = narrow
+            .convert_to(
+                NumericType::Interval64,
+                RoundingMode::Outward,
+                OverflowMode::Checked,
+            )
+            .unwrap();
+        assert!(matches!(
+            wide,
+            NumericValue::Interval64(value) if value.lower_open() && !value.upper_open()
+        ));
+        let back = wide
+            .convert_to(
+                NumericType::Interval32,
+                RoundingMode::Outward,
+                OverflowMode::Checked,
+            )
+            .unwrap();
+        assert!(matches!(
+            back,
+            NumericValue::Interval32(value) if value.lower_open() && !value.upper_open()
+        ));
+        assert!(narrow.to_string_value().starts_with("(0, 1]"));
+    }
+
+    #[test]
     fn exact_division_policy_rejects_decimal_and_quantized_rounding() {
         let one = NumericValue::Decimal {
             format: DecimalFormat::Decimal64,
