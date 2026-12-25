@@ -317,20 +317,36 @@ impl Interval64 {
         if (self.lower == 0.0 && self.upper == 0.0) || (rhs.lower == 0.0 && rhs.upper == 0.0) {
             return Ok(Self::point(0.0)?.with_decoration(self.decoration.combine(rhs.decoration)));
         }
-        let products = [
-            (self.lower * rhs.lower, self.lower_open || rhs.lower_open),
-            (self.lower * rhs.upper, self.lower_open || rhs.upper_open),
-            (self.upper * rhs.lower, self.upper_open || rhs.lower_open),
-            (self.upper * rhs.upper, self.upper_open || rhs.upper_open),
+        let endpoint_products = [
+            (self.lower, rhs.lower, self.lower_open || rhs.lower_open),
+            (self.lower, rhs.upper, self.lower_open || rhs.upper_open),
+            (self.upper, rhs.lower, self.upper_open || rhs.lower_open),
+            (self.upper, rhs.upper, self.upper_open || rhs.upper_open),
         ];
+        let mut products = Vec::with_capacity(8);
+        for (left, right, open) in endpoint_products {
+            let product = left * right;
+            if product.is_nan() {
+                continue;
+            }
+            if product == 0.0 && left != 0.0 && right != 0.0 {
+                let smallest = f64::from_bits(1);
+                if product.is_sign_negative() {
+                    products.push((-smallest, true));
+                    products.push((0.0, true));
+                } else {
+                    products.push((0.0, true));
+                    products.push((smallest, true));
+                }
+            } else {
+                products.push((product, open));
+            }
+        }
         let mut lower = f64::INFINITY;
         let mut upper = f64::NEG_INFINITY;
         let mut lower_attained = false;
         let mut upper_attained = false;
         for (value, open) in products {
-            if value.is_nan() {
-                continue;
-            }
             if value < lower {
                 lower = value;
                 lower_attained = !open;
