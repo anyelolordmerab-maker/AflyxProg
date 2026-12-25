@@ -566,3 +566,19 @@ Este bloque completa y conecta capacidades que ya existían parcialmente; no int
 - Semántica: exige tipo Booleano; `resultado` usa el tipo de retorno dentro de `garantiza`.
 - Aún no se exige su presencia en funciones heredadas; no se bajan a HIR/MIR y no se generan ni prueban VCs.
 - Por tanto, el checker no afirma que un contrato aceptado sea verdadero ni que el cuerpo lo satisfaga.
+
+
+## Bloque 1.17 — Contratos preservados y validados en HIR
+
+**Implementado y validado en GitHub Actions #475 sobre el SHA exacto `84f103518b6373e4eb9c52859412ed62f67e7c0e`.**
+
+- El resolvedor vincula referencias y llamadas de precondiciones/postcondiciones al ámbito de parámetros de la función.
+- `resultado` se reconoce como referencia especial al valor de retorno, exclusivamente al resolver y bajar postcondiciones.
+- `HirFunction` conserva precondiciones y postcondiciones como expresiones tipadas.
+- HIR incorpora `HirExprKind::Result` y valida que las cláusulas sean booleanas, que `resultado` tenga el tipo de retorno y que no aparezca en precondiciones ni en el cuerpo ejecutable.
+- La recolección de llamadas para la validación de efectos incluye también las expresiones de contrato.
+- Se añaden pruebas de preservación de contratos y rechazo de referencias al resultado fuera de postcondiciones.
+
+**Validación #475:** 357 pruebas unitarias y de integración, rustfmt, Clippy estricto, build release, smoke CLI, artefacto Linux, diff whitespace y Android ARM64/Bionic cross-check correctos.
+
+**Límites:** los contratos aún no se bajan a MIR ni generan condiciones de verificación; no se prueban contra el cuerpo ni se comprueban automáticamente en llamadas. La etapa actual garantiza preservación, resolución y validación estructural/tipológica, no corrección matemática de las postcondiciones.
