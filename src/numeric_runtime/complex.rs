@@ -18,22 +18,22 @@ impl Complex64 {
         Self { re, im }
     }
 
-    pub fn add(self, rhs: Self) -> Self {
+    pub fn checked_add(self, rhs: Self) -> Self {
         Self::new(self.re + rhs.re, self.im + rhs.im)
     }
 
-    pub fn sub(self, rhs: Self) -> Self {
+    pub fn checked_sub(self, rhs: Self) -> Self {
         Self::new(self.re - rhs.re, self.im - rhs.im)
     }
 
-    pub fn mul(self, rhs: Self) -> Self {
+    pub fn checked_mul(self, rhs: Self) -> Self {
         Self::new(
             self.re * rhs.re - self.im * rhs.im,
             self.re * rhs.im + self.im * rhs.re,
         )
     }
 
-    pub fn div(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
+    pub fn checked_div(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
         if rhs.re == 0.0 && rhs.im == 0.0 {
             return Err(NumericRuntimeError::DivisionByZero);
         }
@@ -87,22 +87,22 @@ impl Complex128 {
         Self { re, im }
     }
 
-    pub fn add(self, rhs: Self) -> Self {
+    pub fn checked_add(self, rhs: Self) -> Self {
         Self::new(self.re + rhs.re, self.im + rhs.im)
     }
 
-    pub fn sub(self, rhs: Self) -> Self {
+    pub fn checked_sub(self, rhs: Self) -> Self {
         Self::new(self.re - rhs.re, self.im - rhs.im)
     }
 
-    pub fn mul(self, rhs: Self) -> Self {
+    pub fn checked_mul(self, rhs: Self) -> Self {
         Self::new(
             self.re * rhs.re - self.im * rhs.im,
             self.re * rhs.im + self.im * rhs.re,
         )
     }
 
-    pub fn div(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
+    pub fn checked_div(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
         if rhs.re == 0.0 && rhs.im == 0.0 {
             return Err(NumericRuntimeError::DivisionByZero);
         }
