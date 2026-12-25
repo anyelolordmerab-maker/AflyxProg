@@ -175,13 +175,16 @@ impl<'a> Lexer<'a> {
             let prefix = self.peek();
             self.advance();
             self.advance();
-            let valid = match prefix {
-                Some('x' | 'X') => |c: char| c.is_ascii_hexdigit() || c == '_',
-                Some('b' | 'B') => |c: char| matches!(c, '0' | '1' | '_'),
-                _ => |c: char| matches!(c, '0'..='7' | '_'),
+            self.advance();
+            let radix = match prefix {
+                Some('x' | 'X') => 16,
+                Some('b' | 'B') => 2,
+                _ => 8,
             };
             let digits_start = self.position;
-            while self.peek().is_some_and(valid) { self.advance(); }
+            while self.peek().is_some_and(|c| c == '_' || c.to_digit(radix).is_some()) {
+                self.advance();
+            }
             if self.position == digits_start {
                 self.error("Literal entero sin dígitos después del prefijo", start);
             }
