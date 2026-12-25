@@ -934,60 +934,93 @@ fn enforce_error_bounds(
     operator: NumericOperator,
     contract: NumericContract,
 ) -> Result<(), NumericRuntimeError> {
-    let left = left.exact_real_rational()?;
-    let right = right.exact_real_rational()?;
+    let (a, b) = exact_complex_components(left)?;
+    let (c, d) = exact_complex_components(right)?;
     let expected = match operator {
-        NumericOperator::Add => left.checked_add(&right),
-        NumericOperator::Subtract => left.checked_sub(&right),
-        NumericOperator::Multiply => left.checked_mul(&right),
-        NumericOperator::Divide => left.checked_div(&right)?,
-        NumericOperator::FloorDivide => {
-            Rational::integer(left.checked_div(&right)?.floor())
+        NumericOperator::Add => (a.checked_add(&c), b.checked_add(&d)),
+        NumericOperator::Subtract => (a.checked_sub(&c), b.checked_sub(&d)),
+        NumericOperator::Multiply => (
+            a.checked_mul(&c).checked_sub(&b.checked_mul(&d)),
+            a.checked_mul(&d).checked_add(&b.checked_mul(&c)),
+        ),
+        NumericOperator::Divide => {
+            let denominator = c.checked_mul(&c).checked_add(&d.checked_mul(&d));
+            if denominator.is_zero() {
+                return Err(NumericRuntimeError::DivisionByZero);
+            }
+            (
+                a.checked_mul(&c)
+                    .checked_add(&b.checked_mul(&d))
+                    .checked_div(&denominator)?,
+                b.checked_mul(&c)
+                    .checked_sub(&a.checked_mul(&d))
+                    .checked_div(&denominator)?,
+            )
         }
-        NumericOperator::Remainder | NumericOperator::EuclideanRemainder => {
-            if !left.is_integer() || !right.is_integer() || right.is_zero() {
-                return Err(NumericRuntimeError::UnsupportedOperation);
-            }
-            if operator == NumericOperator::EuclideanRemainder
-                || contract.division == crate::numeric::DivisionMode::Euclidean
-            {
-                Rational::integer(
-                    left.numerator()
-                        .mod_floor(&right.numerator().abs()),
-                )
-            } else {
-                let quotient = left.checked_div(&right)?.trunc();
-                left.checked_sub(&right.checked_mul(&Rational::integer(quotient)))
-            }
-        }
-        NumericOperator::Power => {
-            if !right.is_integer() {
-                return Err(NumericRuntimeError::UnsupportedOperation);
-            }
-            let exponent = right
-                .numerator()
-                .to_i32()
-                .ok_or(NumericRuntimeError::InvalidPrecision)?;
-            left.checked_pow(exponent)?
+        NumericOperator::FloorDivide
+        | NumericOperator::Remainder
+        | NumericOperator::EuclideanRemainder
+        | NumericOperator::Power
+            if b.is_zero() && d.is_zero() =>
+        {
+            let real = match operator {
+                NumericOperator::FloorDivide => {
+                    Rational::integer(a.checked_div(&c)?.floor())
+                }
+                NumericOperator::Remainder | NumericOperator::EuclideanRemainder => {
+                    if !a.is_integer() || !c.is_integer() || c.is_zero() {
+                        return Err(NumericRuntimeError::UnsupportedOperation);
+                    }
+                    if operator == NumericOperator::EuclideanRemainder
+                        || contract.division == crate::numeric::DivisionMode::Euclidean
+                    {
+                        Rational::integer(a.numerator().mod_floor(&c.numerator().abs()))
+                    } else {
+                        let quotient = a.checked_div(&c)?.trunc();
+                        a.checked_sub(&c.checked_mul(&Rational::integer(quotient)))
+                    }
+                }
+                NumericOperator::Power => {
+                    if !c.is_integer() {
+                        return Err(NumericRuntimeError::UnsupportedOperation);
+                    }
+                    let exponent = c
+                        .numerator()
+                        .to_i32()
+                        .ok_or(NumericRuntimeError::InvalidPrecision)?;
+                    a.checked_pow(exponent)?
+                }
+                _ => return Err(NumericRuntimeError::UnsupportedOperation),
+            };
+            (real, Rational::integer(0))
         }
         _ => return Err(NumericRuntimeError::UnsupportedOperation),
     };
-    let actual = actual.exact_real_rational()?;
-    let error = actual.checked_sub(&expected).abs();
+    let (actual_re, actual_im) = exact_complex_components(actual)?;
+    let error_re = actual_re.checked_sub(&expected.0);
+    let error_im = actual_im.checked_sub(&expected.1);
+    let error_squared = error_re
+        .checked_mul(&error_re)
+        .checked_add(&error_im.checked_mul(&error_im));
+    let expected_squared = expected
+        .0
+        .checked_mul(&expected.0)
+        .checked_add(&expected.1.checked_mul(&expected.1));
 
     if let Some(tolerance) = contract.absolute_error {
         let maximum = Rational::new(
             BigInt::from(tolerance.numerator()),
             BigInt::from(tolerance.denominator()),
         )?;
-        if error.cmp_exact(&maximum).is_gt() {
+        let maximum_squared = maximum.checked_mul(&maximum);
+        if error_squared.cmp_exact(&maximum_squared).is_gt() {
             return Err(NumericRuntimeError::ErrorBoundExceeded);
         }
     }
 
     if let Some(tolerance) = contract.relative_error {
-        if expected.is_zero() {
-            if !error.is_zero() {
+        if expected_squared.is_zero() {
+            if !error_squared.is_zero() {
                 return Err(NumericRuntimeError::ErrorBoundExceeded);
             }
         } else {
@@ -995,8 +1028,10 @@ fn enforce_error_bounds(
                 BigInt::from(tolerance.numerator()),
                 BigInt::from(tolerance.denominator()),
             )?;
-            let relative = error.checked_div(&expected.abs())?;
-            if relative.cmp_exact(&maximum).is_gt() {
+            let maximum_squared = maximum
+                .checked_mul(&maximum)
+                .checked_mul(&expected_squared);
+            if error_squared.cmp_exact(&maximum_squared).is_gt() {
                 return Err(NumericRuntimeError::ErrorBoundExceeded);
             }
         }
