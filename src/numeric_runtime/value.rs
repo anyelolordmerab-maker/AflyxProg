@@ -721,13 +721,7 @@ impl NumericValue {
                 }
             }
             Self::Quantized(value) if value.dtype() != QuantizedDType::QUInt8 => {
-                let result = Quantized::quantize(
-                    -value.dequantize(),
-                    value.dtype(),
-                    value.scale(),
-                    value.zero_point(),
-                    RoundingMode::TiesToEven,
-                )?;
+                let result = value.checked_negate(RoundingMode::TiesToEven)?;
                 if result.saturated && overflow != OverflowMode::Saturating {
                     return Err(NumericRuntimeError::Overflow);
                 }
@@ -1210,13 +1204,7 @@ impl NumericValue {
                 }
             }
             Self::Quantized(value) => {
-                let result = Quantized::quantize(
-                    value.dequantize().abs(),
-                    value.dtype(),
-                    value.scale(),
-                    value.zero_point(),
-                    rounding,
-                )?;
+                let result = value.checked_abs(rounding)?;
                 if result.saturated && overflow != OverflowMode::Saturating {
                     return Err(NumericRuntimeError::Overflow);
                 }
