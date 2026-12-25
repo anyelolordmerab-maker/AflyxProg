@@ -1161,6 +1161,31 @@ mod tests {
     }
 
     #[test]
+    fn outward_arithmetic_keeps_open_bounds_sound() {
+        let open64 = Interval64::new_with_bounds(0.0, 1.0, true, false).unwrap();
+        let one64 = Interval64::point(1.0).unwrap();
+        let sum64 = open64.checked_add(one64).unwrap();
+        assert!(sum64.lower_open() && sum64.upper_open());
+        assert!(sum64.contains(1.0) && sum64.contains(2.0));
+
+        let product64 = open64.checked_mul(one64).unwrap();
+        assert!(product64.lower_open());
+        assert!(!product64.contains(0.0));
+        assert!(product64.contains(1.0));
+
+        let quotient64 = open64.checked_div(one64).unwrap();
+        assert!(!quotient64.contains(0.0));
+        assert!(quotient64.contains(1.0));
+
+        let open32 = Interval32::new_with_bounds(0.0, 1.0, true, false).unwrap();
+        let one32 = Interval32::point(1.0).unwrap();
+        let product32 = open32.checked_mul(one32).unwrap();
+        assert!(product32.lower_open());
+        assert!(!product32.contains(0.0));
+        assert!(product32.contains(1.0));
+    }
+
+    #[test]
     fn invalid_and_nan_intervals_are_rejected() {
         assert_eq!(
             Interval32::new(2.0, 1.0),
