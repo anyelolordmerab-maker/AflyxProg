@@ -133,6 +133,16 @@ impl Quantized {
         )
     }
 
+    pub fn requantize(
+        self,
+        dtype: QuantizedDType,
+        scale: f32,
+        zero_point: i16,
+        rounding: RoundingMode,
+    ) -> Result<QuantizationResult, NumericRuntimeError> {
+        Self::quantize(self.dequantize(), dtype, scale, zero_point, rounding)
+    }
+
     pub fn checked_mul(
         self,
         rhs: Self,
