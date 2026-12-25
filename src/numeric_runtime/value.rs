@@ -2975,4 +2975,61 @@ mod tests {
         ));
     }
 
+    #[test]
+    fn directed_rounding_is_applied_for_every_ieee_storage_format() {
+        let formats = [
+            (NumericType::F16, super::float::FloatFormat::F16),
+            (NumericType::BF16, super::float::FloatFormat::BF16),
+            (NumericType::F32, super::float::FloatFormat::F32),
+            (NumericType::F64, super::float::FloatFormat::F64),
+        ];
+        for (ty, format) in formats {
+            let one = NumericValue::Float(BinaryFloat::from_f64(1.0, format));
+            let ten = NumericValue::Float(BinaryFloat::from_f64(10.0, format));
+            let mut down = contract(ty);
+            down.rounding = RoundingMode::TowardZero;
+            let mut up = contract(ty);
+            up.rounding = RoundingMode::TowardPositive;
+            let NumericValue::Float(down) =
+                one.binary(&ten, NumericOperator::Divide, down).unwrap()
+            else {
+                panic!("expected floating result");
+            };
+            let NumericValue::Float(up) =
+                one.binary(&ten, NumericOperator::Divide, up).unwrap()
+            else {
+                panic!("expected floating result");
+            };
+            assert!(down.to_f64() < 0.1, "{ty:?}: {down:?}");
+            assert!(up.to_f64() > 0.1, "{ty:?}: {up:?}");
+            assert!(down.to_f64() < up.to_f64(), "{ty:?}");
+        }
+    }
+
+    #[test]
+    fn unsupported_directed_rounding_is_rejected_instead_of_ignored() {
+        let base = NumericValue::Float(BinaryFloat::from_f64(
+            2.0,
+            super::float::FloatFormat::F64,
+        ));
+        let exponent = NumericValue::Float(BinaryFloat::from_f64(
+            0.5,
+            super::float::FloatFormat::F64,
+        ));
+        let mut directed = contract(NumericType::F64);
+        directed.rounding = RoundingMode::TowardPositive;
+        assert_eq!(
+            base.binary(&exponent, NumericOperator::Power, directed),
+            Err(NumericRuntimeError::UnsupportedOperation)
+        );
+
+        let complex = NumericValue::Complex128(Complex128::new(1.0, 2.0));
+        let mut complex_directed = contract(NumericType::C128);
+        complex_directed.rounding = RoundingMode::TowardNegative;
+        assert_eq!(
+            complex.binary(&complex, NumericOperator::Add, complex_directed),
+            Err(NumericRuntimeError::UnsupportedOperation)
+        );
+    }
+
 }
