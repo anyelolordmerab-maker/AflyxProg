@@ -1,7 +1,7 @@
 # Aflyx v6 — Auditoría y arquitectura de HIR, MIR y LIR
 
-**Autoridad de alcance/estado:** [ROADMAP_MASTER.md](ROADMAP_MASTER.md).  
-**Propiedad:** este diseño y las representaciones internas descritas pertenecen al proyecto Aflyx.  
+**Autoridad de alcance/estado:** [ROADMAP_MASTER.md](ROADMAP_MASTER.md).
+**Propiedad:** este diseño y las representaciones internas descritas pertenecen al proyecto Aflyx.
 **Estado:** auditoría de arquitectura; no declara completas las IR ni sus sistemas semánticos.
 
 ## 1. Dictamen ejecutivo
