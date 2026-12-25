@@ -335,8 +335,34 @@ impl NumericType {
         if self.is_float() && target.is_integer() {
             return ConversionKind::Checked;
         }
+        if self.is_integer() && matches!(target, C64 | C128) {
+            let exact_integer_bits = if target == C64 { 16 } else { 32 };
+            return if self
+                .integer_bits()
+                .is_some_and(|bits| bits <= exact_integer_bits)
+            {
+                ConversionKind::Exact
+            } else {
+                ConversionKind::PotentiallyLossy
+            };
+        }
+        if self == Rational && matches!(target, C64 | C128) {
+            return ConversionKind::Rounded;
+        }
+        if matches!(self, Decimal32 | Decimal64) && matches!(target, C64 | C128) {
+            return ConversionKind::PotentiallyLossy;
+        }
         if self.is_float() && matches!(target, C64 | C128) {
-            return if matches!((self, target), (F32, C64) | (F32, C128) | (F64, C128)) {
+            return if matches!(
+                (self, target),
+                (F16, C64)
+                    | (BF16, C64)
+                    | (F16, C128)
+                    | (BF16, C128)
+                    | (F32, C64)
+                    | (F32, C128)
+                    | (F64, C128)
+            ) {
                 ConversionKind::Exact
             } else {
                 ConversionKind::PotentiallyLossy
@@ -1137,6 +1163,38 @@ mod tests {
         assert_eq!(
             NumericType::F64.conversion_to(NumericType::C64),
             ConversionKind::PotentiallyLossy
+        );
+        assert_eq!(
+            NumericType::I16.conversion_to(NumericType::C64),
+            ConversionKind::Exact
+        );
+        assert_eq!(
+            NumericType::I32.conversion_to(NumericType::C64),
+            ConversionKind::PotentiallyLossy
+        );
+        assert_eq!(
+            NumericType::I32.conversion_to(NumericType::C128),
+            ConversionKind::Exact
+        );
+        assert_eq!(
+            NumericType::I64.conversion_to(NumericType::C128),
+            ConversionKind::PotentiallyLossy
+        );
+        assert_eq!(
+            NumericType::Rational.conversion_to(NumericType::C128),
+            ConversionKind::Rounded
+        );
+        assert_eq!(
+            NumericType::Decimal64.conversion_to(NumericType::C128),
+            ConversionKind::PotentiallyLossy
+        );
+        assert_eq!(
+            NumericType::F16.conversion_to(NumericType::C64),
+            ConversionKind::Exact
+        );
+        assert_eq!(
+            NumericType::BF16.conversion_to(NumericType::C128),
+            ConversionKind::Exact
         );
         assert_eq!(
             NumericType::F64.conversion_to(NumericType::Interval64),
