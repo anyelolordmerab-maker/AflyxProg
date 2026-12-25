@@ -1168,6 +1168,16 @@ mod tests {
     }
 
     #[test]
+    fn decimal_numeric_equality_ignores_quantum_but_preserves_display_scale() {
+        let context = DecimalContext::decimal64();
+        let short = DecimalValue::parse("1.5", context).unwrap().value;
+        let long = DecimalValue::parse("1.500000", context).unwrap().value;
+        assert_eq!(short, long);
+        assert_eq!(short.to_string(), "1.5");
+        assert_eq!(long.to_string(), "1.500000");
+    }
+
+    #[test]
     fn decimal_addition_preserves_decimal_exactness() {
         let context = DecimalContext::decimal64();
         let a = DecimalValue::parse("0.1", context).unwrap().value;
