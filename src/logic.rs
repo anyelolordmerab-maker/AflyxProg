@@ -372,9 +372,9 @@ pub fn prove_expr_condition(expression: &Expr, resolution: &Resolution) -> Optio
 #[cfg(test)]
 mod tests {
     use super::{Formula as F, SatResult, solve};
+    use crate::Span;
     use crate::parser::Expr;
     use crate::symbols::{Resolution, SymbolId};
-    use crate::Span;
 
     fn var(name: &str) -> F {
         F::variable(name)
@@ -454,7 +454,10 @@ mod tests {
         };
         let mut resolution = Resolution::default();
         resolution.references.insert(span.start, SymbolId(0));
-        assert_eq!(super::prove_expr_condition(&expression, &resolution), Some(false));
+        assert_eq!(
+            super::prove_expr_condition(&expression, &resolution),
+            Some(false)
+        );
     }
 
     #[test]
