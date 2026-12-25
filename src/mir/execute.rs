@@ -1173,14 +1173,6 @@ fn convert_numeric_with_policy(
     value.convert_to(target, rounding, overflow)
 }
 
-fn eval_unary(
-    operand: RuntimeValue,
-    operator: &str,
-    result_type: MirType,
-) -> Result<RuntimeValue, NumericRuntimeError> {
-    eval_unary_with_contract(operand, operator, result_type, None)
-}
-
 fn eval_unary_with_contract(
     operand: RuntimeValue,
     operator: &str,
