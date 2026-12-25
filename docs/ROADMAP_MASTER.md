@@ -3,10 +3,10 @@
 **Fecha de auditoría:** 2026-12-25 (revisión posterior a CI #846)
 **Rama auditada:** work/congruence-analysis
 **Último SHA con CI:** 6892557a80690f767c8b56d2db527d11a4e8edfb (CI #846 SUCCESS)
-**HEAD de código auditado en PR #11:** `6892557a80690f767c8b56d2db527d11a4e8edfb` (CI #846 SUCCESS). Los commits posteriores de esta auditoría solo modifican documentación (`[skip ci]`).
+**Último SHA con CI verde:** `d8bad26d8f9980137c8d3bb0759f874f0ba78f1f` (run #868 SUCCESS). **Candidato S1:** rama `work/s1-finalize`, descendiente de ese SHA, todavía sin CI y aún no trasladada a la rama de PR #11. **PR #11:** sigue abierta en `work/congruence-analysis`; no fusionar hasta validar el SHA candidato.
 **Blob del roadmap antes de esta actualización:** 132f505fe250311394c6cbab1f7a91380077d0c3
 **HEAD de rama antes de esta actualización documental:** 3281137979628a115e080f6b93a3b7511cb5ae3e
-**CI de evidencia más reciente:** run #846 — SUCCESS en SHA 6892557a80690f767c8b56d2db527d11a4e8edfb (https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/51817807979). Linux: fmt, Clippy estricto, 644 tests, release, CLI smoke, artefacto y diff check; Android ARM64/Bionic: cargo check cross-target. Esta evidencia no demuestra ejecución nativa Aflyx en Termux ni cierre funcional de S1. PR #11 apunta a main y sigue abierta.
+**CI de evidencia más reciente:** [run #868 — SUCCESS](https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/51826278783) en SHA `d8bad26d8f9980137c8d3bb0759f874f0ba78f1f`. Linux y Android ARM64/Bionic pasaron. Esta evidencia no cubre el candidato posterior `work/s1-finalize`, no demuestra ejecución nativa Aflyx en Termux y no cierra S1.
 **Estado global:** EN DESARROLLO. Aflyx todavía no es un lenguaje de uso general funcional de extremo a extremo.
 **Autoridad:** este documento es la única fuente de verdad para alcance, orden, criterios de cierre y estado de bloques.
 
@@ -109,7 +109,7 @@ El primer hito de ejecutables nativos puede usar Cranelift AOT; eso no se debe p
 
 ## 2. Estado real auditado por bloques
 
-Los estados siguientes describen lo que la rama y la documentación de implementación permiten afirmar. Las correcciones de compilación aplicadas durante esta actualización documental aún no están validadas por CI; por tanto no cambian ningún estado a VALIDADO.
+Los estados siguientes describen lo que el código del candidato permite afirmar. El último CI verde (#868) valida d8bad26; los cambios posteriores en work/s1-finalize siguen sin validar y no cambian ningún estado a VALIDADO.
 
 | ID | Bloque | Estado real | Resultado pendiente para cierre |
 |---|---|---|---|
@@ -120,7 +120,7 @@ Los estados siguientes describen lo que la rama y la documentación de implement
 | B04 | HIR y módulos | PARCIAL | Módulos ejecutables, imports, interfaces y resolución reproducible. |
 | B05 | MIR/SSA y verificador | EXPERIMENTAL | Validación completa, memoria/efectos/ownership y garantías estructurales. |
 | B06 | Checker matemático/contratos | EXPERIMENTAL | Aritmética sound, invariantes de bucle, contraejemplos y certificados/kernel de confianza según niveles. |
-| B07 | S1 numérica y runtime | EXPERIMENTAL / BLOQUEADO | Compilación/tests, cerrar semántica de todos los dominios anunciados, sintaxis de contratos y ejecución diferencial. |
+| B07 | S1 numérica y runtime | IMPLEMENTADO; VALIDACIÓN FINAL PENDIENTE | Catálogo, contratos, dominios numéricos, constructores fuente, matriz de operadores, runtime MIR y pruebas; falta CI verde sobre el SHA candidato exacto. |
 | B08 | Runtime general y memoria | PARCIAL | Ownership, borrowing, lifetimes, destrucción, colecciones y recursos. |
 | B09 | Backend AOT y codegen | NO IMPLEMENTADO | MIR→LIR→objeto ELF→linker→ejecutable; Cranelift temporal y backend Aflyx propio posterior. |
 | B10 | CLI/toolchain | PARCIAL | `build`, `run` nativo, `test`, `fmt`, `clean`, target/config y códigos de salida consistentes. |
@@ -732,7 +732,6 @@ Este archivo reemplaza el uso de `docs/05_ROADMAP_ACCEPTANCE.md` y `IMPLEMENTATI
 
 Toda actualización futura de estado debe editar primero este documento. Los documentos técnicos pueden ampliar el cómo; no pueden redefinir el qué, el cuándo ni el estado de cierre.
 
-
 ---
 
 ## 12. Auditoría viva — PR10, PR11 y CI #838 (25-12-2026)
@@ -826,8 +825,6 @@ S1 no está cerrada. La compilación release y el smoke CLI no demuestran la cor
 - CI verde en el SHA exacto que se pretenda cerrar.
 
 No declarar el backend AOT ni el backend nativo propio como parte de S1 si el roadmap los sitúa en B09/R2/R10. S1 debe quedar completa como subsistema numérico y semántico ejecutable por el intérprete MIR; AOT es el bloque siguiente.
-
-
 
 ---
 
@@ -1237,8 +1234,6 @@ No hay una lista de features ni un benchmark que pruebe superioridad global. Cad
 
 Aflyx y su diseño pertenecen a su autor, Anyelo Mera Borrero. No se concede autorización de reutilización, redistribución, relicenciamiento ni incorporación de partes del proyecto a terceros sin autorización escrita del propietario. Las dependencias y contribuciones externas conservan sus licencias y avisos.
 
-
-
 ---
 
 ## 21. Auditoría y prioridades actualizadas — 25-12-2026 (después de integrar PR10)
@@ -1320,7 +1315,6 @@ La dirección de Aflyx es más amplia: una representación portable propia que p
 
 B21 es el bloque de plataformas y conserva sus IDs: B21.1 Linux, B21.2 Android, B21.3 Windows, B21.4 macOS, B21.5 WASM/WASI, B21.6 iOS/plataformas adicionales y B21.7 CI matrix. Las pruebas de seguridad del traductor y loader se identifican como B24.7; no se reutiliza B21.6 para dos alcances distintos.
 
-
 ### 21.6 CI #51817176112 — primera validación sobre main
 
 - Run: https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/51817176112
@@ -1333,7 +1327,6 @@ B21 es el bloque de plataformas y conserva sus IDs: B21.1 Linux, B21.2 Android, 
 - Diff check: FAILED por whitespace al final de la línea 765 y una línea vacía adicional al final de este roadmap.
 - Corrección aplicada en commit `fbe077a97c83b54536f7f492826d116a491cf87b`: comparación racional directa mediante numerador/zero, formato del test y normalización de whitespace del roadmap.
 - Esa corrección todavía requiere CI sobre el nuevo HEAD; no se marca como VALIDADA hasta que los jobs terminen verdes.
-
 
 ---
 
@@ -1399,11 +1392,9 @@ Estado de implementación observado en la rama work/congruence-analysis:
 
 **No cerrar S1 por esta entrega.** Esta implementación todavía requiere CI verde sobre un SHA único, pruebas de ejecución fuente→MIR de overflow y redondeo, matriz tipo×operador×conversión, excepciones IEEE/unarias, regresiones #830/#838, corpus dorado, property/fuzz y diferencial independiente. La ejecución actual del intérprete no demuestra AOT ni ejecución Android nativa.
 
-
 ## Validación de integración posterior a CI #846 — 2026-12-25
 
 La implementación de política numérica descrita arriba se incorporó después del SHA `6892557a80690f767c8b56d2db527d11a4e8edfb`. Se solicita una ejecución completa del workflow `Aflyx CI` sobre el HEAD actual de PR #11 para comprobar formato, Clippy, tests, release, CLI smoke, diff y compilación cruzada Android ARM64/Bionic. Hasta obtener los resultados, esta integración permanece SIN VALIDAR y S1 ABIERTA.
-
 
 ## S1 follow-up — policy completeness (2026-12-25)
 
@@ -1444,41 +1435,33 @@ Se añadieron pruebas de lowering y ejecución para:
 
 La política ampliada todavía está pendiente de CI sobre el SHA final. Resultado type y validación de la matriz completa continúan abiertos.
 
-
 ### Regresión U8 dinámica — cobertura añadida
 
 Se añadió `source_u8_overflow_is_checked_for_dynamic_operands` en `tests/s1_numeric_e2e.rs`. Comprueba overflow checked para U8 con operandos dinámicos desde fuente Aflyx, pasando por resolución, HIR, MIR y ejecución. El resultado queda pendiente de CI; si el fallo aparece antes del runtime, se corregirá el verificador/lowering, no se relajará la prueba.
-
 
 ### S1 range-domain correction
 
 `IntegerRange` now models signed and unsigned endpoints explicitly. This preserves negative upper bounds (for example `rango=-10..-1`) and the full U128 domain without lossy casts. Added contract and runtime regressions for negative-only ranges and `u128::MAX`. Pending CI validation.
 
-
 ### S1 range endpoint validation update
 
 The runtime test constructor was migrated to typed bounds. Signed negative-only ranges and full-width U128 bounds are now covered at contract level; source lowering/runtime tests cover negative upper endpoints. Validation rerun pending.
-
 
 ### S1 precision and rounding guarantees
 
 The source numeric policy now accepts `precision=n` for Decimal32/Decimal64. The precision is carried into DecimalContext for conversions and arithmetic, and is bounded by the selected decimal format. Floating transcendental operations reject directed rounding modes that their current implementation cannot guarantee, rather than silently ignoring the contract. Source-to-MIR/runtime regression coverage is added; CI validation is pending.
 
-
 ### S1 implementation — decimal precision and deterministic arithmetic checks
 
 `DecimalContext` now carries precision independently of Decimal32/Decimal64 format defaults; the source `precision=n` policy reaches conversion and arithmetic. Tests cover Decimal32 precision 3, Decimal64's 16-digit default, invalid precision domains, and exact output. A deterministic BigInt-reference matrix now checks add/subtract/multiply over all ten fixed-width signed/unsigned integer types. U8 and U128 dynamic overflow regressions are included. Current CI #864 exposed and drove fixes for Decimal64 default precision, negative-only range operands, and test sample overflow; rerun required.
-
 
 ### S1 CI correction after #865
 
 CI #865 confirmed Clippy and Android Bionic cross-check pass. It exposed two test-fixture errors (negative-only range expected value and unsigned subtraction sample underflow), not runtime regressions; both fixtures are corrected. Decimal64 default precision is restored to 16 digits. Rerun on the new SHA is required.
 
-
 ### S1 precision/trap corrections
 
 The decimal precision parser now reads numeric tokens directly (`precision=3`); decimal precision propagates through operand conversion and arithmetic. With `trampa_fp=verdadero`, inexact decimal conversion/arithmetic traps inexact and underflow status. Added a source-level regression for Decimal32 division at precision 3 and the FP trap. CI #866 confirmed the integer property matrix and all other tests pass; it exposed the precision-token parser gap, now fixed. Final rerun pending.
-
 
 ### S1 decimal trap plumbing correction
 
