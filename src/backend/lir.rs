@@ -261,7 +261,7 @@ fn lower_operation(op: &MirOperation) -> LirOperation {
         } => LirOperation::Unary {
             operator: operator.clone(),
             operand: LirValueId(operand.0),
-            contract: contract.clone(),
+            contract: *contract,
         },
         MirOperation::Binary {
             operator,
@@ -272,7 +272,7 @@ fn lower_operation(op: &MirOperation) -> LirOperation {
             operator: operator.clone(),
             left: LirValueId(left.0),
             right: LirValueId(right.0),
-            contract: contract.clone(),
+            contract: *contract,
         },
         MirOperation::Call {
             function,
@@ -392,7 +392,7 @@ fn to_mir_operation(operation: &LirOperation) -> MirOperation {
         } => MirOperation::Unary {
             operator: operator.clone(),
             operand: crate::mir::ValueId(operand.0),
-            contract: contract.clone(),
+            contract: *contract,
         },
         LirOperation::Binary {
             operator,
@@ -403,7 +403,7 @@ fn to_mir_operation(operation: &LirOperation) -> MirOperation {
             operator: operator.clone(),
             left: crate::mir::ValueId(left.0),
             right: crate::mir::ValueId(right.0),
-            contract: contract.clone(),
+            contract: *contract,
         },
         LirOperation::Call {
             function,
