@@ -111,14 +111,10 @@ fn register_index(architecture: Architecture, register: &'static str) -> Option<
             _ => None,
         },
         Architecture::Aarch64 => {
-            if let Some(number) = register
+            register
                 .strip_prefix('x')
                 .and_then(|value| value.parse::<u8>().ok())
-            {
-                if number <= 30 { Some(number) } else { None }
-            } else {
-                None
-            }
+                .filter(|&number| number <= 30)
         }
     }
 }
@@ -154,7 +150,7 @@ fn push_u32(bytes: &mut Vec<u8>, word: u32) {
 }
 
 fn x86_rex(bytes: &mut Vec<u8>, wide: bool, reg: u8, rm: u8) {
-    let rex = 0x40 | (u8::from(wide) << 3) | (((reg >> 3) & 1) << 2) | (((rm >> 3) & 1) << 0);
+    let rex = 0x40 | (u8::from(wide) << 3) | (((reg >> 3) & 1) << 2) | ((rm >> 3) & 1);
     if rex != 0x40 {
         bytes.push(rex);
     }
@@ -205,7 +201,7 @@ fn encode_x86_instruction(
             }
             let value = match instruction.operands.first() {
                 Some(SelectedOperand::SignedImmediate(value)) => u64::try_from(*value)
-                    .or_else(|_| {
+                    .or({
                         if *value < 0 {
                             Ok(*value as u64)
                         } else {
@@ -791,10 +787,8 @@ fn encode_arm_instruction(
                     ty: instruction.ty,
                 });
             }
-            let [
-                SelectedOperand::Value(left),
-                SelectedOperand::Value(right),
-            ] = instruction.operands.as_slice()
+            let [SelectedOperand::Value(left), SelectedOperand::Value(right)] =
+                instruction.operands.as_slice()
             else {
                 return Err(EncodingError::MissingOperand {
                     function: function.into(),
@@ -1720,8 +1714,10 @@ mod tests {
         .expect("arm");
         let words: Vec<u32> = arm_bytes.functions[0]
             .bytes
-            .chunks_exact(4)
-            .map(|chunk| u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|chunk| u32::from_le_bytes(*chunk))
             .collect();
         assert!(
             words
@@ -1909,8 +1905,10 @@ mod tests {
         .expect("AArch64 branch");
         let words: Vec<u32> = arm_bytes.functions[0]
             .bytes
-            .chunks_exact(4)
-            .map(|chunk| u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|chunk| u32::from_le_bytes(*chunk))
             .collect();
         assert_eq!(words[1], 0xB5000041); // CBNZ x1, then block
         assert_eq!(words[2], 0x14000002); // B else block
@@ -2038,8 +2036,10 @@ mod tests {
         .expect("AArch64 compare");
         let words: Vec<u32> = arm_bytes.functions[0]
             .bytes
-            .chunks_exact(4)
-            .map(|chunk| u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|chunk| u32::from_le_bytes(*chunk))
             .collect();
         assert!(words.contains(&0xEB02003F));
         assert!(words.contains(&0x9A9FA7E3));
@@ -2086,8 +2086,10 @@ mod tests {
         .expect("AArch64 frame encoding");
         let words: Vec<u32> = encoded.functions[0]
             .bytes
-            .chunks_exact(4)
-            .map(|chunk| u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|chunk| u32::from_le_bytes(*chunk))
             .collect();
         assert_eq!(words[0], 0xA9BF7BFD); // save FP/LR
         assert_eq!(words[1], 0x910003FD); // establish FP
