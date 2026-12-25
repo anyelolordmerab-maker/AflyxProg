@@ -1424,12 +1424,12 @@ fn encode_instruction_with_spills(
         .get(&instruction.result)
         .is_some_and(|location| matches!(location, Location::Spill { .. }))
         || instruction.operands.iter().any(|operand| match operand {
-        SelectedOperand::Value(value) => allocation
-            .locations
-            .get(value)
-            .is_some_and(|location| matches!(location, Location::Spill { .. })),
-        _ => false,
-    });
+            SelectedOperand::Value(value) => allocation
+                .locations
+                .get(value)
+                .is_some_and(|location| matches!(location, Location::Spill { .. })),
+            _ => false,
+        });
     if !has_spilled_value {
         return match architecture {
             Architecture::X86_64 => encode_x86_instruction(function, instruction, allocation),
