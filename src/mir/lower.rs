@@ -1380,6 +1380,7 @@ mod tests {
             contract.rounding,
             crate::numeric::RoundingMode::TowardPositive
         );
+        assert_eq!(contract.result_type, crate::numeric::NumericType::F32);
         assert_eq!(contract.accumulation_type, crate::numeric::NumericType::F64);
         assert!(contract.require_finite && !contract.trap_fp_exceptions);
 

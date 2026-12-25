@@ -800,6 +800,10 @@ impl<'a> ProgramParser<'a> {
                     crate::numeric::NumericType::from_source_name(name)
                         .map(|ty| policy.accumulation_type.replace(ty).is_none())
                 }
+                ("resultado", Some(name)) | ("result_type", Some(name)) => {
+                    crate::numeric::NumericType::from_source_name(name)
+                        .map(|ty| policy.result_type.replace(ty).is_none())
+                }
                 ("rounding", Some("outward")) => Some(
                     policy
                         .rounding
