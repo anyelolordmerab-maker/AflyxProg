@@ -642,20 +642,88 @@ impl DecimalValue {
                 status: DecimalStatus::default(),
             });
         }
-        let guard = context.format.precision() + 2;
-        let scaled = &self.coefficient * BigInt::from(10_u8).pow(guard);
-        let (quotient, remainder) = scaled.div_rem(&rhs.coefficient);
-        let exponent = self
+        if self.is_zero() {
+            return Ok(DecimalResult {
+                value: Self::zero(self.negative ^ rhs.negative, context),
+                status: DecimalStatus::default(),
+            });
+        }
+
+        let exponent_delta = self
             .exponent
             .checked_sub(rhs.exponent)
-            .and_then(|v| v.checked_sub(i64::from(guard)))
             .ok_or(NumericRuntimeError::Overflow)?;
-        let mut result = Self::finish(self.negative ^ rhs.negative, quotient, exponent, context)?;
-        if !remainder.is_zero() {
-            result.status.inexact = true;
-            result.status.rounded = true;
-            context.trap(result.status)?;
+        let left_digits = self.coefficient.to_str_radix(10).len() as i64;
+        let right_digits = rhs.coefficient.to_str_radix(10).len() as i64;
+        let mut ratio_order = left_digits - right_digits;
+        if ratio_order >= 0 {
+            let scaled_rhs = &rhs.coefficient
+                * BigInt::from(10_u8).pow(ratio_order as u32);
+            if self.coefficient < scaled_rhs {
+                ratio_order -= 1;
+            }
+        } else {
+            let scaled_left = &self.coefficient
+                * BigInt::from(10_u8).pow((-ratio_order) as u32);
+            if scaled_left < rhs.coefficient {
+                ratio_order -= 1;
+            }
         }
+        let adjusted = exponent_delta
+            .checked_add(ratio_order)
+            .ok_or(NumericRuntimeError::Overflow)?;
+        let preferred_quantum = adjusted
+            .checked_sub(i64::from(context.format.precision()))
+            .and_then(|value| value.checked_add(1))
+            .ok_or(NumericRuntimeError::Overflow)?;
+        let quantum = preferred_quantum.max(context.format.min_quantum());
+        let scale = exponent_delta
+            .checked_sub(quantum)
+            .ok_or(NumericRuntimeError::Overflow)?;
+        let (numerator, denominator) = if scale >= 0 {
+            (
+                &self.coefficient * BigInt::from(10_u8).pow(
+                    u32::try_from(scale).map_err(|_| NumericRuntimeError::InvalidPrecision)?,
+                ),
+                rhs.coefficient.clone(),
+            )
+        } else {
+            (
+                self.coefficient.clone(),
+                &rhs.coefficient * BigInt::from(10_u8).pow(
+                    u32::try_from(-scale)
+                        .map_err(|_| NumericRuntimeError::InvalidPrecision)?,
+                ),
+            )
+        };
+        let (mut quotient, remainder) = numerator.div_rem(&denominator);
+        let inexact = !remainder.is_zero();
+        if should_increment(
+            &quotient,
+            &remainder,
+            &denominator,
+            self.negative ^ rhs.negative,
+            context.rounding,
+        ) {
+            quotient += 1;
+        }
+        if quotient.to_str_radix(10).len() > context.format.precision() as usize {
+            quotient /= 10_u8;
+            let quantum = quantum
+                .checked_add(1)
+                .ok_or(NumericRuntimeError::Overflow)?;
+            let mut result =
+                Self::finish(self.negative ^ rhs.negative, quotient, quantum, context)?;
+            result.status.inexact |= inexact;
+            result.status.rounded |= inexact;
+            context.trap(result.status)?;
+            return Ok(result);
+        }
+        let mut result =
+            Self::finish(self.negative ^ rhs.negative, quotient, quantum, context)?;
+        result.status.inexact |= inexact;
+        result.status.rounded |= inexact;
+        context.trap(result.status)?;
         Ok(result)
     }
 
