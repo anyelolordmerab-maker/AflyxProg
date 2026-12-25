@@ -1127,6 +1127,18 @@ mod tests {
             "    retornar Real16(1.5)\n",
             "funcion bf16() -> BFloat16:\n",
             "    retornar BFloat16(2.5)\n",
+            "funcion decimal32() -> Decimal32:\n",
+            "    retornar Decimal32(1.25)\n",
+            "funcion decimal64() -> Decimal64:\n",
+            "    retornar Decimal64(2.5)\n",
+            "funcion complejo64() -> Complejo64:\n",
+            "    retornar Complejo64(1.0, 2.0)\n",
+            "funcion intervalo32() -> Intervalo32:\n",
+            "    retornar Intervalo32(-1.0, 2.0)\n",
+            "funcion int4() -> CuantizadoInt4:\n",
+            "    retornar CuantizadoInt4(-7, 0.125, 0)\n",
+            "funcion uint8() -> CuantizadoNatural8:\n",
+            "    retornar CuantizadoNatural8(255, 0.25, 128)\n",
             "funcion cuantizado() -> CuantizadoInt8:\n",
             "    retornar CuantizadoInt8(2, 0.5, 0)\n",
             "funcion sumar_cuantizados() -> CuantizadoInt8:\n",
@@ -1137,6 +1149,12 @@ mod tests {
             "    let r = mitad()\n",
             "    let f = f16()\n",
             "    let b = bf16()\n",
+            "    let d32 = decimal32()\n",
+            "    let d64 = decimal64()\n",
+            "    let z64 = complejo64()\n",
+            "    let i32 = intervalo32()\n",
+            "    let q4 = int4()\n",
+            "    let qu8 = uint8()\n",
             "    let q = cuantizado()\n",
             "    let qs = sumar_cuantizados()\n",
         ));
@@ -1173,6 +1191,32 @@ mod tests {
         ).unwrap();
         assert!(matches!(bf16, RuntimeValue::Numeric(NumericValue::Float(value))
             if value.format() == FloatFormat::BF16 && value.to_f64() == 2.5));
+
+        let decimal32 = execute(&program, "decimal32", Vec::new(), ExecutionLimits::default()).unwrap();
+        assert!(matches!(decimal32, RuntimeValue::Numeric(NumericValue::Decimal {
+            format: DecimalFormat::Decimal32,
+            ..
+        })));
+        let decimal64 = execute(&program, "decimal64", Vec::new(), ExecutionLimits::default()).unwrap();
+        assert!(matches!(decimal64, RuntimeValue::Numeric(NumericValue::Decimal {
+            format: DecimalFormat::Decimal64,
+            ..
+        })));
+
+        let complex64 = execute(&program, "complejo64", Vec::new(), ExecutionLimits::default()).unwrap();
+        assert!(matches!(complex64, RuntimeValue::Numeric(NumericValue::Complex64(value))
+            if value.re == 1.0 && value.im == 2.0));
+
+        let interval32 = execute(&program, "intervalo32", Vec::new(), ExecutionLimits::default()).unwrap();
+        assert!(matches!(interval32, RuntimeValue::Numeric(NumericValue::Interval32(value))
+            if value.lower() <= -1.0 && value.upper() >= 2.0));
+
+        let int4 = execute(&program, "int4", Vec::new(), ExecutionLimits::default()).unwrap();
+        assert!(matches!(int4, RuntimeValue::Numeric(NumericValue::Quantized(value))
+            if value.dequantize() == -0.875));
+        let uint8 = execute(&program, "uint8", Vec::new(), ExecutionLimits::default()).unwrap();
+        assert!(matches!(uint8, RuntimeValue::Numeric(NumericValue::Quantized(value))
+            if value.dequantize() == 31.75));
 
         let quantized = execute(
             &program,
