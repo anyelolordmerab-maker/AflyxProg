@@ -716,10 +716,19 @@ impl NumericContract {
         let same_quantized = self.accumulation_type.is_quantized()
             && self.result_type.is_quantized()
             && self.accumulation_type == self.result_type;
+        let trap_overflow_supported = fixed_integer_result
+            || same_quantized
+            || self.accumulation_type.is_float()
+            || self.accumulation_type.is_complex()
+            || matches!(
+                self.accumulation_type,
+                NumericType::Decimal32 | NumericType::Decimal64
+            );
         if (self.overflow == OverflowMode::Wrapping && !fixed_integer_result)
             || (self.overflow == OverflowMode::Saturating
                 && !fixed_integer_result
                 && !same_quantized)
+            || (self.overflow == OverflowMode::Trap && !trap_overflow_supported)
         {
             return Err(ContractError::OverflowPolicyNotApplicable);
         }
