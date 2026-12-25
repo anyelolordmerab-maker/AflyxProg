@@ -682,3 +682,14 @@ Este bloque completa y conecta capacidades que ya existían parcialmente; no int
 - Factorización LU con pivoteo parcial, determinante y solución de sistemas lineales cuadrados.
 - QR por Gram–Schmidt modificado, limitado a matrices de rango completo y con tolerancia explícita.
 - No equivale todavía a una biblioteca BLAS/LAPACK: faltan Householder, SVD, Cholesky, eigenvalores, matrices dispersas y benchmarks.
+
+
+## Bloque 1.26 — Estadística y probabilidad básica
+
+**Estado: implementado; pendiente de CI.**
+
+- Acumuladores online Welford/Chan con control de muestras no finitas y overflow del contador.
+- Media, varianza poblacional y muestral, desviación estándar, mínimo y máximo.
+- Covarianza y correlación de Pearson online para pares de muestras.
+- Distribuciones Bernoulli y Normal con PMF, entropía, PDF y CDF aproximada.
+- No incluye aún PRNG, muestreo reproducible, inferencia estadística, tests de hipótesis, intervalos de confianza ni distribuciones multivariantes.

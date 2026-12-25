@@ -102,6 +102,11 @@ El backend host de Termux/Android debe seguir funcionando sin CUDA ni GPU dedica
 
 ## 6. Primitivas ya añadidas en el compilador
 
+### Estadística y probabilidad — módulo statistics
+- Estadística descriptiva online mediante Welford: media, varianza muestral/poblacional, desviación típica, mínimos y máximos.
+- Fusión de acumuladores mediante Chan y covarianza/correlación online para pares.
+- Distribuciones Bernoulli y Normal (PDF y CDF aproximada); no incluye todavía muestreo aleatorio, inferencia ni distribuciones multivariantes.
+
 ### Álgebra lineal — módulo linear_algebra
 - Matrices densas F64 con validación de dimensiones y valores finitos.
 - Suma, transposición y multiplicación matricial checked.
