@@ -212,6 +212,28 @@ pub fn dot_accumulate(
     Ok(QuantizedDotResult { accumulator, scale })
 }
 
+/// Computes a dot product and requantizes it into the requested output tensor format.
+pub fn dot_requantize(
+    left: &[Quantized],
+    right: &[Quantized],
+    output_dtype: QuantizedDType,
+    output_scale: f32,
+    output_zero_point: i16,
+    rounding: RoundingMode,
+) -> Result<QuantizationResult, NumericRuntimeError> {
+    let accumulated = dot_accumulate(left, right)?;
+    let real = accumulated
+        .scale
+        .map_or(0.0, |scale| accumulated.accumulator as f64 * scale);
+    Quantized::quantize(
+        real,
+        output_dtype,
+        output_scale,
+        output_zero_point,
+        rounding,
+    )
+}
+
 /// Compatibility helper for callers that only need the raw accumulator.
 pub fn dot_accumulate_i64(
     left: &[Quantized],
@@ -276,5 +298,15 @@ mod tests {
             dot_accumulate(&[a, inconsistent], &[b, b]),
             Err(NumericRuntimeError::InvalidQuantization)
         );
+        let output = dot_requantize(
+            &[a],
+            &[b],
+            QuantizedDType::QInt8,
+            0.01,
+            0,
+            RoundingMode::TiesToEven,
+        )
+        .unwrap();
+        assert_eq!(output.value.raw(), 12);
     }
 }
