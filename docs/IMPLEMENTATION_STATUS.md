@@ -734,3 +734,13 @@ Este bloque completa y conecta capacidades que ya existían parcialmente; no int
 - Operaciones: suma, resta, producto, división, negación, exp, ln, tanh, ReLU y potencia real para bases positivas.
 - Handles ligados al tape de origen; errores explícitos de dominio, valores no finitos y handles ajenos.
 - No es todavía reverse-mode tensorial ni entrenamiento de redes neuronales end-to-end.
+
+
+## Auditoría incremental del intérprete MIR — cambios posteriores al run #518036
+
+En la rama se añadieron correcciones de runtime que siguen pendientes de validación:
+- Producto Interval32 punto-cero × intervalo no acotado exacto, con decoración combinada y prueba de regresión; la prueba Interval64 contradictoria se normalizó para exigir el resultado exacto.
+- Preflight del crecimiento de BigInt/Rational antes de multiplicaciones, potencias y shifts izquierdos; se evita que el límite de bits se compruebe únicamente después de la asignación.
+- Nuevo error explícito NumericBitBudgetExceeded, diferenciado de errores de precisión.
+- Commits relevantes: cff1ba4, 1732c7d, daaa8ed, d7780ec, bc9bc69.
+- Estado: no compilado/no ejecutado/no validado en el HEAD actual. Las pruebas nuevas y las 11 regresiones anteriores deben pasar antes de considerar S1 estable.
