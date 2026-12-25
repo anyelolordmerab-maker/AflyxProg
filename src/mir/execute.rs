@@ -1106,6 +1106,44 @@ mod tests {
     }
 
     #[test]
+    fn unsigned_integer_source_types_lower_and_execute_at_all_widths() {
+        let program = lower_source(concat!(
+            "funcion sumar8(a: U8, b: U8) -> U8:\n",
+            "    retornar a + b\n",
+            "funcion sumar16(a: U16, b: U16) -> U16:\n",
+            "    retornar a + b\n",
+            "funcion sumar32(a: U32, b: U32) -> U32:\n",
+            "    retornar a + b\n",
+            "funcion sumar64(a: U64, b: U64) -> U64:\n",
+            "    retornar a + b\n",
+            "principal:\n",
+            "    let a = sumar8(1, 2)\n",
+            "    let b = sumar16(3, 4)\n",
+            "    let c = sumar32(5, 6)\n",
+            "    let d = sumar64(7, 8)\n",
+        ));
+        for (function, ty, value) in [
+            ("sumar8", NumericType::U8, 3_u128),
+            ("sumar16", NumericType::U16, 7_u128),
+            ("sumar32", NumericType::U32, 11_u128),
+            ("sumar64", NumericType::U64, 15_u128),
+        ] {
+            let argument = |value| {
+                RuntimeValue::Numeric(
+                    NumericValue::integer(ty, BigInt::from(value)).unwrap(),
+                )
+            };
+            let result = execute(
+                &program,
+                function,
+                vec![argument(1_u8), argument(value - 1)],
+                ExecutionLimits::default(),
+            ).unwrap();
+            assert_eq!(result, argument(value));
+        }
+    }
+
+    #[test]
     fn quantized_values_convert_with_explicit_scale_zero_point_and_saturation() {
         use crate::numeric_runtime::{
             Rational,
