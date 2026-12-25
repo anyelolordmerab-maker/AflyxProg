@@ -907,10 +907,48 @@ impl NumericValue {
         }
 
         if target.is_complex() {
+            let format = if target == NumericType::C64 {
+                super::float::FloatFormat::F32
+            } else {
+                super::float::FloatFormat::F64
+            };
+            let convert_component = |component: f64| {
+                if component == 0.0 || !component.is_finite() {
+                    Ok(BinaryFloat::from_f64(component, format).to_f64())
+                } else {
+                    let exact = rational_from_f64_exact(component)?;
+                    Ok(BinaryFloat::from_rational(&exact, format, rounding)?.to_f64())
+                }
+            };
             let (re, im) = match self {
-                Self::Complex64(value) => (f64::from(value.re), f64::from(value.im)),
-                Self::Complex128(value) => (value.re, value.im),
-                _ => (approximate()?, 0.0),
+                Self::Complex64(value) => (
+                    convert_component(f64::from(value.re))?,
+                    convert_component(f64::from(value.im))?,
+                ),
+                Self::Complex128(value) => {
+                    (convert_component(value.re)?, convert_component(value.im)?)
+                }
+                Self::Float(value) => (convert_component(value.to_f64())?, 0.0),
+                Self::Decimal { value, .. } if value.is_nan() => (f64::NAN, 0.0),
+                Self::Decimal { value, .. } if value.is_infinite() => (
+                    if value.sign_negative() {
+                        f64::NEG_INFINITY
+                    } else {
+                        f64::INFINITY
+                    },
+                    0.0,
+                ),
+                Self::Decimal { value, .. } if value.is_zero() => (
+                    if value.sign_negative() { -0.0 } else { 0.0 },
+                    0.0,
+                ),
+                _ => {
+                    let exact = self.exact_real_rational()?;
+                    (
+                        BinaryFloat::from_rational(&exact, format, rounding)?.to_f64(),
+                        0.0,
+                    )
+                }
             };
             return Ok(if target == NumericType::C64 {
                 Self::Complex64(Complex64::new(re as f32, im as f32))
