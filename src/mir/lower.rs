@@ -1399,7 +1399,7 @@ mod tests {
                 crate::mir::execute::RuntimeValue::Numeric(
                     crate::numeric_runtime::NumericValue::Float(
                         crate::numeric_runtime::float::BinaryFloat::from_f64(
-                            3.0,
+                            25.0,
                             crate::numeric_runtime::float::FloatFormat::F32,
                         ),
                     ),
@@ -1507,6 +1507,40 @@ mod tests {
                 crate::numeric_runtime::NumericValue::Integer { .. }
             )
         ));
+
+        let strict_tolerance_program = lower_source(concat!(
+            "funcion dividir_con_error_cero(x: Real32, z: Real32) -> Real32 numerico error_abs=0/1 error_rel=0/1:\n",
+            "    retornar x / z\n",
+            "principal:\n",
+            "    let dummy = 0\n",
+        ));
+        let strict_tolerance_result = crate::mir::execute::execute(
+            &strict_tolerance_program,
+            "dividir_con_error_cero",
+            vec![
+                crate::mir::execute::RuntimeValue::Numeric(
+                    crate::numeric_runtime::NumericValue::Float(
+                        crate::numeric_runtime::float::BinaryFloat::from_f64(
+                            1.0,
+                            crate::numeric_runtime::float::FloatFormat::F32,
+                        ),
+                    ),
+                ),
+                crate::mir::execute::RuntimeValue::Numeric(
+                    crate::numeric_runtime::NumericValue::Float(
+                        crate::numeric_runtime::float::BinaryFloat::from_f64(
+                            3.0,
+                            crate::numeric_runtime::float::FloatFormat::F32,
+                        ),
+                    ),
+                ),
+            ],
+            crate::mir::execute::ExecutionLimits::default(),
+        );
+        assert!(
+            strict_tolerance_result.is_err(),
+            "nonzero floating-point error must violate zero tolerance"
+        );
 
         let quantized_program = lower_source(concat!(
             "funcion sumar_cuantizado(a: CuantizadoInt8, b: CuantizadoInt8) -> CuantizadoInt8 numerico escala_salida=0.25 punto_cero=0:\n",
