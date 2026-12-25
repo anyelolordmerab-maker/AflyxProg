@@ -1424,7 +1424,7 @@ mod token_ownership_tests {
 
 #[cfg(test)]
 mod parser_recovery_tests {
-    use super::{parse_program, Item};
+    use super::{Item, parse_program};
 
     #[test]
     fn truncated_program_prefixes_never_panic() {
