@@ -283,6 +283,9 @@ fn main() {
                     if report.decimal_status != Default::default() {
                         println!("Estado decimal: {:?}", report.decimal_status);
                     }
+                    if report.float_status != Default::default() {
+                        println!("Estado IEEE-754: {:?}", report.float_status);
+                    }
                     match report.value {
                         aflyx::mir::execute::RuntimeValue::Unit => {
                             println!("Ejecución completada correctamente.");
