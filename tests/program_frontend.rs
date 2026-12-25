@@ -404,7 +404,6 @@ fn rejects_contract_clauses_after_function_body_started() {
     );
 }
 
-
 #[test]
 fn numeric_range_distinguishes_exclusive_and_inclusive_endpoints() {
     let source = concat!(
