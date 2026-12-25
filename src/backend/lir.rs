@@ -295,9 +295,9 @@ impl LirProgram {
         })
     }
 
-    /// Structural validation for this internal LIR boundary. Full dominance,
-    /// operand typing and contract typing are inherited from verified MIR
-    /// because the public lowering entry point always calls MirProgram::verify.
+    /// Fast structural-only validation. Code generation must call verify(),
+    /// which also checks SSA uses, dominance, operand types, CFG edge arguments
+    /// and contracts through the exhaustive MIR adapter above.
     pub fn validate_structure(&self) -> Result<(), Vec<LirValidationError>> {
         let mut errors = Vec::new();
         let mut names = HashSet::new();
