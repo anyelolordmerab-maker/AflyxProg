@@ -104,11 +104,22 @@ Esta extensión es vinculante para el diseño y los contratos del lenguaje. No d
 
 **S1 — Fundamentos numéricos y contratos**
 
-Avance de implementación: ADR-001 y catálogo numérico común; enteros, BigInt contextual, racionales, Decimal32/64 con sufijos d32/d64, Real32/64, complejos de dos componentes, intervalos con extremos y cuantizados con parámetros estáticos conectados a semantic/HIR/MIR. NumericContract declara rango, overflow, división, precisión, redondeo, finitud y cotas de error; requiere/garantiza admiten finito y abs para restricciones fuente. Promociones y conversiones son conservadoras; pruebas positivas, negativas, de límites y diferenciales cubren enteros, racionales e IEEE-754. S1 queda cerrada en la frontera semántica/HIR/MIR. La ejecución numérica en runtime/backend, kernels cuantizados y validación nativa Termux/Bionic son gates posteriores y no se anuncian como implementados.
-- [x] ADR de semántica para enteros, big integers, racionales, decimales, IEEE-754, complejos, intervalos y cuantizados.
-- [x] Contratos para dominio, rango, finitud, overflow, división, precisión, redondeo y error numérico.
-- [x] Conectar tipos numéricos a AST/HIR/MIR y checker; rechazar conversiones/promociones ambiguas.
-- [x] Tests diferenciales y property-based para operaciones exactas y aproximadas.
+**Estado: EN CURSO.** El catálogo compartido, los contratos tipados y el lowering numérico a HIR/MIR son solo una parte del bloque. S1 no se cierra en la frontera semántica/HIR/MIR: requiere ejecución real, conversiones aplicadas, comportamiento de error y pruebas end-to-end para cada dominio. La autoridad de aceptación es `IMPLEMENTATION_STATUS.md` y `docs/adr/ADR-001-numeric-model.md`.
+
+- [x] Definir el catálogo y la semántica normativa de enteros I/U8–128, BigInt, racionales, Decimal32/64, IEEE-754 F16/BF16/F32/F64, complejos C64/C128, intervalos y cuantizados QInt4/QInt8/QUInt8.
+- [x] Conectar tipos, literales y contratos numéricos a semantic/HIR/MIR en los casos actualmente soportados.
+- [ ] Completar representación runtime y operaciones de todos los dominios; no aceptar tipos catalogados sin operaciones ejecutables.
+- [ ] Completar conversiones reales y checked, incluidas reglas de precisión, redondeo, overflow, NaN, infinitos, subnormales y errores.
+- [ ] Integrar ejecución MIR para valores numéricos, control de flujo, llamadas y propagación determinista de errores.
+- [ ] Aplicar NumericContract en cada operación: rango, overflow, división, finitud, redondeo, precisión, tolerancias y cotas de error.
+- [ ] Conectar teorías aritméticas sound al checker; SAT/UNSAT/UNKNOWN con límites explícitos, sin optimizaciones basadas en UNKNOWN.
+- [ ] Validar intervalos con redondeo dirigido hacia fuera e inclusión garantizada; no llamar certificado al redondeo ordinario.
+- [ ] Completar cuantización con escala, zero-point, saturación, acumulación ampliada y kernels CPU de referencia.
+- [ ] Añadir pruebas unitarias, property-based, diferenciales, fuzz/adversariales, límites y fuente→AST→semantic→HIR→MIR→runtime.
+- [ ] Validar Linux x86_64 y Android ARM64/Bionic en CI sobre el SHA exacto; ejecutar además las pruebas numéricas nativas en Termux, sin proot/glibc.
+- [ ] Publicar matriz de soporte por tipo/operación/conversión y benchmarks reproducibles; medir el coste para que los tipos avanzados no carguen programas que no los usan.
+
+No se considera cerrado S1 mientras quede un tipo numérico solo nominal, una política contractual que el runtime ignore, una conversión no ejecutada, o un test de integración ausente. El cross-check Android de CI no sustituye la ejecución nativa en Termux.
 
 **S2 — Unidades y física dimensional**
 - [ ] Integrar `Quantity<T, Unit>` y dimensiones SI en tipos fuente y expresiones.
