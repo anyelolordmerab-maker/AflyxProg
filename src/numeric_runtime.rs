@@ -33,6 +33,7 @@ pub enum NumericRuntimeError {
     NonFinite,
     InvalidContract,
     ErrorBoundExceeded,
+    NumericBitBudgetExceeded,
     FloatingPointException,
 }
 
@@ -53,6 +54,7 @@ impl std::fmt::Display for NumericRuntimeError {
             Self::NonFinite => "non-finite value is not permitted",
             Self::InvalidContract => "invalid numeric contract",
             Self::ErrorBoundExceeded => "numeric error bound exceeded",
+            Self::NumericBitBudgetExceeded => "numeric bit budget exceeded",
             Self::FloatingPointException => "trapped floating-point exception",
         })
     }
