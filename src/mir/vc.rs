@@ -133,6 +133,13 @@ fn contract_expression(expression: &MirContractExpr) -> VcExpr {
     let kind = match &expression.kind {
         MirContractExprKind::Integer(value) => VcExprKind::Integer(*value),
         MirContractExprKind::Natural(value) => VcExprKind::Natural(*value),
+        MirContractExprKind::BigInteger(value) => VcExprKind::BigInteger(value.clone()),
+        MirContractExprKind::Decimal { ty, value } => VcExprKind::Decimal {
+            ty: *ty,
+            value: value.clone(),
+        },
+        MirContractExprKind::Float32(bits) => VcExprKind::Float32(*bits),
+        MirContractExprKind::Float64(bits) => VcExprKind::Float64(*bits),
         MirContractExprKind::Boolean(value) => VcExprKind::Boolean(*value),
         MirContractExprKind::Text(value) => VcExprKind::Text(value.clone()),
         MirContractExprKind::Parameter(index) => VcExprKind::Parameter(*index),

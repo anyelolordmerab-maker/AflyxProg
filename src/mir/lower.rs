@@ -29,11 +29,7 @@ fn lower_type(ty: HirType) -> Option<MirType> {
 }
 
 fn signed_minimum_literal(ty: MirType, operand: &HirExpr) -> Option<i128> {
-    let MirType::Integer {
-        bits,
-        signed: true,
-    } = ty
-    else {
+    let MirType::Integer { bits, signed: true } = ty else {
         return None;
     };
     if !matches!(bits, 8 | 16 | 32 | 64 | 128) {
@@ -84,21 +80,13 @@ fn lower_contract_expression(
                 "constructores cuantizados aún no se admiten en contratos MIR".into(),
             ));
         }
-        HirExprKind::Decimal { .. } => {
-            return Err(fail(
-                "literales decimales aún no se admiten en contratos MIR".into(),
-            ));
-        }
-        HirExprKind::BigInteger(_) => {
-            return Err(fail(
-                "literales BigInt aún no se admiten en contratos MIR".into(),
-            ));
-        }
-        HirExprKind::Float32(_) | HirExprKind::Float64(_) => {
-            return Err(fail(
-                "literales reales aún no se admiten en contratos MIR".into(),
-            ));
-        }
+        HirExprKind::Decimal { ty, value } => MirContractExprKind::Decimal {
+            ty: *ty,
+            value: value.clone(),
+        },
+        HirExprKind::BigInteger(value) => MirContractExprKind::BigInteger(value.clone()),
+        HirExprKind::Float32(bits) => MirContractExprKind::Float32(*bits),
+        HirExprKind::Float64(bits) => MirContractExprKind::Float64(*bits),
         HirExprKind::Text(value) => MirContractExprKind::Text(value.clone()),
         HirExprKind::Bool(value) => MirContractExprKind::Boolean(*value),
         HirExprKind::Local(symbol) => {
@@ -122,13 +110,6 @@ fn lower_contract_expression(
                 functions,
             )?),
         },
-        HirExprKind::Binary { operator, .. }
-            if matches!(operator.as_str(), "rational" | "complex" | "interval") =>
-        {
-            return Err(fail(
-                "constructores numéricos aún no se admiten en contratos MIR".into(),
-            ));
-        }
         HirExprKind::Binary {
             left,
             operator,

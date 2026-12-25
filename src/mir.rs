@@ -166,6 +166,13 @@ pub struct MirContractExpr {
 pub enum MirContractExprKind {
     Integer(i128),
     Natural(u128),
+    BigInteger(String),
+    Decimal {
+        ty: crate::numeric::NumericType,
+        value: String,
+    },
+    Float32(u32),
+    Float64(u64),
     Boolean(bool),
     Text(String),
     Parameter(usize),
@@ -581,6 +588,34 @@ fn verify_contract_expression(
                 );
             }
         }
+        MirContractExprKind::BigInteger(value) => {
+            if expression.ty != MirType::Numeric(crate::numeric::NumericType::BigInt)
+                || !crate::numeric::is_valid_integer_literal(value)
+            {
+                report(errors, "literal BigInt con tipo o valor inválido".into());
+            }
+        }
+        MirContractExprKind::Decimal { ty, value } => {
+            if expression.ty != MirType::Numeric(*ty)
+                || crate::numeric::parse_decimal_literal(value) != Some(*ty)
+            {
+                report(errors, "literal Decimal con tipo o valor inválido".into());
+            }
+        }
+        MirContractExprKind::Float32(bits) => {
+            if expression.ty != MirType::Numeric(crate::numeric::NumericType::F32)
+                || !f32::from_bits(*bits).is_finite()
+            {
+                report(errors, "literal Real32 no finito o con tipo inválido".into());
+            }
+        }
+        MirContractExprKind::Float64(bits) => {
+            if expression.ty != MirType::Numeric(crate::numeric::NumericType::F64)
+                || !f64::from_bits(*bits).is_finite()
+            {
+                report(errors, "literal Real64 no finito o con tipo inválido".into());
+            }
+        }
         MirContractExprKind::Boolean(_) => {
             if expression.ty != MirType::Bool {
                 report(errors, "literal Booleano con tipo MIR incompatible".into());
@@ -660,6 +695,34 @@ fn verify_contract_expression(
                         && right.ty == MirType::Bool
                         && expression.ty == MirType::Bool
                 }
+                "rational" => {
+                    left.ty.is_integer()
+                        && right.ty.is_integer()
+                        && expression.ty
+                            == MirType::Numeric(crate::numeric::NumericType::Rational)
+                }
+                "complex" => match expression.ty.numeric_type() {
+                    Some(crate::numeric::NumericType::C64) => {
+                        left.ty.numeric_type() == Some(crate::numeric::NumericType::F32)
+                            && right.ty.numeric_type() == Some(crate::numeric::NumericType::F32)
+                    }
+                    Some(crate::numeric::NumericType::C128) => {
+                        left.ty.numeric_type() == Some(crate::numeric::NumericType::F64)
+                            && right.ty.numeric_type() == Some(crate::numeric::NumericType::F64)
+                    }
+                    _ => false,
+                },
+                "interval" => match expression.ty.numeric_type() {
+                    Some(crate::numeric::NumericType::Interval32) => {
+                        left.ty.numeric_type() == Some(crate::numeric::NumericType::F32)
+                            && right.ty.numeric_type() == Some(crate::numeric::NumericType::F32)
+                    }
+                    Some(crate::numeric::NumericType::Interval64) => {
+                        left.ty.numeric_type() == Some(crate::numeric::NumericType::F64)
+                            && right.ty.numeric_type() == Some(crate::numeric::NumericType::F64)
+                    }
+                    _ => false,
+                },
                 "+" => {
                     (left.ty == MirType::Text
                         && right.ty == MirType::Text
