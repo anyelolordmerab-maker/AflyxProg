@@ -1458,3 +1458,8 @@ Se añadió `source_u8_overflow_is_checked_for_dynamic_operands` en `tests/s1_nu
 ### S1 range endpoint validation update
 
 The runtime test constructor was migrated to typed bounds. Signed negative-only ranges and full-width U128 bounds are now covered at contract level; source lowering/runtime tests cover negative upper endpoints. Validation rerun pending.
+
+
+### S1 precision and rounding guarantees
+
+The source numeric policy now accepts `precision=n` for Decimal32/Decimal64. The precision is carried into DecimalContext for conversions and arithmetic, and is bounded by the selected decimal format. Floating transcendental operations reject directed rounding modes that their current implementation cannot guarantee, rather than silently ignoring the contract. Source-to-MIR/runtime regression coverage is added; CI validation is pending.
