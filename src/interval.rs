@@ -1033,12 +1033,14 @@ fn analyze_cfg(
         let Some(mut output) = in_states[block_id].clone() else {
             continue;
         };
-        if let Some(relational_input) = relational.in_states.get(block_id).and_then(Option::as_ref)
-        {
+        let (relational_input, congruence_input) = reduced_domain_states(
+            relational.in_states.get(block_id).and_then(Option::as_ref),
+            congruence.in_states.get(block_id).and_then(Option::as_ref),
+        );
+        if let Some(relational_input) = relational_input.as_ref() {
             refine_environment_with_dbm(&mut output, relational_input);
         }
-        if let Some(congruence_input) = congruence.in_states.get(block_id).and_then(Option::as_ref)
-        {
+        if let Some(congruence_input) = congruence_input.as_ref() {
             refine_environment_with_congruence(&mut output, congruence_input);
         }
         if !environment_reachable(&output) {
@@ -1049,14 +1051,14 @@ fn analyze_cfg(
         for statement in &block.statements {
             transfer_statement(statement, resolution, ranges, &mut output);
         }
-        if let Some(relational_output) =
-            relational.out_states.get(block_id).and_then(Option::as_ref)
-        {
+        let (relational_output, congruence_output) = reduced_domain_states(
+            relational.out_states.get(block_id).and_then(Option::as_ref),
+            congruence.out_states.get(block_id).and_then(Option::as_ref),
+        );
+        if let Some(relational_output) = relational_output.as_ref() {
             refine_environment_with_dbm(&mut output, relational_output);
         }
-        if let Some(congruence_output) =
-            congruence.out_states.get(block_id).and_then(Option::as_ref)
-        {
+        if let Some(congruence_output) = congruence_output.as_ref() {
             refine_environment_with_congruence(&mut output, congruence_output);
         }
         out_states[block_id] = Some(output.clone());
@@ -1068,20 +1070,12 @@ fn analyze_cfg(
                 else_block,
             } => {
                 let interval_proven = prove_condition_with_symbols(condition, resolution, &output);
-                let relational_proven = relational
-                    .out_states
-                    .get(block_id)
-                    .and_then(Option::as_ref)
-                    .and_then(|state| {
-                        crate::relational::prove_condition(condition, resolution, state)
-                    });
-                let congruence_proven = congruence
-                    .out_states
-                    .get(block_id)
-                    .and_then(Option::as_ref)
-                    .and_then(|state| {
-                        crate::congruence::prove_condition(condition, resolution, state)
-                    });
+                let relational_proven = relational_output.as_ref().and_then(|state| {
+                    crate::relational::prove_condition(condition, resolution, state)
+                });
+                let congruence_proven = congruence_output.as_ref().and_then(|state| {
+                    crate::congruence::prove_condition(condition, resolution, state)
+                });
                 let (proven, conflict) =
                     combine_proofs(interval_proven, relational_proven, congruence_proven);
                 if proven != Some(false) {
@@ -1093,18 +1087,14 @@ fn analyze_cfg(
                             resolution,
                             &mut then_state,
                         );
-                        if let Some(relational_then) = relational
-                            .in_states
-                            .get(*then_block)
-                            .and_then(Option::as_ref)
-                        {
+                        let (relational_then, congruence_then) = reduced_domain_states(
+                            relational.in_states.get(*then_block).and_then(Option::as_ref),
+                            congruence.in_states.get(*then_block).and_then(Option::as_ref),
+                        );
+                        if let Some(relational_then) = relational_then.as_ref() {
                             refine_environment_with_dbm(&mut then_state, relational_then);
                         }
-                        if let Some(congruence_then) = congruence
-                            .in_states
-                            .get(*then_block)
-                            .and_then(Option::as_ref)
-                        {
+                        if let Some(congruence_then) = congruence_then.as_ref() {
                             refine_environment_with_congruence(&mut then_state, congruence_then);
                         }
                     }
@@ -1128,18 +1118,14 @@ fn analyze_cfg(
                             resolution,
                             &mut else_state,
                         );
-                        if let Some(relational_else) = relational
-                            .in_states
-                            .get(*else_block)
-                            .and_then(Option::as_ref)
-                        {
+                        let (relational_else, congruence_else) = reduced_domain_states(
+                            relational.in_states.get(*else_block).and_then(Option::as_ref),
+                            congruence.in_states.get(*else_block).and_then(Option::as_ref),
+                        );
+                        if let Some(relational_else) = relational_else.as_ref() {
                             refine_environment_with_dbm(&mut else_state, relational_else);
                         }
-                        if let Some(congruence_else) = congruence
-                            .in_states
-                            .get(*else_block)
-                            .and_then(Option::as_ref)
-                        {
+                        if let Some(congruence_else) = congruence_else.as_ref() {
                             refine_environment_with_congruence(&mut else_state, congruence_else);
                         }
                     }
@@ -1158,14 +1144,14 @@ fn analyze_cfg(
             terminator => {
                 for target in terminator.successors() {
                     let mut next = output.clone();
-                    if let Some(relational_target) =
-                        relational.in_states.get(target).and_then(Option::as_ref)
-                    {
+                    let (relational_target, congruence_target) = reduced_domain_states(
+                        relational.in_states.get(target).and_then(Option::as_ref),
+                        congruence.in_states.get(target).and_then(Option::as_ref),
+                    );
+                    if let Some(relational_target) = relational_target.as_ref() {
                         refine_environment_with_dbm(&mut next, relational_target);
                     }
-                    if let Some(congruence_target) =
-                        congruence.in_states.get(target).and_then(Option::as_ref)
-                    {
+                    if let Some(congruence_target) = congruence_target.as_ref() {
                         refine_environment_with_congruence(&mut next, congruence_target);
                     }
                     propagate_state(
