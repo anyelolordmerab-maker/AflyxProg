@@ -1732,11 +1732,18 @@ fn analyze_expr_expected(
                     return Type::Numeric(target);
                 }
 
-                if expected == Some(Type::Integer { bits: 128, signed: false })
+                if expected
+                    == Some(Type::Integer {
+                        bits: 128,
+                        signed: false,
+                    })
                     && let Expr::Number(value, _) = operand.as_ref()
                 {
                     if parse_u128_literal(value).is_some_and(|magnitude| magnitude == 0) {
-                        return Type::Integer { bits: 128, signed: false };
+                        return Type::Integer {
+                            bits: 128,
+                            signed: false,
+                        };
                     }
                     diagnostic(
                         diagnostics,
@@ -1753,9 +1760,13 @@ fn analyze_expr_expected(
                     }
                 }
                 if let Expr::Number(value, _) = operand.as_ref() {
-                    let required = expected
-                        .filter(|ty| ty.is_signed_integer())
-                        .unwrap_or(Type::Integer { bits: 64, signed: true });
+                    let required =
+                        expected
+                            .filter(|ty| ty.is_signed_integer())
+                            .unwrap_or(Type::Integer {
+                                bits: 64,
+                                signed: true,
+                            });
                     match parse_u128_literal(value) {
                         Some(magnitude) => {
                             let minimum = required.integer_range().map(|range| range.0);
@@ -2329,14 +2340,20 @@ fn analyze_expr_expected(
                             functions,
                             scope,
                             diagnostics,
-                            Some(Type::Integer { bits: 128, signed: true }),
+                            Some(Type::Integer {
+                                bits: 128,
+                                signed: true,
+                            }),
                         );
                         let denominator = analyze_expr_expected(
                             &arguments[1],
                             functions,
                             scope,
                             diagnostics,
-                            Some(Type::Integer { bits: 128, signed: false }),
+                            Some(Type::Integer {
+                                bits: 128,
+                                signed: false,
+                            }),
                         );
                         if !numerator.is_signed_integer()
                             || denominator
