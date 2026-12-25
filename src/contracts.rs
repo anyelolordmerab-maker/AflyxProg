@@ -330,6 +330,168 @@ fn collect_block_calls(block: &HirBlock, guarded: bool, calls: &mut Vec<CallSite
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Affine {
+    base: Option<SymbolId>,
+    offset: i128,
+}
+
+fn affine_atom(expression: &HirExpr) -> Option<Affine> {
+    match expression.kind {
+        HirExprKind::Local(symbol) => Some(Affine {
+            base: Some(symbol),
+            offset: 0,
+        }),
+        HirExprKind::Integer(_) => Some(Affine {
+            base: None,
+            offset: integer_value(expression)?,
+        }),
+        _ => None,
+    }
+}
+
+fn affine_return(expression: &HirExpr) -> Option<Affine> {
+    if let Some(atom) = affine_atom(expression) {
+        return Some(atom);
+    }
+    let HirExprKind::Binary {
+        left,
+        operator,
+        right,
+    } = &expression.kind
+    else {
+        return None;
+    };
+    let constant = integer_value(right);
+    if let Some(mut left) = affine_return(left)
+        && let Some(constant) = constant
+    {
+        left.offset = match operator.as_str() {
+            "+" => left.offset.checked_add(constant)?,
+            "-" => left.offset.checked_sub(constant)?,
+            _ => return None,
+        };
+        return Some(left);
+    }
+    if operator == "+"
+        && let Some(mut right) = affine_return(right)
+        && let Some(constant) = integer_value(left)
+    {
+        right.offset = right.offset.checked_add(constant)?;
+        return Some(right);
+    }
+    None
+}
+
+fn compare_affine(operator: &str, left: Affine, right: Affine) -> Option<bool> {
+    if left.base != right.base {
+        return None;
+    }
+    Some(match operator {
+        "==" => left.offset == right.offset,
+        "!=" => left.offset != right.offset,
+        "<" => left.offset < right.offset,
+        "<=" => left.offset <= right.offset,
+        ">" => left.offset > right.offset,
+        ">=" => left.offset >= right.offset,
+        _ => return None,
+    })
+}
+
+fn postcondition_value(expression: &HirExpr, return_value: &HirExpr) -> Option<bool> {
+    match &expression.kind {
+        HirExprKind::Bool(value) => Some(*value),
+        HirExprKind::Unary { operator, operand } if operator == "!" => {
+            postcondition_value(operand, return_value).map(|value| !value)
+        }
+        HirExprKind::Binary {
+            left,
+            operator,
+            right,
+        } if operator == "y" || operator == "&&" => {
+            match (
+                postcondition_value(left, return_value),
+                postcondition_value(right, return_value),
+            ) {
+                (Some(false), _) | (_, Some(false)) => Some(false),
+                (Some(true), Some(true)) => Some(true),
+                _ => None,
+            }
+        }
+        HirExprKind::Binary {
+            left,
+            operator,
+            right,
+        } if operator == "o" || operator == "||" => {
+            match (
+                postcondition_value(left, return_value),
+                postcondition_value(right, return_value),
+            ) {
+                (Some(true), _) | (_, Some(true)) => Some(true),
+                (Some(false), Some(false)) => Some(false),
+                _ => None,
+            }
+        }
+        HirExprKind::Binary {
+            left,
+            operator,
+            right,
+        } if matches!(
+            operator.as_str(),
+            "==" | "!=" | "<" | "<=" | ">" | ">="
+        ) => {
+            if matches!(left.kind, HirExprKind::Result)
+                && let (Some(left), Some(right)) =
+                    (affine_return(return_value), affine_atom(right))
+                && let Some(value) = compare_affine(operator, left, right)
+            {
+                return Some(value);
+            }
+            if matches!(right.kind, HirExprKind::Result)
+                && let (Some(left), Some(right)) =
+                    (affine_atom(left), affine_return(return_value))
+                && let Some(value) = compare_affine(operator, left, right)
+            {
+                return Some(value);
+            }
+            let substituted = substitute(expression, &HashMap::new(), Some(return_value));
+            boolean_value(&substituted)
+        }
+        _ => {
+            let substituted = substitute(expression, &HashMap::new(), Some(return_value));
+            boolean_value(&substituted)
+        }
+    }
+}
+
+fn classify_postcondition(
+    expression: &HirExpr,
+    return_value: &HirExpr,
+    has_preconditions: bool,
+) -> (ContractStatus, String) {
+    match postcondition_value(expression, return_value) {
+        Some(true) => (
+            ContractStatus::Proven,
+            "La postcondición se demuestra por sustitución, identidad o relación afín segura del retorno."
+                .into(),
+        ),
+        Some(false) if has_preconditions => (
+            ContractStatus::Unknown,
+            "La postcondición parece falsa, pero no se ha demostrado que las precondiciones sean satisfacibles."
+                .into(),
+        ),
+        Some(false) => (
+            ContractStatus::Refuted,
+            "La postcondición se reduce a falso para el cuerpo de retorno directo.".into(),
+        ),
+        None => (
+            ContractStatus::Unknown,
+            "La cláusula requiere razonamiento simbólico o análisis de rutas aún no implementado."
+                .into(),
+        ),
+    }
+}
+
 fn classify(expression: &HirExpr, preconditions: bool) -> (ContractStatus, String) {
     match boolean_value(expression) {
         Some(true) => (
@@ -434,17 +596,11 @@ pub fn verify_contracts(program: &HirProgram) -> ContractReport {
                     "El HIR contiene invariantes inválidos.".into(),
                 )
             } else if let Some(return_value) = single_return(function) {
-                let substituted = substitute(postcondition, &HashMap::new(), Some(return_value));
-                let (status, explanation) = classify(&substituted, false);
-                if status == ContractStatus::Refuted && !function.preconditions.is_empty() {
-                    (
-                        ContractStatus::Unknown,
-                        "La postcondición parece falsa, pero no se ha demostrado que las precondiciones sean satisfacibles."
-                            .into(),
-                    )
-                } else {
-                    (status, explanation)
-                }
+                classify_postcondition(
+                    postcondition,
+                    return_value,
+                    !function.preconditions.is_empty(),
+                )
             } else {
                 (
                     ContractStatus::Unknown,
