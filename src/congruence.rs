@@ -218,136 +218,6 @@ fn gcd(mut left: i128, mut right: i128) -> i128 {
     left
 }
 
-#[cfg(test)]
-mod tests {
-    use super::Congruence;
-
-    fn assert_binary_sound(
-        left: Congruence,
-        right: Congruence,
-        abstract_result: Congruence,
-        operation: fn(i128, i128) -> i128,
-    ) {
-        for a in -32..=32 {
-            if !left.contains(a) {
-                continue;
-            }
-            for b in -32..=32 {
-                if right.contains(b) {
-                    assert!(
-                        abstract_result.contains(operation(a, b)),
-                        "{left:?} op {right:?} excluded {a} op {b}"
-                    );
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn normalizes_negative_residues() {
-        let value = Congruence::new(-1, 4);
-        assert_eq!(value.residue(), 3);
-        assert_eq!(value.modulus(), 4);
-        assert!(value.contains(-5));
-        assert!(value.contains(7));
-        assert!(!value.contains(8));
-    }
-
-    #[test]
-    fn constants_and_top_have_distinct_meanings() {
-        assert!(Congruence::constant(7).contains(7));
-        assert!(!Congruence::constant(7).contains(8));
-        assert!(Congruence::top().contains(i128::MIN));
-        assert!(Congruence::top().contains(i128::MAX));
-    }
-
-    #[test]
-    fn join_contains_both_sampled_sets() {
-        let pairs = [
-            (Congruence::constant(2), Congruence::constant(8)),
-            (Congruence::new(1, 4), Congruence::new(3, 6)),
-            (Congruence::new(2, 8), Congruence::new(6, 8)),
-            (Congruence::top(), Congruence::constant(9)),
-        ];
-        for (left, right) in pairs {
-            let joined = left.join(right);
-            for value in -64..=64 {
-                if left.contains(value) || right.contains(value) {
-                    assert!(joined.contains(value));
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn addition_is_sound_for_finite_samples() {
-        let left = Congruence::new(1, 4);
-        let right = Congruence::new(2, 6);
-        assert_binary_sound(left, right, left.add(right), i128::wrapping_add);
-    }
-
-    #[test]
-    fn subtraction_is_sound_for_finite_samples() {
-        let left = Congruence::new(1, 4);
-        let right = Congruence::new(2, 6);
-        assert_binary_sound(left, right, left.sub(right), i128::wrapping_sub);
-    }
-
-    #[test]
-    fn multiplication_is_sound_for_finite_samples() {
-        let pairs = [
-            (Congruence::new(1, 4), Congruence::new(2, 6)),
-            (Congruence::constant(-3), Congruence::new(1, 5)),
-            (Congruence::constant(0), Congruence::top()),
-            (Congruence::constant(7), Congruence::constant(-9)),
-        ];
-        for (left, right) in pairs {
-            assert_binary_sound(left, right, left.mul(right), i128::wrapping_mul);
-        }
-    }
-
-    #[test]
-    fn meet_solves_compatible_and_incompatible_congruences() {
-        let left = Congruence::new(1, 4);
-        let right = Congruence::new(3, 6);
-        assert_eq!(left.meet(right), Some(Congruence::new(9, 12)));
-        assert_eq!(Congruence::new(0, 2).meet(Congruence::new(1, 2)), None);
-    }
-
-    #[test]
-    fn congruence_proves_divisibility() {
-        assert_eq!(Congruence::new(4, 6).is_multiple_of(2), Some(true));
-        assert_eq!(Congruence::new(3, 6).is_multiple_of(2), Some(false));
-        assert_eq!(Congruence::new(1, 3).is_multiple_of(2), None);
-    }
-
-    #[test]
-    fn arithmetic_overflow_widens_to_top() {
-        assert!(
-            Congruence::constant(i128::MAX)
-                .add(Congruence::constant(1))
-                .is_top()
-        );
-        assert!(
-            Congruence::constant(i128::MIN)
-                .sub(Congruence::constant(1))
-                .is_top()
-        );
-        assert!(
-            Congruence::constant(i128::MAX)
-                .mul(Congruence::constant(2))
-                .is_top()
-        );
-    }
-
-    #[test]
-    fn multiplying_by_zero_proves_exact_zero() {
-        assert_eq!(
-            Congruence::constant(0).mul(Congruence::top()),
-            Congruence::constant(0)
-        );
-    }
-}
 
 pub type CongruenceEnvironment = HashMap<SymbolId, Congruence>;
 
@@ -818,10 +688,10 @@ fn analyze_cfg(
                 then_block,
                 else_block,
             } => {
-                let proven = prove_condition(&condition, resolution, &output);
+                let proven = prove_condition(condition, resolution, &output);
                 if proven != Some(false) {
                     let mut then_state = output.clone();
-                    if assume_condition(&condition, true, resolution, &mut then_state) {
+                    if assume_condition(condition, true, resolution, &mut then_state) {
                         propagate_state(
                             block_id,
                             *then_block,
@@ -835,7 +705,7 @@ fn analyze_cfg(
                 }
                 if proven != Some(true) {
                     let mut else_state = output.clone();
-                    if assume_condition(&condition, false, resolution, &mut else_state) {
+                    if assume_condition(condition, false, resolution, &mut else_state) {
                         propagate_state(
                             block_id,
                             *else_block,
@@ -889,4 +759,135 @@ pub fn analyze_program(
             analyze_cfg(&cfg, resolution, initial)
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Congruence;
+
+    fn assert_binary_sound(
+        left: Congruence,
+        right: Congruence,
+        abstract_result: Congruence,
+        operation: fn(i128, i128) -> i128,
+    ) {
+        for a in -32..=32 {
+            if !left.contains(a) {
+                continue;
+            }
+            for b in -32..=32 {
+                if right.contains(b) {
+                    assert!(
+                        abstract_result.contains(operation(a, b)),
+                        "{left:?} op {right:?} excluded {a} op {b}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn normalizes_negative_residues() {
+        let value = Congruence::new(-1, 4);
+        assert_eq!(value.residue(), 3);
+        assert_eq!(value.modulus(), 4);
+        assert!(value.contains(-5));
+        assert!(value.contains(7));
+        assert!(!value.contains(8));
+    }
+
+    #[test]
+    fn constants_and_top_have_distinct_meanings() {
+        assert!(Congruence::constant(7).contains(7));
+        assert!(!Congruence::constant(7).contains(8));
+        assert!(Congruence::top().contains(i128::MIN));
+        assert!(Congruence::top().contains(i128::MAX));
+    }
+
+    #[test]
+    fn join_contains_both_sampled_sets() {
+        let pairs = [
+            (Congruence::constant(2), Congruence::constant(8)),
+            (Congruence::new(1, 4), Congruence::new(3, 6)),
+            (Congruence::new(2, 8), Congruence::new(6, 8)),
+            (Congruence::top(), Congruence::constant(9)),
+        ];
+        for (left, right) in pairs {
+            let joined = left.join(right);
+            for value in -64..=64 {
+                if left.contains(value) || right.contains(value) {
+                    assert!(joined.contains(value));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn addition_is_sound_for_finite_samples() {
+        let left = Congruence::new(1, 4);
+        let right = Congruence::new(2, 6);
+        assert_binary_sound(left, right, left.add(right), i128::wrapping_add);
+    }
+
+    #[test]
+    fn subtraction_is_sound_for_finite_samples() {
+        let left = Congruence::new(1, 4);
+        let right = Congruence::new(2, 6);
+        assert_binary_sound(left, right, left.sub(right), i128::wrapping_sub);
+    }
+
+    #[test]
+    fn multiplication_is_sound_for_finite_samples() {
+        let pairs = [
+            (Congruence::new(1, 4), Congruence::new(2, 6)),
+            (Congruence::constant(-3), Congruence::new(1, 5)),
+            (Congruence::constant(0), Congruence::top()),
+            (Congruence::constant(7), Congruence::constant(-9)),
+        ];
+        for (left, right) in pairs {
+            assert_binary_sound(left, right, left.mul(right), i128::wrapping_mul);
+        }
+    }
+
+    #[test]
+    fn meet_solves_compatible_and_incompatible_congruences() {
+        let left = Congruence::new(1, 4);
+        let right = Congruence::new(3, 6);
+        assert_eq!(left.meet(right), Some(Congruence::new(9, 12)));
+        assert_eq!(Congruence::new(0, 2).meet(Congruence::new(1, 2)), None);
+    }
+
+    #[test]
+    fn congruence_proves_divisibility() {
+        assert_eq!(Congruence::new(4, 6).is_multiple_of(2), Some(true));
+        assert_eq!(Congruence::new(3, 6).is_multiple_of(2), Some(false));
+        assert_eq!(Congruence::new(1, 3).is_multiple_of(2), None);
+    }
+
+    #[test]
+    fn arithmetic_overflow_widens_to_top() {
+        assert!(
+            Congruence::constant(i128::MAX)
+                .add(Congruence::constant(1))
+                .is_top()
+        );
+        assert!(
+            Congruence::constant(i128::MIN)
+                .sub(Congruence::constant(1))
+                .is_top()
+        );
+        assert!(
+            Congruence::constant(i128::MAX)
+                .mul(Congruence::constant(2))
+                .is_top()
+        );
+    }
+
+    #[test]
+    fn multiplying_by_zero_proves_exact_zero() {
+        assert_eq!(
+            Congruence::constant(0).mul(Congruence::top()),
+            Congruence::constant(0)
+        );
+    }
 }
