@@ -3353,4 +3353,33 @@ mod tests {
         assert_eq!(ties_away.to_f64(), 1.0 + 2.0_f64.powi(-23));
     }
 
+    #[test]
+    fn quantize_to_uses_exact_rational_input_and_returns_saturation() {
+        let half = Rational::new(5, 2).unwrap();
+        let tiny = Rational::new(1, BigInt::from(10_u8).pow(30)).unwrap();
+        let above_half = NumericValue::Rational(half.checked_add(&tiny));
+        let quantized = above_half
+            .quantize_to(
+                NumericType::QInt8,
+                1.0,
+                0,
+                RoundingMode::TiesToEven,
+            )
+            .unwrap();
+        assert_eq!(quantized.value.raw(), 3);
+        assert!(!quantized.saturated);
+
+        let large = NumericValue::BigInt(BigInteger::parse("1000", 10).unwrap());
+        let saturated = large
+            .quantize_to(
+                NumericType::QInt8,
+                1.0,
+                0,
+                RoundingMode::TiesToEven,
+            )
+            .unwrap();
+        assert_eq!(saturated.value.raw(), 127);
+        assert!(saturated.saturated);
+    }
+
 }
