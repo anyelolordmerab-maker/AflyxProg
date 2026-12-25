@@ -149,10 +149,16 @@ impl NumericValue {
             }
             status.invalid =
                 numeric_is_nan(&result) && !numeric_is_nan(self) && !numeric_is_nan(rhs);
-            status.division_by_zero = operator == NumericOperator::Divide
-                && numeric_is_zero(rhs)
+            status.division_by_zero = (matches!(
+                operator,
+                NumericOperator::Divide | NumericOperator::FloorDivide
+            ) && numeric_is_zero(rhs)
                 && !numeric_is_zero(self)
-                && self.is_finite();
+                && self.is_finite())
+                || (operator == NumericOperator::Power
+                    && numeric_is_zero(self)
+                    && numeric_is_negative(rhs)
+                    && self.is_finite());
             status.overflow = numeric_has_infinity(&result)
                 && self.is_finite()
                 && rhs.is_finite()
@@ -1368,6 +1374,21 @@ fn numeric_is_nan(value: &NumericValue) -> bool {
         NumericValue::Complex64(value) => value.re.is_nan() || value.im.is_nan(),
         NumericValue::Complex128(value) => value.re.is_nan() || value.im.is_nan(),
         _ => false,
+    }
+}
+
+fn numeric_is_negative(value: &NumericValue) -> bool {
+    match value {
+        NumericValue::Integer { value, .. } => value.is_negative(),
+        NumericValue::BigInt(value) => value.signum() < 0,
+        NumericValue::Rational(value) => value.numerator().is_negative(),
+        NumericValue::Decimal { value, .. } => {
+            value.sign_negative() && !value.is_zero()
+        }
+        NumericValue::Float(value) => value.to_f64() < 0.0,
+        NumericValue::Quantized(value) => value.dequantize() < 0.0,
+        NumericValue::Complex64(_) | NumericValue::Complex128(_)
+        | NumericValue::Interval32(_) | NumericValue::Interval64(_) => false,
     }
 }
 
