@@ -629,29 +629,36 @@ impl<'a> Interpreter<'a> {
 
         let left_bits = left.estimated_bits().max(1);
         let right_bits = right.estimated_bits().max(1);
-        let bound = match operator {
-            "+" | "-" if left_type == NumericType::BigInt => {
-                left_bits.max(right_bits).saturating_add(1)
+        let bound = if left_type == NumericType::BigInt {
+            match operator {
+                "+" | "-" => left_bits.max(right_bits).saturating_add(1),
+                "*" => left_bits.saturating_add(right_bits),
+                "<<" => {
+                    let shift = numeric_i64(&RuntimeValue::Numeric(right.clone()))
+                        .filter(|value| *value >= 0)
+                        .ok_or(NumericRuntimeError::InvalidPrecision)? as u64;
+                    left_bits.saturating_add(shift)
+                }
+                "**" => {
+                    let exponent = numeric_i64(&RuntimeValue::Numeric(right.clone()))
+                        .ok_or(NumericRuntimeError::InvalidPrecision)?;
+                    left_bits.saturating_mul(exponent.unsigned_abs().max(1))
+                }
+                _ => left_bits,
             }
-            "*" if left_type == NumericType::BigInt => {
-                left_bits.saturating_add(right_bits)
+        } else {
+            match operator {
+                "+" | "-" | "*" | "/" => left_bits
+                    .saturating_add(right_bits)
+                    .saturating_mul(2)
+                    .saturating_add(2),
+                "**" => {
+                    let exponent = numeric_i64(&RuntimeValue::Numeric(right.clone()))
+                        .ok_or(NumericRuntimeError::InvalidPrecision)?;
+                    left_bits.saturating_mul(exponent.unsigned_abs().max(1))
+                }
+                _ => left_bits.saturating_add(right_bits),
             }
-            "<<" if left_type == NumericType::BigInt => {
-                let shift = numeric_i64(&RuntimeValue::Numeric(right.clone()))
-                    .filter(|value| *value >= 0)
-                    .ok_or(NumericRuntimeError::InvalidPrecision)? as u64;
-                left_bits.saturating_add(shift)
-            }
-            "**" => {
-                let exponent = numeric_i64(&RuntimeValue::Numeric(right.clone()))
-                    .ok_or(NumericRuntimeError::InvalidPrecision)?;
-                left_bits.saturating_mul(exponent.unsigned_abs().max(1))
-            }
-            "+" | "-" | "*" | "/" | "//" | "%" => left_bits
-                .saturating_add(right_bits)
-                .saturating_mul(2)
-                .saturating_add(2),
-            _ => left_bits.saturating_add(right_bits).saturating_add(1),
         };
         if bound > self.limits.max_numeric_bits {
             return Err(NumericRuntimeError::InvalidPrecision);
@@ -2396,6 +2403,25 @@ mod tests {
             },
         );
         assert!(result.unwrap_err().message.contains("bit budget"));
+    }
+
+    #[test]
+    fn rejects_bigint_shift_before_allocating_past_the_numeric_budget() {
+        let program = numeric_binary_program(NumericType::BigInt, "<<");
+        let value = |text: &str| {
+            RuntimeValue::Numeric(NumericValue::BigInt(BigInteger::parse(text, 10).unwrap()))
+        };
+        let result = execute(
+            &program,
+            "operar",
+            vec![value("1"), value("1000000")],
+            ExecutionLimits {
+                max_steps: 100,
+                max_call_depth: 8,
+                max_numeric_bits: 64,
+            },
+        );
+        assert!(result.unwrap_err().message.contains("precision"));
     }
 
     #[test]
