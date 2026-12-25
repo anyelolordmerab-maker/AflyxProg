@@ -2118,6 +2118,61 @@ mod tests {
     }
 
     #[test]
+    fn fixed_integer_arithmetic_matches_bigint_reference_for_small_domains() {
+        let types = [
+            NumericType::I8,
+            NumericType::I16,
+            NumericType::I32,
+            NumericType::I64,
+            NumericType::I128,
+            NumericType::U8,
+            NumericType::U16,
+            NumericType::U32,
+            NumericType::U64,
+            NumericType::U128,
+        ];
+        for ty in types {
+            let samples: Vec<i128> = if ty.is_signed_integer() {
+                (-16..=16).collect()
+            } else {
+                (0..=32).collect()
+            };
+            for left in &samples {
+                for right in &samples {
+                    let left_value =
+                        NumericValue::integer(ty, BigInt::from(*left)).unwrap();
+                    let right_value =
+                        NumericValue::integer(ty, BigInt::from(*right)).unwrap();
+                    let expected = [
+                        (NumericOperator::Add, BigInt::from(*left) + BigInt::from(*right)),
+                        (
+                            NumericOperator::Subtract,
+                            BigInt::from(*left) - BigInt::from(*right),
+                        ),
+                        (
+                            NumericOperator::Multiply,
+                            BigInt::from(*left) * BigInt::from(*right),
+                        ),
+                    ];
+                    for (operator, expected) in expected {
+                        let (actual, status) = left_value
+                            .binary_with_status(&right_value, operator, contract(ty))
+                            .unwrap_or_else(|error| {
+                                panic!("{ty:?}: {left} {operator:?} {right}: {error:?}")
+                            });
+                        assert_eq!(
+                            actual,
+                            NumericValue::integer(ty, expected).unwrap(),
+                            "{ty:?}: {left} {operator:?} {right}"
+                        );
+                        assert!(!status.overflow, "{ty:?}: {left} {operator:?} {right}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn integer_range_contract_is_enforced_for_runtime_operands() {
         let mut bounded = contract(NumericType::I8);
         bounded.integer_range = Some(crate::numeric::IntegerRange::signed(0, 10));
