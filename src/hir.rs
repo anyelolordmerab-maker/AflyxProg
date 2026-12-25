@@ -516,6 +516,12 @@ impl HirProgram {
                 continue;
             };
             let mut calls = Vec::new();
+            for condition in &function.preconditions {
+                collect_hir_expr_calls(condition, &mut calls);
+            }
+            for condition in &function.postconditions {
+                collect_hir_expr_calls(condition, &mut calls);
+            }
             collect_hir_block_calls(&function.body, &mut calls);
             for (callee_id, call_span) in calls {
                 let Some((callee_capabilities, callee_failures)) =
@@ -825,6 +831,7 @@ fn collect_hir_expr_calls(expression: &HirExpr, calls: &mut Vec<(SymbolId, Span)
         | HirExprKind::Text(_)
         | HirExprKind::Bool(_)
         | HirExprKind::Local(_)
+        | HirExprKind::Result
         | HirExprKind::Error => {}
     }
 }
@@ -1010,7 +1017,9 @@ fn check_result_usage_block(
             HirStatement::Let { value, .. } | HirStatement::Assign { value, .. } => {
                 check_result_usage_expr(value, expected_result, false, errors);
             }
-            HirStatement::Return { value: Some(value), .. } => {
+            HirStatement::Return {
+                value: Some(value), ..
+            } => {
                 check_result_usage_expr(value, expected_result, false, errors);
             }
             HirStatement::If {
