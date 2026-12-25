@@ -65,7 +65,7 @@ Se corrigió también un hueco de seguridad de recursos que las pruebas posterio
 
 ## Auditoría S1 — ampliación runtime posterior al último run
 
-Código auditado hasta el SHA 04ca6e8ae995d2cfb12fe56047258c402ba4748f; no existe CI para este SHA. No existe un run de CI para este SHA; todos los commits incrementales usan [skip ci] para reservar una única validación final.
+Código auditado hasta el SHA e19490aa1521ca006596ea892d22e37b685bba2d; no existe CI para este SHA. No existe un run de CI para este SHA; todos los commits incrementales usan [skip ci] para reservar una única validación final.
 
 Cambios de implementación y pruebas añadidos desde la última auditoría:
 - Matriz de coherencia clasificador↔runtime para conversiones entre los 25 dominios numéricos; corrección de conversiones explícitas de enteros, racionales y decimales a complejos.
@@ -115,5 +115,5 @@ Límites que impiden cerrar S1: no existe aún sintaxis fuente para seleccionar 
 
 - `NumericType::supports_binary_operator` define qué operadores admite cada dominio; semantic, lowering HIR y verificadores HIR/MIR usan la misma matriz.
 - `%`, `//` y `**` ya no se restringen artificialmente a enteros: se admiten en float, Decimal y Rational según runtime; `**` también en Complex e Interval. Bitwise/shifts siguen limitados a enteros. Cuantizados admiten +, -, *, /, no potencia ni remainder.
-- Se añadieron pruebas semánticas para operadores float y rechazo de operadores no soportados, más ejecución fuente→HIR→MIR de `%`, `//` y `**` en Real64.
+- Se añadieron pruebas semánticas para operadores float y rechazo de operadores no soportados, más ejecución fuente→HIR→MIR de `%`, `//` y `**` en Real64, Rational y Decimal64.
 - Estado: integrado en los cuatro niveles, pero sin build/CI del SHA 04ca6e8.
