@@ -125,8 +125,6 @@ impl DecimalContext {
                 NumericRuntimeError::DivisionByZero
             } else if status.overflow {
                 NumericRuntimeError::Overflow
-            } else if status.inexact || status.underflow {
-                NumericRuntimeError::InvalidDecimal
             } else {
                 NumericRuntimeError::InvalidDecimal
             });
@@ -448,7 +446,7 @@ impl DecimalValue {
         }
     }
 
-    pub fn add(
+    pub fn checked_add(
         &self,
         rhs: &Self,
         context: DecimalContext,
@@ -503,7 +501,7 @@ impl DecimalValue {
         Self::finish(negative, sum.abs(), exponent, context)
     }
 
-    pub fn sub(
+    pub fn checked_sub(
         &self,
         rhs: &Self,
         context: DecimalContext,
@@ -513,7 +511,7 @@ impl DecimalValue {
         self.add(&negated, context)
     }
 
-    pub fn mul(
+    pub fn checked_mul(
         &self,
         rhs: &Self,
         context: DecimalContext,
@@ -554,7 +552,7 @@ impl DecimalValue {
         Self::finish(self.negative ^ rhs.negative, coefficient, exponent, context)
     }
 
-    pub fn div(
+    pub fn checked_div(
         &self,
         rhs: &Self,
         context: DecimalContext,
