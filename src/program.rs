@@ -200,7 +200,6 @@ fn apply_layout(source: &str, tokens: Vec<Token>) -> (Vec<Token>, Vec<Diagnostic
                     });
                 }
             }
-
         }
 
         output.push(token);
@@ -1371,7 +1370,10 @@ mod layout_tests {
 
         // Recovery keeps the top-level declaration parseable.
         assert!(!matches!(
-            tokens.iter().find(|token| !matches!(token.kind, TokenKind::Newline)).map(|token| &token.kind),
+            tokens
+                .iter()
+                .find(|token| !matches!(token.kind, TokenKind::Newline))
+                .map(|token| &token.kind),
             Some(TokenKind::Indent)
         ));
         assert!(tokens.iter().any(
