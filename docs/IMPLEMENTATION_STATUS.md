@@ -136,10 +136,9 @@ Límites: la HIR todavía conserva expresiones estructuradas; no es MIR, no intr
 - **MIR/SSA:** implementadas en `src/mir.rs` y `src/mir/lower.rs`. `aflyx check` baja HIR validada a MIR tipada y ejecuta el verificador antes de aceptar el programa. Incluye CFG explícito, parámetros de bloque SSA, merges de ramas y backedges de bucles. No es backend ejecutable ni prueba de corrección del compilador.
 - **DBM:** dominio relacional y análisis sobre CFG; integra refinamientos con intervalos para diferencias `x - y <= c`. Conservador ante overflow y widening.
 - **SAT:** solver proposicional Tseitin/DPLL integrado como fallback conservador para condiciones booleanas puras. `UNKNOWN` no prueba una propiedad.
-- **Congruencias:** dominio abstracto de residuos/divisibilidad y análisis por CFG en `src/congruence.rs`; no está aún integrado como producto reducido con DBM e intervalos ni es una pasada de contratos.
-- **Validación del snapshot:** el commit `e64fcc3f7055c963c0ef6e46230ce3a4d80e8f13` corrige el único diff de rustfmt observado en el run previo. Su CI está en curso; los runs #425/#406 validan commits anteriores, no este HEAD.
-
-Estos subsistemas no equivalen a SMT, VCs completas, contratos `requiere`/`garantiza`, certificados ni kernel de confianza.
+- **Congruencias:** dominio abstracto de residuos/divisibilidad y análisis por CFG. Sus estados y pruebas de condiciones participan ahora en el análisis combinado de factibilidad de ramas con intervalos y DBM; las constantes demostradas también refinan intervalos.
+- **Límite:** no existe todavía un producto reducido completo y simétrico de intervalos+DBM+congruencias. No hay SMT aritmético, contratos demostrados, VCs completas, certificados ni kernel de confianza.
+- **Validación:** el run #51699568287 pasó Linux y Android ARM64/Bionic sobre `9478b2ad...`, antes de la integración de congruencias. La integración y su regresión están en `14a369efbd23f5d2768dcb8e84fd27fb587049ae`; CI de ese SHA pendiente. Los runs anteriores no validan este cambio.
 
 ## Safety and guarantees
 
@@ -495,3 +494,16 @@ Este bloque completa y conecta capacidades que ya existían parcialmente; no int
 **Validación #425:** 86 pruebas unitarias, suites de integración, rustfmt, Clippy estricto, build release, smoke CLI, artefacto Linux, diff whitespace y Android ARM64/Bionic cross-check correctos.
 
 **Límites:** la reducción actual fluye principalmente de DBM hacia intervalos; no es todavía un producto reducido simétrico con congruencias. Las autoasignaciones como `x = x + c` olvidan las relaciones de `x` en lugar de transformar su fila/columna. Las disequaciones no convexas y expresiones fuera de la forma de diferencias quedan sin refinar. No hay todavía octágonos, poliedros, SMT ni certificados.
+
+## Bloque 1.14 — Congruencias conectadas al análisis combinado del CFG
+
+**Implementado en código; CI del SHA actual pendiente.**
+
+- El análisis de congruencias por CFG se ejecuta junto con DBM e intervalos.
+- En cada bifurcación, el checker combina pruebas de los tres dominios. Una rama se poda solo cuando una prueba conservadora la demuestra imposible y no existe una prueba contradictoria.
+- Si los dominios discrepan, se conserva el estado desconocido y no se poda ninguna rama.
+- Los estados de congruencia también refinan intervalos cuando representan constantes exactas.
+- Se añade una regresión de paridad con un bucle que incrementa de dos en dos: la rama impar queda inalcanzable según el análisis combinado.
+
+**Límite:** no es todavía un producto reducido completo, ni octágonos/poliedros/SMT, ni contratos/VCs. La integración usa únicamente hechos demostrables por cada dominio.
+

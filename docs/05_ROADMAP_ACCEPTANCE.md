@@ -69,11 +69,12 @@ Un run anterior nunca valida un commit posterior.
 
 | Gate | Estado de implementación | Límite explícito |
 |---|---|---|
-| Lexer/parser/AST/spans | Comentarios, validación de módulo, recuperación, corpus adversarial determinista (512 casos) y límites de profundidad de expresión/bloque | No equivale a gramática completa de v6 ni a normalización Unicode NFC |
-| Símbolos y semántica | Resolución léxica, tipos enteros/unidad/texto, concatenación de texto, inferencia de retorno por punto fijo y flujo constante acotado | Sin decimales hasta ADR, genéricos, tipos algebraicos ni contratos |
-| CFG/dataflow | CFG verificado, SymbolId, inicialización definida sensible a alcance, liveness, reaching definitions y aristas factibles por intervalos | Análisis conservador; no prueba formal ni ownership |
-| Intervalos | Punto fijo por CFG, refinamiento de ramas, widening y diagnóstico de divisiones/módulos por cero | Dominio no relacional; no sustituye MIR/VC |
-| HIR | Lowering tipado y verificador de tipos, retornos, identidad, ámbito, módulos, control de bucles y propagación de efectos, nombres únicos por ámbito y mutabilidad de parámetros | No es MIR/SSA ni código ejecutable |
-| CLI/CI | check integra las pasadas; CLI sin ramas inalcanzables, diagnósticos deduplicados y CI con 294 tests, Clippy estricto, release y Android cross-check | Android cross-check no demuestra ejecución nativa Termux |
+| Frontend | Lexer/parser con spans, recuperación, límites de profundidad y corpus adversarial | Gramática v6 aún parcial; Unicode NFC pendiente |
+| Semántica y símbolos | SymbolId, scopes, enteros/unidad/texto, inferencia de retorno, efectos y errores | Sin genéricos, structs/enums/traits completos, contratos ni decimales |
+| CFG/dataflow | CFG, dominadores, liveness, reaching definitions, inicialización definida y aristas factibles | No equivale a ownership ni prueba formal |
+| HIR | Lowering tipado y verificador estructural/semántico | Módulos ejecutables y tipos avanzados pendientes |
+| MIR/SSA | MIR tipada, lowering HIR→MIR, CFG explícito, parámetros de bloque SSA y verificador invocado por CLI | No genera código ejecutable; faltan memoria, ownership, efectos en MIR y spans completos |
+| Checker matemático | Intervalos + DBM + congruencias sobre CFG; SAT proposicional como fallback conservador | No es SMT; no hay producto reducido completo, contratos, VCs, certificados ni kernel |
+| CLI/CI | `aflyx check` ejecuta semántica, HIR, MIR y CFG; Linux y Android ARM64/Bionic cross-check | Cross-check Android no demuestra ejecución nativa Termux |
 
-Un gate solo cambia a **Validado** cuando CI pasa sobre el SHA exacto. Los componentes que figuran fuera de la tabla —MIR, contratos verificables, ownership/borrowing/lifetimes, backend/runtime, módulos ejecutables, concurrencia, optimizador y UI-IR/IDE— siguen pendientes y no se consideran completados por esta revisión.
+Un gate solo cambia a **Validado** cuando CI pasa sobre el SHA exacto. MIR/SSA ya está implementada y conectada al CLI; su validación debe seguir ligada al SHA. Siguen pendientes contratos verificables completos, ownership/borrowing/lifetimes, backend/runtime C, módulos/paquetes ejecutables, concurrencia, optimizador, UI-IR/IDE y auto-hospedaje. El estudio bibliográfico por bloque está en [docs/09_REFERENCE_STUDY.md](09_REFERENCE_STUDY.md).
