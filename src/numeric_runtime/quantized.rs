@@ -149,6 +149,31 @@ impl Quantized {
         Ok(Rational::integer(centered).checked_mul(&scale))
     }
 
+    pub fn checked_negate(
+        self,
+        rounding: RoundingMode,
+    ) -> Result<QuantizationResult, NumericRuntimeError> {
+        if self.dtype == QuantizedDType::QUInt8 {
+            return Err(NumericRuntimeError::UnsupportedOperation);
+        }
+        let exact = self.dequantize_exact()?;
+        let negated = Rational::new(-exact.numerator().clone(), exact.denominator().clone())?;
+        Self::quantize_rational(&negated, self.dtype, self.scale, self.zero_point, rounding)
+    }
+
+    pub fn checked_abs(
+        self,
+        rounding: RoundingMode,
+    ) -> Result<QuantizationResult, NumericRuntimeError> {
+        Self::quantize_rational(
+            &self.dequantize_exact()?.abs(),
+            self.dtype,
+            self.scale,
+            self.zero_point,
+            rounding,
+        )
+    }
+
     pub fn checked_add(
         self,
         rhs: Self,
