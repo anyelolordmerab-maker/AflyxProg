@@ -68,7 +68,9 @@ jobs:
       - name: Clippy (warnings are errors)
         id: clippy
         if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
-        run: cargo clippy --all-targets --locked --keep-going -- -D warnings
+        env:
+          CARGO_BUILD_WARNINGS: deny
+        run: cargo clippy --all-targets --locked --keep-going
 
       - name: Compile every test target (collect all build errors)
         id: test_build
