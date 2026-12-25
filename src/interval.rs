@@ -855,11 +855,38 @@ fn propagate_state(
     }
 }
 
+fn combine_proofs(left: Option<bool>, right: Option<bool>) -> Option<bool> {
+    match (left, right) {
+        (Some(a), Some(b)) if a == b => Some(a),
+        (Some(_), Some(_)) => None,
+        (Some(value), None) | (None, Some(value)) => Some(value),
+        (None, None) => None,
+    }
+}
+
+fn refine_environment_with_dbm(
+    environment: &mut SymbolEnvironment,
+    relational: &crate::relational::DifferenceBounds,
+) {
+    for symbol in relational.variables() {
+        let (lower, upper) = relational.interval_bounds(*symbol);
+        if lower.is_none() && upper.is_none() {
+            continue;
+        }
+        let current = environment
+            .get(symbol)
+            .copied()
+            .unwrap_or_else(Interval::top);
+        environment.insert(*symbol, current.meet(Interval::new(lower, upper)));
+    }
+}
+
 fn analyze_cfg(
     cfg: &crate::cfg::ControlFlowGraph,
     resolution: &crate::symbols::Resolution,
     ranges: &SymbolEnvironment,
     initial: SymbolEnvironment,
+    relational: &crate::relational::RelationalAnalysis,
 ) -> IntervalAnalysis {
     let count = cfg.blocks.len();
     let mut in_states = vec![None; count];
@@ -880,6 +907,10 @@ fn analyze_cfg(
         let Some(mut output) = in_states[block_id].clone() else {
             continue;
         };
+        let Some(relational_input) = relational.in_states.get(block_id).and_then(Option::as_ref) else {
+            continue;
+        };
+        refine_environment_with_dbm(&mut output, relational_input);
         if !environment_reachable(&output) {
             continue;
         }
@@ -887,6 +918,9 @@ fn analyze_cfg(
         let block = &cfg.blocks[block_id];
         for statement in &block.statements {
             transfer_statement(statement, resolution, ranges, &mut output);
+        }
+        if let Some(relational_output) = relational.out_states.get(block_id).and_then(Option::as_ref) {
+            refine_environment_with_dbm(&mut output, relational_output);
         }
         out_states[block_id] = Some(output.clone());
 
@@ -896,8 +930,19 @@ fn analyze_cfg(
                 then_block,
                 else_block,
             } => {
-                let proven = prove_condition_with_symbols(condition, resolution, &output);
-                if proven != Some(false) {
+                let interval_proven = prove_condition_with_symbols(condition, resolution, &output);
+                let relational_proven = relational
+                    .out_states
+                    .get(block_id)
+                    .and_then(Option::as_ref)
+                    .and_then(|state| crate::relational::prove_condition(condition, resolution, state));
+                let proven = combine_proofs(interval_proven, relational_proven);
+                if proven != Some(false)
+                    && let Some(relational_then) = relational
+                        .in_states
+                        .get(*then_block)
+                        .and_then(Option::as_ref)
+                {
                     let mut then_state = output.clone();
                     assume_condition_result_with_symbols(
                         condition,
@@ -905,6 +950,7 @@ fn analyze_cfg(
                         resolution,
                         &mut then_state,
                     );
+                    refine_environment_with_dbm(&mut then_state, relational_then);
                     propagate_state(
                         block_id,
                         *then_block,
@@ -916,7 +962,12 @@ fn analyze_cfg(
                         &mut predecessors,
                     );
                 }
-                if proven != Some(true) {
+                if proven != Some(true)
+                    && let Some(relational_else) = relational
+                        .in_states
+                        .get(*else_block)
+                        .and_then(Option::as_ref)
+                {
                     let mut else_state = output.clone();
                     assume_condition_result_with_symbols(
                         condition,
@@ -924,6 +975,7 @@ fn analyze_cfg(
                         resolution,
                         &mut else_state,
                     );
+                    refine_environment_with_dbm(&mut else_state, relational_else);
                     propagate_state(
                         block_id,
                         *else_block,
@@ -938,10 +990,19 @@ fn analyze_cfg(
             }
             terminator => {
                 for target in terminator.successors() {
+                    let Some(relational_target) = relational
+                        .in_states
+                        .get(target)
+                        .and_then(Option::as_ref)
+                    else {
+                        continue;
+                    };
+                    let mut next = output.clone();
+                    refine_environment_with_dbm(&mut next, relational_target);
                     propagate_state(
                         block_id,
                         target,
-                        output.clone(),
+                        next,
                         &mut in_states,
                         &mut updates,
                         &mut queue,
@@ -969,9 +1030,11 @@ pub fn analyze_program(
     resolution: &crate::symbols::Resolution,
 ) -> Vec<IntervalAnalysis> {
     let ranges = declared_ranges(program, resolution);
+    let relational = crate::relational::analyze_program(program, resolution);
     crate::cfg::build_program(program)
         .into_iter()
-        .map(|cfg| {
+        .zip(relational)
+        .map(|(cfg, relational)| {
             let initial = if cfg.parameters.is_empty() {
                 SymbolEnvironment::new()
             } else {
@@ -981,7 +1044,7 @@ pub fn analyze_program(
                     .map(|id| (id, ranges.get(&id).copied().unwrap_or_else(Interval::top)))
                     .collect()
             };
-            analyze_cfg(&cfg, resolution, &ranges, initial)
+            analyze_cfg(&cfg, resolution, &ranges, initial, &relational)
         })
         .collect()
 }
