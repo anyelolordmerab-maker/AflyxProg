@@ -3,7 +3,7 @@
 **Fecha de auditoría:** 2026-12-25 (revisión posterior a CI #846)
 **Rama auditada:** work/congruence-analysis
 **Último SHA con CI:** 6892557a80690f767c8b56d2db527d11a4e8edfb (CI #846 SUCCESS)
-**HEAD auditado de PR #11:** 6892557a80690f767c8b56d2db527d11a4e8edfb (CI #846 SUCCESS)
+**HEAD actual de PR #11:** 600d4a8ec35d614f48060a46005fd3ecf229df6c (commit documental `[skip ci]`). **SHA de código auditado:** 6892557a80690f767c8b56d2db527d11a4e8edfb (CI #846 SUCCESS).
 **Blob del roadmap antes de esta actualización:** 132f505fe250311394c6cbab1f7a91380077d0c3
 **HEAD de rama antes de esta actualización documental:** 3281137979628a115e080f6b93a3b7511cb5ae3e
 **CI de evidencia más reciente:** run #846 — SUCCESS en SHA 6892557a80690f767c8b56d2db527d11a4e8edfb (https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/51817807979). Linux: fmt, Clippy estricto, 644 tests, release, CLI smoke, artefacto y diff check; Android ARM64/Bionic: cargo check cross-target. Esta evidencia no demuestra ejecución nativa Aflyx en Termux ni cierre funcional de S1. PR #11 apunta a main y sigue abierta.
@@ -1339,7 +1339,8 @@ B21 es el bloque de plataformas y conserva sus IDs: B21.1 Linux, B21.2 Android, 
 
 ## Auditoría de continuidad — CI #846 (2026-12-25)
 
-**SHA auditado:** `6892557a80690f767c8b56d2db527d11a4e8edfb`  
+**SHA de código auditado:** `6892557a80690f767c8b56d2db527d11a4e8edfb`  
+**HEAD documental posterior:** `600d4a8ec35d614f48060a46005fd3ecf229df6c` (`[skip ci]`; no modifica código fuente).  
 **PR:** [#11](https://github.com/anyelolordmerab-maker/AflyxProg/pull/11), rama `work/congruence-analysis` → `main`.  
 **Run:** [CI #846](https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/51817807979), SUCCESS.
 
