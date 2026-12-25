@@ -42,6 +42,9 @@ pub struct ExecutionReport {
 pub struct ExecutionLimits {
     pub max_steps: u64,
     pub max_call_depth: usize,
+    /// Maximum estimated bits retained across all active MIR frames.
+    pub max_total_numeric_bits: u64,
+    /// Maximum estimated bits in any single numeric value.
     pub max_numeric_bits: u64,
 }
 
@@ -51,6 +54,7 @@ impl Default for ExecutionLimits {
             max_steps: 1_000_000,
             max_call_depth: 128,
             max_numeric_bits: 1_000_000,
+            max_total_numeric_bits: 64_000_000,
         }
     }
 }
@@ -88,6 +92,7 @@ struct Interpreter<'a> {
     limits: ExecutionLimits,
     decimal_status: DecimalStatus,
     float_status: FloatStatus,
+    numeric_bits_in_use: u64,
 }
 
 impl<'a> Interpreter<'a> {
@@ -118,11 +123,87 @@ impl<'a> Interpreter<'a> {
         Ok(())
     }
 
+    fn numeric_bits(value: &RuntimeValue) -> u64 {
+        match value {
+            RuntimeValue::Numeric(value) => value.estimated_bits(),
+            RuntimeValue::Unit | RuntimeValue::Boolean(_) | RuntimeValue::Text(_) => 0,
+        }
+    }
+
+    fn reserve_numeric_bits(
+        &mut self,
+        bits: u64,
+        frame_bits: &mut u64,
+        function: &str,
+        block: Option<BlockId>,
+        span: Span,
+    ) -> Result<(), ExecutionError> {
+        let projected = self.numeric_bits_in_use.saturating_add(bits);
+        if projected > self.limits.max_total_numeric_bits {
+            return Err(Self::error(
+                function,
+                block,
+                span,
+                "total numeric bit budget exceeded",
+            ));
+        }
+        self.numeric_bits_in_use = projected;
+        *frame_bits = (*frame_bits).saturating_add(bits);
+        Ok(())
+    }
+
+    fn insert_value(
+        &mut self,
+        values: &mut HashMap<ValueId, RuntimeValue>,
+        frame_bits: &mut u64,
+        id: ValueId,
+        value: RuntimeValue,
+        function: &str,
+        block: BlockId,
+        span: Span,
+    ) -> Result<(), ExecutionError> {
+        let previous_bits = values.get(&id).map_or(0, Self::numeric_bits);
+        let next_bits = Self::numeric_bits(&value);
+        let projected = self
+            .numeric_bits_in_use
+            .saturating_sub(previous_bits)
+            .saturating_add(next_bits);
+        if projected > self.limits.max_total_numeric_bits {
+            return Err(Self::error(
+                function,
+                Some(block),
+                span,
+                "total numeric bit budget exceeded",
+            ));
+        }
+        self.numeric_bits_in_use = projected;
+        *frame_bits = (*frame_bits)
+            .saturating_sub(previous_bits)
+            .saturating_add(next_bits);
+        values.insert(id, value);
+        Ok(())
+    }
+
     fn execute_function(
         &mut self,
         name: &str,
         arguments: Vec<RuntimeValue>,
         depth: usize,
+    ) -> Result<RuntimeValue, ExecutionError> {
+        let mut frame_numeric_bits = 0;
+        let result = self.execute_function_inner(name, arguments, depth, &mut frame_numeric_bits);
+        self.numeric_bits_in_use = self
+            .numeric_bits_in_use
+            .saturating_sub(frame_numeric_bits);
+        result
+    }
+
+    fn execute_function_inner(
+        &mut self,
+        name: &str,
+        arguments: Vec<RuntimeValue>,
+        depth: usize,
+        frame_numeric_bits: &mut u64,
     ) -> Result<RuntimeValue, ExecutionError> {
         if depth >= self.limits.max_call_depth {
             return Err(Self::error(
@@ -168,6 +249,17 @@ impl<'a> Interpreter<'a> {
                 ));
             }
         }
+        let argument_bits = arguments
+            .iter()
+            .map(Self::numeric_bits)
+            .fold(0_u64, u64::saturating_add);
+        self.reserve_numeric_bits(
+            argument_bits,
+            frame_numeric_bits,
+            name,
+            None,
+            Span::new(0, 0),
+        )?;
 
         for contract in function
             .contracts
@@ -232,7 +324,15 @@ impl<'a> Interpreter<'a> {
                             "block argument type mismatch",
                         ));
                     }
-                    values.insert(*id, value);
+                    self.insert_value(
+                        &mut values,
+                        frame_numeric_bits,
+                        *id,
+                        value,
+                        name,
+                        block_id,
+                        Span::new(0, 0),
+                    )?;
                 }
             }
 
@@ -267,7 +367,15 @@ impl<'a> Interpreter<'a> {
                         "operation produced a value with an unexpected MIR type",
                     ));
                 }
-                values.insert(instruction.result, result);
+                self.insert_value(
+                    &mut values,
+                    frame_numeric_bits,
+                    instruction.result,
+                    result,
+                    name,
+                    block_id,
+                    instruction.span,
+                )?;
             }
 
             let terminator_span = block
@@ -337,6 +445,13 @@ impl<'a> Interpreter<'a> {
                             "return value does not match MIR signature",
                         ));
                     }
+                    self.reserve_numeric_bits(
+                        Self::numeric_bits(&result),
+                        frame_numeric_bits,
+                        name,
+                        Some(block_id),
+                        terminator_span,
+                    )?;
                     for contract in function
                         .contracts
                         .iter()
@@ -1911,6 +2026,7 @@ pub fn execute_detailed(
         limits,
         decimal_status: DecimalStatus::default(),
         float_status: FloatStatus::default(),
+        numeric_bits_in_use: 0,
     };
     let value = interpreter.execute_function(function, arguments, 0)?;
     Ok(ExecutionReport {
@@ -2966,6 +3082,7 @@ mod tests {
                 max_steps: 100,
                 max_call_depth: 8,
                 max_numeric_bits: 24,
+                max_total_numeric_bits: 64_000_000,
             },
         );
         assert!(result.unwrap_err().message.contains("bit budget"));
@@ -2985,6 +3102,7 @@ mod tests {
                 max_steps: 100,
                 max_call_depth: 8,
                 max_numeric_bits: 8,
+                max_total_numeric_bits: 64_000_000,
             },
         )
         .unwrap();
@@ -3020,6 +3138,7 @@ mod tests {
                 max_steps: 100,
                 max_call_depth: 8,
                 max_numeric_bits: 64,
+                max_total_numeric_bits: 64_000_000,
             },
         )
         .unwrap();
@@ -3043,9 +3162,35 @@ mod tests {
                 max_steps: 100,
                 max_call_depth: 8,
                 max_numeric_bits: 64,
+                max_total_numeric_bits: 64_000_000,
             },
         );
         assert!(result.unwrap_err().message.contains("bit budget"));
+    }
+
+    #[test]
+    fn enforces_total_numeric_bit_budget_across_live_values() {
+        let program = numeric_binary_program(NumericType::U64, "+");
+        let value = RuntimeValue::Numeric(
+            NumericValue::integer(NumericType::U64, BigInt::from(u64::MAX)).unwrap(),
+        );
+        let result = execute(
+            &program,
+            "operar",
+            vec![value.clone(), value],
+            ExecutionLimits {
+                max_steps: 100,
+                max_call_depth: 8,
+                max_numeric_bits: 1024,
+                max_total_numeric_bits: 100,
+            },
+        );
+        assert!(
+            result
+                .unwrap_err()
+                .message
+                .contains("total numeric bit budget")
+        );
     }
 
     #[test]
@@ -3088,6 +3233,7 @@ mod tests {
                 max_steps: 3,
                 max_call_depth: 8,
                 max_numeric_bits: 1024,
+                max_total_numeric_bits: 64_000_000,
             },
         );
         assert!(result.unwrap_err().message.contains("budget"));
