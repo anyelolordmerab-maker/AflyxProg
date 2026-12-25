@@ -9,7 +9,7 @@
 5. MIR tipada, SSA/modelo de valores y verificador de invariantes.
 6. Checker: intervalos, contratos, refinamientos, verification conditions y contraejemplos.
 7. Ownership/borrowing, efectos y capacidades.
-8. Backend C portable desde MIR y runtime mínimo.
+8. Backend nativo en Rust desde MIR (Cranelift para emisión AOT/JIT); ABI C solo como frontera estable para helpers/runtime cuando sea necesario.
 9. Optimizador propio sobre MIR: O1/O2/O3/Os/Oz, explicación y benchmarks.
 10. Biblioteca estándar, módulos, paquetes y tooling.
 11. Concurrencia estructurada y async.
@@ -111,6 +111,13 @@ Esta extensión es vinculante para el diseño y los contratos del lenguaje. No d
 - [ ] Completar representación runtime y operaciones de todos los dominios; no aceptar tipos catalogados sin operaciones ejecutables.
 - [ ] Completar conversiones reales y checked, incluidas reglas de precisión, redondeo, overflow, NaN, infinitos, subnormales y errores.
 - [ ] Validar y completar el intérprete MIR acotado añadido en `src/mir/execute.rs`: valores numéricos, control de flujo SSA, llamadas, contratos y propagación determinista de errores. El prototipo y el CLI `run` ya están en la rama; aún no están validados por build/tests.
+- [ ] Implementar backend AOT que traduzca MIR verificada a código máquina real mediante Cranelift; producir objetos ELF y ejecutables enlazados, no ensamblador ilustrativo ni bytecode/interpreter.
+- [ ] Exponer `aflyx build archivo.aflyx -o programa` con selección explícita de target, optimización, debug info, linker/sysroot y diagnósticos; `aflyx run` podrá conservar el intérprete como referencia y ofrecer ejecución del binario generado.
+- [ ] Primera matriz obligatoria: x86_64-unknown-linux-gnu y aarch64-linux-android; validar ABI, relocations, llamadas, stack alignment, retorno, errores y enlace con glibc/musl/Bionic según target. No inferir compatibilidad Android solo porque exista backend AArch64.
+- [ ] Bajar todas las operaciones numéricas S1 a instrucciones nativas cuando la semántica lo permita; para BigInt, Decimal, racionales, complejos, intervalos y cuantizados usar helpers Rust con ABI explícita, sin duplicar ni debilitar NumericContract.
+- [ ] Definir runtime ABI versionada, ownership de valores, manejo de errores/flags FP, límites de recursos, símbolos de helpers y compatibilidad binaria; no exponer layout interno Rust como ABI estable.
+- [ ] Validar equivalencia diferencial intérprete MIR ↔ ejecutable nativo para cada operación/tipo/conversión, incluyendo overflow, redondeo, traps, NaN, infinitos, intervalos y cuantización.
+- [ ] Ejecutar binarios generados en Linux y en Termux Android/Bionic nativo; el cross-compilation, el objeto ELF o el éxito del linker por sí solos no prueban ejecución correcta.
 - [ ] Validar NumericContract en cada operación y conversión: rango, overflow, división, finitud, traps/flags IEEE y decimal, redondeo, precisión, tolerancias y cotas de error.
 - [ ] Validar y ampliar las teorías aritméticas conectadas al checker: SAT proposicional, DBM y congruencias/residuos; mantener SAT/UNSAT/UNKNOWN sound y sin optimizaciones basadas en UNKNOWN.
 - [ ] Validar intervalos vacíos/decorados, redondeo dirigido hacia fuera e inclusión garantizada; mantener funciones exp/ln/sin/cos conservadoras hasta disponer de cotas estrechas certificadas.
