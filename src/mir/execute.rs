@@ -876,12 +876,12 @@ mod tests {
     #[test]
     fn executes_source_to_mir_with_preconditions_postconditions_and_calls() {
         let program = lower_source(concat!(
-            "funcion sumar(x: Entero64, y: Entero64) -> Entero64:\\n",
-            "    requiere x >= 0\\n",
-            "    garantiza resultado == x + y\\n",
-            "    retornar x + y\\n",
-            "principal:\\n",
-            "    let salida = sumar(20, 22)\\n",
+            "funcion sumar(x: Entero64, y: Entero64) -> Entero64:\n",
+            "    requiere x >= 0\n",
+            "    garantiza resultado == x + y\n",
+            "    retornar x + y\n",
+            "principal:\n",
+            "    let salida = sumar(20, 22)\n",
         ));
         let result = execute(
             &program,
@@ -902,18 +902,18 @@ mod tests {
     #[test]
     fn executes_branch_ssa_and_loop_backedges() {
         let program = lower_source(concat!(
-            "funcion maximo(x: Entero64, y: Entero64) -> Entero64:\\n",
-            "    si x > y:\\n",
-            "        retornar x\\n",
-            "    sino:\\n",
-            "        retornar y\\n",
-            "funcion contar(n: Entero64) -> Entero64:\\n",
-            "    var i: Entero64 = 0\\n",
-            "    mientras i < n:\\n",
-            "        i = i + 1\\n",
-            "    retornar i\\n",
-            "principal:\\n",
-            "    let salida = contar(5)\\n",
+            "funcion maximo(x: Entero64, y: Entero64) -> Entero64:\n",
+            "    si x > y:\n",
+            "        retornar x\n",
+            "    sino:\n",
+            "        retornar y\n",
+            "funcion contar(n: Entero64) -> Entero64:\n",
+            "    var i: Entero64 = 0\n",
+            "    mientras i < n:\n",
+            "        i = i + 1\n",
+            "    retornar i\n",
+            "principal:\n",
+            "    let salida = contar(5)\n",
         ));
         let max = execute(
             &program,
