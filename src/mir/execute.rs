@@ -595,7 +595,9 @@ impl<'a> Interpreter<'a> {
                 status.subnormal = value.to_f64() != 0.0 && value.to_f64().abs() < min_normal;
                 status.underflow = (value.to_f64() == 0.0 || status.subnormal) && status.inexact;
             }
-            if numeric_contract.is_some_and(|contract| contract.trap_fp_exceptions) && status.any() {
+            if numeric_contract.is_some_and(|contract| contract.trap_fp_exceptions)
+                && status.any()
+            {
                 return Err(NumericRuntimeError::FloatingPointException);
             }
             self.record_float_status(status);
