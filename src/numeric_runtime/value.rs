@@ -667,22 +667,7 @@ impl NumericValue {
             let integer = if let Some(value) = source_integer() {
                 value
             } else {
-                let value = approximate()?;
-                if !value.is_finite() {
-                    return Err(NumericRuntimeError::NonFinite);
-                }
-                let rounded = match rounding {
-                    RoundingMode::TiesToEven => value.round_ties_even(),
-                    RoundingMode::TiesAway => value.round(),
-                    RoundingMode::TowardZero => value.trunc(),
-                    RoundingMode::TowardPositive => value.ceil(),
-                    RoundingMode::TowardNegative => value.floor(),
-                    RoundingMode::Outward => {
-                        return Err(NumericRuntimeError::UnsupportedOperation);
-                    }
-                };
-                BigInt::parse_bytes(format!("{rounded:.0}").as_bytes(), 10)
-                    .ok_or(NumericRuntimeError::InvalidLiteral)?
+                round_rational_to_integer(&self.exact_real_rational()?, rounding)?
             };
             if target == NumericType::BigInt {
                 return Ok(Self::BigInt(BigInteger::parse(
@@ -1089,6 +1074,41 @@ impl NumericValue {
             },
         }
     }
+}
+
+fn round_rational_to_integer(
+    value: &Rational,
+    rounding: RoundingMode,
+) -> Result<BigInt, NumericRuntimeError> {
+    let numerator = value.numerator();
+    let denominator = value.denominator();
+    let (quotient, remainder) = numerator.div_rem(denominator);
+    if remainder.is_zero() {
+        return Ok(quotient);
+    }
+    let negative = numerator.is_negative();
+    let direction = if negative { -1_i8 } else { 1_i8 };
+    let adjust = match rounding {
+        RoundingMode::TowardZero => false,
+        RoundingMode::TowardPositive => !negative,
+        RoundingMode::TowardNegative => negative,
+        RoundingMode::TiesAway | RoundingMode::TiesToEven => {
+            let doubled = remainder.abs() << 1_usize;
+            match doubled.cmp(denominator) {
+                std::cmp::Ordering::Greater => true,
+                std::cmp::Ordering::Less => false,
+                std::cmp::Ordering::Equal => {
+                    rounding == RoundingMode::TiesAway || quotient.is_odd()
+                }
+            }
+        }
+        RoundingMode::Outward => return Err(NumericRuntimeError::UnsupportedOperation),
+    };
+    Ok(if adjust {
+        quotient + BigInt::from(direction)
+    } else {
+        quotient
+    })
 }
 
 fn decimal_context(

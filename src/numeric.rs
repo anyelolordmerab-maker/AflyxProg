@@ -363,6 +363,12 @@ impl NumericType {
         if matches!(self, Decimal32 | Decimal64) && target == Rational {
             return ConversionKind::Exact;
         }
+        if matches!(self, Decimal32 | Decimal64) && target.is_integer() {
+            return ConversionKind::Checked;
+        }
+        if self == Rational && target.is_integer() {
+            return ConversionKind::Checked;
+        }
         if matches!(self, Decimal32 | Decimal64) && target.is_float() {
             return ConversionKind::PotentiallyLossy;
         }
