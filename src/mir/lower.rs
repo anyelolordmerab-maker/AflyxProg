@@ -1291,7 +1291,8 @@ mod tests {
             "    let dummy = 0\n",
         ));
         assert!(program.verify().is_ok());
-        let instruction = program.functions
+        let instruction = program
+            .functions
             .iter()
             .find(|function| function.name == "sumar")
             .expect("function must be lowered")
@@ -1300,7 +1301,11 @@ mod tests {
             .flat_map(|block| &block.instructions)
             .find(|instruction| matches!(&instruction.operation, MirOperation::Binary { .. }))
             .expect("numeric operation must be lowered");
-        let MirOperation::Binary { contract: Some(contract), .. } = &instruction.operation else {
+        let MirOperation::Binary {
+            contract: Some(contract),
+            ..
+        } = &instruction.operation
+        else {
             panic!("numeric operation must carry its source contract");
         };
         assert_eq!(contract.overflow, crate::numeric::OverflowMode::Wrapping);
@@ -1347,7 +1352,8 @@ mod tests {
             "principal:\n",
             "    let dummy = 0\n",
         ));
-        let real_instruction = real_program.functions
+        let real_instruction = real_program
+            .functions
             .iter()
             .find(|function| function.name == "sumar_real")
             .expect("real function must be lowered")
@@ -1363,7 +1369,10 @@ mod tests {
         else {
             panic!("real operation must carry its source contract");
         };
-        assert_eq!(contract.rounding, crate::numeric::RoundingMode::TowardPositive);
+        assert_eq!(
+            contract.rounding,
+            crate::numeric::RoundingMode::TowardPositive
+        );
         assert_eq!(contract.accumulation_type, crate::numeric::NumericType::F64);
         assert!(contract.require_finite && !contract.trap_fp_exceptions);
 

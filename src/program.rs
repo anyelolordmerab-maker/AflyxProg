@@ -727,16 +727,16 @@ impl<'a> ProgramParser<'a> {
 
             let key_token = &line[*index];
             let Some(key) = Self::identifier(key_token) else {
-                self.error(
-                    "Se esperaba una clave de política numérica",
-                    key_token.span,
-                );
+                self.error("Se esperaba una clave de política numérica", key_token.span);
                 return;
             };
             *index += 1;
 
             if *index >= line.len() || !matches!(line[*index].kind, TokenKind::Equal) {
-                self.error("Se esperaba '=' después de la clave numérica", key_token.span);
+                self.error(
+                    "Se esperaba '=' después de la clave numérica",
+                    key_token.span,
+                );
                 return;
             }
             *index += 1;
@@ -774,9 +774,8 @@ impl<'a> ProgramParser<'a> {
                         .is_none(),
                 ),
                 ("acumulacion", Some(name)) | ("accumulation", Some(name)) => {
-                    crate::numeric::NumericType::from_source_name(name).map(|ty| {
-                        policy.accumulation_type.replace(ty).is_none()
-                    })
+                    crate::numeric::NumericType::from_source_name(name)
+                        .map(|ty| policy.accumulation_type.replace(ty).is_none())
                 }
                 ("rounding", Some("outward")) => Some(
                     policy

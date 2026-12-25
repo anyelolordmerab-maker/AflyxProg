@@ -1125,17 +1125,21 @@ fn verify_operation(
             if !valid {
                 fail("operación unaria o tipos incompatibles", errors);
             }
-            if i.ty.numeric_type().is_some()
-                && contract.is_none()
-            {
-                fail("operación unaria numérica MIR sin contrato explícito", errors);
+            if i.ty.numeric_type().is_some() && contract.is_none() {
+                fail(
+                    "operación unaria numérica MIR sin contrato explícito",
+                    errors,
+                );
             }
             if contract.is_some_and(|policy| {
                 policy.validate().is_err()
                     || i.ty.numeric_type() != Some(policy.result_type)
                     || policy.value_type != policy.result_type
             }) {
-                fail("contrato numérico unario MIR inválido o incompatible", errors);
+                fail(
+                    "contrato numérico unario MIR inválido o incompatible",
+                    errors,
+                );
             }
         }
         MirOperation::Binary {
@@ -1226,8 +1230,21 @@ fn verify_operation(
             }
             let needs_contract = matches!(
                 operator.as_str(),
-                "complex" | "interval" | "rational" | "+" | "-" | "*" | "/" | "//" | "%"
-                    | "**" | "&" | "|" | "^" | "<<" | ">>"
+                "complex"
+                    | "interval"
+                    | "rational"
+                    | "+"
+                    | "-"
+                    | "*"
+                    | "/"
+                    | "//"
+                    | "%"
+                    | "**"
+                    | "&"
+                    | "|"
+                    | "^"
+                    | "<<"
+                    | ">>"
             ) && i.ty.numeric_type().is_some();
             if needs_contract && contract.is_none() {
                 fail("operación numérica MIR sin contrato explícito", errors);
@@ -1237,7 +1254,10 @@ fn verify_operation(
                     || i.ty.numeric_type() != Some(policy.result_type)
                     || policy.value_type != policy.result_type
             }) {
-                fail("contrato numérico MIR inválido o incompatible con el resultado", errors);
+                fail(
+                    "contrato numérico MIR inválido o incompatible con el resultado",
+                    errors,
+                );
             }
         }
         MirOperation::Call {

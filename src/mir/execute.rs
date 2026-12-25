@@ -595,8 +595,7 @@ impl<'a> Interpreter<'a> {
                 status.subnormal = value.to_f64() != 0.0 && value.to_f64().abs() < min_normal;
                 status.underflow = (value.to_f64() == 0.0 || status.subnormal) && status.inexact;
             }
-            if numeric_contract.is_some_and(|contract| contract.trap_fp_exceptions)
-                && status.any()
+            if numeric_contract.is_some_and(|contract| contract.trap_fp_exceptions) && status.any()
             {
                 return Err(NumericRuntimeError::FloatingPointException);
             }
@@ -626,12 +625,8 @@ impl<'a> Interpreter<'a> {
                 DecimalValue::from_ratio(exact.numerator(), exact.denominator(), context)?;
             self.record_decimal_status(converted.status);
         }
-        let result = eval_unary_with_contract(
-            operand.clone(),
-            operator,
-            result_type,
-            numeric_contract,
-        )?;
+        let result =
+            eval_unary_with_contract(operand.clone(), operator, result_type, numeric_contract)?;
         if numeric_contract.is_some_and(|contract| contract.require_finite)
             && matches!(&result, RuntimeValue::Numeric(value) if !value.is_finite())
         {
@@ -646,8 +641,7 @@ impl<'a> Interpreter<'a> {
         ) = (&operand, &result)
         {
             let status = float_unary_status(*input, *output, operator);
-            if numeric_contract.is_some_and(|contract| contract.trap_fp_exceptions)
-                && status.any()
+            if numeric_contract.is_some_and(|contract| contract.trap_fp_exceptions) && status.any()
             {
                 return Err(NumericRuntimeError::FloatingPointException);
             }
@@ -1518,18 +1512,10 @@ fn eval_binary_value(
                 };
                 contract
             });
-            let left = convert_numeric_with_policy(
-                left,
-                target,
-                contract.rounding,
-                contract.overflow,
-            )?;
-            let right = convert_numeric_with_policy(
-                right,
-                target,
-                contract.rounding,
-                contract.overflow,
-            )?;
+            let left =
+                convert_numeric_with_policy(left, target, contract.rounding, contract.overflow)?;
+            let right =
+                convert_numeric_with_policy(right, target, contract.rounding, contract.overflow)?;
             Ok(RuntimeValue::Numeric(
                 left.binary(&right, operator, contract)?,
             ))
