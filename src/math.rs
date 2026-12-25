@@ -236,6 +236,8 @@ impl<T: Ord> FiniteSet<T> {
 pub const fn divides(divisor: i128, value: i128) -> bool {
     if divisor == 0 {
         value == 0
+    } else if divisor == -1 {
+        true
     } else {
         value % divisor == 0
     }
@@ -317,6 +319,7 @@ mod tests {
         assert!(divides(0, 0));
         assert!(!divides(0, 7));
         assert!(divides(-3, 12));
+        assert!(divides(-1, i128::MIN));
         assert!(congruent(-1, 5, 6).unwrap());
         assert!(!congruent(1, 5, 6).unwrap());
         assert_eq!(congruent(1, 2, 0), Err(MathError::DivisionByZero));
