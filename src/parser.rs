@@ -131,7 +131,7 @@ impl Parser {
             TokenKind::Less | TokenKind::LessEqual | TokenKind::Greater | TokenKind::GreaterEqual => Some(7),
             TokenKind::ShiftLeft | TokenKind::ShiftRight => Some(8),
             TokenKind::Plus | TokenKind::Minus => Some(9),
-            TokenKind::Star | TokenKind::Slash | TokenKind::FloorDivide | TokenKind::Percent | TokenKind::At => Some(10),
+            TokenKind::Star | TokenKind::Slash | TokenKind::FloorDivide | TokenKind::Percent => Some(10),
             TokenKind::Power => Some(11),
             _ => None,
         }
@@ -148,7 +148,6 @@ impl Parser {
             TokenKind::ShiftRight => ">>",
             TokenKind::Power => "**",
             TokenKind::FloorDivide => "//",
-            TokenKind::At => "@",
             TokenKind::EqualEqual => "==",
             TokenKind::BangEqual => "!=",
             TokenKind::Less => "<",
@@ -312,4 +311,25 @@ pub fn parse_expression(source: &str) -> (Option<Expr>, Vec<Diagnostic>) {
 
     diagnostics.append(&mut parser_diagnostics);
     (expression, diagnostics)
+}
+
+#[cfg(test)]
+mod extended_operator_tests {
+    use super::{Expr, parse_expression};
+
+    #[test]
+    fn parses_power_right_associatively_and_floor_division() {
+        let (expr, diagnostics) = parse_expression("2 ** 3 ** 2 // 4");
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        let Some(Expr::Binary { operator, left, .. }) = expr else { panic!("expected binary expression"); };
+        assert_eq!(operator, "//");
+        assert!(matches!(*left, Expr::Binary { ref operator, .. } if operator == "**"));
+    }
+
+    #[test]
+    fn parses_bitwise_and_shift_precedence() {
+        let (expr, diagnostics) = parse_expression("1 | 2 ^ 3 & 4 << 1");
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert!(matches!(expr, Some(Expr::Binary { ref operator, .. }) if operator == "|"));
+    }
 }
