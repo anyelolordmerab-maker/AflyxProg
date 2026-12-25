@@ -1,12 +1,12 @@
 use std::hint::black_box;
 use std::time::Instant;
 
-use aflyx::numeric::{NumericContract, NumericOperator, NumericType, OverflowMode, RoundingMode};
-use aflyx::numeric_runtime::{
-    BigInteger, BinaryFloat, DecimalContext, DecimalFormat, DecimalValue, Interval64, NumericValue,
-    Quantized, QuantizedDType, Rational,
-};
-use aflyx::numeric_runtime::float::FloatFormat;
+use aflyx::numeric::{NumericContract, NumericType};
+use aflyx::numeric_runtime::{BigInteger, NumericOperator, NumericValue, Rational};
+use aflyx::numeric_runtime::decimal::{DecimalContext, DecimalFormat, DecimalValue};
+use aflyx::numeric_runtime::float::{BinaryFloat, FloatFormat};
+use aflyx::numeric_runtime::interval::Interval64;
+use aflyx::numeric_runtime::quantized::{Quantized, QuantizedDType};
 
 fn measure(
     name: &str,
@@ -144,5 +144,4 @@ fn main() {
         );
     });
 
-    let _ = (OverflowMode::Checked, RoundingMode::TiesToEven);
 }
