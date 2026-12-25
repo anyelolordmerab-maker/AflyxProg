@@ -3,14 +3,14 @@ use super::NumericRuntimeError;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Interval32 {
-    pub lower: f32,
-    pub upper: f32,
+    lower: f32,
+    upper: f32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Interval64 {
-    pub lower: f64,
-    pub upper: f64,
+    lower: f64,
+    upper: f64,
 }
 
 fn next_up_f64(value: f64) -> f64 {
@@ -78,6 +78,14 @@ impl Interval64 {
             return Self::point(value);
         }
         Self::new(next_down_f64(value), next_up_f64(value))
+    }
+
+    pub const fn lower(self) -> f64 {
+        self.lower
+    }
+
+    pub const fn upper(self) -> f64 {
+        self.upper
     }
 
     pub fn contains(self, value: f64) -> bool {
@@ -190,6 +198,14 @@ impl Interval32 {
             );
         }
         Self::new(next_down_f32(rounded), next_up_f32(rounded))
+    }
+
+    pub const fn lower(self) -> f32 {
+        self.lower
+    }
+
+    pub const fn upper(self) -> f32 {
+        self.upper
     }
 
     pub fn contains(self, value: f32) -> bool {
