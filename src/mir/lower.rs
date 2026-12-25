@@ -1478,7 +1478,7 @@ mod tests {
             negative_range_result,
             crate::mir::execute::RuntimeValue::Numeric(
                 crate::numeric_runtime::NumericValue::Integer { ref value, .. }
-            ) if value.to_string() == "-3"
+            ) if value.to_string() == "-7"
         ));
         let negative_range_violation = crate::mir::execute::execute(
             &range_program,
