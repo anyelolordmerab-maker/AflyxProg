@@ -1078,6 +1078,49 @@ mod tests {
     }
 
     #[test]
+    fn enforces_integer_overflow_and_division_contracts_at_runtime() {
+        let overflow_program = numeric_binary_program(NumericType::U8, "+");
+        let u8_value = |value| NumericValue::integer(NumericType::U8, BigInt::from(value)).unwrap();
+        let overflow = execute(
+            &overflow_program,
+            "operar",
+            vec![
+                RuntimeValue::Numeric(u8_value(250_u16)),
+                RuntimeValue::Numeric(u8_value(10_u16)),
+            ],
+            ExecutionLimits::default(),
+        );
+        assert!(overflow.unwrap_err().message.contains("overflow"));
+
+        let division_program = numeric_binary_program(NumericType::I64, "/");
+        let division = execute(
+            &division_program,
+            "operar",
+            vec![i64_value(10), i64_value(0)],
+            ExecutionLimits::default(),
+        );
+        assert!(division.unwrap_err().message.contains("division by zero"));
+    }
+
+    #[test]
+    fn rejects_false_postconditions_after_execution() {
+        let program = lower_source(concat!(
+            "funcion identidad(x: Entero64) -> Entero64:\n",
+            "    garantiza resultado > x\n",
+            "    retornar x\n",
+            "principal:\n",
+            "    let salida = identidad(5)\n",
+        ));
+        let result = execute(
+            &program,
+            "identidad",
+            vec![i64_value(5)],
+            ExecutionLimits::default(),
+        );
+        assert!(result.unwrap_err().message.contains("postcondition"));
+    }
+
+    #[test]
     fn checks_instruction_budget() {
         let mut program = add_program();
         program.functions[0].blocks[0].instructions.clear();
