@@ -341,9 +341,9 @@ impl<'a> Interpreter<'a> {
         }
         if projected_memory > self.limits.max_memory_bytes {
             return Err(Self::error(
-                function,
-                Some(block),
-                span,
+                site.function,
+                Some(site.block),
+                site.span,
                 "runtime memory budget exceeded",
             ));
         }

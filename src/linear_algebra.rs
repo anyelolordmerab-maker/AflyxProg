@@ -217,7 +217,7 @@ impl MatrixF64 {
             }
             r.data[col * self.cols + col] = norm;
             for (row, value) in vector.iter().enumerate() {
-                q.data[row * self.cols + col] = value / norm;
+                q.data[row * self.cols + col] = *value / norm;
             }
         }
         Ok((q, r))
