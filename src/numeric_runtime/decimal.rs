@@ -35,6 +35,14 @@ impl DecimalFormat {
         }
     }
 
+    const fn min_quantum(self) -> i64 {
+        self.min_adjusted_exponent() - self.precision() as i64 + 1
+    }
+
+    const fn max_quantum(self) -> i64 {
+        self.max_adjusted_exponent() - self.precision() as i64 + 1
+    }
+
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -635,14 +643,14 @@ impl DecimalValue {
                     negative,
                     coefficient,
                     exponent: exponent
-                        .clamp(context.format.min_quantum(), context.format.max_quantum()),
+                        .clamp(context.min_quantum(), context.max_quantum()),
                     special: DecimalSpecial::Finite,
                 },
                 status,
             });
         }
 
-        let precision = context.format.precision() as usize;
+        let precision = context.precision as usize;
         let mut digits = coefficient.to_str_radix(10).len();
         if digits > precision {
             let drop = digits - precision;
@@ -667,7 +675,7 @@ impl DecimalValue {
             }
         }
 
-        let min_quantum = context.format.min_quantum();
+        let min_quantum = context.min_quantum();
         if exponent < min_quantum {
             let drop = usize::try_from(min_quantum - exponent)
                 .map_err(|_| NumericRuntimeError::Overflow)?;
@@ -722,7 +730,7 @@ impl DecimalValue {
                 Self {
                     negative,
                     coefficient: max_coefficient,
-                    exponent: context.format.max_quantum(),
+                    exponent: context.max_quantum(),
                     special: DecimalSpecial::Finite,
                 }
             } else {
@@ -742,7 +750,7 @@ impl DecimalValue {
             status.underflow |= status.inexact;
         }
 
-        let max_quantum = context.format.max_quantum();
+        let max_quantum = context.max_quantum();
         if exponent > max_quantum {
             let append = usize::try_from(exponent - max_quantum)
                 .map_err(|_| NumericRuntimeError::Overflow)?;
@@ -1000,10 +1008,10 @@ impl DecimalValue {
             .checked_add(ratio_order)
             .ok_or(NumericRuntimeError::Overflow)?;
         let preferred_quantum = adjusted
-            .checked_sub(i64::from(context.format.precision()))
+            .checked_sub(i64::from(context.precision))
             .and_then(|value| value.checked_add(1))
             .ok_or(NumericRuntimeError::Overflow)?;
-        let quantum = preferred_quantum.max(context.format.min_quantum());
+        let quantum = preferred_quantum.max(context.min_quantum());
         let scale = exponent_delta
             .checked_sub(quantum)
             .ok_or(NumericRuntimeError::Overflow)?;
@@ -1038,7 +1046,7 @@ impl DecimalValue {
         ) {
             quotient += 1;
         }
-        if quotient.to_str_radix(10).len() > context.format.precision() as usize {
+        if quotient.to_str_radix(10).len() > context.precision as usize {
             quotient /= 10_u8;
             let quantum = quantum
                 .checked_add(1)
