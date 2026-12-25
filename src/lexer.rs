@@ -145,12 +145,11 @@ impl<'a> Lexer<'a> {
 
     fn identifier_start(ch: char) -> bool {
         ch == '_'
-            || (unicode_ident::is_xid_start(ch)
-                && !matches!(ch, 'ℝ' | 'ℤ' | 'ℕ' | 'ℚ' | 'ℂ' | 'ℙ'))
+            || (unicode_ident::is_xid_start(ch) && !matches!(ch, 'ℝ' | 'ℤ' | 'ℕ' | 'ℚ' | 'ℂ' | 'ℙ'))
     }
 
     fn identifier_continue(ch: char) -> bool {
-        unicode_ident::is_xid_continue(ch)
+        !Self::is_forbidden_format_control(ch) && unicode_ident::is_xid_continue(ch)
     }
 
     fn scan_identifier(&mut self, start: usize) {
@@ -282,7 +281,10 @@ impl<'a> Lexer<'a> {
 
     fn scan_unicode_escape(&mut self, escape_start: usize) -> Option<char> {
         if self.peek() != Some('{') {
-            self.error("Escape Unicode inválido; se esperaba `\\u{...`}", escape_start);
+            self.error(
+                "Escape Unicode inválido; se esperaba `\\u{...`}",
+                escape_start,
+            );
             return None;
         }
         self.advance();
@@ -323,7 +325,10 @@ impl<'a> Lexer<'a> {
             return None;
         }
 
-        match u32::from_str_radix(&digits, 16).ok().and_then(char::from_u32) {
+        match u32::from_str_radix(&digits, 16)
+            .ok()
+            .and_then(char::from_u32)
+        {
             Some(character) => Some(character),
             None => {
                 self.error(
@@ -925,13 +930,17 @@ mod tests {
 
     #[test]
     fn malformed_unicode_escapes_report_diagnostics_and_recover() {
-        let (tokens, diagnostics) =
-            Lexer::new(r#""\u{}" "\u{110000}" "\u{1G}" "ok""#).tokenize();
+        let (tokens, diagnostics) = Lexer::new(r#""\u{}" "\u{110000}" "\u{1G}" "ok""#).tokenize();
         assert_eq!(diagnostics.len(), 3, "{diagnostics:?}");
-        assert!(matches!(tokens.last().map(|token| &token.kind), Some(TokenKind::Eof)));
-        assert!(tokens.iter().any(
-            |token| matches!(&token.kind, TokenKind::String(value) if value == "ok")
+        assert!(matches!(
+            tokens.last().map(|token| &token.kind),
+            Some(TokenKind::Eof)
         ));
+        assert!(
+            tokens
+                .iter()
+                .any(|token| matches!(&token.kind, TokenKind::String(value) if value == "ok"))
+        );
     }
 
     #[test]
@@ -960,7 +969,10 @@ mod tests {
         );
 
         // Normalization must not rewrite source coordinates or token spans.
-        assert_eq!(&source[tokens[0].span.start..tokens[0].span.end], "cafe\u{301}");
+        assert_eq!(
+            &source[tokens[0].span.start..tokens[0].span.end],
+            "cafe\u{301}"
+        );
         assert_eq!(tokens[0].span.end - tokens[0].span.start, 6);
     }
 
