@@ -1092,12 +1092,24 @@ pub(crate) fn constant_boolean(expr: &Expr) -> Option<bool> {
     }
 }
 
+fn parse_u128_literal(value: &str) -> Option<u128> {
+    let normalized = value.replace('_', "");
+    if let Some(digits) = normalized.strip_prefix("0x").or_else(|| normalized.strip_prefix("0X")) {
+        u128::from_str_radix(digits, 16).ok()
+    } else if let Some(digits) = normalized.strip_prefix("0b").or_else(|| normalized.strip_prefix("0B")) {
+        u128::from_str_radix(digits, 2).ok()
+    } else if let Some(digits) = normalized.strip_prefix("0o").or_else(|| normalized.strip_prefix("0O")) {
+        u128::from_str_radix(digits, 8).ok()
+    } else {
+        normalized.parse::<u128>().ok()
+    }
+}
+
 fn eval_constant(expr: &Expr) -> Option<ConstValue> {
     match expr {
-        Expr::Number(value, _) => match value.parse::<i128>() {
-            Ok(number) => Some(ConstValue::Int(number)),
-            Err(_) => value.parse::<u128>().ok().map(ConstValue::UInt),
-        },
+        Expr::Number(value, _) => parse_u128_literal(value).map(|number| {
+            if number <= i128::MAX as u128 { ConstValue::Int(number as i128) } else { ConstValue::UInt(number) }
+        }),
         Expr::String(value, _) => Some(ConstValue::String(value.clone())),
         Expr::Bool(value, _) => Some(ConstValue::Bool(*value)),
         Expr::Name(..) | Expr::Call { .. } => None,
@@ -1527,7 +1539,7 @@ fn analyze_expr_expected(
                 return Type::Unknown;
             }
             let ty = expected.filter(|ty| ty.is_integer()).unwrap_or(Type::Int64);
-            match value.parse::<u128>() {
+            match parse_u128_literal(value) {
                 Ok(magnitude) if magnitude <= ty.integer_range().unwrap().1 => ty,
                 _ => {
                     diagnostic(
@@ -1559,7 +1571,7 @@ fn analyze_expr_expected(
                 if expected == Some(Type::Natural)
                     && let Expr::Number(value, _) = operand.as_ref()
                 {
-                    if value.parse::<u128>().is_ok_and(|magnitude| magnitude == 0) {
+                    if parse_u128_literal(value).is_some_and(|magnitude| magnitude == 0) {
                         return Type::Natural;
                     }
                     diagnostic(
