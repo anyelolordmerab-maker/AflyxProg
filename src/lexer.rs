@@ -299,7 +299,7 @@ impl<'a> Lexer<'a> {
         } else {
             while self
                 .peek()
-                .is_some_and(|ch| !matches!(ch, '}' | '"' | '\\n' | '\\r'))
+                .is_some_and(|ch| !matches!(ch, '}' | '"' | '\n' | '\r'))
             {
                 self.advance();
             }
@@ -343,7 +343,7 @@ impl<'a> Lexer<'a> {
                     return;
                 }
                 Some('\\') => match self.advance() {
-                    Some('0') => value.push('\\0'),
+                    Some('0') => value.push('\0'),
                     Some('n') => value.push('\n'),
                     Some('r') => value.push('\r'),
                     Some('t') => value.push('\t'),
@@ -909,7 +909,7 @@ mod tests {
     fn string_literals_support_null_and_unicode_scalar_escapes() {
         assert_eq!(
             kinds('"A\\u{1F600}\\0\\n"'),
-            vec![TokenKind::String("A😀\\0\\n".into()), TokenKind::Eof]
+            vec![TokenKind::String("A😀\0\n".into()), TokenKind::Eof]
         );
     }
 
