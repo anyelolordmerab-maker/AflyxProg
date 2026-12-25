@@ -1554,7 +1554,7 @@ mod tests {
             "principal:\n",
             "    let h = hexadecimal()\n",
             "    let b = binario()\n",
-            "    let o = octal()\n",
+            "    let octal_result = octal()\n",
         ));
         for (function, expected) in [("hexadecimal", "255"), ("binario", "10"), ("octal", "493")] {
             let result =
@@ -1569,10 +1569,10 @@ mod tests {
     #[test]
     fn executes_source_to_mir_with_preconditions_postconditions_and_calls() {
         let program = lower_source(concat!(
-            "funcion sumar(x: Entero64, y: Entero64) -> Entero64:\n",
+            "funcion sumar(x: Entero64, z: Entero64) -> Entero64:\n",
             "    requiere x >= 0\n",
-            "    garantiza resultado == x + y\n",
-            "    retornar x + y\n",
+            "    garantiza resultado == x + z\n",
+            "    retornar x + z\n",
             "principal:\n",
             "    let salida = sumar(20, 22)\n",
         ));
@@ -1604,11 +1604,11 @@ mod tests {
     #[test]
     fn executes_branch_ssa_and_loop_backedges() {
         let program = lower_source(concat!(
-            "funcion maximo(x: Entero64, y: Entero64) -> Entero64:\n",
-            "    si x > y:\n",
+            "funcion maximo(x: Entero64, z: Entero64) -> Entero64:\n",
+            "    si x > z:\n",
             "        retornar x\n",
             "    sino:\n",
-            "        retornar y\n",
+            "        retornar z\n",
             "funcion contar(n: Entero64) -> Entero64:\n",
             "    var i: Entero64 = 0\n",
             "    mientras i < n:\n",
@@ -2252,7 +2252,8 @@ mod tests {
             ],
             ExecutionLimits::default(),
         );
-        assert!(overflow.unwrap_err().message.contains("overflow"));
+        let overflow_error = overflow.unwrap_err();
+        assert!(overflow_error.message.contains("overflow"), "{overflow_error}");
 
         let division_program = numeric_binary_program(NumericType::I64, "/");
         let division = execute(
