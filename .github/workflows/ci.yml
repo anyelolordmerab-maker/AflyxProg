@@ -2,9 +2,10 @@ name: Aflyx CI
 
 on:
   push:
-    branches: [main, "work/**"]
-  pull_request:
     branches: [main]
+  pull_request:
+    # Work branches are validated by their PR event, avoiding duplicate runs.
+    branches: [main, "work/**"]
   workflow_dispatch:
 
 permissions:

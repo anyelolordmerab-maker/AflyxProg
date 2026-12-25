@@ -10,7 +10,7 @@ Aflyx mantiene un catálogo único en src/numeric.rs. Los dominios son enteros f
 
 Decimal32 y Decimal64 representan formatos decimales IEEE con 7 y 16 dígitos significativos; no son alias de f32/f64. Los dtypes cuantizados describen almacenamiento: escala y zero-point deben acompañar cada conversión. Los descriptores no implican parser, codificación ni runtime disponibles.
 
-Estado fuente: Entero8/16/32/64/128 y Natural están conectados a semántica, HIR y MIR. EnteroArbitrario, Racional, Decimal32/64, Real16, BFloat16, Real32/64, Complejo64/128, Intervalo32/64 y CuantizadoInt4/Int8/Natural8 se reconocen en declaraciones, parámetros, retornos y HIR/MIR. Aún no tienen literales ni aritmética fuente ejecutable. math::Rational y primitivas complejas existen en Rust como implementaciones separadas.
+Estado fuente: Entero8/16/32/64/128 y Natural están conectados a semántica, HIR y MIR. EnteroArbitrario, Racional, Decimal32/64, Real16, BFloat16, Real32/64, Complejo64/128, Intervalo32/64 y CuantizadoInt4/Int8/Natural8 se reconocen en declaraciones, parámetros, retornos y HIR/MIR. Los operadores básicos +, -, * y / ya se comprueban y bajan a HIR/MIR con promoción segura; los casts explícitos Tipo(valor) clasifican conversiones exactas, comprobadas, redondeadas o potencialmente lossy. Los literales decimales/científicos Real32 y Real64 ya se analizan; Racional(numerador, denominador) ya construye racionales exactos tipados; Decimal32/64 ya admiten casts explícitos desde Real64 con redondeo; Complejo64/128 e Intervalo32/64 admiten embeddings escalares tipados. Faltan literales de dos componentes/extremos y cuantizados, además de ejecución en runtime/backend; los literales BigInt requieren contexto EnteroArbitrario. Cuantizados siguen sin aritmética hasta disponer de escala y zero-point.
 
 ## Promoción segura
 
@@ -28,7 +28,7 @@ Las conversiones se clasifican como Exact, Checked, Rounded, PotentiallyLossy o 
 
 ## Contratos
 
-NumericContract separa tipo de almacenamiento, acumulación y resultado; declara rango entero, overflow (Checked, Wrapping, Saturating, Trap), redondeo, división, finitud y excepciones IEEE. IntegerRange expresa límites enteros inclusivos y se valida contra el rango del tipo de almacenamiento; no se acepta para dominios no enteros. Las cotas absoluta y relativa se expresan como racionales exactos normalizados. Las combinaciones inválidas se rechazan. El descriptor predeterminado es checked; los operadores fuente aún no consumen automáticamente todos estos campos.
+NumericContract separa tipo de almacenamiento, acumulación y resultado; declara rango entero, overflow (Checked, Wrapping, Saturating, Trap), redondeo, división, finitud y excepciones IEEE. Las cotas absoluta y relativa se expresan como racionales exactos normalizados. Los casts solo se aceptan en contratos cuando la conversión es exacta; los redondeados o comprobados quedan fuera de la prueba automática. Las combinaciones inválidas se rechazan. El descriptor predeterminado es checked; los operadores fuente aún no consumen automáticamente todos estos campos.
 
 - Enteros fijos: overflow checked predeterminado; wrapping/saturating requieren selección explícita futura.
 - División entera / y euclidiana // conservan la semántica existente; la división racional exacta es distinta.
@@ -37,4 +37,4 @@ NumericContract separa tipo de almacenamiento, acumulación y resultado; declara
 
 ## Integración y límites
 
-El parser conserva lexemas y spans. semantic, HIR y MIR comparten el parser radix/rango de enteros. science::NumericType es alias del catálogo común y usa sus promociones. BigInt runtime, literales y aritmética racional/decimal/binaria/compleja/intervalar/cuántizada, intervalos dirigidos ejecutables, conversores y backend numérico C quedan pendientes.
+El parser conserva lexemas y spans. semantic, HIR y MIR comparten el parser radix/rango de enteros. science::NumericType es alias del catálogo común y usa sus promociones. BigInt runtime, ejecución de las operaciones tipadas, literales decimales/complejos/intervalares/cuántizados, conversiones en runtime y backend numérico C quedan pendientes.

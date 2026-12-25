@@ -84,7 +84,7 @@ fn detects_arithmetic_type_mismatch() {
     assert!(
         errors
             .iter()
-            .any(|e| e.contains("requiere operandos enteros"))
+            .any(|e| e.contains("promoción numérica segura"))
     );
 }
 
@@ -1120,7 +1120,185 @@ fn rejects_mixed_text_and_integer_addition() {
     assert!(
         errors
             .iter()
-            .any(|error| error.contains("operandos enteros del mismo tipo")),
+            .any(|error| error.contains("promoción numérica segura")),
+        "{errors:#?}"
+    );
+}
+
+#[test]
+fn promotes_mixed_signed_integer_addition_safely() {
+    let errors = check(concat!(
+        "funcion sumar(x: Entero8, y: Entero16) -> Entero16:\n",
+        "    retornar x + y\n",
+    ));
+    assert!(errors.is_empty(), "{errors:#?}");
+}
+
+#[test]
+fn supports_rational_real_and_decimal_arithmetic() {
+    let errors = check(concat!(
+        "funcion sumar_arbitrario(x: EnteroArbitrario, y: EnteroArbitrario) -> EnteroArbitrario:\n",
+        "    retornar x + y\n",
+        "funcion sumar_racional(x: Racional, y: Racional) -> Racional:\n",
+        "    retornar x + y\n",
+        "funcion sumar_real(x: Real32, y: Real64) -> Real64:\n",
+        "    retornar x + y\n",
+        "funcion sumar_decimal(x: Decimal32, y: Entero16) -> Decimal32:\n",
+        "    retornar x + y\n",
+    ));
+    assert!(errors.is_empty(), "{errors:#?}");
+}
+
+#[test]
+fn rejects_implicit_float_integer_and_quantized_arithmetic() {
+    let errors = check(concat!(
+        "funcion sumar_real(x: Real64, y: Entero64) -> Real64:\n",
+        "    retornar x + y\n",
+        "funcion sumar_cuantizado(x: CuantizadoInt8, y: CuantizadoInt8) -> CuantizadoInt8:\n",
+        "    retornar x + y\n",
+    ));
+    assert_eq!(
+        errors
+            .iter()
+            .filter(|error| error.contains("promoción numérica segura"))
+            .count(),
+        2,
+        "{errors:#?}"
+    );
+}
+
+#[test]
+fn supports_real_ordering_and_rejects_complex_ordering() {
+    let errors = check(concat!(
+        "funcion mayor_real(x: Real64, y: Real64) -> Booleano:\n",
+        "    retornar x > y\n",
+        "funcion mayor_complejo(x: Complejo64, y: Complejo64) -> Booleano:\n",
+        "    retornar x > y\n",
+    ));
+    assert_eq!(
+        errors
+            .iter()
+            .filter(|error| error.contains("tipos numéricos ordenables"))
+            .count(),
+        1,
+        "{errors:#?}"
+    );
+}
+
+#[test]
+fn supports_unary_negation_for_real_and_complex_values() {
+    let errors = check(concat!(
+        "funcion negar_real(x: Real64) -> Real64:\n",
+        "    retornar -x\n",
+        "funcion negar_complejo(x: Complejo64) -> Complejo64:\n",
+        "    retornar -x\n",
+    ));
+    assert!(errors.is_empty(), "{errors:#?}");
+}
+
+#[test]
+fn explicit_numeric_conversions_are_typechecked() {
+    let errors = check(concat!(
+        "funcion a_real(x: Entero64) -> Real64:\n",
+        "    retornar Real64(x)\n",
+        "funcion a_entero(x: Real64) -> Entero32:\n",
+        "    retornar Entero32(x)\n",
+        "funcion a_racional(x: Entero64) -> Racional:\n",
+        "    retornar Racional(x)\n",
+        "funcion a_decimal(x: Entero16) -> Decimal32:\n",
+        "    retornar Decimal32(x)\n",
+        "funcion a_decimal_real(x: Real64) -> Decimal32:\n",
+        "    retornar Decimal32(x)\n",
+        "funcion literal_decimal() -> Decimal32:\n",
+        "    retornar Decimal32(1.25)\n",
+        "funcion a_complejo(x: Real64) -> Complejo128:\n",
+        "    retornar Complejo128(x)\n",
+        "funcion a_intervalo(x: Real64) -> Intervalo64:\n",
+        "    retornar Intervalo64(x)\n",
+    ));
+    assert!(errors.is_empty(), "{errors:#?}");
+}
+
+#[test]
+fn rejects_unsupported_numeric_conversions() {
+    let errors = check(concat!(
+        "funcion a_real(x: Complejo64) -> Real64:\n",
+        "    retornar Real64(x)\n",
+    ));
+    assert!(
+        errors
+            .iter()
+            .any(|error| error.contains("Conversión numérica no soportada")),
+        "{errors:#?}"
+    );
+}
+
+#[test]
+fn supports_real_literals_with_default_and_contextual_precision() {
+    let errors = check(concat!(
+        "funcion sumar_literal() -> Real64:\n",
+        "    retornar 1.5 + 2.25\n",
+        "funcion sumar_real32(x: Real32) -> Real32:\n",
+        "    retornar x + 1.5\n",
+        "funcion negativo() -> Real64:\n",
+        "    retornar -2.25\n",
+    ));
+    assert!(errors.is_empty(), "{errors:#?}");
+}
+
+#[test]
+fn rejects_non_finite_real_literals() {
+    let errors = check(concat!(
+        "funcion desbordado() -> Real64:\n",
+        "    retornar 1e400\n",
+    ));
+    assert!(
+        errors
+            .iter()
+            .any(|error| error.contains("Literal real no finito o inválido")),
+        "{errors:#?}"
+    );
+}
+
+#[test]
+fn supports_arbitrary_integer_literals_and_negative_values() {
+    let errors = check(concat!(
+        "funcion positivo() -> EnteroArbitrario:\n",
+        "    retornar 340282366920938463463374607431768211456\n",
+        "funcion negativo() -> EnteroArbitrario:\n",
+        "    retornar -340282366920938463463374607431768211456\n",
+        "funcion inferido() -> EnteroArbitrario:\n",
+        "    let valor: EnteroArbitrario = 340282366920938463463374607431768211456\n",
+        "    retornar valor\n",
+        "funcion construido() -> EnteroArbitrario:\n",
+        "    retornar EnteroArbitrario(340282366920938463463374607431768211456)\n",
+    ));
+    assert!(errors.is_empty(), "{errors:#?}");
+}
+
+#[test]
+fn supports_exact_rational_constructor_literals() {
+    let errors = check(concat!(
+        "funcion mitad() -> Racional:\n",
+        "    retornar Racional(1, 2)\n",
+        "funcion negativa() -> Racional:\n",
+        "    retornar Racional(-3, 4)\n",
+        "funcion sumar() -> Racional:\n",
+        "    retornar Racional(1, 2) + Racional(1, 3)\n",
+    ));
+    assert!(errors.is_empty(), "{errors:#?}");
+}
+
+#[test]
+fn rejects_zero_rational_denominators() {
+    let errors = check(concat!(
+        "funcion invalido() -> Racional:\n",
+        "    retornar Racional(1, 0)\n",
+    ));
+    assert!(
+        errors
+            .iter()
+            .any(|error| error.contains("denominador de un racional no puede ser cero")),
         "{errors:#?}"
     );
 }

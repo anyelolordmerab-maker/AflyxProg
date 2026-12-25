@@ -57,6 +57,12 @@ fn lower_contract_expression(
                 _ => return Err(fail("literal entero de contrato con tipo no entero".into())),
             }
         }
+        HirExprKind::BigInteger(_) => {
+            return Err(fail("literales BigInt aún no se admiten en contratos MIR".into()));
+        }
+        HirExprKind::Float32(_) | HirExprKind::Float64(_) => {
+            return Err(fail("literales reales aún no se admiten en contratos MIR".into()));
+        }
         HirExprKind::Text(value) => MirContractExprKind::Text(value.clone()),
         HirExprKind::Bool(value) => MirContractExprKind::Boolean(*value),
         HirExprKind::Local(symbol) => {
@@ -89,6 +95,12 @@ fn lower_contract_expression(
                 functions,
             )?),
         },
+        HirExprKind::Binary {
+            operator,
+            ..
+        } if operator == "rational" => {
+            return Err(fail("constructores racionales aún no se admiten en contratos MIR".into()));
+        }
         HirExprKind::Binary {
             left,
             operator,
@@ -287,6 +299,9 @@ impl Builder<'_> {
                     }
                 }
             },
+            HirExprKind::BigInteger(value) => MirOperation::BigInteger(value.clone()),
+            HirExprKind::Float32(bits) => MirOperation::Float32(*bits),
+            HirExprKind::Float64(bits) => MirOperation::Float64(*bits),
             HirExprKind::Text(value) => MirOperation::Text(value.clone()),
             HirExprKind::Bool(value) => MirOperation::Boolean(*value),
             HirExprKind::Local(symbol) => {
@@ -1099,17 +1114,298 @@ mod tests {
     }
 
     #[test]
-    fn checker_rejects_numeric_arithmetic_until_runtime_semantics_exist() {
+    fn checker_rejects_unsafe_numeric_promotions_and_quantized_arithmetic() {
         let (program, parse_diagnostics) = parse_program(concat!(
-            "funcion sumar(x: Real64, y: Real64) -> Real64:\n",
+            "funcion sumar_real_entero(x: Real64, y: Entero64) -> Real64:\n",
+            "    retornar x + y\n",
+            "funcion sumar_cuantizado(x: CuantizadoInt8, y: CuantizadoInt8) -> CuantizadoInt8:\n",
             "    retornar x + y\n",
             "principal:\n",
             "    let dummy = 0\n",
         ));
         assert!(parse_diagnostics.is_empty(), "{parse_diagnostics:#?}");
         let diagnostics = crate::semantic::analyze(&program);
-        assert!(diagnostics
-            .iter()
-            .any(|diagnostic| diagnostic.message.contains("operandos enteros")));
+        assert_eq!(
+            diagnostics
+                .iter()
+                .filter(|diagnostic| diagnostic.message.contains("promoción numérica segura"))
+                .count(),
+            2,
+            "{diagnostics:#?}"
+        );
     }
+
+    #[test]
+    fn lowers_promoted_numeric_arithmetic_to_typed_mir() {
+        let program = lower_source(concat!(
+            "funcion sumar_real(x: Real32, y: Real64) -> Real64:\n",
+            "    retornar x + y\n",
+            "funcion sumar_arbitrario(x: EnteroArbitrario, y: EnteroArbitrario) -> EnteroArbitrario:\n",
+            "    retornar x + y\n",
+            "funcion sumar_racional(x: Racional, y: Racional) -> Racional:\n",
+            "    retornar x + y\n",
+            "funcion sumar_intervalos(x: Intervalo32, y: Intervalo64) -> Intervalo64:\n",
+            "    retornar x + y\n",
+            "funcion sumar_complejos(x: Complejo64, y: Complejo128) -> Complejo128:\n",
+            "    retornar x + y\n",
+            "funcion sumar_decimal(x: Decimal32, y: Entero16) -> Decimal32:\n",
+            "    retornar x + y\n",
+            "funcion sumar_enteros(x: Entero8, y: Entero16) -> Entero16:\n",
+            "    retornar x + y\n",
+            "principal:\n",
+            "    let dummy = 0\n",
+        ));
+        assert!(program.verify().is_ok());
+
+        let result_type = |name: &str| {
+            let function = program
+                .functions
+                .iter()
+                .find(|function| function.name == name)
+                .expect("numeric function must be lowered");
+            function
+                .blocks
+                .iter()
+                .flat_map(|block| &block.instructions)
+                .find(|instruction| {
+                    matches!(&instruction.operation, MirOperation::Binary { .. })
+                })
+                .map(|instruction| instruction.ty)
+                .expect("binary operation must be present")
+        };
+
+        assert_eq!(
+            result_type("sumar_real"),
+            MirType::Numeric(crate::numeric::NumericType::F64)
+        );
+        assert_eq!(
+            result_type("sumar_arbitrario"),
+            MirType::Numeric(crate::numeric::NumericType::BigInt)
+        );
+        assert_eq!(
+            result_type("sumar_racional"),
+            MirType::Numeric(crate::numeric::NumericType::Rational)
+        );
+        assert_eq!(
+            result_type("sumar_intervalos"),
+            MirType::Numeric(crate::numeric::NumericType::Interval64)
+        );
+        assert_eq!(
+            result_type("sumar_complejos"),
+            MirType::Numeric(crate::numeric::NumericType::C128)
+        );
+        assert_eq!(
+            result_type("sumar_decimal"),
+            MirType::Numeric(crate::numeric::NumericType::Decimal32)
+        );
+        assert_eq!(
+            result_type("sumar_enteros"),
+            MirType::Integer {
+                bits: 16,
+                signed: true,
+            }
+        );
+    }
+
+    #[test]
+    fn lowers_real_unary_negation_to_verified_mir() {
+        let program = lower_source(concat!(
+            "funcion negar(x: Real64) -> Real64:\n",
+            "    retornar -x\n",
+            "principal:\n",
+            "    let dummy = 0\n",
+        ));
+        assert!(program.verify().is_ok());
+    }
+    #[test]
+    fn lowers_explicit_numeric_conversions_to_verified_mir() {
+        let program = lower_source(concat!(
+            "funcion a_real(x: Entero64) -> Real64:\n",
+            "    retornar Real64(x)\n",
+            "funcion a_entero(x: Real64) -> Entero32:\n",
+            "    retornar Entero32(x)\n",
+            "funcion a_racional(x: Entero64) -> Racional:\n",
+            "    retornar Racional(x)\n",
+            "funcion a_decimal(x: Entero16) -> Decimal32:\n",
+            "    retornar Decimal32(x)\n",
+            "funcion a_decimal_real(x: Real64) -> Decimal32:\n",
+            "    retornar Decimal32(x)\n",
+            "funcion literal_decimal() -> Decimal32:\n",
+            "    retornar Decimal32(1.25)\n",
+            "funcion a_complejo(x: Real64) -> Complejo128:\n",
+            "    retornar Complejo128(x)\n",
+            "funcion a_intervalo(x: Real64) -> Intervalo64:\n",
+            "    retornar Intervalo64(x)\n",
+            "principal:\n",
+            "    let dummy = 0\n",
+        ));
+        assert!(program.verify().is_ok());
+
+        let cast_result = |name: &str| {
+            let function = program
+                .functions
+                .iter()
+                .find(|function| function.name == name)
+                .expect("conversion function must be lowered");
+            function
+                .blocks
+                .iter()
+                .flat_map(|block| &block.instructions)
+                .find(|instruction| {
+                    matches!(
+                        &instruction.operation,
+                        MirOperation::Unary { operator, .. } if operator == "cast"
+                    )
+                })
+                .map(|instruction| instruction.ty)
+                .expect("numeric cast must be present")
+        };
+
+        assert_eq!(
+            cast_result("a_real"),
+            MirType::Numeric(crate::numeric::NumericType::F64)
+        );
+        assert_eq!(
+            cast_result("a_entero"),
+            MirType::Integer {
+                bits: 32,
+                signed: true,
+            }
+        );
+        assert_eq!(
+            cast_result("a_racional"),
+            MirType::Numeric(crate::numeric::NumericType::Rational)
+        );
+        assert_eq!(
+            cast_result("a_decimal"),
+            MirType::Numeric(crate::numeric::NumericType::Decimal32)
+        );
+        assert_eq!(
+            cast_result("a_decimal_real"),
+            MirType::Numeric(crate::numeric::NumericType::Decimal32)
+        );
+        assert_eq!(
+            cast_result("literal_decimal"),
+            MirType::Numeric(crate::numeric::NumericType::Decimal32)
+        );
+        assert_eq!(
+            cast_result("a_complejo"),
+            MirType::Numeric(crate::numeric::NumericType::C128)
+        );
+        assert_eq!(
+            cast_result("a_intervalo"),
+            MirType::Numeric(crate::numeric::NumericType::Interval64)
+        );
+    }
+
+    #[test]
+    fn lowers_ieee_real_literals_and_arithmetic_to_mir() {
+        let program = lower_source(concat!(
+            "funcion sumar_literal() -> Real64:\n",
+            "    retornar 1.5 + 2.25\n",
+            "funcion sumar_real32(x: Real32) -> Real32:\n",
+            "    retornar x + 1.5\n",
+            "funcion negativo() -> Real64:\n",
+            "    retornar -2.25\n",
+            "principal:\n",
+            "    let dummy = 0\n",
+        ));
+        assert!(program.verify().is_ok());
+
+        let has_float32 = program
+            .functions
+            .iter()
+            .flat_map(|function| function.blocks.iter())
+            .flat_map(|block| block.instructions.iter())
+            .any(|instruction| matches!(&instruction.operation, MirOperation::Float32(_)));
+        let has_float64 = program
+            .functions
+            .iter()
+            .flat_map(|function| function.blocks.iter())
+            .flat_map(|block| block.instructions.iter())
+            .any(|instruction| matches!(&instruction.operation, MirOperation::Float64(_)));
+        let has_negation = program
+            .functions
+            .iter()
+            .flat_map(|function| function.blocks.iter())
+            .flat_map(|block| block.instructions.iter())
+            .any(|instruction| {
+                matches!(
+                    &instruction.operation,
+                    MirOperation::Unary { operator, .. } if operator == "-"
+                )
+            });
+        assert!(has_float32);
+        assert!(has_float64);
+        assert!(has_negation);
+    }
+
+    #[test]
+    fn lowers_arbitrary_integer_literals_and_negation_to_mir() {
+        let program = lower_source(concat!(
+            "funcion positivo() -> EnteroArbitrario:\n",
+            "    retornar 340282366920938463463374607431768211456\n",
+            "funcion negativo() -> EnteroArbitrario:\n",
+            "    retornar -340282366920938463463374607431768211456\n",
+            "funcion inferido() -> EnteroArbitrario:\n",
+            "    let valor: EnteroArbitrario = 340282366920938463463374607431768211456\n",
+            "    retornar valor\n",
+            "funcion construido() -> EnteroArbitrario:\n",
+            "    retornar EnteroArbitrario(340282366920938463463374607431768211456)\n",
+            "principal:\n",
+            "    let dummy = 0\n",
+        ));
+        assert!(program.verify().is_ok());
+
+        let has_big_integer = program
+            .functions
+            .iter()
+            .flat_map(|function| function.blocks.iter())
+            .flat_map(|block| block.instructions.iter())
+            .any(|instruction| {
+                matches!(&instruction.operation, MirOperation::BigInteger(_))
+            });
+        let has_negation = program
+            .functions
+            .iter()
+            .flat_map(|function| function.blocks.iter())
+            .flat_map(|block| block.instructions.iter())
+            .any(|instruction| {
+                matches!(
+                    &instruction.operation,
+                    MirOperation::Unary { operator, .. } if operator == "-"
+                )
+            });
+        assert!(has_big_integer);
+        assert!(has_negation);
+    }
+
+    #[test]
+    fn lowers_exact_rational_constructors_to_verified_mir() {
+        let program = lower_source(concat!(
+            "funcion mitad() -> Racional:\n",
+            "    retornar Racional(1, 2)\n",
+            "funcion negativa() -> Racional:\n",
+            "    retornar Racional(-3, 4)\n",
+            "funcion sumar() -> Racional:\n",
+            "    retornar Racional(1, 2) + Racional(1, 3)\n",
+            "principal:\n",
+            "    let dummy = 0\n",
+        ));
+        assert!(program.verify().is_ok());
+
+        let has_rational_constructor = program
+            .functions
+            .iter()
+            .flat_map(|function| function.blocks.iter())
+            .flat_map(|block| block.instructions.iter())
+            .any(|instruction| {
+                matches!(
+                    &instruction.operation,
+                    MirOperation::Binary { operator, .. } if operator == "rational"
+                )
+            });
+        assert!(has_rational_constructor);
+    }
+
 }

@@ -104,7 +104,7 @@ Esta extensión es vinculante para el diseño y los contratos del lenguaje. No d
 
 **S1 — Fundamentos numéricos y contratos**
 
-Avance de implementación: catálogo compartido, tipos fuente propagados por semantic/HIR/MIR, contratos de rango y error, promociones conservadoras, parser/rangos enteros centralizados y pruebas de propiedades/diferenciales para racionales, promociones enteras y widening y suma IEEE-754. S1 no se cierra todavía: faltan literales y operaciones fuente/runtime para los dominios experimentales, contratos numéricos adjuntos a cláusulas fuente y pruebas diferenciales de ejecución para los demás dominios.
+Avance de implementación: catálogo compartido, tipos fuente propagados por semantic/HIR/MIR, contratos de rango y error, promociones conservadoras, aritmética básica tipada/bajada, casts explícitos clasificados, parser/rangos enteros centralizados y pruebas de propiedades/diferenciales para racionales, promociones enteras y IEEE-754. S1 no se cierra todavía: faltan literales nativos Decimal32/64, complejos de dos componentes, intervalos con extremos y cuantizados; el constructor Racional(numerador, denominador) ya está tipado y bajado, ejecución en runtime/backend y runtime BigInt; los literales BigInt ya requieren contexto explícito, cláusulas fuente para personalizar contratos y pruebas diferenciales de ejecución para los demás dominios.
 - [ ] ADR de semántica para enteros, big integers, racionales, decimales, IEEE-754, complejos, intervalos y cuantizados.
 - [ ] Contratos para dominio, rango, finitud, overflow, división, precisión, redondeo y error numérico.
 - [ ] Conectar tipos numéricos a AST/HIR/MIR y checker; rechazar conversiones/promociones ambiguas.

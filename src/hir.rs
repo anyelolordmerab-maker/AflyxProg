@@ -81,6 +81,46 @@ impl HirType {
         }
     }
 
+    pub fn numeric_contract(self) -> Option<crate::numeric::NumericContract> {
+        self.numeric_type()
+            .filter(|ty| {
+                *ty != crate::numeric::NumericType::Bool && !ty.is_quantized()
+            })
+            .map(crate::numeric::NumericContract::checked)
+    }
+
+    pub fn from_numeric_type(ty: crate::numeric::NumericType) -> Self {
+        use crate::numeric::NumericType as N;
+        match ty {
+            N::I8 => Self::Integer {
+                bits: 8,
+                signed: true,
+            },
+            N::I16 => Self::Integer {
+                bits: 16,
+                signed: true,
+            },
+            N::I32 => Self::Integer {
+                bits: 32,
+                signed: true,
+            },
+            N::I64 => Self::Integer {
+                bits: 64,
+                signed: true,
+            },
+            N::I128 => Self::Integer {
+                bits: 128,
+                signed: true,
+            },
+            N::U128 => Self::Integer {
+                bits: 128,
+                signed: false,
+            },
+            N::Bool => Self::Bool,
+            _ => Self::Numeric(ty),
+        }
+    }
+
     fn accepts_integer(self, literal: &str) -> bool {
         let Self::Integer { bits, signed } = self else { return false; };
         let Some(value) = crate::numeric::parse_integer_literal(literal) else { return false; };
@@ -190,6 +230,9 @@ pub struct HirExpr {
 #[derive(Debug, Clone, PartialEq)]
 pub enum HirExprKind {
     Integer(String),
+    BigInteger(String),
+    Float32(u32),
+    Float64(u64),
     Text(String),
     Bool(bool),
     Local(SymbolId),
@@ -594,7 +637,20 @@ fn constant_integer(expression: &HirExpr) -> Option<i128> {
                 "-" => left.checked_sub(right),
                 "*" => left.checked_mul(right),
                 "/" => left.checked_div(right),
+                "//" => left.checked_div_euclid(right),
                 "%" => left.checked_rem(right),
+                "**" => u32::try_from(right)
+                    .ok()
+                    .and_then(|power| left.checked_pow(power)),
+                "&" => Some(left & right),
+                "|" => Some(left | right),
+                "^" => Some(left ^ right),
+                "<<" => u32::try_from(right)
+                    .ok()
+                    .and_then(|shift| left.checked_shl(shift)),
+                ">>" => u32::try_from(right)
+                    .ok()
+                    .and_then(|shift| left.checked_shr(shift)),
                 _ => None,
             }
         }
@@ -616,8 +672,20 @@ fn constant_unsigned(expression: &HirExpr) -> Option<u128> {
                 "+" => left.checked_add(right),
                 "-" => left.checked_sub(right),
                 "*" => left.checked_mul(right),
-                "/" => left.checked_div(right),
+                "/" | "//" => left.checked_div(right),
                 "%" => left.checked_rem(right),
+                "**" => u32::try_from(right)
+                    .ok()
+                    .and_then(|power| left.checked_pow(power)),
+                "&" => Some(left & right),
+                "|" => Some(left | right),
+                "^" => Some(left ^ right),
+                "<<" => u32::try_from(right)
+                    .ok()
+                    .and_then(|shift| left.checked_shl(shift)),
+                ">>" => u32::try_from(right)
+                    .ok()
+                    .and_then(|shift| left.checked_shr(shift)),
                 _ => None,
             }
         }
@@ -821,6 +889,9 @@ fn collect_hir_expr_calls(expression: &HirExpr, calls: &mut Vec<(SymbolId, Span)
             collect_hir_expr_calls(right, calls);
         }
         HirExprKind::Integer(_)
+        | HirExprKind::BigInteger(_)
+        | HirExprKind::Float32(_)
+        | HirExprKind::Float64(_)
         | HirExprKind::Text(_)
         | HirExprKind::Bool(_)
         | HirExprKind::Local(_)
@@ -873,8 +944,14 @@ fn collect_hir_block_calls(block: &HirBlock, calls: &mut Vec<(SymbolId, Span)>) 
 
 fn valid_type(ty: HirType) -> bool {
     match ty {
-        HirType::Integer { bits, .. } => matches!(bits, 8 | 16 | 32 | 64 | 128),
-        HirType::Numeric(ty) => ty != crate::numeric::NumericType::Bool,
+        HirType::Integer { bits, .. } => {
+            matches!(bits, 8 | 16 | 32 | 64 | 128)
+                && ty.numeric_contract().is_some_and(|contract| contract.validate().is_ok())
+        }
+        HirType::Numeric(numeric) => {
+            numeric.is_quantized()
+                || ty.numeric_contract().is_some_and(|contract| contract.validate().is_ok())
+        }
         HirType::Unit | HirType::Bool | HirType::Text => true,
         HirType::Unknown => false,
     }
@@ -1079,6 +1156,36 @@ fn validate_expr(
                 });
             }
         }
+        HirExprKind::BigInteger(value) => {
+            if expression.ty != HirType::Numeric(crate::numeric::NumericType::BigInt)
+                || !crate::numeric::is_valid_integer_literal(value)
+            {
+                errors.push(HirValidationError {
+                    message: "Literal BigInt HIR inválido".into(),
+                    span: expression.span,
+                });
+            }
+        }
+        HirExprKind::Float32(bits) => {
+            if expression.ty != HirType::Numeric(crate::numeric::NumericType::F32)
+                || !f32::from_bits(*bits).is_finite()
+            {
+                errors.push(HirValidationError {
+                    message: "Literal Real32 HIR inválido".into(),
+                    span: expression.span,
+                });
+            }
+        }
+        HirExprKind::Float64(bits) => {
+            if expression.ty != HirType::Numeric(crate::numeric::NumericType::F64)
+                || !f64::from_bits(*bits).is_finite()
+            {
+                errors.push(HirValidationError {
+                    message: "Literal Real64 HIR inválido".into(),
+                    span: expression.span,
+                });
+            }
+        }
         HirExprKind::Text(_) if expression.ty != HirType::Text => {
             errors.push(HirValidationError {
                 message: "Literal de texto HIR con tipo incompatible".into(),
@@ -1178,7 +1285,21 @@ fn validate_expr(
                 errors,
             );
             let valid = match operator.as_str() {
-                "-" => operand.ty.is_signed_integer() && expression.ty == operand.ty,
+                "-" => {
+                    operand
+                        .ty
+                        .numeric_type()
+                        .is_some_and(crate::numeric::NumericType::supports_negation)
+                        && expression.ty == operand.ty
+                }
+                "cast" => operand
+                    .ty
+                    .numeric_type()
+                    .zip(expression.ty.numeric_type())
+                    .is_some_and(|(source, target)| {
+                        source.conversion_to(target)
+                            != crate::numeric::ConversionKind::Unsupported
+                    }),
                 "!" => operand.ty == HirType::Bool && expression.ty == HirType::Bool,
                 _ => false,
             };
@@ -1215,17 +1336,50 @@ fn validate_expr(
                 errors,
             );
             let valid = match operator.as_str() {
+                "rational" => {
+                    left.ty.is_integer()
+                        && right.ty.is_integer()
+                        && expression.ty
+                            == HirType::Numeric(crate::numeric::NumericType::Rational)
+                }
                 "+" if left.ty == HirType::Text && right.ty == HirType::Text => {
                     expression.ty == HirType::Text
                 }
-                "+" | "-" | "*" | "/" | "%" => {
-                    left.ty.is_integer() && left.ty == right.ty && expression.ty == left.ty
+                "+" | "-" | "*" | "/" => {
+                    left.ty
+                        .numeric_type()
+                        .zip(right.ty.numeric_type())
+                        .filter(|(left, right)| {
+                            left.supports_arithmetic() && right.supports_arithmetic()
+                        })
+                        .and_then(|(left, right)| left.promote(right).ok())
+                        .is_some_and(|promoted| {
+                            expression.ty == HirType::from_numeric_type(promoted)
+                        })
+                }
+                "%" | "//" | "**" | "&" | "|" | "^" | "<<" | ">>" => {
+                    left.ty.is_integer()
+                        && left.ty == right.ty
+                        && expression.ty == left.ty
                 }
                 "<" | "<=" | ">" | ">=" => {
-                    left.ty.is_integer() && left.ty == right.ty && expression.ty == HirType::Bool
+                    left.ty
+                        .numeric_type()
+                        .zip(right.ty.numeric_type())
+                        .is_some_and(|(left, right)| {
+                            left.supports_ordering()
+                                && right.supports_ordering()
+                                && left.promote(right).is_ok()
+                                && expression.ty == HirType::Bool
+                        })
                 }
                 "==" | "!=" => {
-                    left.ty == right.ty
+                    (left.ty == right.ty
+                        || left
+                            .ty
+                            .numeric_type()
+                            .zip(right.ty.numeric_type())
+                            .is_some_and(|(left, right)| left.promote(right).is_ok()))
                         && left.ty != HirType::Unknown
                         && expression.ty == HirType::Bool
                 }
@@ -1626,7 +1780,86 @@ impl HirLowerer<'_> {
         let span = expression.span();
         match expression {
             Expr::Number(value, _) => {
-                let inferred = match crate::numeric::parse_integer_literal(value) {
+                if value.contains('.') || value.contains('e') || value.contains('E') {
+                    let target = match expected {
+                        None => crate::numeric::NumericType::F64,
+                        Some(ty) => match ty.numeric_type() {
+                            Some(crate::numeric::NumericType::F32) => {
+                                crate::numeric::NumericType::F32
+                            }
+                            Some(crate::numeric::NumericType::F64) => {
+                                crate::numeric::NumericType::F64
+                            }
+                            _ => {
+                                self.error(
+                                    format!(
+                                        "El literal real '{value}' requiere un destino Real32 o Real64"
+                                    ),
+                                    span,
+                                );
+                                return HirExpr {
+                                    kind: HirExprKind::Error,
+                                    ty: HirType::Unknown,
+                                    span,
+                                };
+                            }
+                        },
+                    };
+                    let Some(parsed) = crate::numeric::parse_float_literal(value) else {
+                        self.error(
+                            format!("Literal real no finito o inválido: '{value}'"),
+                            span,
+                        );
+                        return HirExpr {
+                            kind: HirExprKind::Error,
+                            ty: HirType::Unknown,
+                            span,
+                        };
+                    };
+                    if target == crate::numeric::NumericType::F32 {
+                        let narrowed = parsed as f32;
+                        if !narrowed.is_finite() {
+                            self.error(
+                                format!("Literal real fuera del rango de Real32: '{value}'"),
+                                span,
+                            );
+                            return HirExpr {
+                                kind: HirExprKind::Error,
+                                ty: HirType::Unknown,
+                                span,
+                            };
+                        }
+                        return HirExpr {
+                            kind: HirExprKind::Float32(narrowed.to_bits()),
+                            ty: HirType::Numeric(crate::numeric::NumericType::F32),
+                            span,
+                        };
+                    }
+                    return HirExpr {
+                        kind: HirExprKind::Float64(parsed.to_bits()),
+                        ty: HirType::Numeric(crate::numeric::NumericType::F64),
+                        span,
+                    };
+                }
+                if !crate::numeric::is_valid_integer_literal(value) {
+                    self.error(format!("Literal entero inválido: '{value}'"), span);
+                    return HirExpr {
+                        kind: HirExprKind::Error,
+                        ty: HirType::Unknown,
+                        span,
+                    };
+                }
+                let magnitude = crate::numeric::parse_integer_literal(value);
+                let wants_big_integer =
+                    expected == Some(HirType::Numeric(crate::numeric::NumericType::BigInt));
+                if wants_big_integer {
+                    return HirExpr {
+                        kind: HirExprKind::BigInteger(value.clone()),
+                        ty: HirType::Numeric(crate::numeric::NumericType::BigInt),
+                        span,
+                    };
+                }
+                let inferred = match magnitude {
                     Some(magnitude) if magnitude <= i64::MAX as u128 => HirType::Integer {
                         bits: 64,
                         signed: true,
@@ -1721,6 +1954,124 @@ impl HirLowerer<'_> {
             Expr::Call {
                 callee, arguments, ..
             } => {
+                if let Expr::Name(name, _) = callee.as_ref()
+                    && let Some(target) =
+                        HirType::from_name(name).filter(|ty| ty.numeric_type().is_some())
+                {
+                    if target == HirType::Numeric(crate::numeric::NumericType::Rational)
+                        && arguments.len() == 2
+                    {
+                        let numerator = self.lower_expr(
+                            &arguments[0],
+                            environment,
+                            Some(HirType::Integer {
+                                bits: 128,
+                                signed: true,
+                            }),
+                        );
+                        let denominator = self.lower_expr(
+                            &arguments[1],
+                            environment,
+                            Some(HirType::Integer {
+                                bits: 128,
+                                signed: false,
+                            }),
+                        );
+                        if !numerator.ty.is_integer() || !denominator.ty.is_integer() {
+                            self.error(
+                                "Racional(numerador, denominador) requiere operandos enteros",
+                                span,
+                            );
+                            return HirExpr {
+                                kind: HirExprKind::Error,
+                                ty: HirType::Unknown,
+                                span,
+                            };
+                        }
+                        return HirExpr {
+                            kind: HirExprKind::Binary {
+                                operator: "rational".into(),
+                                left: Box::new(numerator),
+                                right: Box::new(denominator),
+                            },
+                            ty: target,
+                            span,
+                        };
+                    }
+                    if arguments.len() != 1 {
+                        self.error(
+                            format!(
+                                "La conversión numérica a {name} requiere exactamente un argumento"
+                            ),
+                            span,
+                        );
+                        return HirExpr {
+                            kind: HirExprKind::Error,
+                            ty: HirType::Unknown,
+                            span,
+                        };
+                    }
+                    let integer_literal_argument = match &arguments[0] {
+                        Expr::Number(value, _) => {
+                            !(value.contains('.') || value.contains('e') || value.contains('E'))
+                        }
+                        Expr::Unary {
+                            operator,
+                            operand,
+                            ..
+                        } if operator == "-" => matches!(
+                            operand.as_ref(),
+                            Expr::Number(value, _)
+                                if !(value.contains('.')
+                                    || value.contains('e')
+                                    || value.contains('E'))
+                        ),
+                        _ => false,
+                    };
+                    let cast_expected = (target
+                        == HirType::Numeric(crate::numeric::NumericType::BigInt)
+                        && integer_literal_argument)
+                        .then_some(target);
+                    let value = self.lower_expr(&arguments[0], environment, cast_expected);
+                    let Some(source_numeric) = value.ty.numeric_type() else {
+                        self.error("La conversión numérica requiere un origen numérico", span);
+                        return HirExpr {
+                            kind: HirExprKind::Error,
+                            ty: HirType::Unknown,
+                            span,
+                        };
+                    };
+                    let Some(target_numeric) = target.numeric_type() else {
+                        self.error("El destino de conversión no es numérico", span);
+                        return HirExpr {
+                            kind: HirExprKind::Error,
+                            ty: HirType::Unknown,
+                            span,
+                        };
+                    };
+                    if source_numeric.conversion_to(target_numeric)
+                        == crate::numeric::ConversionKind::Unsupported
+                    {
+                        self.error(
+                            format!("Conversión numérica no soportada: {} a {name}", value.ty.name()),
+                            span,
+                        );
+                        return HirExpr {
+                            kind: HirExprKind::Error,
+                            ty: HirType::Unknown,
+                            span,
+                        };
+                    }
+                    return HirExpr {
+                        kind: HirExprKind::Unary {
+                            operator: "cast".into(),
+                            operand: Box::new(value),
+                        },
+                        ty: target,
+                        span,
+                    };
+                }
+
                 let function = self.resolution.reference_at(callee.span().start);
                 let signature = function.and_then(|id| self.signatures.get(&id).cloned());
                 let mut lowered = Vec::with_capacity(arguments.len());
@@ -1770,7 +2121,36 @@ impl HirLowerer<'_> {
             } => {
                 let (value, ty) = match operator.as_str() {
                     "-" => {
-                        if let Expr::Number(magnitude, _) = operand.as_ref() {
+                        if let Expr::Number(magnitude, _) = operand.as_ref()
+                            && !(magnitude.contains('.')
+                                || magnitude.contains('e')
+                                || magnitude.contains('E'))
+                        {
+                            let wants_big_integer = expected
+                                == Some(HirType::Numeric(crate::numeric::NumericType::BigInt));
+                            if crate::numeric::is_valid_integer_literal(magnitude)
+                                && wants_big_integer
+                            {
+                                let value = self.lower_expr(
+                                    operand,
+                                    environment,
+                                    Some(HirType::Numeric(crate::numeric::NumericType::BigInt)),
+                                );
+                                return HirExpr {
+                                    kind: HirExprKind::Unary {
+                                        operator: "-".into(),
+                                        operand: Box::new(value),
+                                    },
+                                    ty: HirType::Numeric(crate::numeric::NumericType::BigInt),
+                                    span,
+                                };
+                            }
+                        }
+                        if let Expr::Number(magnitude, _) = operand.as_ref()
+                            && !(magnitude.contains('.')
+                                || magnitude.contains('e')
+                                || magnitude.contains('E'))
+                        {
                             let required = expected.filter(|ty| ty.is_signed_integer()).unwrap_or(
                                 HirType::Integer {
                                     bits: 64,
@@ -1801,26 +2181,26 @@ impl HirLowerer<'_> {
                                 )
                             }
                         } else {
-                            let expected_signed = expected.filter(|ty| ty.is_signed_integer());
-                            let value = self.lower_expr(operand, environment, expected_signed);
-                            let required = expected_signed
-                                .or_else(|| value.ty.is_signed_integer().then_some(value.ty));
-                            match required {
-                                Some(required) if value.ty == required => (value, required),
-                                Some(_) => {
-                                    self.error(
-                                        "El operando de '-' no coincide con el tipo entero con signo esperado",
-                                        span,
-                                    );
-                                    (value, HirType::Unknown)
-                                }
-                                None => {
-                                    self.error(
-                                        "El operador '-' requiere un entero con signo",
-                                        span,
-                                    );
-                                    (value, HirType::Unknown)
-                                }
+                            let expected_numeric = expected.filter(|ty| {
+                                ty.numeric_type().is_some_and(
+                                    crate::numeric::NumericType::supports_negation,
+                                )
+                            });
+                            let value = self.lower_expr(operand, environment, expected_numeric);
+                            let supports_negation = value.ty.numeric_type().is_some_and(
+                                crate::numeric::NumericType::supports_negation,
+                            );
+                            if supports_negation
+                                && expected_numeric.is_none_or(|required| value.ty == required)
+                            {
+                                let ty = value.ty;
+                                (value, ty)
+                            } else {
+                                self.error(
+                                    "El operador '-' requiere un tipo numérico con negación definida",
+                                    span,
+                                );
+                                (value, HirType::Unknown)
                             }
                         }
                     }
@@ -1867,7 +2247,12 @@ impl HirLowerer<'_> {
                 ..
             } => {
                 let contextual_integer = expected.filter(|ty| {
-                    ty.is_integer() && matches!(operator.as_str(), "+" | "-" | "*" | "/" | "%")
+                    ty.is_integer()
+                        && matches!(
+                            operator.as_str(),
+                            "+" | "-" | "*" | "/" | "//" | "%" | "**" | "&" | "|" | "^"
+                                | "<<" | ">>"
+                        )
                 });
                 let (lhs, rhs) = if contextual_integer.is_none()
                     && is_contextual_integer_expr(left)
@@ -1887,7 +2272,28 @@ impl HirLowerer<'_> {
                 };
                 let ty = match operator.as_str() {
                     "+" if lhs.ty == HirType::Text && rhs.ty == HirType::Text => HirType::Text,
-                    "+" | "-" | "*" | "/" | "%" => {
+                    "+" | "-" | "*" | "/" => {
+                        let promoted = lhs
+                            .ty
+                            .numeric_type()
+                            .zip(rhs.ty.numeric_type())
+                            .filter(|(left, right)| {
+                                left.supports_arithmetic() && right.supports_arithmetic()
+                            })
+                            .and_then(|(left, right)| left.promote(right).ok());
+                        if let Some(promoted) = promoted {
+                            HirType::from_numeric_type(promoted)
+                        } else {
+                            self.error(
+                                format!(
+                                    "El operador '{operator}' requiere dominios compatibles y promoción numérica segura"
+                                ),
+                                span,
+                            );
+                            HirType::Unknown
+                        }
+                    }
+                    "%" | "//" | "**" | "&" | "|" | "^" | "<<" | ">>" => {
                         if lhs.ty.is_integer() && lhs.ty == rhs.ty {
                             lhs.ty
                         } else {
@@ -1907,22 +2313,37 @@ impl HirLowerer<'_> {
                         }
                     }
                     "==" | "!=" => {
-                        if lhs.ty == rhs.ty && lhs.ty != HirType::Unknown {
+                        let compatible = lhs.ty == rhs.ty
+                            || lhs
+                                .ty
+                                .numeric_type()
+                                .zip(rhs.ty.numeric_type())
+                                .is_some_and(|(left, right)| left.promote(right).is_ok());
+                        if compatible && lhs.ty != HirType::Unknown {
                             HirType::Bool
                         } else {
                             self.error(
-                                "La igualdad requiere operandos del mismo tipo conocido",
+                                "La igualdad requiere operandos compatibles",
                                 span,
                             );
                             HirType::Unknown
                         }
                     }
                     "<" | "<=" | ">" | ">=" => {
-                        if lhs.ty.is_integer() && lhs.ty == rhs.ty {
+                        let compatible = lhs
+                            .ty
+                            .numeric_type()
+                            .zip(rhs.ty.numeric_type())
+                            .is_some_and(|(left, right)| {
+                                left.supports_ordering()
+                                    && right.supports_ordering()
+                                    && left.promote(right).is_ok()
+                            });
+                        if compatible {
                             HirType::Bool
                         } else {
                             self.error(
-                                "La comparación de orden requiere enteros del mismo tipo",
+                                "La comparación de orden requiere tipos numéricos ordenables",
                                 span,
                             );
                             HirType::Unknown
@@ -2341,4 +2762,17 @@ mod shared_numeric_type_tests {
         assert!(!ty.accepts_integer("0x1_0000"));
         assert!(!ty.accepts_integer("0x_ff"));
     }
+    #[test]
+    fn numeric_hir_types_expose_valid_default_contracts() {
+        let interval = HirType::Numeric(crate::numeric::NumericType::Interval32)
+            .numeric_contract()
+            .expect("interval type has a default contract");
+        assert_eq!(interval.rounding, crate::numeric::RoundingMode::Outward);
+        assert_eq!(interval.division, crate::numeric::DivisionMode::Directed);
+        assert!(interval.validate().is_ok());
+
+        let quantized = HirType::Numeric(crate::numeric::NumericType::QInt8);
+        assert!(quantized.numeric_contract().is_none());
+    }
+
 }

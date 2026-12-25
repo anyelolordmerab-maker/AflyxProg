@@ -123,6 +123,57 @@ impl NumericType {
         self.integer_bits().is_some()
     }
 
+    pub const fn supports_arithmetic(self) -> bool {
+        self.is_integer()
+            || matches!(
+                self,
+                Self::Rational
+                    | Self::Decimal32
+                    | Self::Decimal64
+                    | Self::F16
+                    | Self::BF16
+                    | Self::F32
+                    | Self::F64
+                    | Self::C64
+                    | Self::C128
+                    | Self::Interval32
+                    | Self::Interval64
+            )
+    }
+
+    pub const fn supports_ordering(self) -> bool {
+        self.is_integer()
+            || matches!(
+                self,
+                Self::Rational
+                    | Self::Decimal32
+                    | Self::Decimal64
+                    | Self::F16
+                    | Self::BF16
+                    | Self::F32
+                    | Self::F64
+            )
+    }
+
+    pub const fn supports_negation(self) -> bool {
+        self.is_signed_integer()
+            || matches!(
+                self,
+                Self::BigInt
+                    | Self::Rational
+                    | Self::Decimal32
+                    | Self::Decimal64
+                    | Self::F16
+                    | Self::BF16
+                    | Self::F32
+                    | Self::F64
+                    | Self::C64
+                    | Self::C128
+                    | Self::Interval32
+                    | Self::Interval64
+            )
+    }
+
     pub const fn is_signed_integer(self) -> bool {
         matches!(self, Self::I8 | Self::I16 | Self::I32 | Self::I64 | Self::I128)
     }
@@ -255,6 +306,39 @@ impl NumericType {
         }
         if self.is_float() && target.is_integer() {
             return ConversionKind::Checked;
+        }
+        if self.is_float() && matches!(target, C64 | C128) {
+            return if matches!(
+                (self, target),
+                (F32, C64) | (F32, C128) | (F64, C128)
+            ) {
+                ConversionKind::Exact
+            } else {
+                ConversionKind::PotentiallyLossy
+            };
+        }
+        if self.is_float() && matches!(target, Interval32 | Interval64) {
+            return if matches!(
+                (self, target),
+                (F32, Interval32) | (F32, Interval64) | (F64, Interval64)
+            ) {
+                ConversionKind::Exact
+            } else {
+                ConversionKind::Rounded
+            };
+        }
+        if self.is_integer() && matches!(target, Decimal32 | Decimal64) {
+            return if self.promote(target).ok() == Some(target) {
+                ConversionKind::Exact
+            } else {
+                ConversionKind::PotentiallyLossy
+            };
+        }
+        if matches!(self, Decimal32 | Decimal64) && target.is_float() {
+            return ConversionKind::PotentiallyLossy;
+        }
+        if self.is_float() && matches!(target, Decimal32 | Decimal64) {
+            return ConversionKind::Rounded;
         }
         if self == Rational && (target.is_float() || matches!(target, Decimal32 | Decimal64)) {
             return ConversionKind::Rounded;
@@ -645,6 +729,44 @@ pub fn parse_integer_literal(source: &str) -> Option<u128> {
     u128::from_str_radix(&digits.replace('_', ""), radix).ok()
 }
 
+pub fn is_valid_integer_literal(source: &str) -> bool {
+    if source.is_empty()
+        || source.starts_with('_')
+        || source.ends_with('_')
+        || source.contains("__")
+    {
+        return false;
+    }
+
+    let (radix, digits) = if let Some(value) = source
+        .strip_prefix("0x")
+        .or_else(|| source.strip_prefix("0X"))
+    {
+        (16, value)
+    } else if let Some(value) = source.strip_prefix("0b").or_else(|| source.strip_prefix("0B")) {
+        (2, value)
+    } else if let Some(value) = source.strip_prefix("0o").or_else(|| source.strip_prefix("0O")) {
+        (8, value)
+    } else {
+        (10, source)
+    };
+
+    !digits.is_empty()
+        && !digits.starts_with('_')
+        && !digits.ends_with('_')
+        && !digits.contains("__")
+        && digits
+            .chars()
+            .filter(|character| *character != '_')
+            .all(|character| character.to_digit(radix).is_some())
+}
+
+pub fn parse_float_literal(source: &str) -> Option<f64> {
+    let normalized = source.replace('_', "");
+    let parsed = normalized.parse::<f64>().ok()?;
+    parsed.is_finite().then_some(parsed)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -826,6 +948,46 @@ mod tests {
     }
 
     #[test]
+    fn scalar_to_complex_and_interval_conversions_are_classified() {
+        assert_eq!(
+            NumericType::F64.conversion_to(NumericType::C128),
+            ConversionKind::Exact
+        );
+        assert_eq!(
+            NumericType::F64.conversion_to(NumericType::C64),
+            ConversionKind::PotentiallyLossy
+        );
+        assert_eq!(
+            NumericType::F64.conversion_to(NumericType::Interval64),
+            ConversionKind::Exact
+        );
+        assert_eq!(
+            NumericType::F64.conversion_to(NumericType::Interval32),
+            ConversionKind::Rounded
+        );
+    }
+
+    #[test]
+    fn decimal_conversions_respect_precision_and_explicit_rounding() {
+        assert_eq!(
+            NumericType::I16.conversion_to(NumericType::Decimal32),
+            ConversionKind::Exact
+        );
+        assert_eq!(
+            NumericType::I64.conversion_to(NumericType::Decimal32),
+            ConversionKind::PotentiallyLossy
+        );
+        assert_eq!(
+            NumericType::Decimal64.conversion_to(NumericType::F64),
+            ConversionKind::PotentiallyLossy
+        );
+        assert_eq!(
+            NumericType::F64.conversion_to(NumericType::Decimal64),
+            ConversionKind::Rounded
+        );
+    }
+
+    #[test]
     fn interval_widening_preserves_bounds_and_narrowing_rounds_outward() {
         assert_eq!(
             NumericType::Interval32.conversion_to(NumericType::Interval64),
@@ -941,5 +1103,41 @@ mod tests {
             Some((i128::MIN, i128::MAX as u128))
         );
         assert_eq!(integer_bounds(7, true), None);
+    }    #[test]
+    fn arbitrary_integer_lexemes_validate_beyond_u128() {
+        let huge = "340282366920938463463374607431768211456";
+        assert!(is_valid_integer_literal(huge));
+        assert_eq!(parse_integer_literal(huge), None);
+        assert!(!is_valid_integer_literal("0xGG"));
+        assert!(!is_valid_integer_literal("12__34"));
     }
+
+    #[test]
+    fn float_literals_accept_finite_ieee_values_and_reject_overflow() {
+        assert_eq!(parse_float_literal("1.25"), Some(1.25));
+        assert_eq!(parse_float_literal("1_000.5"), Some(1_000.5));
+        assert_eq!(parse_float_literal("2.5e2"), Some(250.0));
+        assert_eq!(parse_float_literal("1e400"), None);
+        assert_eq!(parse_float_literal("not-a-number"), None);
+    }
+
+    #[test]
+    fn arithmetic_capabilities_match_numeric_domains() {
+        assert!(NumericType::Rational.supports_arithmetic());
+        assert!(NumericType::Decimal32.supports_arithmetic());
+        assert!(NumericType::F64.supports_arithmetic());
+        assert!(NumericType::C128.supports_arithmetic());
+        assert!(NumericType::Interval64.supports_arithmetic());
+        assert!(!NumericType::QInt8.supports_arithmetic());
+
+        assert!(NumericType::F64.supports_ordering());
+        assert!(!NumericType::C128.supports_ordering());
+        assert!(!NumericType::Interval64.supports_ordering());
+
+        assert!(NumericType::C128.supports_negation());
+        assert!(!NumericType::U128.supports_negation());
+        assert!(!NumericType::QInt8.supports_negation());
+    }
+
+
 }

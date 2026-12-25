@@ -130,6 +130,9 @@ fn contract_expression(expression: &MirContractExpr) -> VcExpr {
         MirContractExprKind::Text(value) => VcExprKind::Text(value.clone()),
         MirContractExprKind::Parameter(index) => VcExprKind::Parameter(*index),
         MirContractExprKind::Result => VcExprKind::Result,
+        MirContractExprKind::Unary { operator, operand } if operator == "cast" => {
+            contract_expression(operand).kind
+        }
         MirContractExprKind::Unary { operator, operand } => VcExprKind::Unary {
             operator: operator.clone(),
             operand: Box::new(contract_expression(operand)),
