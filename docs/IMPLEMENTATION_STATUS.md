@@ -415,3 +415,17 @@ Este bloque completa y conecta capacidades que ya existían parcialmente; no int
 - Incluye pruebas para modelos, contradicciones, implicación, equivalencia, constantes, conectivos vacíos y límites de búsqueda.
 
 **Límite:** este motor solo razona sobre proposiciones booleanas. Todavía no traduce expresiones Aflyx, aritmética de enteros, contratos ni CFG a fórmulas. No es SMT ni un verificador formal integrado.
+
+
+## Bloque 1.10 — Integración inicial de lógica proposicional en condiciones
+
+**Implementado; validación CI del SHA final pendiente.**
+
+- El motor SAT acepta fórmulas construidas a partir de expresiones booleanas puras del AST.
+- Las comparaciones se convierten en átomos estables identificados mediante SymbolId; el shadowing no mezcla variables.
+- Se rechazan llamadas dentro de los átomos porque sus efectos/estabilidad no están modelados por esta pasada.
+- La prueba de condiciones del análisis por intervalos usa SAT como fallback para demostrar contradicciones o tautologías proposicionales.
+- Si el solver devuelve SAT o Unknown sin una demostración concluyente, el análisis conserva el resultado desconocido y no elimina caminos.
+- Se añaden pruebas para una contradicción construida desde el AST y la identidad léxica de símbolos.
+
+**Límite:** no existe todavía razonamiento aritmético entre comparaciones diferentes (por ejemplo, no deriva x < 5 de x < 3), ni cuantificadores, SMT, contratos o VCs. La integración es proposicional y conservadora.

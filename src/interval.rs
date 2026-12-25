@@ -489,6 +489,7 @@ pub fn prove_condition_with_symbols(
     prove_condition_with(expr, environment, |_, span| {
         resolution.reference_at(span.start)
     })
+    .or_else(|| crate::logic::prove_expr_condition(expr, resolution))
 }
 
 fn invert_comparison(operator: &str) -> Option<&'static str> {
