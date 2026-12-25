@@ -1276,6 +1276,13 @@ mod tests {
                 .to_i32_exact(),
             Err(NumericRuntimeError::InvalidPrecision)
         );
+        assert_eq!(
+            DecimalValue::parse("0.01", context)
+                .unwrap()
+                .value
+                .to_i32_exact(),
+            Err(NumericRuntimeError::InvalidPrecision)
+        );
     }
 
     #[test]
