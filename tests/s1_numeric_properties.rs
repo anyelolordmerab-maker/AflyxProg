@@ -256,7 +256,7 @@ fn ieee_ties_to_even_golden_vectors_cover_all_binary_formats() {
     ];
 
     for (format, precision, one_bits, two_ulp_bits, tenth_bits) in cases {
-        let half_ulp = 2.0_f64.powi(-(precision as i32));
+        let half_ulp = 2.0_f64.powi(-(precision));
         assert_float_binary(
             format,
             1.0,
@@ -300,7 +300,7 @@ fn ieee_directed_rounding_golden_vectors_cover_all_binary_formats() {
     ];
 
     for (format, precision, subnormal_exponent, one_bits, next_bits) in cases {
-        let half_ulp = 2.0_f64.powi(-(precision as i32));
+        let half_ulp = 2.0_f64.powi(-(precision));
         assert_float_binary(
             format,
             1.0,
@@ -318,7 +318,10 @@ fn ieee_directed_rounding_golden_vectors_cover_all_binary_formats() {
             one_bits,
         );
 
-        let minimum_subnormal = 2.0_f64.powi(subnormal_exponent);
+        let minimum_subnormal = match format {
+            FloatFormat::F64 => f64::from_bits(1),
+            _ => 2.0_f64.powi(subnormal_exponent),
+        };
         assert_float_binary(
             format,
             minimum_subnormal,
@@ -419,7 +422,7 @@ fn ieee_rounding_modes_cover_signed_ties_in_every_binary_format() {
     ];
 
     for (format, precision, one, next_up, negative_one, next_down) in cases {
-        let half_ulp = 2.0_f64.powi(-(precision as i32));
+        let half_ulp = 2.0_f64.powi(-(precision));
         assert_float_binary(
             format,
             1.0,

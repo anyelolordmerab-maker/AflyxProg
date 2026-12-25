@@ -537,10 +537,10 @@ fn quantized_unary_contracts_apply_output_scale_zero_point_and_saturation() {
 #[test]
 fn require_finite_applies_to_complex_and_interval_constructors() {
     let program = compile(concat!(
-        "funcion crear_complejo(x: Real64, y: Real64) -> Complejo128 numerico finito=verdadero:\n",
-        "    retornar Complejo128(x, y)\n",
-        "funcion crear_intervalo(x: Real64, y: Real64) -> Interval64 numerico finito=verdadero:\n",
-        "    retornar Interval64(x, y)\n",
+        "funcion crear_complejo(x: Real64, z: Real64) -> Complejo128 numerico finito=verdadero:\n",
+        "    retornar Complejo128(x, z)\n",
+        "funcion crear_intervalo(x: Real64, z: Real64) -> Interval64 numerico finito=verdadero:\n",
+        "    retornar Interval64(x, z)\n",
         "principal:\n",
         "    let listo = 1\n",
     ));

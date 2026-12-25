@@ -1544,7 +1544,8 @@ impl<'a> Interpreter<'a> {
             } => {
                 let left = self.eval_contract(function, left, arguments, result, depth)?;
                 let right = self.eval_contract(function, right, arguments, result, depth)?;
-                self.eval_binary(left, right, operator, expression.ty, None)
+                let numeric_contract = expression.ty.numeric_type().map(NumericContract::checked);
+                self.eval_binary(left, right, operator, expression.ty, numeric_contract)
                     .map_err(numeric_error)
             }
             MirContractExprKind::Call {
