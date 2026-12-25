@@ -4,8 +4,8 @@
 use std::collections::HashSet;
 
 use crate::mir::{
-    MirContract, MirContractExpr, MirContractExprKind, MirContractKind, MirOperation, MirProgram,
-    MirTerminator, MirType,
+    MirBlock, MirContract, MirContractExpr, MirContractExprKind, MirContractKind, MirFunction,
+    MirInstruction, MirOperation, MirProgram, MirSignature, MirTerminator, MirType,
 };
 use crate::numeric::{NumericContract, NumericType};
 use crate::Span;
@@ -152,7 +152,150 @@ fn lower_terminator(term: &MirTerminator) -> LirTerminator {
     }
 }
 
+
+fn to_mir_type(ty: LirType) -> MirType {
+    match ty {
+        LirType::Unit => MirType::Unit,
+        LirType::Bool => MirType::Bool,
+        LirType::Integer { bits, signed } => MirType::Integer { bits, signed },
+        LirType::Numeric(ty) => MirType::Numeric(ty),
+        LirType::Text => MirType::Text,
+    }
+}
+
+fn to_mir_contract_expression(expression: &LirContractExpr) -> MirContractExpr {
+    let kind = match &expression.kind {
+        LirContractExprKind::Integer(value) => MirContractExprKind::Integer(*value),
+        LirContractExprKind::Natural(value) => MirContractExprKind::Natural(*value),
+        LirContractExprKind::BigInteger(value) => MirContractExprKind::BigInteger(value.clone()),
+        LirContractExprKind::Decimal { ty, value } => MirContractExprKind::Decimal { ty: *ty, value: value.clone() },
+        LirContractExprKind::Float32(bits) => MirContractExprKind::Float32(*bits),
+        LirContractExprKind::Float64(bits) => MirContractExprKind::Float64(*bits),
+        LirContractExprKind::Boolean(value) => MirContractExprKind::Boolean(*value),
+        LirContractExprKind::Text(value) => MirContractExprKind::Text(value.clone()),
+        LirContractExprKind::Parameter(index) => MirContractExprKind::Parameter(*index),
+        LirContractExprKind::Result => MirContractExprKind::Result,
+        LirContractExprKind::Unary { operator, operand } => MirContractExprKind::Unary {
+            operator: operator.clone(),
+            operand: Box::new(to_mir_contract_expression(operand)),
+        },
+        LirContractExprKind::Binary { left, operator, right } => MirContractExprKind::Binary {
+            left: Box::new(to_mir_contract_expression(left)),
+            operator: operator.clone(),
+            right: Box::new(to_mir_contract_expression(right)),
+        },
+        LirContractExprKind::Call { function, arguments } => MirContractExprKind::Call {
+            function: function.clone(),
+            arguments: arguments.iter().map(to_mir_contract_expression).collect(),
+        },
+    };
+    MirContractExpr { ty: to_mir_type(expression.ty), kind, span: expression.span }
+}
+
+fn to_mir_operation(operation: &LirOperation) -> MirOperation {
+    match operation {
+        LirOperation::Integer(value) => MirOperation::Integer(*value),
+        LirOperation::Natural(value) => MirOperation::Natural(*value),
+        LirOperation::BigInteger(value) => MirOperation::BigInteger(value.clone()),
+        LirOperation::Decimal { ty, value } => MirOperation::Decimal { ty: *ty, value: value.clone() },
+        LirOperation::Quantized { ty, raw, scale, zero_point } => MirOperation::Quantized {
+            ty: *ty,
+            raw: crate::mir::ValueId(raw.0),
+            scale: crate::mir::ValueId(scale.0),
+            zero_point: crate::mir::ValueId(zero_point.0),
+        },
+        LirOperation::Float32(bits) => MirOperation::Float32(*bits),
+        LirOperation::Float64(bits) => MirOperation::Float64(*bits),
+        LirOperation::Boolean(value) => MirOperation::Boolean(*value),
+        LirOperation::Text(value) => MirOperation::Text(value.clone()),
+        LirOperation::Copy(value) => MirOperation::Copy(crate::mir::ValueId(value.0)),
+        LirOperation::Unary { operator, operand, contract } => MirOperation::Unary {
+            operator: operator.clone(),
+            operand: crate::mir::ValueId(operand.0),
+            contract: contract.clone(),
+        },
+        LirOperation::Binary { operator, left, right, contract } => MirOperation::Binary {
+            operator: operator.clone(),
+            left: crate::mir::ValueId(left.0),
+            right: crate::mir::ValueId(right.0),
+            contract: contract.clone(),
+        },
+        LirOperation::Call { function, arguments } => MirOperation::Call {
+            function: function.clone(),
+            arguments: arguments.iter().map(|value| crate::mir::ValueId(value.0)).collect(),
+        },
+    }
+}
+
+fn to_mir_terminator(terminator: &LirTerminator) -> MirTerminator {
+    match terminator {
+        LirTerminator::Jump { target, arguments } => MirTerminator::Jump {
+            target: crate::mir::BlockId(target.0),
+            arguments: arguments.iter().map(|value| crate::mir::ValueId(value.0)).collect(),
+        },
+        LirTerminator::Branch {
+            condition, then_target, then_arguments, else_target, else_arguments,
+        } => MirTerminator::Branch {
+            condition: crate::mir::ValueId(condition.0),
+            then_target: crate::mir::BlockId(then_target.0),
+            then_arguments: then_arguments.iter().map(|value| crate::mir::ValueId(value.0)).collect(),
+            else_target: crate::mir::BlockId(else_target.0),
+            else_arguments: else_arguments.iter().map(|value| crate::mir::ValueId(value.0)).collect(),
+        },
+        LirTerminator::Return(value) => MirTerminator::Return(value.map(|value| crate::mir::ValueId(value.0))),
+        LirTerminator::Unreachable => MirTerminator::Unreachable,
+    }
+}
+
+fn to_mir_program(program: &LirProgram) -> MirProgram {
+    MirProgram {
+        functions: program.functions.iter().map(|function| MirFunction {
+            name: function.name.clone(),
+            signature: MirSignature {
+                parameters: function.signature.parameters.iter().copied().map(to_mir_type).collect(),
+                result: to_mir_type(function.signature.result),
+            },
+            entry: crate::mir::BlockId(function.entry.0),
+            blocks: function.blocks.iter().map(|block| MirBlock {
+                id: crate::mir::BlockId(block.id.0),
+                parameters: block.parameters.iter().map(|(value, ty)| {
+                    (crate::mir::ValueId(value.0), to_mir_type(*ty))
+                }).collect(),
+                instructions: block.instructions.iter().map(|instruction| MirInstruction {
+                    result: crate::mir::ValueId(instruction.result.0),
+                    ty: to_mir_type(instruction.ty),
+                    operation: to_mir_operation(&instruction.operation),
+                    span: instruction.source,
+                }).collect(),
+                terminator: to_mir_terminator(&block.terminator),
+            }).collect(),
+            contracts: function.contracts.iter().map(|contract| MirContract {
+                kind: match contract.kind {
+                    LirContractKind::Precondition => MirContractKind::Precondition,
+                    LirContractKind::Postcondition => MirContractKind::Postcondition,
+                },
+                clause_index: contract.clause_index,
+                expression: to_mir_contract_expression(&contract.expression),
+            }).collect(),
+        }).collect(),
+    }
+}
+
 impl LirProgram {
+
+    /// Validates LIR structure and reuses the MIR semantic verifier through an
+    /// exhaustive adapter. This prevents LIR from bypassing SSA/type/edge/contract
+    /// invariants while both representations intentionally share the same semantics.
+    pub fn verify(&self) -> Result<(), Vec<LirValidationError>> {
+        self.validate_structure()?;
+        to_mir_program(self).verify().map_err(|errors| {
+            errors.into_iter().map(|error| LirValidationError {
+                function: error.function,
+                message: error.message,
+            }).collect()
+        })
+    }
+
     /// Structural validation for this internal LIR boundary. Full dominance,
     /// operand typing and contract typing are inherited from verified MIR
     /// because the public lowering entry point always calls MirProgram::verify.
@@ -212,7 +355,7 @@ pub fn lower_verified(mir: &MirProgram) -> Result<LirProgram, LirLoweringError> 
         contracts: function.contracts.iter().map(lower_contract).collect(),
     }).collect();
     let lir = LirProgram { functions };
-    lir.validate_structure().map_err(LirLoweringError::InvalidLir)?;
+    lir.verify().map_err(LirLoweringError::InvalidLir)?;
     Ok(lir)
 }
 
@@ -253,4 +396,53 @@ mod tests {
         lir.functions[0].blocks[0].terminator = LirTerminator::Jump { target: LirBlockId(9), arguments: Vec::new() };
         assert!(lir.validate_structure().is_err());
     }
+
+    #[test]
+    fn lir_verifier_rejects_undefined_ssa_uses() {
+        let mut lir = lower_verified(&unit_function()).expect("valid MIR");
+        lir.functions[0].blocks[0].instructions.push(LirInstruction {
+            result: LirValueId(0),
+            ty: LirType::Bool,
+            operation: LirOperation::Copy(LirValueId(99)),
+            source: Span::new(0, 1),
+        });
+        lir.functions[0].blocks[0].terminator = LirTerminator::Return(Some(LirValueId(0)));
+        assert!(lir.verify().is_err());
+    }
+
+    #[test]
+    fn lir_verifier_rejects_edge_argument_type_mismatches() {
+        let lir = LirProgram {
+            functions: vec![LirFunction {
+                name: "edge_types".into(),
+                signature: LirSignature { parameters: Vec::new(), result: LirType::Unit },
+                entry: LirBlockId(0),
+                blocks: vec![
+                    LirBlock {
+                        id: LirBlockId(0),
+                        parameters: Vec::new(),
+                        instructions: vec![LirInstruction {
+                            result: LirValueId(0),
+                            ty: LirType::Integer { bits: 64, signed: true },
+                            operation: LirOperation::Integer(1),
+                            source: Span::new(0, 1),
+                        }],
+                        terminator: LirTerminator::Jump {
+                            target: LirBlockId(1),
+                            arguments: vec![LirValueId(0)],
+                        },
+                    },
+                    LirBlock {
+                        id: LirBlockId(1),
+                        parameters: vec![(LirValueId(1), LirType::Bool)],
+                        instructions: Vec::new(),
+                        terminator: LirTerminator::Return(None),
+                    },
+                ],
+                contracts: Vec::new(),
+            }],
+        };
+        assert!(lir.verify().is_err());
+    }
+
 }
