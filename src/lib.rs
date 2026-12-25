@@ -34,3 +34,4 @@ pub mod logic;
 pub mod symbols;
 
 pub mod relational;
+pub mod mir;
