@@ -678,6 +678,10 @@ impl<'a> Interpreter<'a> {
                     .saturating_add(right_den)
                     .saturating_add(left_den)
                     .saturating_add(right_num),
+                "%" | "%%" => left_bits
+                    .saturating_add(right_bits)
+                    .saturating_mul(2)
+                    .saturating_add(2),
                 "**" => {
                     let exponent = numeric_i64(&RuntimeValue::Numeric(right.clone()))
                         .ok_or(NumericRuntimeError::InvalidPrecision)?;
@@ -2431,6 +2435,31 @@ mod tests {
             },
         );
         assert!(result.unwrap_err().message.contains("bit budget"));
+    }
+
+    #[test]
+    fn rational_growth_preflight_accepts_a_result_within_the_exact_budget() {
+        let program = numeric_binary_program(NumericType::Rational, "+");
+        let half = RuntimeValue::Numeric(NumericValue::Rational(
+            crate::numeric_runtime::Rational::new(1, 2).unwrap(),
+        ));
+        let report = execute_detailed(
+            &program,
+            "operar",
+            vec![half.clone(), half],
+            ExecutionLimits {
+                max_steps: 100,
+                max_call_depth: 8,
+                max_numeric_bits: 8,
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            report.value,
+            RuntimeValue::Numeric(NumericValue::Rational(
+                crate::numeric_runtime::Rational::integer(1),
+            ))
+        );
     }
 
     #[test]
