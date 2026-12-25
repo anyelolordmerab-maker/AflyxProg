@@ -9,6 +9,7 @@ La especificación maestra es la fuente normativa de objetivos y decisiones del 
 3. [Frontend actual](FRONTEND_03.md) — gramática/semántica implementada y limitaciones.
 4. [Soporte de plataformas](PLATFORM_SUPPORT.md) — Linux y Android ARM64/Bionic.
 5. [Diseño detallado del optimizador y backend C](OPTIMIZATION_AND_C_BACKEND.md) — requisitos del pipeline, pases y backend C.
+6. [Estudio de fuentes y ejemplos de lenguajes](09_REFERENCE_STUDY.md) — referencias primarias por bloque y decisiones comparadas.
 
 ## Reglas para contribuir
 

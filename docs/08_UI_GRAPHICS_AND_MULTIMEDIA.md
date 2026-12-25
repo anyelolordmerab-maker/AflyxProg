@@ -61,3 +61,7 @@ Componentes declaran entradas, salidas, estado, eventos, recursos, efectos y res
 9. Verificación estática y dinámica de componentes, escenas y pipelines.
 
 Primero se define la semántica común y se prueba un backend mínimo; cada backend adicional debe cumplir los mismos contratos.
+
+## Fuentes técnicas
+
+Los criterios de accesibilidad y patrones interactivos se contrastan con WAI-ARIA y el ARIA Authoring Practices Guide; el mapa completo de fuentes está en [Estudio de fuentes y ejemplos de lenguajes](09_REFERENCE_STUDY.md).

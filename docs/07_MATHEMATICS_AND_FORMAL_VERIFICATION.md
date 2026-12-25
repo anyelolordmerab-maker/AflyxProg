@@ -79,3 +79,7 @@ Cada fase exige tests unitarios, property-based, fuzzing, casos adversariales, c
 - Julia/Fortran: rendimiento numérico y especialización sin fragmentar la semántica.
 
 Son fuentes de ideas, no promesas de compatibilidad ni superioridad global.
+
+## Fuentes técnicas
+
+La base bibliográfica por fase, las limitaciones de las referencias y los ejemplos comparados están en [Estudio de fuentes y ejemplos de lenguajes](09_REFERENCE_STUDY.md). Las fuentes no implican que las capacidades descritas estén implementadas.
