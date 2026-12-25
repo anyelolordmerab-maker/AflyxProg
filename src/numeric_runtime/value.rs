@@ -1502,16 +1502,27 @@ fn binary_float_with_rounding(
     if exact.is_zero() {
         let left_value = left.to_f64();
         let right_value = right.to_f64();
-        if matches!(operation, FloatOperation::Add | FloatOperation::Subtract)
-            && left_value != 0.0
-            && right_value != 0.0
-        {
-            let zero = if rounding == RoundingMode::TowardNegative {
-                -0.0
-            } else {
-                0.0
-            };
-            return Ok(BinaryFloat::from_f64(zero, left.format()));
+        if matches!(operation, FloatOperation::Add | FloatOperation::Subtract) {
+            if left_value == 0.0 && right_value == 0.0 {
+                let right_sign = right_value.is_sign_negative()
+                    ^ (operation == FloatOperation::Subtract);
+                let both_negative = left_value.is_sign_negative() && right_sign;
+                let opposite_signs = left_value.is_sign_negative() != right_sign;
+                let negative = both_negative
+                    || (opposite_signs && rounding == RoundingMode::TowardNegative);
+                return Ok(BinaryFloat::from_f64(
+                    if negative { -0.0 } else { 0.0 },
+                    left.format(),
+                ));
+            }
+            if left_value != 0.0 && right_value != 0.0 {
+                let zero = if rounding == RoundingMode::TowardNegative {
+                    -0.0
+                } else {
+                    0.0
+                };
+                return Ok(BinaryFloat::from_f64(zero, left.format()));
+            }
         }
         let negative = match operation {
             FloatOperation::Multiply | FloatOperation::Divide => {
@@ -2910,6 +2921,45 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn floating_binary_operations_honor_directed_rounding_modes() {
+        let one = NumericValue::Float(BinaryFloat::from_f64(1.0, FloatFormat::F32));
+        let ten = NumericValue::Float(BinaryFloat::from_f64(10.0, FloatFormat::F32));
+
+        let mut toward_zero = contract(NumericType::F32);
+        toward_zero.rounding = RoundingMode::TowardZero;
+        let rounded_down = one
+            .binary(&ten, NumericOperator::Divide, toward_zero)
+            .unwrap();
+
+        let mut toward_positive = contract(NumericType::F32);
+        toward_positive.rounding = RoundingMode::TowardPositive;
+        let rounded_up = one
+            .binary(&ten, NumericOperator::Divide, toward_positive)
+            .unwrap();
+
+        let (NumericValue::Float(rounded_down), NumericValue::Float(rounded_up)) =
+            (rounded_down, rounded_up)
+        else {
+            panic!("expected F32 results");
+        };
+        assert!(rounded_down.to_f64() < 0.1);
+        assert!(rounded_up.to_f64() > 0.1);
+        assert!(rounded_down.to_f64() < rounded_up.to_f64());
+
+        let positive_one = NumericValue::Float(BinaryFloat::from_f64(1.0, FloatFormat::F32));
+        let negative_one = NumericValue::Float(BinaryFloat::from_f64(-1.0, FloatFormat::F32));
+        let mut toward_negative = contract(NumericType::F32);
+        toward_negative.rounding = RoundingMode::TowardNegative;
+        let zero = positive_one
+            .binary(&negative_one, NumericOperator::Add, toward_negative)
+            .unwrap();
+        assert!(matches!(
+            zero,
+            NumericValue::Float(value) if value.to_f64().is_sign_negative()
+        ));
     }
 
 }
