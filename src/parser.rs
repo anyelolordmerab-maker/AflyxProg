@@ -344,7 +344,7 @@ mod extended_operator_tests {
         assert!(matches!(
             expr,
             Some(Expr::Binary { ref operator, ref left, .. })
-                if operator == "*" && matches!(**left, Expr::Unary { .. })
+                if operator == "*" && matches!(left.as_ref(), Expr::Unary { .. })
         ));
 
         let (expr, diagnostics) = parse_expression("-2 ** 3");
@@ -352,7 +352,7 @@ mod extended_operator_tests {
         assert!(matches!(
             expr,
             Some(Expr::Unary { ref operand, .. })
-                if matches!(**operand, Expr::Binary { ref operator, .. } if operator == "**")
+                if matches!(operand.as_ref(), Expr::Binary { operator, .. } if operator == "**")
         ));
 
         let (expr, diagnostics) = parse_expression("2 ** -3");
@@ -360,7 +360,7 @@ mod extended_operator_tests {
         assert!(matches!(
             expr,
             Some(Expr::Binary { ref operator, ref right, .. })
-                if operator == "**" && matches!(**right, Expr::Unary { .. })
+                if operator == "**" && matches!(right.as_ref(), Expr::Unary { .. })
         ));
     }
 
