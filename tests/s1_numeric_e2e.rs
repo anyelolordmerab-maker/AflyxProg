@@ -3,7 +3,9 @@ use aflyx::mir::execute::{ExecutionLimits, RuntimeValue, execute_detailed};
 use aflyx::mir::{self, MirProgram};
 use aflyx::numeric::NumericType;
 use aflyx::numeric_runtime::{
-    NumericValue, Rational, complex::Complex128, decimal::{DecimalContext, DecimalValue},
+    NumericValue, Rational,
+    complex::Complex128,
+    decimal::{DecimalContext, DecimalValue},
     quantized::QuantizedDType,
 };
 use aflyx::program::parse_program;
@@ -255,8 +257,10 @@ fn source_integer_overflow_is_checked_at_runtime_for_dynamic_operands() {
         "principal:\n",
         "    let listo = 1\n",
     ));
-    let left = RuntimeValue::Numeric(NumericValue::integer(NumericType::I8, BigInt::from(127)).unwrap());
-    let right = RuntimeValue::Numeric(NumericValue::integer(NumericType::I8, BigInt::from(1)).unwrap());
+    let left =
+        RuntimeValue::Numeric(NumericValue::integer(NumericType::I8, BigInt::from(127)).unwrap());
+    let right =
+        RuntimeValue::Numeric(NumericValue::integer(NumericType::I8, BigInt::from(1)).unwrap());
     let error = run_with_args(&program, "sumar", vec![left, right]).unwrap_err();
     assert!(error.message.contains("overflow"), "{error:?}");
 }
