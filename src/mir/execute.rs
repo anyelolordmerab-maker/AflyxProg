@@ -1125,10 +1125,15 @@ fn float_unary_status(
     let input_value = input.to_f64();
     let output_value = output.to_f64();
     let mut status = FloatStatus::default();
-    status.invalid = output_value.is_nan() && !input_value.is_nan();
+    if !input_value.is_finite() {
+        status.invalid = input_value.is_infinite()
+            && output_value.is_nan()
+            && matches!(operator, "ln" | "sqrt" | "sin" | "cos" | "tan");
+        return status;
+    }
+    status.invalid = output_value.is_nan();
     status.division_by_zero = operator == "ln" && input_value == 0.0;
     status.overflow = output_value.is_infinite()
-        && input_value.is_finite()
         && !status.division_by_zero
         && !status.invalid;
 
