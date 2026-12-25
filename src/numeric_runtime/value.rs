@@ -124,6 +124,32 @@ impl NumericValue {
         Ok(Self::Integer { ty, value })
     }
 
+    pub(crate) fn enforce_unary_error_bounds(
+        &self,
+        actual: &Self,
+        operator: &str,
+        contract: NumericContract,
+    ) -> Result<(), NumericRuntimeError> {
+        if contract.absolute_error.is_none() && contract.relative_error.is_none() {
+            return Ok(());
+        }
+        let (real, imaginary) = exact_complex_components(self)?;
+        let expected = match operator {
+            "-" => (
+                Rational::integer(-1).checked_mul(&real),
+                Rational::integer(-1).checked_mul(&imaginary),
+            ),
+            "abs" if imaginary.is_zero() => (real.abs(), Rational::integer(0)),
+            "cast" => (real, imaginary),
+            "conjugado" | "conj" => (
+                real,
+                Rational::integer(-1).checked_mul(&imaginary),
+            ),
+            _ => return Err(NumericRuntimeError::UnsupportedOperation),
+        };
+        enforce_exact_error_bounds(expected, actual, contract)
+    }
+
     pub fn binary_with_status(
         &self,
         rhs: &Self,
@@ -1854,6 +1880,14 @@ fn enforce_error_bounds(
         }
         _ => return Err(NumericRuntimeError::UnsupportedOperation),
     };
+    enforce_exact_error_bounds(expected, actual, contract)
+}
+
+fn enforce_exact_error_bounds(
+    expected: (Rational, Rational),
+    actual: &NumericValue,
+    contract: NumericContract,
+) -> Result<(), NumericRuntimeError> {
     let (actual_re, actual_im) = exact_complex_components(actual)?;
     let error_re = actual_re.checked_sub(&expected.0);
     let error_im = actual_im.checked_sub(&expected.1);
@@ -1893,6 +1927,7 @@ fn enforce_error_bounds(
         }
     }
     Ok(())
+
 }
 
 fn interval32_exponent(value: Interval32) -> Result<i32, NumericRuntimeError> {

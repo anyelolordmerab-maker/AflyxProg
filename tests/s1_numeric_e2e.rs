@@ -335,6 +335,45 @@ fn source_u128_overflow_is_checked_for_dynamic_operands() {
 
 
 #[test]
+fn unary_numeric_error_bounds_are_enforced_or_rejected_explicitly() {
+    let program = compile(concat!(
+        "funcion negar_saturado(x: Entero8) -> Entero8 numerico overflow=saturating error_abs=0/1:\\n",
+        "    retornar -x\\n",
+        "funcion raiz_con_tolerancia(x: Real64) -> Real64 numerico error_abs=1/1000:\\n",
+        "    retornar sqrt(x)\\n",
+        "funcion abs_exacta(x: Entero8) -> Entero8 numerico error_abs=0/1:\\n",
+        "    retornar abs(x)\\n",
+        "principal:\\n",
+        "    let listo = 1\\n",
+    ));
+
+    let minimum = RuntimeValue::Numeric(
+        NumericValue::integer(NumericType::I8, BigInt::from(i8::MIN)).unwrap(),
+    );
+    let overflow_error = run_with_args(&program, "negar_saturado", vec![minimum]).unwrap_err();
+    assert!(overflow_error.message.contains("error bound"));
+
+    let input = RuntimeValue::Numeric(
+        NumericValue::Float(aflyx::numeric_runtime::float::BinaryFloat::from_f64(
+            2.0,
+            aflyx::numeric_runtime::float::FloatFormat::F64,
+        )),
+    );
+    let unsupported = run_with_args(&program, "raiz_con_tolerancia", vec![input]).unwrap_err();
+    assert!(unsupported.message.contains("unsupported numeric operation"));
+
+    let input = RuntimeValue::Numeric(
+        NumericValue::integer(NumericType::I8, BigInt::from(-7)).unwrap(),
+    );
+    let exact = run_with_args(&program, "abs_exacta", vec![input]).unwrap();
+    assert!(matches!(
+        exact.value,
+        RuntimeValue::Numeric(NumericValue::Integer { ty: NumericType::I8, value })
+            if value == BigInt::from(7)
+    ));
+}
+
+#[test]
 fn unary_numeric_contracts_enforce_range_precision_and_fp_traps() {
     let program = compile(concat!(
         "funcion negar_en_rango(x: Entero8) -> Entero8 numerico rango=-10..=5:\n",

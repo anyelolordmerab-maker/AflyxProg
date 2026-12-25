@@ -657,6 +657,13 @@ impl<'a> Interpreter<'a> {
                 return Err(NumericRuntimeError::InvalidContract);
             }
         }
+        if let Some(contract) = numeric_contract
+            && (contract.absolute_error.is_some() || contract.relative_error.is_some())
+            && let (RuntimeValue::Numeric(input), RuntimeValue::Numeric(output)) =
+                (&operand, &result)
+        {
+            input.enforce_unary_error_bounds(output, operator, contract)?;
+        }
         if matches!(
             operator,
             "exp" | "ln" | "sqrt" | "sin" | "cos" | "tan" | "sinh" | "cosh" | "tanh"
