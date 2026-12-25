@@ -834,7 +834,7 @@ impl NumericContract {
             if let Some(zero_point) = self.quantized_output_zero_point {
                 let (minimum, maximum) = match self.result_type {
                     NumericType::QInt4 => (-8, 7),
-                    NumericType::QInt8 => (i16::MIN, i8::MAX as i16),
+                    NumericType::QInt8 => (i8::MIN as i16, i8::MAX as i16),
                     NumericType::QUInt8 => (0, u8::MAX as i16),
                     _ => return Err(ContractError::QuantizationPolicyNotApplicable),
                 };
