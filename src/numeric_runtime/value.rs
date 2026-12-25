@@ -2190,11 +2190,11 @@ mod tests {
     fn numeric_accumulation_contract_selects_real_execution_precision() {
         let one = NumericValue::Float(BinaryFloat::from_f64(
             1.0,
-            super::crate::numeric_runtime::float::FloatFormat::F32,
+            crate::numeric_runtime::float::FloatFormat::F32,
         ));
         let epsilon = NumericValue::Float(BinaryFloat::from_f64(
             2.0_f64.powi(-24),
-            super::crate::numeric_runtime::float::FloatFormat::F32,
+            crate::numeric_runtime::float::FloatFormat::F32,
         ));
         let mut wide = contract(NumericType::F32);
         wide.accumulation_type = NumericType::F64;
@@ -2203,7 +2203,7 @@ mod tests {
         let NumericValue::Float(result) = result else {
             panic!("expected floating result");
         };
-        assert_eq!(result.format(), super::crate::numeric_runtime::float::FloatFormat::F64);
+        assert_eq!(result.format(), crate::numeric_runtime::float::FloatFormat::F64);
         assert_eq!(result.to_f64(), 1.0 + 2.0_f64.powi(-24));
 
         let a = NumericValue::integer(NumericType::I8, BigInt::from(100)).unwrap();
@@ -2250,11 +2250,11 @@ mod tests {
     fn runtime_enforces_finiteness_and_contract_type() {
         let infinity = NumericValue::Float(BinaryFloat::from_f64(
             f64::INFINITY,
-            super::crate::numeric_runtime::float::FloatFormat::F64,
+            crate::numeric_runtime::float::FloatFormat::F64,
         ));
         let one = NumericValue::Float(BinaryFloat::from_f64(
             1.0,
-            super::crate::numeric_runtime::float::FloatFormat::F64,
+            crate::numeric_runtime::float::FloatFormat::F64,
         ));
         let mut finite = NumericContract::checked(NumericType::F64);
         finite.require_finite = true;
@@ -2401,7 +2401,7 @@ mod tests {
 
         let binary_tenth = NumericValue::Float(BinaryFloat::from_f64(
             0.1,
-            super::crate::numeric_runtime::float::FloatFormat::F64,
+            crate::numeric_runtime::float::FloatFormat::F64,
         ));
         let decimal64 = binary_tenth
             .convert_to(
@@ -2422,7 +2422,7 @@ mod tests {
 
         let real = NumericValue::Float(BinaryFloat::from_f64(
             1.6,
-            super::crate::numeric_runtime::float::FloatFormat::F64,
+            crate::numeric_runtime::float::FloatFormat::F64,
         ));
         let integer = real
             .convert_to(
@@ -2444,11 +2444,11 @@ mod tests {
     fn floating_exception_traps_detect_inexact_and_exact_operations() {
         let left = NumericValue::Float(BinaryFloat::from_f64(
             0.1,
-            super::crate::numeric_runtime::float::FloatFormat::F32,
+            crate::numeric_runtime::float::FloatFormat::F32,
         ));
         let right = NumericValue::Float(BinaryFloat::from_f64(
             0.2,
-            super::crate::numeric_runtime::float::FloatFormat::F32,
+            crate::numeric_runtime::float::FloatFormat::F32,
         ));
         let mut trapped = contract(NumericType::F32);
         trapped.trap_fp_exceptions = true;
@@ -2459,11 +2459,11 @@ mod tests {
 
         let one = NumericValue::Float(BinaryFloat::from_f64(
             1.0,
-            super::crate::numeric_runtime::float::FloatFormat::F32,
+            crate::numeric_runtime::float::FloatFormat::F32,
         ));
         let two = NumericValue::Float(BinaryFloat::from_f64(
             2.0,
-            super::crate::numeric_runtime::float::FloatFormat::F32,
+            crate::numeric_runtime::float::FloatFormat::F32,
         ));
         assert!(one.binary(&two, NumericOperator::Add, trapped).is_ok());
     }
@@ -2472,11 +2472,11 @@ mod tests {
     fn absolute_and_relative_error_contracts_are_checked_exactly() {
         let left = NumericValue::Float(BinaryFloat::from_f64(
             0.1,
-            super::crate::numeric_runtime::float::FloatFormat::F32,
+            crate::numeric_runtime::float::FloatFormat::F32,
         ));
         let right = NumericValue::Float(BinaryFloat::from_f64(
             0.2,
-            super::crate::numeric_runtime::float::FloatFormat::F32,
+            crate::numeric_runtime::float::FloatFormat::F32,
         ));
         let mut strict = contract(NumericType::F32);
         strict.absolute_error = Some(crate::numeric::RationalTolerance::new(0, 1).unwrap());
@@ -2495,7 +2495,7 @@ mod tests {
         let source = 0.1_f64;
         let real = NumericValue::Float(BinaryFloat::from_f64(
             source,
-            super::crate::numeric_runtime::float::FloatFormat::F64,
+            crate::numeric_runtime::float::FloatFormat::F64,
         ));
         let interval = real
             .convert_to(
@@ -2639,11 +2639,11 @@ mod tests {
     fn promoted_float_accumulators_execute_at_the_declared_precision() {
         let left = NumericValue::Float(BinaryFloat::from_f64(
             16_777_216.0,
-            super::crate::numeric_runtime::float::FloatFormat::F32,
+            crate::numeric_runtime::float::FloatFormat::F32,
         ));
         let right = NumericValue::Float(BinaryFloat::from_f64(
             1.0,
-            super::crate::numeric_runtime::float::FloatFormat::F32,
+            crate::numeric_runtime::float::FloatFormat::F32,
         ));
         let mut contract = contract(NumericType::F32);
         contract.accumulation_type = NumericType::F64;
@@ -2652,7 +2652,7 @@ mod tests {
         let NumericValue::Float(result) = result else {
             panic!("expected float result");
         };
-        assert_eq!(result.format(), super::crate::numeric_runtime::float::FloatFormat::F64);
+        assert_eq!(result.format(), crate::numeric_runtime::float::FloatFormat::F64);
         assert_eq!(result.to_f64(), 16_777_217.0);
     }
 
@@ -2660,11 +2660,11 @@ mod tests {
     fn floating_remainder_floor_and_euclidean_remainder_are_distinct() {
         let left = NumericValue::Float(BinaryFloat::from_f64(
             -7.5,
-            super::crate::numeric_runtime::float::FloatFormat::F64,
+            crate::numeric_runtime::float::FloatFormat::F64,
         ));
         let right = NumericValue::Float(BinaryFloat::from_f64(
             2.0,
-            super::crate::numeric_runtime::float::FloatFormat::F64,
+            crate::numeric_runtime::float::FloatFormat::F64,
         ));
         let ordinary = left
             .binary(
@@ -2705,11 +2705,11 @@ mod tests {
     fn floating_and_complex_power_operations_execute() {
         let two = NumericValue::Float(BinaryFloat::from_f64(
             2.0,
-            super::crate::numeric_runtime::float::FloatFormat::F32,
+            crate::numeric_runtime::float::FloatFormat::F32,
         ));
         let three = NumericValue::Float(BinaryFloat::from_f64(
             3.0,
-            super::crate::numeric_runtime::float::FloatFormat::F32,
+            crate::numeric_runtime::float::FloatFormat::F32,
         ));
         let result = two
             .binary(&three, NumericOperator::Power, contract(NumericType::F32))
