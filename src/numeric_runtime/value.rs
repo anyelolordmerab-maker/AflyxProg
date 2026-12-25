@@ -424,7 +424,7 @@ impl NumericValue {
                         left.zero_point(),
                         contract.rounding,
                     )?,
-                    NumericOperator::Multiply => left.multiply(
+                    NumericOperator::Multiply => left.checked_mul(
                         *right,
                         left.scale(),
                         left.zero_point(),
