@@ -750,7 +750,7 @@ impl<'a> ProgramParser<'a> {
             let value = Self::identifier(value_token);
             let mut consumed = 1;
             let parse_signed_integer = |tokens: &[Token], start: usize| {
-                let (negative, number_index) = if matches!(tokens.get(start)?.kind, TokenKind::Minus) {
+                let (negative, number_index) = if matches!(&tokens.get(start)?.kind, TokenKind::Minus) {
                     (true, start + 1)
                 } else {
                     (false, start)
