@@ -153,6 +153,19 @@ jobs:
             echo "- SHA: $ACTUAL_SHA"
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Configure pinned Android NDK r30 linker
+        id: ndk
+        run: |
+          NDK="$ANDROID_SDK_ROOT/ndk/30.0.16248370"
+          LINKER="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android23-clang"
+          test -x "$LINKER"
+          echo "ANDROID_NDK=$NDK" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$NDK" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$NDK" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_LATEST_HOME=$NDK" >> "$GITHUB_ENV"
+          echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$LINKER" >> "$GITHUB_ENV"
+          echo "version=30.0.16248370 (API 23 minimum)" >> "$GITHUB_OUTPUT"
+
       - name: Install Rust Android target
         id: toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -167,14 +180,18 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: android-aarch64-rust-1.98.1-cargo-${{ hashFiles('**/Cargo.lock') }}
+          key: android-aarch64-ndk30-api23-rust-1.98.1-cargo-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
-            android-aarch64-rust-1.98.1-cargo-
+            android-aarch64-ndk30-api23-rust-1.98.1-cargo-
 
-      - name: Check Android ARM64 compilation
+      - name: Build Android ARM64/Bionic binary
         id: android_check
-        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
-        run: cargo check --target aarch64-linux-android --locked
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' && steps.ndk.outcome == 'success' }}
+        run: |
+          cargo build --target aarch64-linux-android --locked
+          file target/aarch64-linux-android/debug/aflyx
+          readelf -h target/aarch64-linux-android/debug/aflyx | grep -F 'AArch64'
+          readelf -l target/aarch64-linux-android/debug/aflyx | grep -F '/system/bin/linker64'
 
       - name: Android gate summary
         if: ${{ always() }}
@@ -182,5 +199,7 @@ jobs:
           {
             echo "## Android ARM64/Bionic gate summary"
             echo "- Exact tested SHA: ${{ steps.revision.outcome }}"
-            echo "- Result: ${{ steps.android_check.outcome }}"
+            echo "- NDK: ${{ steps.ndk.outcome }} (${{ steps.ndk.outputs.version }})"
+            echo "- Rust target: ${{ steps.toolchain.outcome }}"
+            echo "- Bionic link: ${{ steps.android_check.outcome }}"
           } >> "$GITHUB_STEP_SUMMARY"

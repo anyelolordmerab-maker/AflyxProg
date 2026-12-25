@@ -17,7 +17,7 @@ Aflyx sigue en desarrollo y **todavía no es un lenguaje generalista funcional d
 - Backend AOT y generación de objetos ELF: no implementados de forma funcional.
 - Backend de máquina propio: objetivo obligatorio de Aflyx, todavía no implementado.
 - Runtime general, ownership/borrowing/lifetimes, biblioteca estándar, módulos/paquetes, optimizador, concurrencia, UI-IR, IDE y auto-hospedaje: pendientes o especificados parcialmente.
-- Android ARM64/Bionic: el cross-check de CI demuestra compilación cruzada, no ejecución nativa en Termux.
+- Android ARM64/Bionic: CI enlaza un ELF AArch64 contra Bionic con NDK r30/API 23 y verifica `/system/bin/linker64`; no ejecuta el binario en Termux.
 
 El último CI completo verde es el run #868 sobre el SHA d8bad26d8f9980137c8d3bb0759f874f0ba78f1f. El candidato actual de work/s1-finalize desciende de ese SHA, pero no tiene CI asociado; ese verde no valida los commits posteriores. S1 sigue ABIERTA hasta que el SHA exacto de PR #11 pase formato, Clippy estricto, tests completos, release, CLI smoke, diff check y Android ARM64/Bionic. El workflow comprueba el SHA exacto de la cabeza de PR en Linux y Android, reúne los errores independientes en una sola ejecución, no usa [skip ci] y no cancela runs previos. El estado detallado está en el roadmap maestro.
 

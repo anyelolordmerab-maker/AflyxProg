@@ -278,7 +278,7 @@ S1 solo se declara CERRADA cuando se cumplen todos estos gates:
 - S1-F: cerrar la integración del intérprete MIR: contratos, errores, flags Decimal/IEEE, presupuestos de pasos/profundidad/bits/memoria y trazabilidad de spans.
 - S1-G: construir corpus dorado de cada dominio, operador, conversión y política; agregar vectores de referencia independiente.
 - S1-H: ejecutar property/fuzz y differential tests entre implementaciones de referencia cuando existan; documentar límites conservadores.
-- S1-I: verificar compatibilidad del subsistema numérico con Linux y Android ARM64/Bionic a nivel de compilación del compilador/intérprete; no afirmar ejecución nativa de programas Aflyx.
+- S1-I: verificar compatibilidad del subsistema numérico con Linux y Android ARM64/Bionic mediante compilación y enlace ELF contra Bionic (NDK LTS r30, API mínima 23); no afirmar ejecución nativa de programas Aflyx.
 - S1-J: revisar diff, documentación y regresiones históricas #830/#838/#864/#865; lanzar una única validación integral sobre el SHA candidato.
 - S1-K: registrar SHA, toolchain, targets, conteos y resultados. Cualquier gate S1 abierto mantiene S1 abierta.
 - S1-L: después de cerrar S1, iniciar B09 AOT como bloque independiente y obligatorio para el MVP compilado; no mezclar codegen con el cierre numérico.
@@ -302,7 +302,7 @@ Estado del candidato work/s1-finalize (la validación final sigue pendiente):
 - **Conversiones:** clasificador central de conversiones y pruebas de concordancia entre clasificación y runtime; las conversiones no admitidas fallan explícitamente.
 - **NumericContract:** overflow, rounding, division, acumulación, rango entero, cotas de error, escala/zero-point de salida, finitud y traps. No se aceptan fallbacks silenciosos; result_type incompatible y cotas no demostrables producen error explícito.
 - **Operadores:** matriz tipo×operador probada contra la implementación runtime; operaciones no admitidas se rechazan.
-- **Intérprete MIR:** funciones, llamadas, CFG/SSA, errores y contratos con límites de pasos, profundidad y presupuesto numérico; no equivale a AOT.
+- **Intérprete MIR:** funciones, llamadas, CFG/SSA, errores y contratos con límites de pasos, profundidad, bits por valor/agregados y memoria estimada; no equivale a AOT.
 - **Runtime ABI:** no existe todavía una ABI estable para helpers nativos. Se difiere a B09, junto con codegen AOT; no bloquea el gate del intérprete MIR de S1.
 - **Codegen:** no hay AOT funcional ni backend propio. MIR→LIR→ELF y ejecución nativa se cierran en B09/B13/B21.
 
@@ -312,7 +312,7 @@ Estado del candidato work/s1-finalize (la validación final sigue pendiente):
 - Los runs #864–#867 fallaron durante la corrección incremental. En #864 hubo seis diferencias de rustfmt, dos métodos sin uso en decimal.rs y cinco pruebas fallidas; #865 dejó dos expectativas de tests incorrectas y una diferencia de formato. #866/#867 también fallaron. El #868 verde valida el SHA posterior d8bad26, no los commits que vinieron después.
 - El run #838 es histórico: Android pasó y Linux falló formato, Clippy, nueve tests unitarios y regresiones de integración. Sus fallos no se deben confundir con el estado del candidato actual.
 - El candidato actual está en work/s1-finalize, descendiente de d8bad26. No tiene CI asociado y sigue sin validación; el último verde no cubre sus cambios.
-- El workflow actual no usa [skip ci]. Rustfmt, Clippy --keep-going, compilación de todos los test targets --keep-going, tests --no-fail-fast, release, CLI smoke, diff check y cross-check Android corren como gates independientes siempre que el toolchain esté disponible. concurrency.queue=max evita cancelar ejecuciones previas y las ordena por PR.
+- El workflow actual no usa [skip ci]. Comprueba el SHA exacto de PR head en ambos jobs; Rustfmt, Clippy estricto, compilación de todos los test targets --keep-going, tests --no-fail-fast, release, CLI smoke, diff check y enlace Android/Bionic corren como gates independientes siempre que sus toolchains estén disponibles. concurrency.queue=max evita cancelar ejecuciones previas y las ordena por PR.
 - La siguiente ejecución se hará una sola vez cuando el diff y los tests estén auditados, actualizando la rama de PR #11 al SHA candidato. No se iniciará otra ejecución mientras esa siga activa.
 
 #### Regresiones históricas que permanecen en el corpus
