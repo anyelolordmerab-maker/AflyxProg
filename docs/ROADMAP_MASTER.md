@@ -1,9 +1,9 @@
 # Aflyx — Roadmap maestro único
-**Versión:** 1.3
+**Versión:** 1.4
 **Fecha de auditoría:** 2026-12-25 (revisión CI #838)
 **Rama auditada:** work/congruence-analysis
 **Último SHA con CI:** 08bc9810d03b90f1ff6ce755877250e5cf499a07
-**HEAD actual auditado:** 8c1d80ce1bf1682e9c073dd80f0c45a5a4958f4c
+**Último HEAD de código modificado (sin CI):** 2e91bfd14873568f9eac6e9b64d116c4ef37afd1
 **Blob del roadmap en el HEAD de código auditado:** 80424a186815b1de1ba4866521d1172393f8e25a
 **Último HEAD de rama (documentación posterior, sin cambios de código):** e5992a59128b9a382b88b0fa2a85b604deef06d8
 **CI de evidencia más reciente:** run #838 — FAILED (https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/51814765100). PR10 tiene run #361 SUCCESS sobre su HEAD actual.
@@ -827,3 +827,30 @@ S1 no está cerrada. La compilación release y el smoke CLI no demuestran la cor
 
 No declarar el backend AOT ni el backend nativo propio como parte de S1 si el roadmap los sitúa en B09/R2/R10. S1 debe quedar completa como subsistema numérico y semántico ejecutable por el intérprete MIR; AOT es el bloque siguiente.
 
+
+
+---
+
+## 13. Correcciones posteriores a #838 — sin validación todavía
+
+Tras inspeccionar los logs completos de #838 se aplicaron en `work/congruence-analysis` cambios dirigidos a causas confirmadas:
+
+- `src/lexer.rs`: eliminado el segundo consumo del carácter inicial dentro de la ruta de prefijos radix. El tokenizer ya había consumido el `0`; `scan_number` debe consumir solo `x/b/o`.
+- `src/symbols.rs`: unificado el reconocimiento de intrínsecos numéricos con los nombres que semántica y MIR ya contemplan: `sqrt/exp/ln/sin/cos/tan/sinh/cosh/tanh/conjugado/conj`, además de `finito/abs`.
+- `src/numeric.rs`: quitados paréntesis que hacían fallar Clippy y corregido el formato de la aserción cuantizada.
+- `src/numeric_runtime/quantized.rs`, `src/numeric_runtime/value.rs` y `tests/s1_numeric_e2e.rs`: aplicados los cambios de formato que reportó rustfmt en #838.
+- `tests/semantic.rs` y `src/mir/lower.rs`: alineadas las comprobaciones con el diagnóstico actualmente emitido (`no está soportado`) sin eliminar las comprobaciones de incompatibilidad.
+- `src/numeric_runtime/interval.rs`: corregida la expectativa inconsistente del test: producto cero × intervalo no acotado conserva decoración `Dac`, como ya exigía el test hermano.
+
+**Commits de corrección posteriores a #838:** `be1023fcc867bb201670ab987dbc67a98b837805`, `c233f0ae7a4aff44c19658bd9e1f37ccfaf5af19`, `f36f9547dcf607bb395bcd6068fa7c5f0fbb03c5`, `fc7c0e73743bd37aa1e93b9c04e98a783371cd06`, `92062d58fc65d58fde64b7ee7820b16459a86bed`, `c28e2d445147644480499c280d059bed3f92655b`, `fe610b04e45f51b12261a4d301116184ca75a169`, `efc0d99c5a9a22a423064bfd072a54baaa9bba4d`, `d3a88cf49195ee77b87ab772b22eafbcd3abf6ab`, `c0da30d2c7ee1404c2645784c89f406098890b54`, `2e91bfd14873568f9eac6e9b64d116c4ef37afd1`.
+
+**No se ha lanzado CI sobre estos commits.** El run #838 valida únicamente el SHA anterior `8c1d80ce1bf1682e9c073dd80f0c45a5a4958f4c). Las correcciones anteriores son cambios de código no verificados; no deben cambiar el estado de ningún gate a IMPLEMENTADO o VALIDADO.
+
+### Pendientes funcionales aún identificados
+
+- `mir::execute::tests::enforces_integer_overflow_and_division_contracts_at_runtime`: el ejecutor devuelve `invalid MIR: operación binaria o tipos incompatibles` antes de alcanzar el error de overflow esperado. Aislar el contrato/verificador MIR frente al tipo U8; no convertir la prueba a un tipo más cómodo para esconder el defecto.
+- `numeric_runtime::value::tests::directed_rounding_is_applied_for_every_ieee_storage_format`: F64 devuelve el redondeo nearest para 1/10 incluso cuando se pide `TowardZero` o `TowardPositive`. Corregir el camino de operación IEEE para respetar el modo de redondeo en todos los formatos, sin romper NaN, infinitos, subnormales ni signed zero.
+- Volver a ejecutar el E2E de trascendentales después de unificar el resolver: debe verificar la cadena símbolos → semántica → HIR → MIR → runtime y los flags IEEE.
+- Tras corregir los dos fallos anteriores, ejecutar todos los tests y recuperar el inventario histórico #830. Si aparece un fallo nuevo después de arreglar radix/intrínsecos, tratarlo como regresión real y añadir su caso mínimo.
+
+El HEAD de código anterior a esta actualización documental es `2e91bfd14873568f9eac6e9b64d116c4ef37afd1`. No declarar correcciones validadas ni lanzar una nueva ejecución hasta completar la revisión estática del diff y agrupar las correcciones restantes.
