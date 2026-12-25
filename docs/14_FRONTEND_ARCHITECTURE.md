@@ -6,6 +6,8 @@
 
 ## 1. Objetivo
 
+La gramática verificable del subconjunto actual está publicada en [`02_LANGUAGE_GRAMMAR.md`](02_LANGUAGE_GRAMMAR.md). Es deliberadamente más pequeña que la visión de Aflyx v6; no se documentan como implementadas construcciones que sólo estén reconocidas por el lexer o planeadas.
+
 Construir un frontend con garantías comparables en sus fundamentos a los compiladores de referencia, sin copiar ciegamente su complejidad. Cada etapa debe tener entradas/salidas explícitas, spans exactos, diagnósticos estructurados, recuperación segura, invariantes verificables, pruebas adversarias y costes medibles.
 
 La calidad profesional no se mide por cantidad de tokens o variantes de AST. Se mide por corrección semántica, fidelidad de fuente, comportamiento ante errores, reproducibilidad, mantenibilidad, rendimiento y herramientas que consumen sus datos.
