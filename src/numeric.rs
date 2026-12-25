@@ -791,6 +791,12 @@ impl NumericContract {
         if !division_mode_valid(self.accumulation_type, self.division) {
             return Err(ContractError::DivisionPolicyNotApplicable);
         }
+        if (self.absolute_error.is_some() || self.relative_error.is_some())
+            && (self.accumulation_type.is_interval() || self.result_type.is_interval())
+        {
+            return Err(ContractError::ErrorBoundPolicyNotApplicable);
+        }
+
         if self.trap_fp_exceptions
             && !(self.accumulation_type.is_float()
                 || self.accumulation_type.is_complex()
@@ -824,6 +830,7 @@ pub enum ContractError {
     FloatingExceptionPolicyNotApplicable,
     RangePolicyNotApplicable,
     InvalidIntegerRange,
+    ErrorBoundPolicyNotApplicable,
 }
 
 /// Inclusive range (minimum, maximum); unsigned 128-bit uses u128::MAX.
@@ -1520,6 +1527,24 @@ mod tests {
         integer_to_decimal.result_type = NumericType::Decimal64;
         integer_to_decimal.trap_fp_exceptions = true;
         assert_eq!(integer_to_decimal.validate(), Ok(()));
+    }
+
+    #[test]
+    fn error_bounds_are_rejected_for_interval_contracts_until_defined() {
+        let mut interval = NumericContract::checked(NumericType::Interval64);
+        interval.absolute_error = RationalTolerance::new(1, 100);
+        assert_eq!(
+            interval.validate(),
+            Err(ContractError::ErrorBoundPolicyNotApplicable)
+        );
+
+        let mut rational_to_interval = NumericContract::checked(NumericType::Rational);
+        rational_to_interval.result_type = NumericType::Interval64;
+        rational_to_interval.relative_error = RationalTolerance::new(1, 100);
+        assert_eq!(
+            rational_to_interval.validate(),
+            Err(ContractError::ErrorBoundPolicyNotApplicable)
+        );
     }
 
 }
