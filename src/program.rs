@@ -773,6 +773,11 @@ impl<'a> ProgramParser<'a> {
                         .replace(crate::numeric::OverflowMode::Trap)
                         .is_none(),
                 ),
+                ("acumulacion", Some(name)) | ("accumulation", Some(name)) => {
+                    crate::numeric::NumericType::from_source_name(name).map(|ty| {
+                        policy.accumulation_type.replace(ty).is_none()
+                    })
+                }
                 ("rounding", Some("outward")) => Some(
                     policy
                         .rounding
