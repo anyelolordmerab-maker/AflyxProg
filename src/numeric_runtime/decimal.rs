@@ -862,6 +862,38 @@ mod tests {
     }
 
     #[test]
+    fn decimal_division_uses_exact_remainder_for_directed_rounding() {
+        let context = DecimalContext::decimal32();
+        let one = DecimalValue::parse("1", context).unwrap().value;
+        let six = DecimalValue::parse("6", context).unwrap().value;
+        let nearest = one.checked_div(&six, context).unwrap();
+        assert_eq!(nearest.value.to_string(), "0.1666667");
+        assert!(nearest.status.inexact);
+
+        let mut upward = context;
+        upward.rounding = DecimalRounding::TowardPositive;
+        assert_eq!(
+            one.checked_div(&six, upward).unwrap().value.to_string(),
+            "0.1666667"
+        );
+        let mut downward = context;
+        downward.rounding = DecimalRounding::TowardNegative;
+        assert_eq!(
+            one.checked_div(&six, downward).unwrap().value.to_string(),
+            "0.1666666"
+        );
+        let negative_one = DecimalValue::parse("-1", context).unwrap().value;
+        assert_eq!(
+            negative_one
+                .checked_div(&six, downward)
+                .unwrap()
+                .value
+                .to_string(),
+            "-0.1666667"
+        );
+    }
+
+    #[test]
     fn decimal_special_values_and_signed_zero_are_retained() {
         let context = DecimalContext::decimal64();
         let inf = DecimalValue::parse("-Infinity", context).unwrap().value;
