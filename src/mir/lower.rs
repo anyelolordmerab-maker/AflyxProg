@@ -1340,7 +1340,7 @@ mod tests {
 
         let real_program = lower_source(concat!(
             "funcion sumar_real(x: Real32, y: Real32) -> Real32 numerico rounding=toward_positive finito=verdadero trampa_fp=falso:\n",
-            "    retornar x + y\n",
+            "    retornar x / y\n",
             "principal:\n",
             "    let dummy = 0\n",
         ));
