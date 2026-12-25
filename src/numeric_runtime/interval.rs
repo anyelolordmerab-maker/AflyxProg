@@ -81,21 +81,21 @@ impl Interval64 {
         self.upper - self.lower
     }
 
-    pub fn add(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
+    pub fn checked_add(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
         Self::new(
             next_down_f64(self.lower + rhs.lower),
             next_up_f64(self.upper + rhs.upper),
         )
     }
 
-    pub fn sub(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
+    pub fn checked_sub(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
         Self::new(
             next_down_f64(self.lower - rhs.upper),
             next_up_f64(self.upper - rhs.lower),
         )
     }
 
-    pub fn mul(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
+    pub fn checked_mul(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
         let products = [
             self.lower * rhs.lower,
             self.lower * rhs.upper,
@@ -113,7 +113,7 @@ impl Interval64 {
         Self::new(next_down_f64(lower), next_up_f64(upper))
     }
 
-    pub fn div(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
+    pub fn checked_div(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
         if rhs.contains_zero() {
             return Err(NumericRuntimeError::IntervalContainsZero);
         }
@@ -154,21 +154,21 @@ impl Interval32 {
         self.lower <= 0.0 && self.upper >= 0.0
     }
 
-    pub fn add(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
+    pub fn checked_add(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
         Self::new(
             next_down_f32((f64::from(self.lower) + f64::from(rhs.lower)) as f32),
             next_up_f32((f64::from(self.upper) + f64::from(rhs.upper)) as f32),
         )
     }
 
-    pub fn sub(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
+    pub fn checked_sub(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
         Self::new(
             next_down_f32((f64::from(self.lower) - f64::from(rhs.upper)) as f32),
             next_up_f32((f64::from(self.upper) - f64::from(rhs.lower)) as f32),
         )
     }
 
-    pub fn mul(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
+    pub fn checked_mul(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
         let products = [
             f64::from(self.lower) * f64::from(rhs.lower),
             f64::from(self.lower) * f64::from(rhs.upper),
@@ -186,7 +186,7 @@ impl Interval32 {
         Self::new(next_down_f32(lower), next_up_f32(upper))
     }
 
-    pub fn div(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
+    pub fn checked_div(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
         if rhs.contains_zero() {
             return Err(NumericRuntimeError::IntervalContainsZero);
         }
