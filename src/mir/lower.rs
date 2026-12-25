@@ -380,9 +380,24 @@ impl Builder<'_> {
                     MirOperation::Integer(value)
                 } else {
                     let operand = self.expression(operand, env, local_types)?;
+                    let contract = if let Some(target) = result_type.numeric_type() {
+                        match self.numeric_policy.apply(target) {
+                            Ok(contract) => Some(contract),
+                            Err(error) => {
+                                self.error(
+                                    expression.span,
+                                    format!("política numérica incompatible con {target:?}: {error:?}"),
+                                );
+                                return None;
+                            }
+                        }
+                    } else {
+                        None
+                    };
                     MirOperation::Unary {
                         operator: operator.clone(),
                         operand,
+                        contract,
                     }
                 }
             }
