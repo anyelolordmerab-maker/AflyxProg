@@ -98,9 +98,11 @@ fn guarded_or_symbolic_call_preconditions_remain_unknown() {
 fn affine_return_comparison_proves_simple_increment_postcondition() {
     let hir = lower(concat!(
         "funcion incrementar(x: Entero64) -> Entero64:\n",
+        "    requiere x < 9223372036854775807\n",
         "    garantiza resultado > x\n",
         "    retornar x + 1\n",
         "funcion decrementar(x: Entero64) -> Entero64:\n",
+        "    requiere x >= -9223372036854775807\n",
         "    garantiza resultado < x\n",
         "    retornar x - 1\n",
     ));
