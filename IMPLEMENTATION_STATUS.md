@@ -65,7 +65,7 @@ Se corrigió también un hueco de seguridad de recursos que las pruebas posterio
 
 ## Auditoría S1 — ampliación runtime posterior al último run
 
-HEAD de trabajo: cd7af586c5e8f7bdd0d526b000f2ce221a2aed1d. No existe un run de CI para este SHA; todos los commits incrementales usan [skip ci] para reservar una única validación final.
+HEAD de trabajo: 792f93263f8a5b84bec275bbf48b9e3577cae1fc. No existe un run de CI para este SHA; todos los commits incrementales usan [skip ci] para reservar una única validación final.
 
 Cambios de implementación y pruebas añadidos desde la última auditoría:
 - Matriz de coherencia clasificador↔runtime para conversiones entre los 25 dominios numéricos; corrección de conversiones explícitas de enteros, racionales y decimales a complejos.
@@ -76,3 +76,11 @@ Cambios de implementación y pruebas añadidos desde la última auditoría:
 - Preflight de crecimiento BigInt/Rational y cota decimal de literales más ajustada; Interval32 cero×no acotado exacto.
 
 Límites que impiden cerrar S1: no existe aún sintaxis fuente para seleccionar todos los campos NumericContract; operaciones complejas con redondeo dirigido y potencias flotantes no enteras con redondeo dirigido siguen explícitamente no soportadas; intervalos exp/ln/sin/cos conservan cotas amplias sound; backend Cranelift AOT no está integrado, Cargo.toml/Cargo.lock no incluyen Cranelift, no existen aflyx build/emit-obj ni ejecución ELF nativa. Estos cambios siguen sin compilarse ni ejecutarse en el SHA actual. No declarar S1 validada.
+
+
+### Auditoría adicional — cuantización exacta (pendiente de validación)
+
+- Quantized::quantize y checked_add/sub/mul/div/requantize ahora operan con Rational exacto derivado de los bits IEEE de las escalas f32; el redondeo y la saturación se calculan sobre el cociente racional, no sobre un f64 intermedio.
+- dot_requantize conserva exactamente el producto de escalas y el acumulador i64 antes de la cuantización de salida.
+- abs/negate cuantizados usan la representación racional exacta. Se añadió una regresión donde una contribución de escala muy pequeña debe mover un empate de 2.5 a 3; la implementación f64 anterior perdía ese término.
+- No validado en CI ni localmente; requiere pruebas de regresión y Clippy sobre el SHA indicado.
