@@ -18,8 +18,8 @@ pub enum FloatOperation {
 impl BinaryFloat {
     pub fn from_f64(value: f64, format: FloatFormat) -> Self {
         match format {
-            FloatFormat::F16 => Self::F16(f32_to_f16(value as f32)),
-            FloatFormat::BF16 => Self::BF16(f32_to_bf16(value as f32)),
+            FloatFormat::F16 => Self::F16(f64_to_f16(value)),
+            FloatFormat::BF16 => Self::BF16(f64_to_bf16(value)),
             FloatFormat::F32 => Self::F32((value as f32).to_bits()),
             FloatFormat::F64 => Self::F64(value.to_bits()),
         }
@@ -110,6 +110,114 @@ pub enum FloatFormat {
     BF16,
     F32,
     F64,
+}
+
+/// Converts binary64 directly to IEEE binary16 with one ties-to-even rounding.
+pub fn f64_to_f16(value: f64) -> u16 {
+    let bits = value.to_bits();
+    let sign = ((bits >> 48) & 0x8000) as u16;
+    let exponent = ((bits >> 52) & 0x7ff) as i32;
+    let fraction = bits & 0x000f_ffff_ffff_ffff;
+    if exponent == 0x7ff {
+        if fraction == 0 {
+            return sign | 0x7c00;
+        }
+        let payload = ((fraction >> 42) as u16).max(1) | 0x0200;
+        return sign | 0x7c00 | payload;
+    }
+    if exponent == 0 {
+        return sign;
+    }
+    let unbiased = exponent - 1023;
+    let significand = (1_u128 << 52) | u128::from(fraction);
+    let half_exponent = unbiased + 15;
+    if half_exponent >= 31 {
+        return sign | 0x7c00;
+    }
+    if half_exponent <= 0 {
+        let shift = 28 - unbiased;
+        if shift > 53 {
+            return sign;
+        }
+        let truncated = significand >> shift;
+        let mask = (1_u128 << shift) - 1;
+        let remainder = significand & mask;
+        let halfway = 1_u128 << (shift - 1);
+        let rounded = truncated
+            + u128::from(remainder > halfway || (remainder == halfway && truncated & 1 != 0));
+        return sign | (rounded as u16);
+    }
+
+    let truncated = significand >> 42;
+    let remainder = significand & ((1_u128 << 42) - 1);
+    let halfway = 1_u128 << 41;
+    let mut fraction = (truncated - 1024) as u16;
+    if remainder > halfway || (remainder == halfway && fraction & 1 != 0) {
+        fraction += 1;
+    }
+    let mut result_exponent = half_exponent as u16;
+    if fraction == 0x0400 {
+        fraction = 0;
+        result_exponent += 1;
+        if result_exponent >= 31 {
+            return sign | 0x7c00;
+        }
+    }
+    sign | (result_exponent << 10) | fraction
+}
+
+/// Converts binary64 directly to bfloat16 with one ties-to-even rounding.
+pub fn f64_to_bf16(value: f64) -> u16 {
+    let bits = value.to_bits();
+    let sign = ((bits >> 48) & 0x8000) as u16;
+    let exponent = ((bits >> 52) & 0x7ff) as i32;
+    let fraction = bits & 0x000f_ffff_ffff_ffff;
+    if exponent == 0x7ff {
+        if fraction == 0 {
+            return sign | 0x7f80;
+        }
+        let payload = ((fraction >> 45) as u16).max(1) | 0x0040;
+        return sign | 0x7f80 | payload;
+    }
+    if exponent == 0 {
+        return sign;
+    }
+    let unbiased = exponent - 1023;
+    let significand = (1_u128 << 52) | u128::from(fraction);
+    let target_exponent = unbiased + 127;
+    if target_exponent >= 255 {
+        return sign | 0x7f80;
+    }
+    if target_exponent <= 0 {
+        let shift = -81 - unbiased;
+        if shift > 53 {
+            return sign;
+        }
+        let truncated = significand >> shift;
+        let mask = (1_u128 << shift) - 1;
+        let remainder = significand & mask;
+        let halfway = 1_u128 << (shift - 1);
+        let rounded = truncated
+            + u128::from(remainder > halfway || (remainder == halfway && truncated & 1 != 0));
+        return sign | (rounded as u16);
+    }
+
+    let truncated = significand >> 45;
+    let remainder = significand & ((1_u128 << 45) - 1);
+    let halfway = 1_u128 << 44;
+    let mut fraction = (truncated - 128) as u16;
+    if remainder > halfway || (remainder == halfway && fraction & 1 != 0) {
+        fraction += 1;
+    }
+    let mut result_exponent = target_exponent as u16;
+    if fraction == 0x0080 {
+        fraction = 0;
+        result_exponent += 1;
+        if result_exponent >= 255 {
+            return sign | 0x7f80;
+        }
+    }
+    sign | (result_exponent << 7) | fraction
 }
 
 pub fn f32_to_bf16(value: f32) -> u16 {
@@ -256,6 +364,15 @@ mod tests {
         assert_eq!(bf16_to_f32(f32_to_bf16(1.0)), 1.0);
         assert_eq!(bf16_to_f32(f32_to_bf16(-2.0)), -2.0);
         assert!(bf16_to_f32(f32_to_bf16(f32::INFINITY)).is_infinite());
+    }
+
+    #[test]
+    fn binary64_reduced_precision_conversions_round_directly() {
+        assert_eq!(f64_to_f16(1.0), f32_to_f16(1.0));
+        assert_eq!(f64_to_bf16(1.0), f32_to_bf16(1.0));
+        assert_eq!(f64_to_f16(f64::INFINITY), 0x7c00);
+        assert_eq!(f64_to_bf16(f64::NEG_INFINITY), 0xff80);
+        assert_eq!(f64_to_f16(1.0 + 2.0_f64.powi(-11)), f32_to_f16(1.0));
     }
 
     #[test]
