@@ -650,15 +650,40 @@ impl<'a> Interpreter<'a> {
                 _ => left_bits,
             }
         } else {
+            let rational_parts = |value: &NumericValue| match value {
+                NumericValue::Integer { value, .. } => Some((value.bits().max(1), 1_u64)),
+                NumericValue::BigInt(value) => Some((value.as_inner().bits().max(1), 1_u64)),
+                NumericValue::Rational(value) => Some((
+                    value.numerator().bits().max(1),
+                    value.denominator().bits().max(1),
+                )),
+                _ => None,
+            };
+            let (left_num, left_den) =
+                rational_parts(left).ok_or(NumericRuntimeError::UnsupportedOperation)?;
+            let (right_num, right_den) =
+                rational_parts(right).ok_or(NumericRuntimeError::UnsupportedOperation)?;
             match operator {
-                "+" | "-" | "*" | "/" => left_bits
-                    .saturating_add(right_bits)
-                    .saturating_mul(2)
-                    .saturating_add(2),
+                "+" | "-" => left_num
+                    .saturating_add(right_den)
+                    .max(right_num.saturating_add(left_den))
+                    .saturating_add(1)
+                    .saturating_add(left_den)
+                    .saturating_add(right_den),
+                "*" => left_num
+                    .saturating_add(right_num)
+                    .saturating_add(left_den)
+                    .saturating_add(right_den),
+                "/" => left_num
+                    .saturating_add(right_den)
+                    .saturating_add(left_den)
+                    .saturating_add(right_num),
                 "**" => {
                     let exponent = numeric_i64(&RuntimeValue::Numeric(right.clone()))
                         .ok_or(NumericRuntimeError::InvalidPrecision)?;
-                    left_bits.saturating_mul(exponent.unsigned_abs().max(1))
+                    left_num
+                        .saturating_add(left_den)
+                        .saturating_mul(exponent.unsigned_abs().max(1))
                 }
                 _ => left_bits.saturating_add(right_bits),
             }
