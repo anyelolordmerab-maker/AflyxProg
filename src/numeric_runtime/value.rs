@@ -1117,7 +1117,10 @@ impl NumericValue {
                 _ => {
                     let value = approximate()?;
                     let finite_source = !matches!(self, Self::Float(_))
-                        && !matches!(self, Self::Decimal { value, .. } if value.is_infinite());
+                        && !matches!(
+                            self,
+                            Self::Decimal { value, .. } if value.is_infinite()
+                        );
                     if finite_source && value == f64::INFINITY {
                         return Ok(if target == NumericType::Interval32 {
                             Self::Interval32(Interval32::new(f32::MAX, f32::INFINITY)?)
