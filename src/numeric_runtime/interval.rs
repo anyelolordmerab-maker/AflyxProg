@@ -204,17 +204,8 @@ impl Interval64 {
                 ),
             );
         }
-        let lower = if lower == 0.0 {
-            0.0
-        } else {
-            next_down_f64(lower)
-        };
-        let upper = if upper == 0.0 {
-            0.0
-        } else {
-            next_up_f64(upper)
-        };
-        Ok(Self::new(lower, upper)?.with_decoration(self.decoration.combine(rhs.decoration)))
+        Ok(Self::new(next_down_f64(lower), next_up_f64(upper))?
+            .with_decoration(self.decoration.combine(rhs.decoration)))
     }
 
     pub fn checked_sub(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
@@ -267,8 +258,9 @@ impl Interval64 {
             lower = 0.0;
             upper = 0.0;
         }
-        Ok(Self::new(next_down_f64(lower), next_up_f64(upper))?
-            .with_decoration(self.decoration.combine(rhs.decoration)))
+        let lower = if lower == 0.0 { 0.0 } else { next_down_f64(lower) };
+        let upper = if upper == 0.0 { 0.0 } else { next_up_f64(upper) };
+        Ok(Self::new(lower, upper)?.with_decoration(self.decoration.combine(rhs.decoration)))
     }
 
     pub fn checked_sqrt(self) -> Result<Self, NumericRuntimeError> {
@@ -604,10 +596,17 @@ impl Interval32 {
             lower = 0.0;
             upper = 0.0;
         }
-        Ok(
-            Self::new(next_down_f32(lower as f32), next_up_f32(upper as f32))?
-                .with_decoration(self.decoration.combine(rhs.decoration)),
-        )
+        let lower = if lower == 0.0 {
+            0.0
+        } else {
+            next_down_f32(lower as f32)
+        };
+        let upper = if upper == 0.0 {
+            0.0
+        } else {
+            next_up_f32(upper as f32)
+        };
+        Ok(Self::new(lower, upper)?.with_decoration(self.decoration.combine(rhs.decoration)))
     }
 
     pub fn checked_sqrt(self) -> Result<Self, NumericRuntimeError> {
