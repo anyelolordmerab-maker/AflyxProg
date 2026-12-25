@@ -752,9 +752,73 @@ fn eval_unary(
                 RoundingMode::TiesToEven,
             )?))
         }
+        "conjugado" | "conj" | "exp" | "ln" | "sqrt" | "sin" | "cos" | "tan" | "sinh" | "cosh" | "tanh" => {
+            Ok(RuntimeValue::Numeric(numeric_transcendental(
+                numeric_value(operand)?,
+                operator,
+            )?))
+        }
         "cast" => {
             let target = result_type.numeric_type().ok_or(NumericRuntimeError::UnsupportedOperation)?;
             Ok(RuntimeValue::Numeric(convert_numeric(numeric_value(operand)?, target)?))
+        }
+        _ => Err(NumericRuntimeError::UnsupportedOperation),
+    }
+}
+
+fn numeric_transcendental(
+    value: NumericValue,
+    operator: &str,
+) -> Result<NumericValue, NumericRuntimeError> {
+    match value {
+        NumericValue::Float(value) => {
+            let real = value.to_f64();
+            let result = match operator {
+                "conjugado" | "conj" => real,
+                "exp" => real.exp(),
+                "ln" => real.ln(),
+                "sqrt" => real.sqrt(),
+                "sin" => real.sin(),
+                "cos" => real.cos(),
+                "tan" => real.tan(),
+                "sinh" => real.sinh(),
+                "cosh" => real.cosh(),
+                "tanh" => real.tanh(),
+                _ => return Err(NumericRuntimeError::UnsupportedOperation),
+            };
+            Ok(NumericValue::Float(BinaryFloat::from_f64(result, value.format())))
+        }
+        NumericValue::Complex64(value) => {
+            let result = match operator {
+                "conjugado" | "conj" => value.conjugate(),
+                "exp" => value.exp(),
+                "ln" => value.ln(),
+                "sqrt" => value.sqrt(),
+                "sin" => value.sin(),
+                "cos" => value.cos(),
+                "tan" => value.tan()?,
+                "sinh" => value.sinh(),
+                "cosh" => value.cosh(),
+                "tanh" => value.tanh()?,
+                _ => return Err(NumericRuntimeError::UnsupportedOperation),
+            };
+            Ok(NumericValue::Complex64(result))
+        }
+        NumericValue::Complex128(value) => {
+            let result = match operator {
+                "conjugado" | "conj" => value.conjugate(),
+                "exp" => value.exp(),
+                "ln" => value.ln(),
+                "sqrt" => value.sqrt(),
+                "sin" => value.sin(),
+                "cos" => value.cos(),
+                "tan" => value.tan()?,
+                "sinh" => value.sinh(),
+                "cosh" => value.cosh(),
+                "tanh" => value.tanh()?,
+                _ => return Err(NumericRuntimeError::UnsupportedOperation),
+            };
+            Ok(NumericValue::Complex128(result))
         }
         _ => Err(NumericRuntimeError::UnsupportedOperation),
     }
@@ -1303,6 +1367,39 @@ mod tests {
         assert_eq!(saturated.value.raw(), 7);
 
         let _ = Interval64::point(1.5).unwrap();
+    }
+
+    #[test]
+    fn complex_and_binary_float_elementary_functions_execute() {
+        let conjugate = eval_unary(
+            RuntimeValue::Numeric(NumericValue::Complex64(Complex64::new(1.0, 2.0))),
+            "conjugado",
+            MirType::Numeric(NumericType::C64),
+        ).unwrap();
+        assert_eq!(
+            conjugate,
+            RuntimeValue::Numeric(NumericValue::Complex64(Complex64::new(1.0, -2.0))),
+        );
+
+        let square_root = eval_unary(
+            RuntimeValue::Numeric(NumericValue::Complex128(Complex128::new(0.0, 1.0))),
+            "sqrt",
+            MirType::Numeric(NumericType::C128),
+        ).unwrap();
+        assert!(matches!(square_root, RuntimeValue::Numeric(NumericValue::Complex128(value))
+            if (value.re - std::f64::consts::FRAC_1_SQRT_2).abs() < 1e-12
+                && (value.im - std::f64::consts::FRAC_1_SQRT_2).abs() < 1e-12));
+
+        let real_sqrt = eval_unary(
+            RuntimeValue::Numeric(NumericValue::Float(BinaryFloat::from_f64(
+                9.0,
+                FloatFormat::F64,
+            ))),
+            "sqrt",
+            MirType::Numeric(NumericType::F64),
+        ).unwrap();
+        assert!(matches!(real_sqrt, RuntimeValue::Numeric(NumericValue::Float(value))
+            if value.to_f64() == 3.0));
     }
 
     #[test]
