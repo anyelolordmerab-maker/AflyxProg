@@ -179,8 +179,8 @@ mod tests {
     fn complex_arithmetic_and_conjugation() {
         let a = Complex128::new(3.0, 2.0);
         let b = Complex128::new(1.0, -4.0);
-        assert_eq!(a.add(b), Complex128::new(4.0, -2.0));
-        assert_eq!(a.mul(b), Complex128::new(11.0, -10.0));
+        assert_eq!(a.checked_add(b), Complex128::new(4.0, -2.0));
+        assert_eq!(a.checked_mul(b), Complex128::new(11.0, -10.0));
         assert_eq!(a.conjugate(), Complex128::new(3.0, -2.0));
     }
 
@@ -188,11 +188,11 @@ mod tests {
     fn complex_division_uses_stable_scaled_algorithm() {
         let a = Complex128::new(1.0e308, 1.0e308);
         let b = Complex128::new(1.0e308, -1.0e308);
-        let result = a.div(b).unwrap();
+        let result = a.checked_div(b).unwrap();
         assert!((result.re - 0.0).abs() < 1.0e-15);
         assert!((result.im - 1.0).abs() < 1.0e-15);
         assert_eq!(
-            a.div(Complex128::new(0.0, 0.0)),
+            a.checked_div(Complex128::new(0.0, 0.0)),
             Err(NumericRuntimeError::DivisionByZero)
         );
     }
