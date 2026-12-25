@@ -1398,3 +1398,8 @@ Estado de implementación observado en la rama work/congruence-analysis:
 - Pruebas fuente→MIR/runtime añadidas para overflow wrapping, división truncante, acumulación Real64 sobre Real32, redondeo dirigido, finitud, traps FP y rechazo de wrapping en Real32.
 
 **No cerrar S1 por esta entrega.** Esta implementación todavía requiere CI verde sobre un SHA único, pruebas de ejecución fuente→MIR de overflow y redondeo, matriz tipo×operador×conversión, excepciones IEEE/unarias, regresiones #830/#838, corpus dorado, property/fuzz y diferencial independiente. La ejecución actual del intérprete no demuestra AOT ni ejecución Android nativa.
+
+
+## Validación de integración posterior a CI #846 — 2026-12-25
+
+La implementación de política numérica descrita arriba se incorporó después del SHA `6892557a80690f767c8b56d2db527d11a4e8edfb`. Se solicita una ejecución completa del workflow `Aflyx CI` sobre el HEAD actual de PR #11 para comprobar formato, Clippy, tests, release, CLI smoke, diff y compilación cruzada Android ARM64/Bionic. Hasta obtener los resultados, esta integración permanece SIN VALIDAR y S1 ABIERTA.
