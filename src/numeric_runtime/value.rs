@@ -630,29 +630,35 @@ impl NumericValue {
                 (Self::Quantized(left), Self::Quantized(right))
                     if contract.result_type == contract.value_type =>
                 {
+                    let output_scale = contract
+                        .quantized_output_scale
+                        .map_or(left.scale(), |scale| scale.value());
+                    let output_zero_point = contract
+                        .quantized_output_zero_point
+                        .unwrap_or(left.zero_point());
                     let result = match operator {
                         NumericOperator::Add => left.checked_add(
                             *right,
-                            left.scale(),
-                            left.zero_point(),
+                            output_scale,
+                            output_zero_point,
                             contract.rounding,
                         )?,
                         NumericOperator::Subtract => left.checked_sub(
                             *right,
-                            left.scale(),
-                            left.zero_point(),
+                            output_scale,
+                            output_zero_point,
                             contract.rounding,
                         )?,
                         NumericOperator::Multiply => left.checked_mul(
                             *right,
-                            left.scale(),
-                            left.zero_point(),
+                            output_scale,
+                            output_zero_point,
                             contract.rounding,
                         )?,
                         NumericOperator::Divide => left.checked_div(
                             *right,
-                            left.scale(),
-                            left.zero_point(),
+                            output_scale,
+                            output_zero_point,
                             contract.rounding,
                         )?,
                         _ => return Err(NumericRuntimeError::UnsupportedOperation),
