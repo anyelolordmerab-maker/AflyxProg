@@ -704,11 +704,42 @@ pub fn assume_condition(
     }
 }
 
+fn intersect_lower(left: Option<i128>, right: Option<i128>) -> Option<i128> {
+    match (left, right) {
+        (Some(a), Some(b)) => Some(a.max(b)),
+        (a, b) => a.or(b),
+    }
+}
+
+fn intersect_upper(left: Option<i128>, right: Option<i128>) -> Option<i128> {
+    match (left, right) {
+        (Some(a), Some(b)) => Some(a.min(b)),
+        (a, b) => a.or(b),
+    }
+}
+
+fn shift_bound(bound: Option<i128>, offset: i128) -> Option<Option<i128>> {
+    match bound {
+        Some(value) => Some(Some(value.checked_add(offset)?)),
+        None => Some(None),
+    }
+}
+
+fn fits_type(
+    lower: Option<i128>,
+    upper: Option<i128>,
+    target: (Option<i128>, Option<i128>),
+) -> bool {
+    target.0.is_none_or(|minimum| lower.is_some_and(|value| value >= minimum))
+        && target.1.is_none_or(|maximum| upper.is_some_and(|value| value <= maximum))
+}
+
 fn assign_expression(
     state: &mut DifferenceBounds,
     target: SymbolId,
     expression: &crate::parser::Expr,
     resolution: &crate::symbols::Resolution,
+    ranges: &BTreeMap<SymbolId, (Option<i128>, Option<i128>)>,
 ) {
     let Some(form) = difference_form(expression, resolution) else {
         state.forget(target);
@@ -718,15 +749,38 @@ fn assign_expression(
         state.forget(target);
         return;
     }
+
+    let target_range = ranges.get(&target).copied().unwrap_or((None, None));
     if let Some(source) = form.positive {
-        if source == target {
-            // Self-updates need a full DBM row/column shift; forget safely for now.
+        if source == target || (form.constant != 0 && target_range == (None, None)) {
+            // Self-updates and untyped affine targets need a richer transfer function.
+            state.forget(target);
+            return;
+        }
+        let (state_lower, state_upper) = state.interval_bounds(source);
+        let (declared_lower, declared_upper) =
+            ranges.get(&source).copied().unwrap_or((None, None));
+        let source_lower = intersect_lower(state_lower, declared_lower);
+        let source_upper = intersect_upper(state_upper, declared_upper);
+        let (Some(lower), Some(upper)) = (
+            shift_bound(source_lower, form.constant),
+            shift_bound(source_upper, form.constant),
+        ) else {
+            state.forget(target);
+            return;
+        };
+        if !fits_type(lower, upper, target_range) {
+            // Checked arithmetic may fail; do not assume the mathematical result exists.
             state.forget(target);
             return;
         }
         state.forget(target);
         state.constrain_equal(Some(target), Some(source), form.constant);
     } else {
+        if !fits_type(Some(form.constant), Some(form.constant), target_range) {
+            state.forget(target);
+            return;
+        }
         state.forget(target);
         state.constrain_equal(Some(target), None, form.constant);
     }
@@ -736,26 +790,31 @@ fn transfer_statement(
     statement: &crate::program::Statement,
     resolution: &crate::symbols::Resolution,
     state: &mut DifferenceBounds,
+    ranges: &BTreeMap<SymbolId, (Option<i128>, Option<i128>)>,
 ) {
     match statement {
         crate::program::Statement::Let { value, span, .. } => {
             if let Some(target) = resolution.declaration_at(span.start) {
-                assign_expression(state, target, value, resolution);
+                assign_expression(state, target, value, resolution, ranges);
             }
         }
         crate::program::Statement::Declare { span, .. } => {
             if let Some(target) = resolution.declaration_at(span.start) {
                 state.forget(target);
+                if let Some((lower, upper)) = ranges.get(&target).copied() {
+                    state.constrain_interval(target, lower, upper);
+                }
             }
         }
         crate::program::Statement::Assign { value, span, .. } => {
             if let Some(target) = resolution.reference_at(span.start) {
-                assign_expression(state, target, value, resolution);
+                assign_expression(state, target, value, resolution, ranges);
             }
         }
         _ => {}
     }
 }
+
 
 #[allow(clippy::too_many_arguments)] // explicit CFG worklist state
 fn propagate_state(
@@ -793,6 +852,7 @@ fn analyze_cfg(
     cfg: &crate::cfg::ControlFlowGraph,
     resolution: &crate::symbols::Resolution,
     initial: DifferenceBounds,
+    ranges: &BTreeMap<SymbolId, (Option<i128>, Option<i128>)>,
 ) -> RelationalAnalysis {
     let count = cfg.blocks.len();
     let mut in_states = vec![None; count];
@@ -818,7 +878,7 @@ fn analyze_cfg(
         }
         let block = &cfg.blocks[block_id];
         for statement in &block.statements {
-            transfer_statement(statement, resolution, &mut output);
+            transfer_statement(statement, resolution, &mut output, ranges);
         }
         out_states[block_id] = Some(output.clone());
 
@@ -974,7 +1034,7 @@ pub fn analyze_program(
                     initial.constrain_interval(id, lower, upper);
                 }
             }
-            analyze_cfg(&cfg, resolution, initial)
+            analyze_cfg(&cfg, resolution, initial, &ranges)
         })
         .collect()
 }
