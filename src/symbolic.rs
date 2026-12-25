@@ -22,7 +22,7 @@ pub enum SymbolicExpr {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SymbolicError { Math(MathError), DivisionByZero, DomainError }
+pub enum SymbolicError { Math(MathError), DivisionByZero, DomainError, MissingVariable }
 
 impl From<MathError> for SymbolicError {
     fn from(value: MathError) -> Self { Self::Math(value) }
