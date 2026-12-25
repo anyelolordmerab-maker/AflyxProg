@@ -1022,8 +1022,14 @@ fn enforce_error_bounds(
                     if c.is_zero() {
                         return Err(NumericRuntimeError::DivisionByZero);
                     }
-                    let quotient = a.checked_div(&c)?.trunc();
-                    a.checked_sub(&c.checked_mul(&Rational::integer(quotient)))
+                    if contract.division == crate::numeric::DivisionMode::Euclidean {
+                        let divisor = c.abs();
+                        let quotient = a.checked_div(&divisor)?.floor();
+                        a.checked_sub(&divisor.checked_mul(&Rational::integer(quotient)))
+                    } else {
+                        let quotient = a.checked_div(&c)?.trunc();
+                        a.checked_sub(&c.checked_mul(&Rational::integer(quotient)))
+                    }
                 }
                 NumericOperator::EuclideanRemainder => {
                     if c.is_zero() {
