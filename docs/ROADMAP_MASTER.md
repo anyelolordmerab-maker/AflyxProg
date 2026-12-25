@@ -1448,3 +1448,8 @@ La política ampliada todavía está pendiente de CI sobre el SHA final. Resulta
 ### Regresión U8 dinámica — cobertura añadida
 
 Se añadió `source_u8_overflow_is_checked_for_dynamic_operands` en `tests/s1_numeric_e2e.rs`. Comprueba overflow checked para U8 con operandos dinámicos desde fuente Aflyx, pasando por resolución, HIR, MIR y ejecución. El resultado queda pendiente de CI; si el fallo aparece antes del runtime, se corregirá el verificador/lowering, no se relajará la prueba.
+
+
+### S1 range-domain correction
+
+`IntegerRange` now models signed and unsigned endpoints explicitly. This preserves negative upper bounds (for example `rango=-10..-1`) and the full U128 domain without lossy casts. Added contract and runtime regressions for negative-only ranges and `u128::MAX`. Pending CI validation.
