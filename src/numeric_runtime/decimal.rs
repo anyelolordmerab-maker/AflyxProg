@@ -2,7 +2,7 @@
 //! rounding, status flags and traps. Decimal values never pass through binary floats.
 use num_bigint::BigInt;
 use num_integer::Integer;
-use num_traits::{One, Signed, Zero};
+use num_traits::{Signed, Zero};
 use std::cmp::Ordering;
 
 use super::NumericRuntimeError;
@@ -296,7 +296,6 @@ impl DecimalValue {
             if digits > precision {
                 coefficient /= 10_u8;
                 exponent += 1;
-                digits -= 1;
             }
         }
 
