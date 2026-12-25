@@ -343,9 +343,8 @@ fn round_rational_to_integer(
         quotient + adjustment
     } else {
         quotient
-    })}
-
-
+    })
+}
 
 /// Quantized dot product accumulator and its real-domain scale.
 #[derive(Debug, Clone, Copy, PartialEq)]
