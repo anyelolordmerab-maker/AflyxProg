@@ -103,7 +103,7 @@ impl Quantized {
         Self::quantize_rational(&exact, dtype, scale, zero_point, rounding)
     }
 
-    fn quantize_rational(
+    pub(crate) fn quantize_rational(
         real: &Rational,
         dtype: QuantizedDType,
         scale: f32,
