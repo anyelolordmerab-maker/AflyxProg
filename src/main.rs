@@ -267,10 +267,7 @@ fn main() {
             };
             let mir = match aflyx::mir::lower::lower(&hir) {
                 Ok(mir) => mir,
-                Err(errors) => fail(
-                    format!("No se pudo bajar a MIR: {errors:?}"),
-                    1,
-                ),
+                Err(errors) => fail(format!("No se pudo bajar a MIR: {errors:?}"), 1),
             };
             let report = match aflyx::mir::vc::generate(&mir, 4096) {
                 Ok(report) => report,
