@@ -423,10 +423,7 @@ pub fn analyze(program: &Program) -> Vec<Diagnostic> {
 }
 
 /// Run semantic, effect and initialization checks with a shared name resolution.
-pub fn analyze_with_resolution(
-    program: &Program,
-    resolution: &Resolution,
-) -> Vec<Diagnostic> {
+pub fn analyze_with_resolution(program: &Program, resolution: &Resolution) -> Vec<Diagnostic> {
     analyze_with_results(program, resolution).1
 }
 
@@ -1348,7 +1345,7 @@ mod semantic_model_tests {
 
     #[test]
     fn semantic_model_publishes_types_by_resolved_symbol_id() {
-        let source = "funcion doble(x: Entero64) -> Entero64:\n    let y = x * 2\n    retornar y\n\nprincipal:\n    let z = doble(3)\n";
+        let source = "funcion doble(x: Entero64) -> Entero64:\n    let producto = x * 2\n    retornar producto\n\nprincipal:\n    let z = doble(3)\n";
         let (program, parse_diagnostics) = crate::program::parse_program(source);
         assert!(parse_diagnostics.is_empty(), "{parse_diagnostics:#?}");
 
@@ -1391,7 +1388,11 @@ mod semantic_model_tests {
         let Item::Principal(principal) = &program.items[1] else {
             panic!("expected principal block");
         };
-        let Statement::Let { span: principal_span, .. } = &principal.statements[0] else {
+        let Statement::Let {
+            span: principal_span,
+            ..
+        } = &principal.statements[0]
+        else {
             panic!("expected principal local declaration");
         };
         let principal_id = resolution
