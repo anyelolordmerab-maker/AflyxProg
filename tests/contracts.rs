@@ -128,3 +128,32 @@ fn affine_return_without_overflow_precondition_remains_unknown() {
     assert_eq!(report.obligations.len(), 1);
     assert_eq!(report.obligations[0].status, ContractStatus::Unknown);
 }
+
+
+#[test]
+fn relational_contracts_prove_difference_constraints_and_safe_returns() {
+    let hir = lower(concat!(
+        "funcion diferencia(x: Entero64, y: Entero64) -> Entero64:\n",
+        "    requiere x >= y\n",
+        "    requiere x - y <= 9223372036854775807\n",
+        "    garantiza resultado >= 0\n",
+        "    retornar x - y\n",
+    ));
+    let report = verify_contracts(&hir);
+    assert_eq!(report.obligations.len(), 1);
+    assert_eq!(report.obligations[0].status, ContractStatus::Proven);
+}
+
+#[test]
+fn relational_contracts_prove_increment_against_another_parameter() {
+    let hir = lower(concat!(
+        "funcion incrementar_mayor(x: Entero64, y: Entero64) -> Entero64:\n",
+        "    requiere x > y\n",
+        "    requiere x < 9223372036854775807\n",
+        "    garantiza resultado > y\n",
+        "    retornar x + 1\n",
+    ));
+    let report = verify_contracts(&hir);
+    assert_eq!(report.obligations.len(), 1);
+    assert_eq!(report.obligations[0].status, ContractStatus::Proven);
+}
