@@ -140,7 +140,7 @@ enum DecimalSpecial {
     NaN,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct DecimalValue {
     negative: bool,
     coefficient: BigInt,
@@ -148,10 +148,40 @@ pub struct DecimalValue {
     special: DecimalSpecial,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct DecimalResult {
     pub value: DecimalValue,
     pub status: DecimalStatus,
+}
+
+impl PartialEq for DecimalValue {
+    fn eq(&self, other: &Self) -> bool {
+        match (self.special, other.special) {
+            (DecimalSpecial::NaN, _) | (_, DecimalSpecial::NaN) => false,
+            (DecimalSpecial::Infinity, DecimalSpecial::Infinity) => {
+                self.negative == other.negative
+            }
+            (DecimalSpecial::Finite, DecimalSpecial::Finite) => {
+                if self.coefficient.is_zero() && other.coefficient.is_zero() {
+                    return true;
+                }
+                if self.negative != other.negative {
+                    return false;
+                }
+                let normalize = |value: &Self| {
+                    let mut coefficient = value.coefficient.clone();
+                    let mut exponent = value.exponent;
+                    while !coefficient.is_zero() && (&coefficient % 10_u8).is_zero() {
+                        coefficient /= 10_u8;
+                        exponent += 1;
+                    }
+                    (coefficient, exponent)
+                };
+                normalize(self) == normalize(other)
+            }
+            _ => false,
+        }
+    }
 }
 
 impl DecimalValue {
@@ -1111,7 +1141,9 @@ impl std::fmt::Display for DecimalValue {
             return f.write_str("0");
         }
         let point = digits.len() as i64 + self.exponent;
-        if point > 0 && point <= digits.len() as i64 {
+        if point == digits.len() as i64 {
+            f.write_str(&digits)
+        } else if point > 0 && point < digits.len() as i64 {
             let split = point as usize;
             write!(f, "{}.{}", &digits[..split], &digits[split..])
         } else if point <= 0 && point > -1000 {
