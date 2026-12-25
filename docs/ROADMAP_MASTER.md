@@ -1443,3 +1443,8 @@ Se añadieron pruebas de lowering y ejecución para:
 - rechazo en runtime cuando el resultado de una operación incumple una cota de error.
 
 La política ampliada todavía está pendiente de CI sobre el SHA final. Resultado type y validación de la matriz completa continúan abiertos.
+
+
+### Regresión U8 dinámica — cobertura añadida
+
+Se añadió `source_u8_overflow_is_checked_for_dynamic_operands` en `tests/s1_numeric_e2e.rs`. Comprueba overflow checked para U8 con operandos dinámicos desde fuente Aflyx, pasando por resolución, HIR, MIR y ejecución. El resultado queda pendiente de CI; si el fallo aparece antes del runtime, se corregirá el verificador/lowering, no se relajará la prueba.
