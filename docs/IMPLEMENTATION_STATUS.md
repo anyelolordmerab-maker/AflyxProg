@@ -70,7 +70,7 @@ Required CI checks:
 - El checker combina intervalos, DBM, congruencias y SAT proposicional en los fragmentos conectados; no equivale a SMT aritmético completo ni a prueba formal general.
 - Las funciones `exp/ln/sin/cos` de intervalos permanecen deliberadamente conservadoras cuando no hay cotas estrechas certificadas.
 
-Pendiente para cerrar S1: auditar la cobertura completa operación × tipo × conversión; demostrar que cada NumericContract se aplica en todos los caminos ejecutables; corregir cualquier defecto encontrado; añadir/terminar pruebas de propiedades, diferenciales, fuzz/adversariales y fuente→AST→semantic→HIR→MIR→runtime; validar build/tests/Clippy/release/CLI y Android ARM64/Bionic sobre un SHA exacto; y ejecutar pruebas nativas en Termux/Bionic. La compilación cruzada Android no sustituye la ejecución nativa.
+Pendiente para cerrar S1: auditar la cobertura completa operación × tipo × conversión; demostrar que cada NumericContract se aplica en todos los caminos ejecutables; corregir cualquier defecto encontrado; añadir/terminar pruebas de propiedades, diferenciales, fuzz/adversariales y fuente→AST→semantic→HIR→MIR→runtime; implementar backend AOT que emita código máquina real desde MIR verificada; validar build/tests/Clippy/release/CLI, objetos y ejecutables nativos Linux y Android ARM64/Bionic sobre SHA exacto; y ejecutar pruebas nativas en Termux/Bionic. La compilación cruzada Android no sustituye la ejecución nativa.
 
 
 ## Bloque 1.1 — Análisis de flujo de datos
@@ -151,6 +151,7 @@ Límites: la HIR todavía conserva expresiones estructuradas; no es MIR, no intr
 ## Estado vigente de MIR y análisis matemático (snapshot de `work/congruence-analysis`)
 
 - **MIR/SSA:** implementadas en `src/mir.rs` y `src/mir/lower.rs`. `aflyx check` baja HIR validada a MIR tipada y ejecuta el verificador. Incluye CFG explícito, parámetros de bloque SSA, merges de ramas y backedges de bucles. El intérprete ejecutable de MIR está en `src/mir/execute.rs` y el comando `aflyx run` lo invoca; esto es ejecución interpretada, no codegen nativo ni prueba de corrección del compilador. Validación del estado actual pendiente.
+- **Backend/codegen nativo:** no implementado todavía. Decisión arquitectónica para S1: Cranelift como backend Rust para AOT/JIT y emisión de objetos; `aflyx build` debe producir ejecutables ELF enlazados con el ABI/sysroot del target. Los tipos numéricos avanzados usarán helpers del runtime Rust mediante ABI versionada; no se expondrán layouts Rust como ABI. La compatibilidad AArch64 de Cranelift no se considerará prueba de Android/Bionic: se exige enlazado y ejecución nativa Termux.
 - **DBM:** dominio relacional y análisis sobre CFG; integra refinamientos con intervalos para diferencias `x - y <= c`. Conservador ante overflow y widening.
 - **SAT:** solver proposicional Tseitin/DPLL integrado como fallback conservador para condiciones booleanas puras. `UNKNOWN` no prueba una propiedad.
 - **Congruencias:** dominio abstracto de residuos/divisibilidad y análisis por CFG. Sus estados y pruebas de condiciones participan en el análisis combinado con intervalos y DBM; las constantes demostradas refinan intervalos.
