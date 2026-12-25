@@ -1090,7 +1090,30 @@ impl NumericValue {
             Self::Rational(value) => value.to_string(),
             Self::Decimal { value, .. } => value.to_string(),
             Self::Float(value) => value.to_f64().to_string(),
-            _ => return Err(NumericRuntimeError::UnsupportedOperation),
+            Self::Complex64(value) => {
+                format_complex(f64::from(value.re), f64::from(value.im))
+            }
+            Self::Complex128(value) => format_complex(value.re, value.im),
+            Self::Interval32(value) => format_interval(
+                f64::from(value.lower()),
+                f64::from(value.upper()),
+                value.decoration(),
+                value.is_empty(),
+            ),
+            Self::Interval64(value) => format_interval(
+                value.lower(),
+                value.upper(),
+                value.decoration(),
+                value.is_empty(),
+            ),
+            Self::Quantized(value) => format!(
+                "{:?}(raw={}, scale={}, zero_point={}, value={})",
+                value.dtype(),
+                value.raw(),
+                value.scale(),
+                value.zero_point(),
+                value.dequantize(),
+            ),
         })
     }
 
@@ -1471,6 +1494,27 @@ fn exact_complex_components(
             rational_from_f64_exact(value.im)?,
         )),
         _ => Ok((value.exact_real_rational()?, Rational::integer(0))),
+    }
+}
+
+fn format_complex(real: f64, imaginary: f64) -> String {
+    if imaginary.is_sign_negative() {
+        format!("{real} - {}i", imaginary.abs())
+    } else {
+        format!("{real} + {imaginary}i")
+    }
+}
+
+fn format_interval(
+    lower: f64,
+    upper: f64,
+    decoration: super::interval::Decoration,
+    empty: bool,
+) -> String {
+    if empty {
+        format!("∅_{decoration:?}")
+    } else {
+        format!("[{lower}, {upper}]_{decoration:?}")
     }
 }
 
@@ -3380,6 +3424,22 @@ mod tests {
             .unwrap();
         assert_eq!(saturated.value.raw(), 127);
         assert!(saturated.saturated);
+    }
+
+    #[test]
+    fn string_conversion_covers_complex_interval_and_quantized_domains() {
+        let complex = NumericValue::Complex128(Complex128::new(3.0, -4.0));
+        assert_eq!(complex.to_string_value().unwrap(), "3 - 4i");
+
+        let interval = NumericValue::Interval64(Interval64::new(1.0, 2.0).unwrap());
+        assert!(interval.to_string_value().unwrap().starts_with("[1, 2]_"));
+
+        let quantized = NumericValue::Quantized(
+            Quantized::new(QuantizedDType::QInt8, 12, 0.5, 0).unwrap(),
+        );
+        let display = quantized.to_string_value().unwrap();
+        assert!(display.contains("raw=12"));
+        assert!(display.contains("value=6"));
     }
 
 }
