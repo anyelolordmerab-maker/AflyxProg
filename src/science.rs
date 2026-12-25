@@ -299,7 +299,7 @@ impl std::ops::Mul for Complex64 { type Output = Self; fn mul(self, r: Self) -> 
 
 #[cfg(test)]
 mod tests {
-    use super::{ComputeTarget, Complex64, Dual64, MemoryLayout, NumericType, ShapeError, TensorType};
+    use super::{ComputeTarget, Complex64, Dual64, MemoryLayout, NumericType, ShapeConstraint, ShapeError, TensorType};
 
     #[test]
     fn broadcasting_obeys_trailing_axis_rules() {
@@ -389,6 +389,21 @@ mod tests {
         let input = TensorType::new(vec![Some(1), Some(4), Some(16), Some(16)], NumericType::F32);
         let weight = TensorType::new(vec![Some(5), Some(2), Some(3), Some(3)], NumericType::F32);
         assert_eq!(input.conv2d_nchw(&weight, [1,1], [0,0], [1,1], 2), Err(ShapeError::ConvolutionChannels));
+    }
+
+
+    #[test]
+    fn dynamic_shapes_emit_runtime_constraints_instead_of_claiming_proofs() {
+        let dynamic = TensorType::new(vec![None, Some(3)], NumericType::F32);
+        let fixed = TensorType::new(vec![Some(4), Some(3)], NumericType::F32);
+        let broadcast = dynamic.broadcast(&fixed).unwrap();
+        assert_eq!(broadcast.shape, vec![None, Some(3)]);
+        assert!(broadcast.constraints.contains(&ShapeConstraint::Broadcastable { axis: 0 }));
+
+        let left = TensorType::new(vec![Some(2), None], NumericType::F32);
+        let right = TensorType::new(vec![None, Some(8)], NumericType::F32);
+        assert!(left.matmul(&right).unwrap().constraints.contains(&ShapeConstraint::MatmulInnerDimensions));
+        assert!(dynamic.reshape(vec![Some(3), None]).unwrap().constraints.contains(&ShapeConstraint::ReshapeElementCount));
     }
 
 }
