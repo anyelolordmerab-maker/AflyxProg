@@ -103,6 +103,9 @@ impl TensorType {
         if groups == 0 || stride.contains(&0) || dilation.contains(&0) { return Err(ShapeError::InvalidConvolutionParameter); }
         let (batch, channels, height, width) = (self.shape[0], self.shape[1], self.shape[2], self.shape[3]);
         let (outputs, per_group, kh, kw) = (weight.shape[0], weight.shape[1], weight.shape[2], weight.shape[3]);
+        if let Some(output_channels) = outputs {
+            if output_channels % groups != 0 { return Err(ShapeError::ConvolutionChannels); }
+        }
         if let (Some(c), Some(wc)) = (channels, per_group) {
             if c != wc.checked_mul(groups).ok_or(ShapeError::DimensionOverflow)? { return Err(ShapeError::ConvolutionChannels); }
         }
@@ -121,6 +124,69 @@ impl TensorType {
         }).collect();
         Ok(Self { shape, element: self.element, target: self.target, layout: MemoryLayout::RowMajor })
     }
+    pub fn reshape(&self, new_shape: Vec<Option<u64>>) -> Result<Self, ShapeError> {
+        let old_count = self.numel();
+        let new_count = new_shape.iter().try_fold(1_u64, |n, d| n.checked_mul((*d)?));
+        if let (Some(old), Some(new)) = (old_count, new_count) {
+            if old != new { return Err(ShapeError::ReshapeElementCount { old, new }); }
+        }
+        Ok(Self { shape: new_shape, element: self.element, target: self.target, layout: MemoryLayout::RowMajor })
+    }
+
+    pub fn transpose(&self, axes: &[usize]) -> Result<Self, ShapeError> {
+        if axes.len() != self.rank() { return Err(ShapeError::InvalidPermutation); }
+        let mut seen = vec![false; self.rank()];
+        for axis in axes {
+            if *axis >= self.rank() || seen[*axis] { return Err(ShapeError::InvalidPermutation); }
+            seen[*axis] = true;
+        }
+        let shape = axes.iter().map(|axis| self.shape[*axis]).collect();
+        Ok(Self { shape, element: self.element, target: self.target, layout: MemoryLayout::ExplicitStrides })
+    }
+
+    pub fn concatenate(tensors: &[Self], axis: usize) -> Result<Self, ShapeError> {
+        let first = tensors.first().ok_or(ShapeError::EmptyConcatenation)?;
+        if axis >= first.rank() { return Err(ShapeError::AxisOutOfBounds); }
+        let mut shape = first.shape.clone();
+        let mut total = Some(0_u64);
+        let mut element = first.element;
+        for tensor in tensors {
+            if tensor.rank() != first.rank() { return Err(ShapeError::ConcatenationRank); }
+            if tensor.target != first.target { return Err(ShapeError::TargetMismatch); }
+            element = element.promote(tensor.element)?;
+            for dim in 0..first.rank() {
+                if dim != axis {
+                    match (shape[dim], tensor.shape[dim]) {
+                        (Some(a), Some(b)) if a != b => return Err(ShapeError::ConcatenationDimension),
+                        (None, _) | (_, None) => shape[dim] = None,
+                        _ => {}
+                    }
+                }
+            }
+            total = match (total, tensor.shape[axis]) {
+                (Some(a), Some(b)) => Some(a.checked_add(b).ok_or(ShapeError::DimensionOverflow)?),
+                _ => None,
+            };
+        }
+        shape[axis] = total;
+        Ok(Self { shape, element, target: first.target, layout: MemoryLayout::RowMajor })
+    }
+
+    /// Reduction accumulation type, independent from the stored output type.
+    pub const fn accumulation_type(&self) -> NumericType {
+        match self.element {
+            NumericType::F16 | NumericType::BF16 => NumericType::F32,
+            NumericType::C64 => NumericType::C128,
+            other => other,
+        }
+    }
+
+    /// Softmax preserves shape; low-precision accumulation is promoted to F32.
+    pub fn softmax_output(&self, axis: usize) -> Result<Self, ShapeError> {
+        if axis >= self.rank() { return Err(ShapeError::AxisOutOfBounds); }
+        Ok(Self { shape: self.shape.clone(), element: self.accumulation_type(), target: self.target, layout: self.layout })
+    }
+
 }
 
 fn broadcast_dim(a: Option<u64>, b: Option<u64>) -> Result<Option<u64>, ShapeError> {
@@ -162,6 +228,8 @@ impl Dual64 {
     pub fn sin(self) -> Self { Self { value: self.value.sin(), tangent: self.value.cos() * self.tangent } }
     pub fn cos(self) -> Self { Self { value: self.value.cos(), tangent: -self.value.sin() * self.tangent } }
     pub fn sqrt(self) -> Self { let value = self.value.sqrt(); Self { value, tangent: self.tangent / (2.0 * value) } }
+    pub fn tan(self) -> Self { let value = self.value.tan(); let cosine = self.value.cos(); Self { value, tangent: self.tangent / (cosine * cosine) } }
+    pub fn powf(self, exponent: f64) -> Self { let value = self.value.powf(exponent); Self { value, tangent: exponent * self.value.powf(exponent - 1.0) * self.tangent } }
 }
 impl std::ops::Add for Dual64 { type Output = Self; fn add(self, r: Self) -> Self { Self { value: self.value+r.value, tangent: self.tangent+r.tangent } } }
 impl std::ops::Sub for Dual64 { type Output = Self; fn sub(self, r: Self) -> Self { Self { value: self.value-r.value, tangent: self.tangent-r.tangent } } }
@@ -178,6 +246,8 @@ impl Complex64 {
     pub fn abs(self) -> f64 { self.norm_sqr().sqrt() }
 }
 impl std::ops::Add for Complex64 { type Output = Self; fn add(self, r: Self) -> Self { Self::new(self.re+r.re, self.im+r.im) } }
+impl std::ops::Sub for Complex64 { type Output = Self; fn sub(self, r: Self) -> Self { Self::new(self.re-r.re, self.im-r.im) } }
+impl std::ops::Div for Complex64 { type Output = Self; fn div(self, r: Self) -> Self { let d = r.norm_sqr(); Self::new((self.re*r.re+self.im*r.im)/d, (self.im*r.re-self.re*r.im)/d) } }
 impl std::ops::Mul for Complex64 { type Output = Self; fn mul(self, r: Self) -> Self { Self::new(self.re*r.re-self.im*r.im, self.re*r.im+self.im*r.re) } }
 
 #[cfg(test)]
