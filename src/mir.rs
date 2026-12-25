@@ -403,13 +403,7 @@ fn verify_function(
                 ),
             ));
         }
-        verify_contract_expression(
-            f,
-            contract.kind,
-            &contract.expression,
-            signatures,
-            errors,
-        );
+        verify_contract_expression(f, contract.kind, &contract.expression, signatures, errors);
     }
 }
 
@@ -453,10 +447,7 @@ fn verify_contract_expression(
     match &expression.kind {
         MirContractExprKind::Integer(value) => {
             let valid = match expression.ty {
-                MirType::Integer {
-                    bits,
-                    signed: true,
-                } => signed_integer_fits(*value, bits),
+                MirType::Integer { bits, signed: true } => signed_integer_fits(*value, bits),
                 _ => false,
             };
             if !valid {
@@ -472,7 +463,10 @@ fn verify_contract_expression(
                 _ => false,
             };
             if !valid {
-                report(errors, "literal Natural fuera del tipo MIR declarado".into());
+                report(
+                    errors,
+                    "literal Natural fuera del tipo MIR declarado".into(),
+                );
             }
         }
         MirContractExprKind::Boolean(_) => {
@@ -487,7 +481,10 @@ fn verify_contract_expression(
         }
         MirContractExprKind::Parameter(index) => {
             if function.signature.parameters.get(*index).copied() != Some(expression.ty) {
-                report(errors, "referencia de parámetro de contrato inválida".into());
+                report(
+                    errors,
+                    "referencia de parámetro de contrato inválida".into(),
+                );
             }
         }
         MirContractExprKind::Result => {
@@ -501,13 +498,7 @@ fn verify_contract_expression(
             }
         }
         MirContractExprKind::Unary { operator, operand } => {
-            verify_contract_expression(
-                function,
-                contract_kind,
-                operand,
-                signatures,
-                errors,
-            );
+            verify_contract_expression(function, contract_kind, operand, signatures, errors);
             let valid = match operator.as_str() {
                 "!" => operand.ty == MirType::Bool && expression.ty == MirType::Bool,
                 "-" => {
@@ -520,7 +511,11 @@ fn verify_contract_expression(
                 report(errors, "operación unaria inválida en contrato".into());
             }
         }
-        MirContractExprKind::Binary { left, operator, right } => {
+        MirContractExprKind::Binary {
+            left,
+            operator,
+            right,
+        } => {
             verify_contract_expression(function, contract_kind, left, signatures, errors);
             verify_contract_expression(function, contract_kind, right, signatures, errors);
             let valid = match operator.as_str() {
@@ -530,9 +525,7 @@ fn verify_contract_expression(
                         && expression.ty == MirType::Bool
                 }
                 "+" | "-" | "*" | "/" | "%" => {
-                    left.ty.is_integer()
-                        && left.ty == right.ty
-                        && expression.ty == left.ty
+                    left.ty.is_integer() && left.ty == right.ty && expression.ty == left.ty
                 }
                 "==" | "!=" => {
                     left.ty == right.ty
@@ -541,9 +534,7 @@ fn verify_contract_expression(
                             || left.ty.is_integer())
                 }
                 "<" | "<=" | ">" | ">=" => {
-                    left.ty.is_integer()
-                        && left.ty == right.ty
-                        && expression.ty == MirType::Bool
+                    left.ty.is_integer() && left.ty == right.ty && expression.ty == MirType::Bool
                 }
                 _ => false,
             };
