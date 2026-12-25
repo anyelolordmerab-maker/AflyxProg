@@ -236,6 +236,16 @@ impl NumericValue {
                     NumericOperator::Subtract => left.checked_sub(right),
                     NumericOperator::Multiply => left.checked_mul(right),
                     NumericOperator::Divide => left.checked_div(right)?,
+                    NumericOperator::Power => {
+                        if !right.is_integer() {
+                            return Err(NumericRuntimeError::InvalidPrecision);
+                        }
+                        let exponent = right
+                            .numerator()
+                            .to_i32()
+                            .ok_or(NumericRuntimeError::InvalidPrecision)?;
+                        left.checked_pow(exponent)?
+                    }
                     _ => return Err(NumericRuntimeError::UnsupportedOperation),
                 })
             }
