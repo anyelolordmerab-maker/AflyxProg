@@ -680,6 +680,9 @@ impl DecimalValue {
         let left_digits = self.coefficient.to_str_radix(10).len() as i64;
         let right_digits = rhs.coefficient.to_str_radix(10).len() as i64;
         let mut ratio_order = left_digits - right_digits;
+        if ratio_order.unsigned_abs() > 100_000 {
+            return Err(NumericRuntimeError::InvalidPrecision);
+        }
         if ratio_order >= 0 {
             let scaled_rhs = &rhs.coefficient
                 * BigInt::from(10_u8).pow(ratio_order as u32);
@@ -704,6 +707,9 @@ impl DecimalValue {
         let scale = exponent_delta
             .checked_sub(quantum)
             .ok_or(NumericRuntimeError::Overflow)?;
+        if scale.unsigned_abs() > 100_000 {
+            return Err(NumericRuntimeError::InvalidPrecision);
+        }
         let (numerator, denominator) = if scale >= 0 {
             (
                 &self.coefficient * BigInt::from(10_u8).pow(
