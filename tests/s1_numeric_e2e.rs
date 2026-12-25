@@ -4,7 +4,7 @@ use aflyx::mir::{self, MirProgram};
 use aflyx::numeric::{NumericType, RoundingMode};
 use aflyx::numeric_runtime::{
     NumericValue, Rational,
-    complex::Complex128,
+    complex::{Complex64, Complex128},
     decimal::{DecimalContext, DecimalValue},
     quantized::{Quantized, QuantizedDType},
 };

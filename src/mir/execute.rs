@@ -1412,18 +1412,53 @@ fn eval_unary_with_contract(
                 value.abs(contract.overflow, contract.rounding)?,
             ))
         }
-        "conjugado" | "conj" | "exp" | "ln" | "sqrt" | "sin" | "cos" | "tan" | "sinh" | "cosh"
-        | "tanh" => {
+        "conjugado" | "conj" => {
             let value = numeric_value(operand)?;
             let contract = numeric_contract.ok_or(NumericRuntimeError::InvalidContract)?;
+            if value.numeric_type() != contract.value_type {
+                return Err(NumericRuntimeError::InvalidContract);
+            }
+            Ok(RuntimeValue::Numeric(numeric_transcendental(
+                value, operator,
+            )?))
+        }
+        "exp" | "ln" | "sqrt" | "sin" | "cos" | "tan" | "sinh" | "cosh" | "tanh" => {
+            let value = numeric_value(operand)?;
+            let contract = numeric_contract.ok_or(NumericRuntimeError::InvalidContract)?;
+            if value.numeric_type() != contract.value_type {
+                return Err(NumericRuntimeError::InvalidContract);
+            }
             if matches!(value, NumericValue::Float(_))
                 && contract.rounding != RoundingMode::TiesToEven
             {
                 return Err(NumericRuntimeError::UnsupportedOperation);
             }
-            Ok(RuntimeValue::Numeric(numeric_transcendental(
-                value, operator,
-            )?))
+            let working_value = if contract.accumulation_type == contract.value_type {
+                value
+            } else {
+                convert_numeric_with_policy(
+                    value,
+                    contract.accumulation_type,
+                    contract.rounding,
+                    contract.overflow,
+                    contract.decimal_precision,
+                    contract.trap_fp_exceptions,
+                )?
+            };
+            let result = numeric_transcendental(working_value, operator)?;
+            let result = if contract.result_type == contract.accumulation_type {
+                result
+            } else {
+                convert_numeric_with_policy(
+                    result,
+                    contract.result_type,
+                    contract.rounding,
+                    contract.overflow,
+                    contract.decimal_precision,
+                    contract.trap_fp_exceptions,
+                )?
+            };
+            Ok(RuntimeValue::Numeric(result))
         }
         "cast" => {
             let target = result_type
