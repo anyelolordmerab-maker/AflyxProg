@@ -748,7 +748,7 @@ En la rama se añadieron correcciones de runtime que siguen pendientes de valida
 
 ## Auditoría S1 — ampliación runtime posterior al último run
 
-Código auditado hasta el SHA 3baed21399bb145c73ed8a8126a57e900d9ecdfc; las actualizaciones documentales posteriores no cambian ese estado. No existe un run de CI para este SHA; todos los commits incrementales usan [skip ci] para reservar una única validación final.
+Código auditado hasta el SHA a7e2fe40550a39eba7667b0456a2f3f82d24b028; no existe CI para este SHA. No existe un run de CI para este SHA; todos los commits incrementales usan [skip ci] para reservar una única validación final.
 
 Cambios de implementación y pruebas añadidos desde la última auditoría:
 - Matriz de coherencia clasificador↔runtime para conversiones entre los 25 dominios numéricos; corrección de conversiones explícitas de enteros, racionales y decimales a complejos.
@@ -776,3 +776,12 @@ Límites que impiden cerrar S1: no existe aún sintaxis fuente para seleccionar 
 - El intérprete incluye una prueba fuente→MIR de suma cuantizada; la regresión directa verifica que un término pequeño no se pierda antes de redondear.
 - La conversión numérica a cadena ya cubre complejos, intervalos y cuantizados, además de dominios escalares.
 - Estado: código y pruebas añadidos, aún no compilados ni ejecutados en el SHA indicado. El gate de CI permanece pendiente.
+
+
+### Auditoría de políticas de overflow
+
+- `OverflowMode::Trap` ya no queda silenciosamente ignorado: se aplica a operaciones y conversiones de enteros fijos, cuantizados, IEEE float/complex y Decimal; para BigInt, Rational e intervalos se rechaza como política no aplicable.
+- Las conversiones explícitas a Float/Complex/Decimal detectan overflow finito y devuelven `NumericRuntimeError::Overflow` bajo Trap; IEEE infinity/NaN de entrada no se confunde con overflow nuevo.
+- Se añadieron pruebas para overflow de operación F64, overflow decimal, conversiones BigInt→F32/Decimal32/C64 y rechazo de Trap en Rational/Interval.
+- El trap de overflow en funciones unarias trascendentales y la selección de políticas desde sintaxis Aflyx siguen pendientes.
+- Estado: implementado con pruebas nuevas, sin ejecución local/CI en el SHA actual.
