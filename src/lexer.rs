@@ -38,6 +38,8 @@ pub enum TokenKind {
     FatArrow,
     DoubleColon,
     Power,
+    ShiftLeft,
+    ShiftRight,
     Range,
     RangeInclusive,
     Ampersand,
@@ -377,6 +379,9 @@ impl<'a> Lexer<'a> {
                     if self.peek() == Some('=') {
                         self.advance();
                         self.emit(TokenKind::LessEqual, start);
+                    } else if self.peek() == Some('<') {
+                        self.advance();
+                        self.emit(TokenKind::ShiftLeft, start);
                     } else {
                         self.emit(TokenKind::Less, start);
                     }
@@ -388,8 +393,7 @@ impl<'a> Lexer<'a> {
                         self.emit(TokenKind::GreaterEqual, start);
                     } else if self.peek() == Some('>') {
                         self.advance();
-                        self.emit(TokenKind::Greater, start);
-                        self.emit(TokenKind::Greater, self.position - 1);
+                        self.emit(TokenKind::ShiftRight, start);
                     } else {
                         self.emit(TokenKind::Greater, start);
                     }
@@ -442,7 +446,7 @@ mod tests {
     #[test]
     fn recognizes_extended_operator_families() {
         assert_eq!(
-            kinds("a ** b .. c ..= d => e :: f && g || h & i | j ^ k ~ ? @"),
+            kinds("a ** b << c >> d .. e ..= f => g :: h && i || j & k | l ^ m ~ ? @"),
             vec![
                 TokenKind::Identifier("a".into()), TokenKind::Power,
                 TokenKind::Identifier("b".into()), TokenKind::Range,
