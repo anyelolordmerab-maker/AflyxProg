@@ -738,6 +738,12 @@ impl NumericContract {
         if self.accumulation_type.conversion_to(self.result_type) == ConversionKind::Unsupported {
             return Err(ContractError::UnsupportedResultConversion);
         }
+        if self.overflow == OverflowMode::Trap
+            && (self.accumulation_type.is_float() || self.accumulation_type.is_complex())
+            && !(self.result_type.is_float() || self.result_type.is_complex())
+        {
+            return Err(ContractError::OverflowPolicyNotApplicable);
+        }
         let fixed_integer_result = self.result_type.is_fixed_integer();
         let same_quantized = self.accumulation_type.is_quantized()
             && self.result_type.is_quantized()
@@ -1562,6 +1568,17 @@ mod tests {
         assert_eq!(
             float_to_decimal.validate(),
             Err(ContractError::FloatingExceptionPolicyNotApplicable)
+        );
+    }
+
+    #[test]
+    fn overflow_trap_rejects_ieee_accumulation_with_non_ieee_result() {
+        let mut float_to_decimal = NumericContract::checked(NumericType::F32);
+        float_to_decimal.result_type = NumericType::Decimal64;
+        float_to_decimal.overflow = OverflowMode::Trap;
+        assert_eq!(
+            float_to_decimal.validate(),
+            Err(ContractError::OverflowPolicyNotApplicable)
         );
     }
 
