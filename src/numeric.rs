@@ -369,16 +369,12 @@ impl NumericType {
             };
         }
         if self.is_float() && matches!(target, Interval32 | Interval64) {
-            return if matches!(
-                (self, target),
-                (F32, Interval32) | (F32, Interval64) | (F64, Interval64)
-            ) {
-                ConversionKind::Exact
-            } else {
-                ConversionKind::Rounded
-            };
+            return ConversionKind::Checked;
         }
-        if (self.is_integer() || self == Rational || matches!(self, Decimal32 | Decimal64))
+        if matches!(self, Decimal32 | Decimal64) && matches!(target, Interval32 | Interval64) {
+            return ConversionKind::Checked;
+        }
+        if (self.is_integer() || self == Rational)
             && matches!(target, Interval32 | Interval64)
         {
             return ConversionKind::PotentiallyLossy;
@@ -1209,11 +1205,11 @@ mod tests {
         );
         assert_eq!(
             NumericType::F64.conversion_to(NumericType::Interval64),
-            ConversionKind::Exact
+            ConversionKind::Checked
         );
         assert_eq!(
             NumericType::F64.conversion_to(NumericType::Interval32),
-            ConversionKind::Rounded
+            ConversionKind::Checked
         );
     }
 
