@@ -463,10 +463,6 @@ impl NumericValue {
                     let mut context = decimal_context(accumulated_format, contract.rounding)?;
                     context.precision = contract.decimal_precision.unwrap_or(context.precision);
                     if contract.trap_fp_exceptions {
-                        context.traps.inexact = true;
-                        context.traps.underflow = true;
-                    }
-                    if contract.trap_fp_exceptions {
                         context.traps.underflow = true;
                         context.traps.inexact = true;
                     }
