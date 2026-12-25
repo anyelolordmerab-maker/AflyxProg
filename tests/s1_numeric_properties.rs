@@ -521,7 +521,7 @@ impl ExactRational {
             numerator <<= power as usize;
             BigInt::from(1_u8)
         } else {
-            BigInt::from(1_u8) << (-power as usize)
+            BigInt::from(1_u8) << ((-power) as usize)
         };
         Self {
             numerator,
