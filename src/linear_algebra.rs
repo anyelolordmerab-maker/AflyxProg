@@ -23,7 +23,9 @@ pub struct MatrixF64 {
 
 impl MatrixF64 {
     pub fn new(rows: usize, cols: usize, data: Vec<f64>) -> Result<Self, LinearAlgebraError> {
-        let expected = rows.checked_mul(cols).ok_or(LinearAlgebraError::DimensionOverflow)?;
+        let expected = rows
+            .checked_mul(cols)
+            .ok_or(LinearAlgebraError::DimensionOverflow)?;
         if data.len() != expected {
             return Err(LinearAlgebraError::InvalidDataLength);
         }
@@ -34,7 +36,9 @@ impl MatrixF64 {
     }
 
     pub fn zeros(rows: usize, cols: usize) -> Result<Self, LinearAlgebraError> {
-        let len = rows.checked_mul(cols).ok_or(LinearAlgebraError::DimensionOverflow)?;
+        let len = rows
+            .checked_mul(cols)
+            .ok_or(LinearAlgebraError::DimensionOverflow)?;
         Self::new(rows, cols, vec![0.0; len])
     }
 
@@ -46,12 +50,20 @@ impl MatrixF64 {
         Ok(matrix)
     }
 
-    pub fn rows(&self) -> usize { self.rows }
-    pub fn cols(&self) -> usize { self.cols }
-    pub fn as_slice(&self) -> &[f64] { &self.data }
+    pub fn rows(&self) -> usize {
+        self.rows
+    }
+    pub fn cols(&self) -> usize {
+        self.cols
+    }
+    pub fn as_slice(&self) -> &[f64] {
+        &self.data
+    }
 
     pub fn get(&self, row: usize, col: usize) -> Option<f64> {
-        if row >= self.rows || col >= self.cols { return None; }
+        if row >= self.rows || col >= self.cols {
+            return None;
+        }
         self.data.get(row * self.cols + col).copied()
     }
 
@@ -69,7 +81,12 @@ impl MatrixF64 {
         if (self.rows, self.cols) != (rhs.rows, rhs.cols) {
             return Err(LinearAlgebraError::DimensionMismatch);
         }
-        let data = self.data.iter().zip(&rhs.data).map(|(a, b)| a + b).collect::<Vec<_>>();
+        let data = self
+            .data
+            .iter()
+            .zip(&rhs.data)
+            .map(|(a, b)| a + b)
+            .collect::<Vec<_>>();
         Self::new(self.rows, self.cols, data)
     }
 
@@ -95,7 +112,9 @@ impl MatrixF64 {
 
     pub fn lu(&self, tolerance: f64) -> Result<LuDecomposition, LinearAlgebraError> {
         validate_tolerance(tolerance)?;
-        if self.rows != self.cols { return Err(LinearAlgebraError::NotSquare); }
+        if self.rows != self.cols {
+            return Err(LinearAlgebraError::NotSquare);
+        }
         let size = self.rows;
         let mut factors = self.clone();
         let mut permutation = (0..size).collect::<Vec<_>>();
@@ -105,12 +124,20 @@ impl MatrixF64 {
             for row in (pivot_col + 1)..size {
                 if factors.data[row * size + pivot_col].abs()
                     > factors.data[pivot_row * size + pivot_col].abs()
-                { pivot_row = row; }
+                {
+                    pivot_row = row;
+                }
             }
             let pivot = factors.data[pivot_row * size + pivot_col];
-            if pivot.abs() <= tolerance { return Err(LinearAlgebraError::SingularMatrix); }
+            if pivot.abs() <= tolerance {
+                return Err(LinearAlgebraError::SingularMatrix);
+            }
             if pivot_row != pivot_col {
-                for col in 0..size { factors.data.swap(pivot_row * size + col, pivot_col * size + col); }
+                for col in 0..size {
+                    factors
+                        .data
+                        .swap(pivot_row * size + col, pivot_col * size + col);
+                }
                 permutation.swap(pivot_row, pivot_col);
                 parity = -parity;
             }
@@ -120,14 +147,19 @@ impl MatrixF64 {
                 factors.data[index] /= diagonal;
                 let multiplier = factors.data[index];
                 for col in (pivot_col + 1)..size {
-                    factors.data[row * size + col] -= multiplier * factors.data[pivot_col * size + col];
+                    factors.data[row * size + col] -=
+                        multiplier * factors.data[pivot_col * size + col];
                 }
             }
         }
         if factors.data.iter().any(|value| !value.is_finite()) {
             return Err(LinearAlgebraError::NonFiniteValue);
         }
-        Ok(LuDecomposition { factors, permutation, parity })
+        Ok(LuDecomposition {
+            factors,
+            permutation,
+            parity,
+        })
     }
 
     pub fn determinant(&self, tolerance: f64) -> Result<f64, LinearAlgebraError> {
@@ -136,12 +168,20 @@ impl MatrixF64 {
         for index in 0..self.rows {
             determinant *= lu.factors.data[index * self.cols + index];
         }
-        if determinant.is_finite() { Ok(determinant) } else { Err(LinearAlgebraError::NonFiniteValue) }
+        if determinant.is_finite() {
+            Ok(determinant)
+        } else {
+            Err(LinearAlgebraError::NonFiniteValue)
+        }
     }
 
     pub fn solve(&self, rhs: &[f64], tolerance: f64) -> Result<Vec<f64>, LinearAlgebraError> {
-        if rhs.len() != self.rows { return Err(LinearAlgebraError::DimensionMismatch); }
-        if rhs.iter().any(|value| !value.is_finite()) { return Err(LinearAlgebraError::NonFiniteValue); }
+        if rhs.len() != self.rows {
+            return Err(LinearAlgebraError::DimensionMismatch);
+        }
+        if rhs.iter().any(|value| !value.is_finite()) {
+            return Err(LinearAlgebraError::NonFiniteValue);
+        }
         self.lu(tolerance)?.solve(rhs)
     }
 
@@ -149,22 +189,36 @@ impl MatrixF64 {
     /// Use Householder QR or SVD for ill-conditioned/rank-deficient problems.
     pub fn qr(&self, tolerance: f64) -> Result<(Self, Self), LinearAlgebraError> {
         validate_tolerance(tolerance)?;
-        if self.rows < self.cols { return Err(LinearAlgebraError::DimensionMismatch); }
+        if self.rows < self.cols {
+            return Err(LinearAlgebraError::DimensionMismatch);
+        }
         let mut q = Self::zeros(self.rows, self.cols)?;
         let mut r = Self::zeros(self.cols, self.cols)?;
         for col in 0..self.cols {
-            let mut vector = (0..self.rows).map(|row| self.data[row * self.cols + col]).collect::<Vec<_>>();
+            let mut vector = (0..self.rows)
+                .map(|row| self.data[row * self.cols + col])
+                .collect::<Vec<_>>();
             for previous in 0..col {
                 let mut projection = 0.0;
-                for row in 0..self.rows { projection += q.data[row * self.cols + previous] * vector[row]; }
+                for row in 0..self.rows {
+                    projection += q.data[row * self.cols + previous] * vector[row];
+                }
                 r.data[previous * self.cols + col] = projection;
-                for row in 0..self.rows { vector[row] -= projection * q.data[row * self.cols + previous]; }
+                for row in 0..self.rows {
+                    vector[row] -= projection * q.data[row * self.cols + previous];
+                }
             }
             let norm = vector.iter().map(|value| value * value).sum::<f64>().sqrt();
-            if !norm.is_finite() { return Err(LinearAlgebraError::NonFiniteValue); }
-            if norm <= tolerance { return Err(LinearAlgebraError::SingularMatrix); }
+            if !norm.is_finite() {
+                return Err(LinearAlgebraError::NonFiniteValue);
+            }
+            if norm <= tolerance {
+                return Err(LinearAlgebraError::SingularMatrix);
+            }
             r.data[col * self.cols + col] = norm;
-            for row in 0..self.rows { q.data[row * self.cols + col] = vector[row] / norm; }
+            for row in 0..self.rows {
+                q.data[row * self.cols + col] = vector[row] / norm;
+            }
         }
         Ok((q, r))
     }
@@ -178,28 +232,50 @@ pub struct LuDecomposition {
 }
 
 impl LuDecomposition {
-    pub fn size(&self) -> usize { self.permutation.len() }
-    pub fn permutation(&self) -> &[usize] { &self.permutation }
+    pub fn size(&self) -> usize {
+        self.permutation.len()
+    }
+    pub fn permutation(&self) -> &[usize] {
+        &self.permutation
+    }
 
     pub fn solve(&self, rhs: &[f64]) -> Result<Vec<f64>, LinearAlgebraError> {
         let size = self.size();
-        if rhs.len() != size { return Err(LinearAlgebraError::DimensionMismatch); }
-        if rhs.iter().any(|value| !value.is_finite()) { return Err(LinearAlgebraError::NonFiniteValue); }
-        let mut solution = self.permutation.iter().map(|index| rhs[*index]).collect::<Vec<_>>();
+        if rhs.len() != size {
+            return Err(LinearAlgebraError::DimensionMismatch);
+        }
+        if rhs.iter().any(|value| !value.is_finite()) {
+            return Err(LinearAlgebraError::NonFiniteValue);
+        }
+        let mut solution = self
+            .permutation
+            .iter()
+            .map(|index| rhs[*index])
+            .collect::<Vec<_>>();
         for row in 0..size {
-            for col in 0..row { solution[row] -= self.factors.data[row * size + col] * solution[col]; }
+            for col in 0..row {
+                solution[row] -= self.factors.data[row * size + col] * solution[col];
+            }
         }
         for row in (0..size).rev() {
-            for col in (row + 1)..size { solution[row] -= self.factors.data[row * size + col] * solution[col]; }
+            for col in (row + 1)..size {
+                solution[row] -= self.factors.data[row * size + col] * solution[col];
+            }
             solution[row] /= self.factors.data[row * size + row];
         }
-        if solution.iter().any(|value| !value.is_finite()) { return Err(LinearAlgebraError::NonFiniteValue); }
+        if solution.iter().any(|value| !value.is_finite()) {
+            return Err(LinearAlgebraError::NonFiniteValue);
+        }
         Ok(solution)
     }
 }
 
 fn validate_tolerance(tolerance: f64) -> Result<(), LinearAlgebraError> {
-    if tolerance.is_finite() && tolerance >= 0.0 { Ok(()) } else { Err(LinearAlgebraError::InvalidTolerance) }
+    if tolerance.is_finite() && tolerance >= 0.0 {
+        Ok(())
+    } else {
+        Err(LinearAlgebraError::InvalidTolerance)
+    }
 }
 
 #[cfg(test)]
@@ -208,9 +284,18 @@ mod tests {
 
     #[test]
     fn validates_dimensions_and_finite_values() {
-        assert_eq!(MatrixF64::new(2, 2, vec![1.0]), Err(Error::InvalidDataLength));
-        assert_eq!(MatrixF64::new(1, 1, vec![f64::NAN]), Err(Error::NonFiniteValue));
-        assert_eq!(MatrixF64::zeros(usize::MAX, 2), Err(Error::DimensionOverflow));
+        assert_eq!(
+            MatrixF64::new(2, 2, vec![1.0]),
+            Err(Error::InvalidDataLength)
+        );
+        assert_eq!(
+            MatrixF64::new(1, 1, vec![f64::NAN]),
+            Err(Error::NonFiniteValue)
+        );
+        assert_eq!(
+            MatrixF64::zeros(usize::MAX, 2),
+            Err(Error::DimensionOverflow)
+        );
     }
 
     #[test]
@@ -219,8 +304,14 @@ mod tests {
         let b = MatrixF64::new(2, 2, vec![5.0, 6.0, 7.0, 8.0]).unwrap();
         assert_eq!(a.transpose().unwrap().as_slice(), &[1.0, 3.0, 2.0, 4.0]);
         assert_eq!(a.add(&b).unwrap().as_slice(), &[6.0, 8.0, 10.0, 12.0]);
-        assert_eq!(a.multiply(&b).unwrap().as_slice(), &[19.0, 22.0, 43.0, 50.0]);
-        assert_eq!(a.multiply(&MatrixF64::identity(3).unwrap()), Err(Error::DimensionMismatch));
+        assert_eq!(
+            a.multiply(&b).unwrap().as_slice(),
+            &[19.0, 22.0, 43.0, 50.0]
+        );
+        assert_eq!(
+            a.multiply(&MatrixF64::identity(3).unwrap()),
+            Err(Error::DimensionMismatch)
+        );
     }
 
     #[test]
