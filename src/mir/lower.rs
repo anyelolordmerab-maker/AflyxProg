@@ -1265,6 +1265,31 @@ mod tests {
     }
 
     #[test]
+    fn source_numeric_policy_reaches_verified_mir() {
+        let program = lower_source(concat!(
+            "funcion sumar(x: Entero8, y: Entero8) -> Entero8 numerico overflow=wrapping:\\n",
+            "    retornar x + y\\n",
+            "principal:\\n",
+            "    let dummy = 0\\n",
+        ));
+        assert!(program.verify().is_ok());
+        let instruction = program.functions
+            .iter()
+            .find(|function| function.name == "sumar")
+            .expect("function must be lowered")
+            .blocks
+            .iter()
+            .flat_map(|block| &block.instructions)
+            .find(|instruction| matches!(&instruction.operation, MirOperation::Binary { .. }))
+            .expect("numeric operation must be lowered");
+        let MirOperation::Binary { contract: Some(contract), .. } = &instruction.operation else {
+            panic!("numeric operation must carry its source contract");
+        };
+        assert_eq!(contract.overflow, crate::numeric::OverflowMode::Wrapping);
+        assert!(contract.validate().is_ok());
+    }
+
+    #[test]
     fn lowers_real_unary_negation_to_verified_mir() {
         let program = lower_source(concat!(
             "funcion negar(x: Real64) -> Real64:\n",
