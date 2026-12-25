@@ -429,3 +429,16 @@ Este bloque completa y conecta capacidades que ya existían parcialmente; no int
 - Se añaden pruebas para una contradicción construida desde el AST y la identidad léxica de símbolos.
 
 **Límite:** no existe todavía razonamiento aritmético entre comparaciones diferentes (por ejemplo, no deriva x < 5 de x < 3), ni cuantificadores, SMT, contratos o VCs. La integración es proposicional y conservadora.
+
+## Bloque 1.11 — Dominio relacional de diferencias (DBM)
+
+**Implementado; validación CI pendiente para el head que integra este bloque.**
+
+- Añade un dominio DBM sobre identidades SymbolId. Cada restricción representa x - y <= c; el nodo cero permite codificar límites superiores e inferiores.
+- El cierre transitivo deriva relaciones entre variables y detecta ciclos negativos como estados inconsistentes.
+- Incluye operaciones de restricción, igualdad con desplazamiento, consulta de implicación, olvido de variables, meet e join.
+- La unión conserva únicamente límites válidos en ambos estados; la intersección combina restricciones y vuelve a cerrar la matriz.
+- El overflow al sumar caminos descarta el límite derivado: reduce precisión, pero no crea una demostración falsa.
+- Las pruebas cubren transitividad, contradicciones, límites absolutos, igualdad, join/meet, olvido y overflow.
+
+**Límite:** este dominio es una primitiva matemática aislada; todavía no está conectado al CFG, al refinamiento de ramas ni a aflyx check. No es aún un dominio octagonal, polyhedral ni SMT, y no verifica contratos.
