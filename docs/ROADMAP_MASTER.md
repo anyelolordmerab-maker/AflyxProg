@@ -1552,16 +1552,16 @@ S1 no incluye runtime ABI para AOT, codegen AOT, objeto ELF de programas Aflyx, 
 ## 22. B09 — ejecución y estado verificable
 
 **Base:** merge S1 `970697ebeb88bdfa9623f194c593f28a6afbc483`.
-**Rama:** `work/b09-foundation`.
-**Incremento inicial:** B09.1 PARCIAL (perfiles explícitos y validación inicial); B09.2 PARCIAL (lowering exhaustivo MIR verificada→LIR neutral y validación estructural). Ninguno queda VALIDADO hasta que CI compruebe el SHA exacto de esta rama. B09.3 EXPERIMENTAL/PARCIAL (selector y encoder de funciones leaf); B09.4 PARCIAL (liveness, interferencias y asignación con spills lógicos); B09.5 PARCIAL (layout alineado de spills y registros preservados); B09.6 PARCIAL (ELF64 ET_REL sin relocations para funciones leaf); B09.7–B09.8 NO INICIADOS.
+**Rama de continuación:** `work/b09-professional` (derivada del HEAD de B09; PR #13).
+**Incremento actual:** B09.1 PARCIAL; B09.2 PARCIAL; B09.3 EXPERIMENTAL/PARCIAL; B09.4 PARCIAL (linear scan más spill/reload inicial real por instrucción); B09.5 PARCIAL (frames alineados y transfers spill/reload); B09.6 PARCIAL (ELF64 ET_REL sin relocations); B09.7–B09.8 NO INICIADOS. Ningún subbloque queda VALIDADO hasta CI del SHA exacto.
 
 | Subbloque | Estado inicial | Límite |
 |---|---|---|
 | B09.1 Target description/data layout/ABI | PARCIAL | Perfiles Linux x86_64/System V64 y Android AArch64/AAPCS64; faltan clasificación ABI completa e interoperabilidad. |
 | B09.2 LIR neutral | PARCIAL | Lowering de MIR verificada, contratos y spans; no emite instrucciones. |
 | B09.3 Selección de instrucciones | EXPERIMENTAL/PARCIAL | Selector x86_64/AArch64 para enteros/bool 8–64 bits y encoder de funciones leaf i64/u64 (constantes, move, add/sub/mul, bitwise, comparaciones signed/unsigned, logical-not, branches/jumps parcheados, return/trap con overflow controlado); sin block params/calls/relocations. |
-| B09.4 Asignación de registros | PARCIAL | Liveness CFG por worklist de predecesores, intervalos conservadores, caller/callee-saved, linear scan determinista y spills lógicos; faltan inserción real de spill/reload, restricciones ABI completas y validación. |
-| B09.5 Stack frames | PARCIAL | Plan de frame alineado con offsets de spills y registros preservados; faltan argumentos/locales, outgoing area, instrucciones reales y unwind. |
+| B09.4 Asignación de registros | PARCIAL | Liveness CFG y linear scan determinista; inserción inicial real de spill/reload x86_64/AArch64 con scratch reservados y slots de frame. Faltan splitting, eviction, slot reuse, constraints ABI y validación diferencial/disassembly. |
+| B09.5 Stack frames | PARCIAL | Plan alineado y emisión de prólogos/epílogos y transfers spill/reload de 8 bytes para el subset actual; faltan locales, argumentos, outgoing area, frame lowering general y unwind. |
 | B09.6 Calls/returns/relocations/object writer | PARCIAL | Writer ELF64 ET_REL con .text, símbolo local STT_SECTION, símbolos globales STT_FUNC, .symtab/.strtab/.shstrtab/.note.GNU-stack; sin relocations, llamadas ni ABI general. |
 | B09.7 Runtime linking/sysroot/linker driver | NO INICIADO | Sin runtime ABI AOT ni linker driver. |
 | B09.8 Debug info/stack traces | NO INICIADO | Sin DWARF ni unwinding nativo. |
@@ -1570,11 +1570,11 @@ S1 no incluye runtime ABI para AOT, codegen AOT, objeto ELF de programas Aflyx, 
 ### Implementación B09.3–B09.6 (sin validar todavía)
 
 - `src/backend/select.rs`: selector Aflyx para x86_64/AArch64. Acepta MIR verificada, conserva `NumericContract` íntegro, distingue signed/unsigned en operaciones enteras de 8–64 bits y booleanos. Los dominios `NumericType` canónicos I/U8–64 están cubiertos; I/U128, BigInt, racionales, Decimal, IEEE, complejos, intervalos, cuantizados y texto siguen rechazados hasta legalización exacta.
-- `src/backend/encode.rs`: encoder propio inicial de bytes x86_64/AArch64 para funciones leaf sin parámetros/spills/callee-saved ni calls/relocations; admite bloques CFG y branches/jumps sin block params. Emite constantes i64/u64, movimientos, add/sub, multiplicación wrapping (y checked signed en x86_64), bitwise, comparaciones signed/unsigned, logical-not, branches/jumps con patching, retorno ABI y trap. Checked add/sub generan guardas de overflow; operaciones sin semántica exacta, saturating, anchos menores, división/remainder, llamadas, saltos, contratos de función sin lowering y frames no soportados se rechazan.
+- `src/backend/encode.rs`: encoder propio inicial x86_64/AArch64 para funciones leaf sin parámetros/calls/relocations; añade loads/stores de spill para el subset soportado y conserva el camino directo sin transferencias cuando no hay spills; admite branches/jumps sin block params. Emite constantes i64/u64, movimientos, add/sub, multiplicación wrapping (y checked signed en x86_64), bitwise, comparaciones signed/unsigned, logical-not, branches/jumps con patching, retorno ABI y trap. Checked add/sub generan guardas de overflow; operaciones sin semántica exacta, saturating, anchos menores, división/remainder, llamadas, saltos, contratos de función sin lowering y frames no soportados se rechazan.
 - `src/backend/object_writer.rs`: writer ELF64 ET_REL propio para módulos de funciones leaf, con `.text`, símbolo local STT_SECTION, símbolos globales STT_FUNC, `.symtab`, `.strtab`, `.shstrtab` y `.note.GNU-stack`. Aún no emite relocations, símbolos externos, unwind ni DWARF. La CLI expone `aflyx obj` con targets explícitos; `examples/native_leaf.aflyx` es el fixture de humo.
-- `src/backend/regalloc.rs`: liveness por CFG hasta punto fijo, interferencia SSA, valores vivos a través de calls, linear scan determinista, preferencia caller-saved y fallback callee-saved, spills numerados. No inserta loads/stores ni resuelve restricciones de operandos fijos.
+- `src/backend/regalloc.rs`: liveness CFG hasta punto fijo, intervalos SSA conservadores, linear scan determinista y slots de spill. Reserva scratch caller-saved (r10/r11/r8 y x15/x16/x17) para expansión local. Faltan splitting, eviction y reutilización de slots.
 - `src/backend/frame.rs`: offsets negativos desde FP, spills de 8 bytes, guardado de callee-saved y tamaño alineado según target (16 bytes en ambos perfiles iniciales). El frame record se modela como acción; aún no se codifica.
-- Los tests unitarios incluidos cubren ambos perfiles, selección y bytes conocidos, overflow traps, preservación de registros a través de llamadas, clobbers de división, presión de registros/spills, alineación y rechazo de target incompatible. `benches/native_backend.rs` mide selección, linear scan, encoder, frames, ELF writer y MIR→ELF en ambos targets. Están pendientes de ejecución local/CI sobre el SHA final.
+- Los tests unitarios incluyen un caso de presión de registros y una prueba de transfers spill/reload para ambos targets; requieren ejecución y corrección de cualquier fallo en el CI de PR #13. `benches/native_backend.rs` mide selección, linear scan, encoder, frames, ELF writer y MIR→ELF en ambos targets.
 
 ### Reglas de ejecución B09
 
