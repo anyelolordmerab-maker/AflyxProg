@@ -56,3 +56,22 @@ fn verify_cli_does_not_treat_unknown_as_success() {
     assert_eq!(output.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&output.stdout).contains("UNKNOWN"));
 }
+
+#[test]
+fn verify_cli_uses_propositional_mir_vcs_for_multiple_return_paths() {
+    let output = verify(
+        concat!(
+            "funcion conserva(x: Booleano) -> Booleano:\n",
+            "    garantiza resultado == x\n",
+            "    si x:\n",
+            "        retornar x\n",
+            "    sino:\n",
+            "        retornar x\n",
+        ),
+        "branch-vc",
+    );
+    assert_eq!(output.status.code(), Some(0));
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("PROVEN"));
+    assert!(stdout.contains("tautologías de la abstracción proposicional conservadora"));
+}
