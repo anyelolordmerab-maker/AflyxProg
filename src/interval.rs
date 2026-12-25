@@ -997,8 +997,7 @@ fn reduced_domain_states(
 ) {
     let mut relational = relational.cloned();
     let mut congruence = congruence.cloned();
-    if let (Some(relational_state), Some(congruence_state)) =
-        (&mut relational, &mut congruence)
+    if let (Some(relational_state), Some(congruence_state)) = (&mut relational, &mut congruence)
         && !reduce_dbm_congruence(relational_state, congruence_state)
     {
         return (None, None);
@@ -1088,8 +1087,14 @@ fn analyze_cfg(
                             &mut then_state,
                         );
                         let (relational_then, congruence_then) = reduced_domain_states(
-                            relational.in_states.get(*then_block).and_then(Option::as_ref),
-                            congruence.in_states.get(*then_block).and_then(Option::as_ref),
+                            relational
+                                .in_states
+                                .get(*then_block)
+                                .and_then(Option::as_ref),
+                            congruence
+                                .in_states
+                                .get(*then_block)
+                                .and_then(Option::as_ref),
                         );
                         if let Some(relational_then) = relational_then.as_ref() {
                             refine_environment_with_dbm(&mut then_state, relational_then);
@@ -1119,8 +1124,14 @@ fn analyze_cfg(
                             &mut else_state,
                         );
                         let (relational_else, congruence_else) = reduced_domain_states(
-                            relational.in_states.get(*else_block).and_then(Option::as_ref),
-                            congruence.in_states.get(*else_block).and_then(Option::as_ref),
+                            relational
+                                .in_states
+                                .get(*else_block)
+                                .and_then(Option::as_ref),
+                            congruence
+                                .in_states
+                                .get(*else_block)
+                                .and_then(Option::as_ref),
                         );
                         if let Some(relational_else) = relational_else.as_ref() {
                             refine_environment_with_dbm(&mut else_state, relational_else);
@@ -1978,7 +1989,15 @@ mod tests {
                 } if operator == "=="
                     && matches!(
                         left.as_ref(),
-                        Expr::Binary { operator, .. } if operator == "%"
+                        Expr::Binary {
+                            left: modulo_left,
+                            operator,
+                            ..
+                        } if operator == "%"
+                            && matches!(
+                                modulo_left.as_ref(),
+                                Expr::Name(name, _) if name == "x"
+                            )
                     ) =>
                 {
                     Some(*then_block)
@@ -1988,5 +2007,4 @@ mod tests {
             .expect("nested parity branch must exist");
         assert!(!analysis.reachable[impossible]);
     }
-
 }
