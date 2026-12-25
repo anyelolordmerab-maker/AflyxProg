@@ -1339,7 +1339,7 @@ mod tests {
         );
 
         let real_program = lower_source(concat!(
-            "funcion sumar_real(x: Real32, y: Real32) -> Real32 numerico rounding=toward_positive finito=verdadero trampa_fp=falso:\n",
+            "funcion sumar_real(x: Real32, y: Real32) -> Real32 numerico rounding=toward_positive acumulacion=Real64 finito=verdadero trampa_fp=falso:\n",
             "    retornar x / y\n",
             "funcion raiz_segura(x: Real32) -> Real32 numerico trampa_fp=verdadero:\n",
             "    retornar sqrt(x)\n",
@@ -1363,6 +1363,7 @@ mod tests {
             panic!("real operation must carry its source contract");
         };
         assert_eq!(contract.rounding, crate::numeric::RoundingMode::TowardPositive);
+        assert_eq!(contract.accumulation_type, crate::numeric::NumericType::F64);
         assert!(contract.require_finite && !contract.trap_fp_exceptions);
 
         let real_result = crate::mir::execute::execute(
