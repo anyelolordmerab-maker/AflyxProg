@@ -68,11 +68,7 @@ impl BigInteger {
         if !(2..=36).contains(&radix) {
             return Err(NumericRuntimeError::InvalidRadix);
         }
-        if text.is_empty()
-            || text.starts_with('_')
-            || text.ends_with('_')
-            || text.contains("__")
-        {
+        if text.is_empty() || text.starts_with('_') || text.ends_with('_') || text.contains("__") {
             return Err(NumericRuntimeError::InvalidLiteral);
         }
         let clean = text.replace('_', "");
@@ -227,8 +223,7 @@ impl Rational {
         let gcd = self.denominator.gcd(&rhs.denominator);
         let left_scale = &rhs.denominator / &gcd;
         let right_scale = &self.denominator / &gcd;
-        let numerator =
-            &self.numerator * &left_scale + &rhs.numerator * &right_scale;
+        let numerator = &self.numerator * &left_scale + &rhs.numerator * &right_scale;
         let denominator = &self.denominator * left_scale;
         Self::new(numerator, denominator).expect("nonzero rational denominator")
     }
@@ -245,8 +240,7 @@ impl Rational {
         let left_gcd = self.numerator.gcd(&rhs.denominator);
         let right_gcd = rhs.numerator.gcd(&self.denominator);
         let numerator = (&self.numerator / &left_gcd) * (&rhs.numerator / &right_gcd);
-        let denominator =
-            (&self.denominator / right_gcd) * (&rhs.denominator / left_gcd);
+        let denominator = (&self.denominator / right_gcd) * (&rhs.denominator / left_gcd);
         Self::new(numerator, denominator).expect("nonzero rational denominator")
     }
 
@@ -261,8 +255,7 @@ impl Rational {
     }
 
     pub fn cmp_exact(&self, rhs: &Self) -> Ordering {
-        (&self.numerator * &rhs.denominator)
-            .cmp(&(&rhs.numerator * &self.denominator))
+        (&self.numerator * &rhs.denominator).cmp(&(&rhs.numerator * &self.denominator))
     }
 
     pub fn is_integer(&self) -> bool {
@@ -285,15 +278,9 @@ impl Rational {
             return Err(NumericRuntimeError::DivisionByZero);
         }
         if exponent >= 0 {
-            Self::new(
-                self.numerator.pow(power),
-                self.denominator.pow(power),
-            )
+            Self::new(self.numerator.pow(power), self.denominator.pow(power))
         } else {
-            Self::new(
-                self.denominator.pow(power),
-                self.numerator.pow(power),
-            )
+            Self::new(self.denominator.pow(power), self.numerator.pow(power))
         }
     }
 
@@ -322,8 +309,14 @@ impl Rational {
 
     pub fn to_f64(&self) -> Result<f64, NumericRuntimeError> {
         use num_traits::ToPrimitive;
-        let numerator = self.numerator.to_f64().ok_or(NumericRuntimeError::Overflow)?;
-        let denominator = self.denominator.to_f64().ok_or(NumericRuntimeError::Overflow)?;
+        let numerator = self
+            .numerator
+            .to_f64()
+            .ok_or(NumericRuntimeError::Overflow)?;
+        let denominator = self
+            .denominator
+            .to_f64()
+            .ok_or(NumericRuntimeError::Overflow)?;
         let value = numerator / denominator;
         if value.is_finite() {
             Ok(value)
@@ -364,11 +357,7 @@ mod tests {
 
     #[test]
     fn bigint_supports_arbitrary_precision_and_radices() {
-        let huge = BigInteger::parse(
-            "340282366920938463463374607431768211456",
-            10,
-        )
-        .unwrap();
+        let huge = BigInteger::parse("340282366920938463463374607431768211456", 10).unwrap();
         assert_eq!(
             huge.to_string_radix(10).unwrap(),
             "340282366920938463463374607431768211456"
@@ -402,10 +391,7 @@ mod tests {
         .unwrap();
         let b = Rational::new(InnerBigInt::from(1), InnerBigInt::from(3)).unwrap();
         let sum = a.checked_add(&b);
-        assert_eq!(
-            sum.to_string(),
-            "12345678901234567890123456790/3"
-        );
+        assert_eq!(sum.to_string(), "12345678901234567890123456790/3");
         assert_eq!(b.checked_mul(&b).to_string(), "1/9");
         assert_eq!(
             b.checked_div(&Rational::integer(0)),
@@ -431,8 +417,11 @@ mod tests {
     #[test]
     fn rational_comparison_never_uses_floating_point() {
         let a = Rational::new(InnerBigInt::from(1), InnerBigInt::from(10)).unwrap();
-        let b = Rational::new(InnerBigInt::from(10000000000000001_i64),
-                              InnerBigInt::from(100000000000000000_i64)).unwrap();
+        let b = Rational::new(
+            InnerBigInt::from(10000000000000001_i64),
+            InnerBigInt::from(100000000000000000_i64),
+        )
+        .unwrap();
         assert_eq!(a.cmp_exact(&b), Ordering::Less);
     }
 }

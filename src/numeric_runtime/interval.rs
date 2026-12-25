@@ -112,7 +112,9 @@ impl Interval64 {
                 return Err(NumericRuntimeError::IntervalContainsZero);
             }
             let positive = self.checked_powi(
-                exponent.checked_neg().ok_or(NumericRuntimeError::InvalidPrecision)?,
+                exponent
+                    .checked_neg()
+                    .ok_or(NumericRuntimeError::InvalidPrecision)?,
             )?;
             return Self::point(1.0)?.checked_div(positive);
         }
@@ -134,7 +136,11 @@ impl Interval64 {
             (lower_power, upper_power)
         };
         Self::new(
-            if lower == 0.0 { 0.0 } else { next_down_f64(lower) },
+            if lower == 0.0 {
+                0.0
+            } else {
+                next_down_f64(lower)
+            },
             next_up_f64(upper),
         )
     }
@@ -185,10 +191,7 @@ impl Interval64 {
         if rhs.contains_zero() {
             return Err(NumericRuntimeError::IntervalContainsZero);
         }
-        let reciprocal = Self::new(
-            next_down_f64(1.0 / rhs.upper),
-            next_up_f64(1.0 / rhs.lower),
-        )?;
+        let reciprocal = Self::new(next_down_f64(1.0 / rhs.upper), next_up_f64(1.0 / rhs.lower))?;
         self.checked_mul(reciprocal)
     }
 
@@ -232,8 +235,16 @@ impl Interval32 {
         let rounded = value as f32;
         if rounded.is_infinite() {
             return Self::new(
-                if rounded.is_sign_positive() { f32::MAX } else { f32::NEG_INFINITY },
-                if rounded.is_sign_positive() { f32::INFINITY } else { -f32::MAX },
+                if rounded.is_sign_positive() {
+                    f32::MAX
+                } else {
+                    f32::NEG_INFINITY
+                },
+                if rounded.is_sign_positive() {
+                    f32::INFINITY
+                } else {
+                    -f32::MAX
+                },
             );
         }
         if f64::from(rounded) == value {
@@ -287,7 +298,9 @@ impl Interval32 {
                 return Err(NumericRuntimeError::IntervalContainsZero);
             }
             let positive = self.checked_powi(
-                exponent.checked_neg().ok_or(NumericRuntimeError::InvalidPrecision)?,
+                exponent
+                    .checked_neg()
+                    .ok_or(NumericRuntimeError::InvalidPrecision)?,
             )?;
             return Self::point(1.0)?.checked_div(positive);
         }
@@ -309,7 +322,11 @@ impl Interval32 {
             (lower_power, upper_power)
         };
         Self::new(
-            if lower == 0.0 { 0.0 } else { next_down_f32(lower as f32) },
+            if lower == 0.0 {
+                0.0
+            } else {
+                next_down_f32(lower as f32)
+            },
             next_up_f32(upper as f32),
         )
     }
@@ -389,7 +406,13 @@ mod tests {
         let unbounded = Interval64::new(f64::NEG_INFINITY, f64::INFINITY).unwrap();
         let product = zero.checked_mul(unbounded).unwrap();
         assert!(product.contains(0.0));
-        assert_eq!(product, Interval64 { lower: -f64::from_bits(1), upper: f64::from_bits(1) });
+        assert_eq!(
+            product,
+            Interval64 {
+                lower: -f64::from_bits(1),
+                upper: f64::from_bits(1)
+            }
+        );
     }
 
     #[test]
@@ -430,20 +453,41 @@ mod tests {
     fn interval_division_rejects_zero_in_denominator() {
         let a = Interval64::new(1.0, 2.0).unwrap();
         let b = Interval64::new(-1.0, 1.0).unwrap();
-        assert_eq!(a.checked_div(b), Err(NumericRuntimeError::IntervalContainsZero));
+        assert_eq!(
+            a.checked_div(b),
+            Err(NumericRuntimeError::IntervalContainsZero)
+        );
     }
 
     #[test]
     fn interval_intersection_and_hull_are_well_defined() {
         let a = Interval64::new(-1.0, 2.0).unwrap();
         let b = Interval64::new(1.0, 3.0).unwrap();
-        assert_eq!(a.intersect(b), Some(Interval64 { lower: 1.0, upper: 2.0 }));
-        assert_eq!(a.hull(b), Interval64 { lower: -1.0, upper: 3.0 });
+        assert_eq!(
+            a.intersect(b),
+            Some(Interval64 {
+                lower: 1.0,
+                upper: 2.0
+            })
+        );
+        assert_eq!(
+            a.hull(b),
+            Interval64 {
+                lower: -1.0,
+                upper: 3.0
+            }
+        );
     }
 
     #[test]
     fn invalid_and_nan_intervals_are_rejected() {
-        assert_eq!(Interval32::new(2.0, 1.0), Err(NumericRuntimeError::InvalidInterval));
-        assert_eq!(Interval64::point(f64::NAN), Err(NumericRuntimeError::InvalidInterval));
+        assert_eq!(
+            Interval32::new(2.0, 1.0),
+            Err(NumericRuntimeError::InvalidInterval)
+        );
+        assert_eq!(
+            Interval64::point(f64::NAN),
+            Err(NumericRuntimeError::InvalidInterval)
+        );
     }
 }

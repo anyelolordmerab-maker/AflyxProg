@@ -334,7 +334,14 @@ mod tests {
 
     #[test]
     fn half_round_trip_preserves_representable_values_and_specials() {
-        for value in [0.0_f32, -0.0, 1.0, -2.0, 65504.0, f32::from_bits(0x3880_0000)] {
+        for value in [
+            0.0_f32,
+            -0.0,
+            1.0,
+            -2.0,
+            65504.0,
+            f32::from_bits(0x3880_0000),
+        ] {
             let round_trip = f16_to_f32(f32_to_f16(value));
             assert_eq!(round_trip.to_bits(), value.to_bits());
         }

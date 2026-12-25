@@ -1330,7 +1330,7 @@ mod tests {
                 id: BlockId(0),
                 parameters: vec![],
                 instructions: vec![MirInstruction {
-                            span: Span::new(0, 0),
+                    span: Span::new(0, 0),
                     result: ValueId(0),
                     ty: MirType::Integer {
                         bits: 64,
@@ -1415,19 +1415,19 @@ mod tests {
                 parameters: vec![],
                 instructions: vec![
                     MirInstruction {
-                            span: Span::new(0, 0),
+                        span: Span::new(0, 0),
                         result: ValueId(0),
                         ty: MirType::Bool,
                         operation: MirOperation::Copy(ValueId(1)),
                     },
                     MirInstruction {
-                            span: Span::new(0, 0),
+                        span: Span::new(0, 0),
                         result: ValueId(1),
                         ty: MirType::Bool,
                         operation: MirOperation::Boolean(true),
                     },
                     MirInstruction {
-                            span: Span::new(0, 0),
+                        span: Span::new(0, 0),
                         result: ValueId(1),
                         ty: MirType::Bool,
                         operation: MirOperation::Boolean(false),
@@ -1503,7 +1503,7 @@ mod tests {
                     id: BlockId(0),
                     parameters: vec![],
                     instructions: vec![MirInstruction {
-                            span: Span::new(0, 0),
+                        span: Span::new(0, 0),
                         result: ValueId(0),
                         ty: MirType::Bool,
                         operation: MirOperation::Boolean(true),
@@ -1520,7 +1520,7 @@ mod tests {
                     id: BlockId(1),
                     parameters: vec![],
                     instructions: vec![MirInstruction {
-                            span: Span::new(0, 0),
+                        span: Span::new(0, 0),
                         result: ValueId(1),
                         ty: b,
                         operation: MirOperation::Integer(7),
@@ -1543,7 +1543,7 @@ mod tests {
                     id: BlockId(3),
                     parameters: vec![],
                     instructions: vec![MirInstruction {
-                            span: Span::new(0, 0),
+                        span: Span::new(0, 0),
                         result: ValueId(2),
                         ty: b,
                         operation: MirOperation::Copy(ValueId(1)),
@@ -1562,7 +1562,7 @@ mod tests {
                 id: BlockId(0),
                 parameters: vec![],
                 instructions: vec![MirInstruction {
-                            span: Span::new(0, 0),
+                    span: Span::new(0, 0),
                     result: ValueId(0),
                     ty: MirType::Integer {
                         bits: 0,
@@ -1643,7 +1643,7 @@ mod tests {
                     id: BlockId(1),
                     parameters: vec![],
                     instructions: vec![MirInstruction {
-                            span: Span::new(0, 0),
+                        span: Span::new(0, 0),
                         result: ValueId(1),
                         ty,
                         operation: MirOperation::Integer(1),
@@ -1657,7 +1657,7 @@ mod tests {
                     id: BlockId(2),
                     parameters: vec![],
                     instructions: vec![MirInstruction {
-                            span: Span::new(0, 0),
+                        span: Span::new(0, 0),
                         result: ValueId(2),
                         ty,
                         operation: MirOperation::Copy(ValueId(1)),
@@ -1692,19 +1692,19 @@ mod tests {
                 parameters: vec![],
                 instructions: vec![
                     MirInstruction {
-                            span: Span::new(0, 0),
+                        span: Span::new(0, 0),
                         result: ValueId(0),
                         ty: MirType::Text,
                         operation: MirOperation::Text("Af".into()),
                     },
                     MirInstruction {
-                            span: Span::new(0, 0),
+                        span: Span::new(0, 0),
                         result: ValueId(1),
                         ty: MirType::Text,
                         operation: MirOperation::Text("lyx".into()),
                     },
                     MirInstruction {
-                            span: Span::new(0, 0),
+                        span: Span::new(0, 0),
                         result: ValueId(2),
                         ty: MirType::Text,
                         operation: MirOperation::Binary {

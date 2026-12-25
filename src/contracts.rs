@@ -7,8 +7,8 @@ use std::collections::HashMap;
 
 use crate::Span;
 use crate::hir::{HirBlock, HirExpr, HirExprKind, HirFunction, HirProgram, HirStatement, HirType};
-use crate::symbols::SymbolId;
 use crate::relational::DifferenceBounds;
+use crate::symbols::SymbolId;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ContractStatus {
@@ -623,7 +623,10 @@ impl HirDifferenceForm {
 
         let mut index = 0;
         while index < positives.len() {
-            if let Some(found) = negatives.iter().position(|value| *value == positives[index]) {
+            if let Some(found) = negatives
+                .iter()
+                .position(|value| *value == positives[index])
+            {
                 positives.remove(index);
                 negatives.remove(found);
             } else {
@@ -661,9 +664,7 @@ fn hir_difference_form(expression: &HirExpr) -> Option<HirDifferenceForm> {
             .parse::<i128>()
             .ok()
             .map(HirDifferenceForm::constant),
-        HirExprKind::Unary { operator, operand } if operator == "+" => {
-            hir_difference_form(operand)
-        }
+        HirExprKind::Unary { operator, operand } if operator == "+" => hir_difference_form(operand),
         HirExprKind::Unary { operator, operand } if operator == "-" => {
             hir_difference_form(operand)?.negate()
         }
@@ -671,16 +672,12 @@ fn hir_difference_form(expression: &HirExpr) -> Option<HirDifferenceForm> {
             left,
             operator,
             right,
-        } if operator == "+" => {
-            hir_difference_form(left)?.add(hir_difference_form(right)?)
-        }
+        } if operator == "+" => hir_difference_form(left)?.add(hir_difference_form(right)?),
         HirExprKind::Binary {
             left,
             operator,
             right,
-        } if operator == "-" => {
-            hir_difference_form(left)?.subtract(hir_difference_form(right)?)
-        }
+        } if operator == "-" => hir_difference_form(left)?.subtract(hir_difference_form(right)?),
         _ => None,
     }
 }
@@ -782,11 +779,7 @@ fn hir_prove_condition(expression: &HirExpr, state: &DifferenceBounds) -> Option
     }
 }
 
-fn hir_assume_condition(
-    expression: &HirExpr,
-    truth: bool,
-    state: &mut DifferenceBounds,
-) {
+fn hir_assume_condition(expression: &HirExpr, truth: bool, state: &mut DifferenceBounds) {
     match &expression.kind {
         HirExprKind::Bool(value) => {
             if *value != truth {
@@ -831,7 +824,11 @@ fn hir_assume_condition(
             };
             match operator {
                 "<" => {
-                    if let Some(bound) = form.constant.checked_neg().and_then(|value| value.checked_sub(1)) {
+                    if let Some(bound) = form
+                        .constant
+                        .checked_neg()
+                        .and_then(|value| value.checked_sub(1))
+                    {
                         state.constrain_difference(form.positive, form.negative, bound);
                     }
                 }
@@ -846,11 +843,7 @@ fn hir_assume_condition(
                     }
                 }
                 ">=" => {
-                    state.constrain_difference(
-                        form.negative,
-                        form.positive,
-                        form.constant,
-                    );
+                    state.constrain_difference(form.negative, form.positive, form.constant);
                 }
                 "==" => {
                     if let Some(bound) = form.constant.checked_neg() {
@@ -953,12 +946,8 @@ fn classify_postcondition(
     parameters: &[crate::hir::HirParameter],
     preconditions: &[HirExpr],
 ) -> (ContractStatus, String) {
-    let relational = relational_postcondition_value(
-        expression,
-        return_value,
-        parameters,
-        preconditions,
-    );
+    let relational =
+        relational_postcondition_value(expression, return_value, parameters, preconditions);
     match relational.or_else(|| postcondition_value(expression, return_value, preconditions)) {
         Some(true) => (
             ContractStatus::Proven,

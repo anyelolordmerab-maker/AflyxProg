@@ -129,7 +129,6 @@ fn affine_return_without_overflow_precondition_remains_unknown() {
     assert_eq!(report.obligations[0].status, ContractStatus::Unknown);
 }
 
-
 #[test]
 fn relational_contracts_prove_difference_constraints_and_safe_returns() {
     let hir = lower(concat!(

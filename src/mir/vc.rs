@@ -616,7 +616,10 @@ impl VcDifferenceForm {
         negatives.extend(rhs.negative);
         let mut index = 0;
         while index < positives.len() {
-            if let Some(found) = negatives.iter().position(|value| *value == positives[index]) {
+            if let Some(found) = negatives
+                .iter()
+                .position(|value| *value == positives[index])
+            {
                 positives.remove(index);
                 negatives.remove(found);
             } else {
@@ -660,9 +663,10 @@ fn vc_symbol(expression: &VcExpr) -> Option<SymbolId> {
 fn vc_type_bounds(ty: MirType) -> Option<(i128, i128)> {
     let (bits, signed) = match ty {
         MirType::Integer { bits, signed } => (bits, signed),
-        MirType::Numeric(numeric) if numeric.is_fixed_integer() => {
-            (u16::from(numeric.integer_bits()?), numeric.is_signed_integer())
-        }
+        MirType::Numeric(numeric) if numeric.is_fixed_integer() => (
+            u16::from(numeric.integer_bits()?),
+            numeric.is_signed_integer(),
+        ),
         _ => return None,
     };
     if bits == 0 || bits > 128 || (!signed && bits == 128) {
@@ -685,19 +689,12 @@ fn vc_type_bounds(ty: MirType) -> Option<(i128, i128)> {
 fn vc_difference_form(expression: &VcExpr) -> Option<VcDifferenceForm> {
     match &expression.kind {
         VcExprKind::Integer(value) => Some(VcDifferenceForm::constant(*value)),
-        VcExprKind::Natural(value) => {
-            i128::try_from(*value).ok().map(VcDifferenceForm::constant)
-        }
-        VcExprKind::BigInteger(value) => value
-            .parse::<i128>()
-            .ok()
-            .map(VcDifferenceForm::constant),
+        VcExprKind::Natural(value) => i128::try_from(*value).ok().map(VcDifferenceForm::constant),
+        VcExprKind::BigInteger(value) => value.parse::<i128>().ok().map(VcDifferenceForm::constant),
         VcExprKind::Parameter(_) | VcExprKind::SsaValue(_) => {
             Some(VcDifferenceForm::variable(vc_symbol(expression)?))
         }
-        VcExprKind::Unary { operator, operand } if operator == "+" => {
-            vc_difference_form(operand)
-        }
+        VcExprKind::Unary { operator, operand } if operator == "+" => vc_difference_form(operand),
         VcExprKind::Unary { operator, operand } if operator == "-" => {
             vc_difference_form(operand)?.negate()
         }
@@ -705,24 +702,17 @@ fn vc_difference_form(expression: &VcExpr) -> Option<VcDifferenceForm> {
             left,
             operator,
             right,
-        } if operator == "+" => {
-            vc_difference_form(left)?.add(vc_difference_form(right)?)
-        }
+        } if operator == "+" => vc_difference_form(left)?.add(vc_difference_form(right)?),
         VcExprKind::Binary {
             left,
             operator,
             right,
-        } if operator == "-" => {
-            vc_difference_form(left)?.subtract(vc_difference_form(right)?)
-        }
+        } if operator == "-" => vc_difference_form(left)?.subtract(vc_difference_form(right)?),
         _ => None,
     }
 }
 
-fn vc_form_bounds(
-    state: &DifferenceBounds,
-    form: VcDifferenceForm,
-) -> Option<(i128, i128)> {
+fn vc_form_bounds(state: &DifferenceBounds, form: VcDifferenceForm) -> Option<(i128, i128)> {
     let upper = state
         .difference_bound(form.positive, form.negative)?
         .checked_add(form.constant)?;
@@ -734,9 +724,10 @@ fn vc_form_bounds(
 }
 
 fn vc_form_is_safe(expression: &VcExpr, state: &DifferenceBounds) -> bool {
-    let (Some(form), Some((type_lower, type_upper))) =
-        (vc_difference_form(expression), vc_type_bounds(expression.ty))
-    else {
+    let (Some(form), Some((type_lower, type_upper))) = (
+        vc_difference_form(expression),
+        vc_type_bounds(expression.ty),
+    ) else {
         return false;
     };
     vc_form_bounds(state, form)
@@ -833,7 +824,10 @@ fn vc_prove_condition(expression: &VcExpr, state: &DifferenceBounds) -> Option<b
             operator,
             right,
         } if operator == "=>" => {
-            match (vc_prove_condition(left, state), vc_prove_condition(right, state)) {
+            match (
+                vc_prove_condition(left, state),
+                vc_prove_condition(right, state),
+            ) {
                 (Some(false), _) | (_, Some(true)) => Some(true),
                 (Some(true), Some(false)) => Some(false),
                 _ => None,
@@ -854,11 +848,7 @@ fn vc_prove_condition(expression: &VcExpr, state: &DifferenceBounds) -> Option<b
     }
 }
 
-fn vc_assume_condition(
-    expression: &VcExpr,
-    truth: bool,
-    state: &mut DifferenceBounds,
-) {
+fn vc_assume_condition(expression: &VcExpr, truth: bool, state: &mut DifferenceBounds) {
     match &expression.kind {
         VcExprKind::Boolean(value) => {
             if *value != truth {
@@ -914,7 +904,11 @@ fn vc_assume_condition(
             };
             match operator {
                 "<" => {
-                    if let Some(bound) = form.constant.checked_neg().and_then(|value| value.checked_sub(1)) {
+                    if let Some(bound) = form
+                        .constant
+                        .checked_neg()
+                        .and_then(|value| value.checked_sub(1))
+                    {
                         state.constrain_difference(form.positive, form.negative, bound);
                     }
                 }
@@ -1116,9 +1110,7 @@ mod tests {
         }
     }
 
-    fn arithmetic_condition(
-        include_upper_bound: bool,
-    ) -> MirVerificationCondition {
+    fn arithmetic_condition(include_upper_bound: bool) -> MirVerificationCondition {
         let parameter = VcExpr {
             ty: int_type(),
             kind: VcExprKind::Parameter(0),
@@ -1133,17 +1125,17 @@ mod tests {
         };
         let mut premises = vec![binary(MirType::Bool, parameter.clone(), ">", zero)];
         if include_upper_bound {
-            premises.push(binary(
-                MirType::Bool,
-                parameter.clone(),
-                "<",
-                maximum,
-            ));
+            premises.push(binary(MirType::Bool, parameter.clone(), "<", maximum));
         }
-        let incremented = binary(int_type(), parameter.clone(), "+", VcExpr {
-            ty: int_type(),
-            kind: VcExprKind::Integer(1),
-        });
+        let incremented = binary(
+            int_type(),
+            parameter.clone(),
+            "+",
+            VcExpr {
+                ty: int_type(),
+                kind: VcExprKind::Integer(1),
+            },
+        );
         let postcondition = binary(MirType::Bool, incremented, ">", parameter);
         MirVerificationCondition {
             function: "incrementar".into(),
@@ -1195,6 +1187,7 @@ mod tests {
                     id: BlockId(1),
                     parameters: vec![],
                     instructions: vec![super::super::MirInstruction {
+                        span: crate::Span::new(0, 0),
                         result: ValueId(1),
                         ty: int_type(),
                         operation: MirOperation::Integer(1),
@@ -1205,6 +1198,7 @@ mod tests {
                     id: BlockId(2),
                     parameters: vec![],
                     instructions: vec![super::super::MirInstruction {
+                        span: crate::Span::new(0, 0),
                         result: ValueId(2),
                         ty: int_type(),
                         operation: MirOperation::Integer(2),
@@ -1347,6 +1341,7 @@ mod tests {
                     id: BlockId(0),
                     parameters: vec![],
                     instructions: vec![super::super::MirInstruction {
+                        span: crate::Span::new(0, 0),
                         result: ValueId(0),
                         ty: MirType::Bool,
                         operation: MirOperation::Boolean(true),
@@ -1360,6 +1355,7 @@ mod tests {
                     id: BlockId(1),
                     parameters: vec![],
                     instructions: vec![super::super::MirInstruction {
+                        span: crate::Span::new(0, 0),
                         result: ValueId(1),
                         ty: MirType::Bool,
                         operation: MirOperation::Boolean(true),

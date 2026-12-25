@@ -2,7 +2,7 @@
 //! rounding, status flags and traps. Decimal values never pass through binary floats.
 use num_bigint::BigInt;
 use num_integer::Integer;
-use num_traits::{Signed, Zero};
+use num_traits::{One, Signed, ToPrimitive, Zero};
 use std::cmp::Ordering;
 
 use super::{NumericRuntimeError, Rational};
@@ -370,9 +370,8 @@ impl DecimalValue {
             if drop > digits {
                 return Err(NumericRuntimeError::InvalidPrecision);
             }
-            let divisor = BigInt::from(10_u8).pow(
-                u32::try_from(drop).map_err(|_| NumericRuntimeError::InvalidPrecision)?,
-            );
+            let divisor = BigInt::from(10_u8)
+                .pow(u32::try_from(drop).map_err(|_| NumericRuntimeError::InvalidPrecision)?);
             let (quotient, remainder) = value.div_rem(&divisor);
             if !remainder.is_zero() {
                 return Err(NumericRuntimeError::InvalidPrecision);
@@ -460,9 +459,7 @@ impl DecimalValue {
         exponent: i64,
         context: DecimalContext,
     ) -> Result<DecimalResult, NumericRuntimeError> {
-        if exponent < context.format.min_quantum()
-            || exponent > context.format.max_quantum()
-        {
+        if exponent < context.format.min_quantum() || exponent > context.format.max_quantum() {
             return Err(NumericRuntimeError::InvalidPrecision);
         }
         if !self.is_finite() {
@@ -509,9 +506,8 @@ impl DecimalValue {
                 };
                 coefficient = BigInt::from(u8::from(increment));
             } else {
-                let divisor = BigInt::from(10_u8).pow(
-                    u32::try_from(drop).map_err(|_| NumericRuntimeError::InvalidPrecision)?,
-                );
+                let divisor = BigInt::from(10_u8)
+                    .pow(u32::try_from(drop).map_err(|_| NumericRuntimeError::InvalidPrecision)?);
                 let (mut quotient, remainder) = coefficient.div_rem(&divisor);
                 status.inexact = !remainder.is_zero();
                 if should_increment(
@@ -532,9 +528,8 @@ impl DecimalValue {
             if digits.saturating_add(append) > context.format.precision() as usize {
                 return Err(NumericRuntimeError::InvalidPrecision);
             }
-            coefficient *= BigInt::from(10_u8).pow(
-                u32::try_from(append).map_err(|_| NumericRuntimeError::InvalidPrecision)?,
-            );
+            coefficient *= BigInt::from(10_u8)
+                .pow(u32::try_from(append).map_err(|_| NumericRuntimeError::InvalidPrecision)?);
         }
 
         let mut result = Self::finish(self.negative, coefficient, exponent, context)?;
@@ -892,9 +887,7 @@ impl DecimalValue {
                 status: DecimalStatus::default(),
             });
         }
-        if (self.is_zero() && rhs.is_zero())
-            || (self.is_infinite() && rhs.is_infinite())
-        {
+        if (self.is_zero() && rhs.is_zero()) || (self.is_infinite() && rhs.is_infinite()) {
             let status = DecimalStatus {
                 invalid: true,
                 ..DecimalStatus::default()
@@ -961,14 +954,12 @@ impl DecimalValue {
             return Err(NumericRuntimeError::InvalidPrecision);
         }
         if ratio_order >= 0 {
-            let scaled_rhs = &rhs.coefficient
-                * BigInt::from(10_u8).pow(ratio_order as u32);
+            let scaled_rhs = &rhs.coefficient * BigInt::from(10_u8).pow(ratio_order as u32);
             if self.coefficient < scaled_rhs {
                 ratio_order -= 1;
             }
         } else {
-            let scaled_left = &self.coefficient
-                * BigInt::from(10_u8).pow((-ratio_order) as u32);
+            let scaled_left = &self.coefficient * BigInt::from(10_u8).pow((-ratio_order) as u32);
             if scaled_left < rhs.coefficient {
                 ratio_order -= 1;
             }
@@ -989,18 +980,19 @@ impl DecimalValue {
         }
         let (numerator, denominator) = if scale >= 0 {
             (
-                &self.coefficient * BigInt::from(10_u8).pow(
-                    u32::try_from(scale).map_err(|_| NumericRuntimeError::InvalidPrecision)?,
-                ),
+                &self.coefficient
+                    * BigInt::from(10_u8).pow(
+                        u32::try_from(scale).map_err(|_| NumericRuntimeError::InvalidPrecision)?,
+                    ),
                 rhs.coefficient.clone(),
             )
         } else {
             (
                 self.coefficient.clone(),
-                &rhs.coefficient * BigInt::from(10_u8).pow(
-                    u32::try_from(-scale)
-                        .map_err(|_| NumericRuntimeError::InvalidPrecision)?,
-                ),
+                &rhs.coefficient
+                    * BigInt::from(10_u8).pow(
+                        u32::try_from(-scale).map_err(|_| NumericRuntimeError::InvalidPrecision)?,
+                    ),
             )
         };
         let (mut quotient, remainder) = numerator.div_rem(&denominator);
@@ -1026,8 +1018,7 @@ impl DecimalValue {
             context.trap(result.status)?;
             return Ok(result);
         }
-        let mut result =
-            Self::finish(self.negative ^ rhs.negative, quotient, quantum, context)?;
+        let mut result = Self::finish(self.negative ^ rhs.negative, quotient, quantum, context)?;
         result.status.inexact |= inexact;
         result.status.rounded |= inexact;
         context.trap(result.status)?;
@@ -1044,12 +1035,16 @@ impl DecimalValue {
                     _ => Some(Ordering::Equal),
                 }
             }
-            (DecimalSpecial::Infinity, DecimalSpecial::Finite) => {
-                Some(if self.negative { Ordering::Less } else { Ordering::Greater })
-            }
-            (DecimalSpecial::Finite, DecimalSpecial::Infinity) => {
-                Some(if rhs.negative { Ordering::Greater } else { Ordering::Less })
-            }
+            (DecimalSpecial::Infinity, DecimalSpecial::Finite) => Some(if self.negative {
+                Ordering::Less
+            } else {
+                Ordering::Greater
+            }),
+            (DecimalSpecial::Finite, DecimalSpecial::Infinity) => Some(if rhs.negative {
+                Ordering::Greater
+            } else {
+                Ordering::Less
+            }),
             (DecimalSpecial::Finite, DecimalSpecial::Finite) => self.cmp_exact(rhs).ok(),
         }
     }

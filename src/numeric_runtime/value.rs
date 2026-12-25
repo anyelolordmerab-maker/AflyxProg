@@ -16,10 +16,16 @@ use super::{
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum NumericValue {
-    Integer { ty: NumericType, value: BigInt },
+    Integer {
+        ty: NumericType,
+        value: BigInt,
+    },
     BigInt(BigInteger),
     Rational(Rational),
-    Decimal { format: DecimalFormat, value: DecimalValue },
+    Decimal {
+        format: DecimalFormat,
+        value: DecimalValue,
+    },
     Float(BinaryFloat),
     Complex64(Complex64),
     Complex128(Complex128),
@@ -70,7 +76,9 @@ impl NumericValue {
         if !ty.is_fixed_integer() {
             return Err(NumericRuntimeError::UnsupportedOperation);
         }
-        let bits = ty.integer_bits().ok_or(NumericRuntimeError::UnsupportedOperation)?;
+        let bits = ty
+            .integer_bits()
+            .ok_or(NumericRuntimeError::UnsupportedOperation)?;
         let signed = ty.is_signed_integer();
         let (minimum, maximum) = crate::numeric::integer_bounds(bits, signed)
             .ok_or(NumericRuntimeError::UnsupportedOperation)?;
@@ -112,18 +120,14 @@ impl NumericValue {
                 contract.rounding,
                 contract.overflow,
             )?;
-            let mut accumulated_contract =
-                NumericContract::checked(contract.accumulation_type);
+            let mut accumulated_contract = NumericContract::checked(contract.accumulation_type);
             accumulated_contract.overflow = contract.overflow;
             accumulated_contract.rounding = contract.rounding;
             accumulated_contract.division = contract.division;
             accumulated_contract.require_finite = contract.require_finite;
             accumulated_contract.trap_fp_exceptions = contract.trap_fp_exceptions;
-            let accumulated_result = left_accumulated.binary(
-                &right_accumulated,
-                operator,
-                accumulated_contract,
-            )?;
+            let accumulated_result =
+                left_accumulated.binary(&right_accumulated, operator, accumulated_contract)?;
             accumulated_result.convert_to(
                 contract.result_type,
                 contract.rounding,
@@ -131,22 +135,139 @@ impl NumericValue {
             )?
         } else {
             match (self, rhs) {
-            (Self::Integer { value: left, .. }, Self::Integer { value: right, .. }) => {
-                if contract.accumulation_type == NumericType::BigInt
-                    || contract.accumulation_type.is_fixed_integer()
-                {
-                    let raw = integer_operation(left, right, operator, contract.division)?;
-                    let accumulated = if contract.accumulation_type == NumericType::BigInt {
-                        raw
+                (Self::Integer { value: left, .. }, Self::Integer { value: right, .. }) => {
+                    if contract.accumulation_type == NumericType::BigInt
+                        || contract.accumulation_type.is_fixed_integer()
+                    {
+                        let raw = integer_operation(left, right, operator, contract.division)?;
+                        let accumulated = if contract.accumulation_type == NumericType::BigInt {
+                            raw
+                        } else {
+                            apply_overflow(raw, contract.accumulation_type, contract.overflow)?
+                        };
+                        if contract.accumulation_type == NumericType::BigInt {
+                            Self::BigInt(BigInteger::parse(&accumulated.to_str_radix(10), 10)?)
+                        } else {
+                            Self::integer(contract.accumulation_type, accumulated)?
+                        }
                     } else {
-                        apply_overflow(raw, contract.accumulation_type, contract.overflow)?
-                    };
-                    if contract.accumulation_type == NumericType::BigInt {
-                        Self::BigInt(BigInteger::parse(&accumulated.to_str_radix(10), 10)?)
-                    } else {
-                        Self::integer(contract.accumulation_type, accumulated)?
+                        let left_accumulated = self.convert_to(
+                            contract.accumulation_type,
+                            contract.rounding,
+                            contract.overflow,
+                        )?;
+                        let right_accumulated = rhs.convert_to(
+                            contract.accumulation_type,
+                            contract.rounding,
+                            contract.overflow,
+                        )?;
+                        let mut accumulated_contract =
+                            NumericContract::checked(contract.accumulation_type);
+                        accumulated_contract.overflow = contract.overflow;
+                        accumulated_contract.rounding = contract.rounding;
+                        accumulated_contract.division = contract.division;
+                        accumulated_contract.require_finite = contract.require_finite;
+                        accumulated_contract.trap_fp_exceptions = contract.trap_fp_exceptions;
+                        let accumulated_result = left_accumulated.binary(
+                            &right_accumulated,
+                            operator,
+                            accumulated_contract,
+                        )?;
+                        accumulated_result.convert_to(
+                            contract.result_type,
+                            contract.rounding,
+                            contract.overflow,
+                        )?
                     }
-                } else {
+                }
+                (Self::BigInt(left), Self::BigInt(right))
+                    if contract.accumulation_type == NumericType::BigInt =>
+                {
+                    let value = match operator {
+                        NumericOperator::Add => left.checked_add(right),
+                        NumericOperator::Subtract => left.checked_sub(right),
+                        NumericOperator::Multiply => left.checked_mul(right),
+                        NumericOperator::Divide
+                        | NumericOperator::FloorDivide
+                        | NumericOperator::Remainder
+                        | NumericOperator::EuclideanRemainder => {
+                            if right.is_zero() {
+                                return Err(NumericRuntimeError::DivisionByZero);
+                            }
+                            let (quotient, remainder) = left.as_inner().div_rem(right.as_inner());
+                            if operator == NumericOperator::FloorDivide {
+                                BigInteger::parse(
+                                    &left.as_inner().div_floor(right.as_inner()).to_str_radix(10),
+                                    10,
+                                )?
+                            } else if operator == NumericOperator::Divide {
+                                match contract.division {
+                                    crate::numeric::DivisionMode::Truncating => {
+                                        BigInteger::parse(&quotient.to_str_radix(10), 10)?
+                                    }
+                                    crate::numeric::DivisionMode::Euclidean => {
+                                        let modulus = right.as_inner().abs();
+                                        let euclidean_remainder =
+                                            left.as_inner().mod_floor(&modulus);
+                                        let euclidean_quotient = (left.as_inner()
+                                            - euclidean_remainder)
+                                            / right.as_inner();
+                                        BigInteger::parse(&euclidean_quotient.to_str_radix(10), 10)?
+                                    }
+                                    crate::numeric::DivisionMode::Exact => {
+                                        if !remainder.is_zero() {
+                                            return Err(NumericRuntimeError::InexactDivision);
+                                        }
+                                        BigInteger::parse(&quotient.to_str_radix(10), 10)?
+                                    }
+                                    _ => return Err(NumericRuntimeError::UnsupportedOperation),
+                                }
+                            } else if operator == NumericOperator::EuclideanRemainder
+                                || contract.division == crate::numeric::DivisionMode::Euclidean
+                            {
+                                let modulus = right.as_inner().abs();
+                                let rem = left.as_inner().mod_floor(&modulus);
+                                BigInteger::parse(&rem.to_str_radix(10), 10)?
+                            } else {
+                                BigInteger::parse(&remainder.to_str_radix(10), 10)?
+                            }
+                        }
+                        NumericOperator::Power => {
+                            let exponent = right
+                                .as_inner()
+                                .to_u32()
+                                .filter(|value| *value <= 100_000)
+                                .ok_or(NumericRuntimeError::InvalidPrecision)?;
+                            left.checked_pow(exponent)
+                        }
+                        NumericOperator::BitAnd => BigInteger::parse(
+                            &(left.as_inner() & right.as_inner()).to_str_radix(10),
+                            10,
+                        )?,
+                        NumericOperator::BitOr => BigInteger::parse(
+                            &(left.as_inner() | right.as_inner()).to_str_radix(10),
+                            10,
+                        )?,
+                        NumericOperator::BitXor => BigInteger::parse(
+                            &(left.as_inner() ^ right.as_inner()).to_str_radix(10),
+                            10,
+                        )?,
+                        NumericOperator::ShiftLeft | NumericOperator::ShiftRight => {
+                            let shift = right
+                                .as_inner()
+                                .to_usize()
+                                .filter(|value| *value <= 1_000_000)
+                                .ok_or(NumericRuntimeError::InvalidPrecision)?;
+                            let value = if operator == NumericOperator::ShiftLeft {
+                                left.as_inner() << shift
+                            } else {
+                                left.as_inner() >> shift
+                            };
+                            BigInteger::parse(&value.to_str_radix(10), 10)?
+                        }                    };
+                    Self::BigInt(value)
+                }
+                (Self::BigInt(_), Self::BigInt(_)) => {
                     let left_accumulated = self.convert_to(
                         contract.accumulation_type,
                         contract.rounding,
@@ -175,128 +296,7 @@ impl NumericValue {
                         contract.overflow,
                     )?
                 }
-            }
-            (Self::BigInt(left), Self::BigInt(right))
-                if contract.accumulation_type == NumericType::BigInt =>
-            {
-                let value = match operator {
-                    NumericOperator::Add => left.checked_add(right),
-                    NumericOperator::Subtract => left.checked_sub(right),
-                    NumericOperator::Multiply => left.checked_mul(right),
-                    NumericOperator::Divide
-                    | NumericOperator::FloorDivide
-                    | NumericOperator::Remainder
-                    | NumericOperator::EuclideanRemainder => {
-                        if right.is_zero() {
-                            return Err(NumericRuntimeError::DivisionByZero);
-                        }
-                        let (quotient, remainder) =
-                            left.as_inner().div_rem(right.as_inner());
-                        if operator == NumericOperator::FloorDivide {
-                            BigInteger::parse(
-                                &left.as_inner().div_floor(right.as_inner()).to_str_radix(10),
-                                10,
-                            )?
-                        } else if operator == NumericOperator::Divide {
-                            match contract.division {
-                                crate::numeric::DivisionMode::Truncating => {
-                                    BigInteger::parse(&quotient.to_str_radix(10), 10)?
-                                }
-                                crate::numeric::DivisionMode::Euclidean => {
-                                    let modulus = right.as_inner().abs();
-                                    let euclidean_remainder =
-                                        left.as_inner().mod_floor(&modulus);
-                                    let euclidean_quotient =
-                                        (left.as_inner() - euclidean_remainder) / right.as_inner();
-                                    BigInteger::parse(&euclidean_quotient.to_str_radix(10), 10)?
-                                }
-                                crate::numeric::DivisionMode::Exact => {
-                                    if !remainder.is_zero() {
-                                        return Err(NumericRuntimeError::InexactDivision);
-                                    }
-                                    BigInteger::parse(&quotient.to_str_radix(10), 10)?
-                                }
-                                _ => return Err(NumericRuntimeError::UnsupportedOperation),
-                            }
-                        } else if operator == NumericOperator::EuclideanRemainder
-                            || contract.division == crate::numeric::DivisionMode::Euclidean
-                        {
-                            let modulus = right.as_inner().abs();
-                            let rem = left.as_inner().mod_floor(&modulus);
-                            BigInteger::parse(&rem.to_str_radix(10), 10)?
-                        } else {
-                            BigInteger::parse(&remainder.to_str_radix(10), 10)?
-                        }
-                    }
-                    NumericOperator::Power => {
-                        let exponent = right
-                            .as_inner()
-                            .to_u32()
-                            .filter(|value| *value <= 100_000)
-                            .ok_or(NumericRuntimeError::InvalidPrecision)?;
-                        left.checked_pow(exponent)
-                    }
-                    NumericOperator::BitAnd => BigInteger::parse(
-                        &(left.as_inner() & right.as_inner()).to_str_radix(10),
-                        10,
-                    )?,
-                    NumericOperator::BitOr => BigInteger::parse(
-                        &(left.as_inner() | right.as_inner()).to_str_radix(10),
-                        10,
-                    )?,
-                    NumericOperator::BitXor => BigInteger::parse(
-                        &(left.as_inner() ^ right.as_inner()).to_str_radix(10),
-                        10,
-                    )?,
-                    NumericOperator::ShiftLeft | NumericOperator::ShiftRight => {
-                        let shift = right
-                            .as_inner()
-                            .to_usize()
-                            .filter(|value| *value <= 1_000_000)
-                            .ok_or(NumericRuntimeError::InvalidPrecision)?;
-                        let value = if operator == NumericOperator::ShiftLeft {
-                            left.as_inner() << shift
-                        } else {
-                            left.as_inner() >> shift
-                        };
-                        BigInteger::parse(&value.to_str_radix(10), 10)?
-                    }
-                    _ => return Err(NumericRuntimeError::UnsupportedOperation),
-                };
-                Self::BigInt(value)
-            }
-            (Self::BigInt(_), Self::BigInt(_)) => {
-                let left_accumulated = self.convert_to(
-                    contract.accumulation_type,
-                    contract.rounding,
-                    contract.overflow,
-                )?;
-                let right_accumulated = rhs.convert_to(
-                    contract.accumulation_type,
-                    contract.rounding,
-                    contract.overflow,
-                )?;
-                let mut accumulated_contract =
-                    NumericContract::checked(contract.accumulation_type);
-                accumulated_contract.overflow = contract.overflow;
-                accumulated_contract.rounding = contract.rounding;
-                accumulated_contract.division = contract.division;
-                accumulated_contract.require_finite = contract.require_finite;
-                accumulated_contract.trap_fp_exceptions = contract.trap_fp_exceptions;
-                let accumulated_result = left_accumulated.binary(
-                    &right_accumulated,
-                    operator,
-                    accumulated_contract,
-                )?;
-                accumulated_result.convert_to(
-                    contract.result_type,
-                    contract.rounding,
-                    contract.overflow,
-                )?
-            }
-            (Self::Rational(left), Self::Rational(right)) =>
-            {
-                Self::Rational(match operator {
+                (Self::Rational(left), Self::Rational(right)) => Self::Rational(match operator {
                     NumericOperator::Add => left.checked_add(right),
                     NumericOperator::Subtract => left.checked_sub(right),
                     NumericOperator::Multiply => left.checked_mul(right),
@@ -324,221 +324,219 @@ impl NumericValue {
                         left.checked_pow(exponent)?
                     }
                     _ => return Err(NumericRuntimeError::UnsupportedOperation),
-                })
-            }
-            (
-                Self::Decimal {
-                    format,
-                    value: left,
-                },
-                Self::Decimal {
-                    format: rhs_format,
-                    value: right,
-                },
-            ) if format == rhs_format => {
-                let left_accumulated = Self::Decimal {
-                    format: *format,
-                    value: left.clone(),
-                }
-                .convert_to(
-                    contract.accumulation_type,
-                    contract.rounding,
-                    contract.overflow,
-                )?;
-                let right_accumulated = Self::Decimal {
-                    format: *rhs_format,
-                    value: right.clone(),
-                }
-                .convert_to(
-                    contract.accumulation_type,
-                    contract.rounding,
-                    contract.overflow,
-                )?;
-                let (accumulated_format, left, right) =
-                    match (&left_accumulated, &right_accumulated) {
-                        (
-                            Self::Decimal { format, value: left },
-                            Self::Decimal { value: right, .. },
-                        ) => (*format, left, right),
+                }),
+                (
+                    Self::Decimal {
+                        format,
+                        value: left,
+                    },
+                    Self::Decimal {
+                        format: rhs_format,
+                        value: right,
+                    },
+                ) if format == rhs_format => {
+                    let left_accumulated = Self::Decimal {
+                        format: *format,
+                        value: left.clone(),
+                    }
+                    .convert_to(
+                        contract.accumulation_type,
+                        contract.rounding,
+                        contract.overflow,
+                    )?;
+                    let right_accumulated = Self::Decimal {
+                        format: *rhs_format,
+                        value: right.clone(),
+                    }
+                    .convert_to(
+                        contract.accumulation_type,
+                        contract.rounding,
+                        contract.overflow,
+                    )?;
+                    let (accumulated_format, left, right) =
+                        match (&left_accumulated, &right_accumulated) {
+                            (
+                                Self::Decimal {
+                                    format,
+                                    value: left,
+                                },
+                                Self::Decimal { value: right, .. },
+                            ) => (*format, left, right),
+                            _ => return Err(NumericRuntimeError::UnsupportedOperation),
+                        };
+                    let context = decimal_context(accumulated_format, contract.rounding)?;
+                    let result = match operator {
+                        NumericOperator::Add => left.checked_add(right, context)?,
+                        NumericOperator::Subtract => left.checked_sub(right, context)?,
+                        NumericOperator::Multiply => left.checked_mul(right, context)?,
+                        NumericOperator::Divide => left.checked_div(right, context)?,
+                        NumericOperator::FloorDivide => left.checked_floor_div(right, context)?,
+                        NumericOperator::Remainder => left.checked_rem(right, context)?,
+                        NumericOperator::EuclideanRemainder => {
+                            left.checked_euclidean_rem(right, context)?
+                        }
+                        NumericOperator::Power => {
+                            left.checked_pow(right.to_i32_exact()?, context)?
+                        }
                         _ => return Err(NumericRuntimeError::UnsupportedOperation),
                     };
-                let context = decimal_context(accumulated_format, contract.rounding)?;
-                let result = match operator {
-                    NumericOperator::Add => left.checked_add(right, context)?,
-                    NumericOperator::Subtract => left.checked_sub(right, context)?,
-                    NumericOperator::Multiply => left.checked_mul(right, context)?,
-                    NumericOperator::Divide => left.checked_div(right, context)?,
-                    NumericOperator::FloorDivide => {
-                        left.checked_floor_div(right, context)?
+                    Self::Decimal {
+                        format: accumulated_format,
+                        value: result.value,
                     }
-                    NumericOperator::Remainder => left.checked_rem(right, context)?,
-                    NumericOperator::EuclideanRemainder => {
-                        left.checked_euclidean_rem(right, context)?
-                    }
-                    NumericOperator::Power => {
-                        left.checked_pow(right.to_i32_exact()?, context)?
-                    }
-                    _ => return Err(NumericRuntimeError::UnsupportedOperation),
-                };
-                Self::Decimal {
-                    format: accumulated_format,
-                    value: result.value,
                 }
-            }
-            (Self::Float(left), Self::Float(right))
-                if left.format() == right.format() =>
-            {
-                let left_accumulated = Self::Float(*left).convert_to(
-                    contract.accumulation_type,
-                    contract.rounding,
-                    contract.overflow,
-                )?;
-                let right_accumulated = Self::Float(*right).convert_to(
-                    contract.accumulation_type,
-                    contract.rounding,
-                    contract.overflow,
-                )?;
-                let (left, right) = match (&left_accumulated, &right_accumulated) {
-                    (Self::Float(left), Self::Float(right)) => (left, right),
-                    _ => return Err(NumericRuntimeError::UnsupportedOperation),
-                };
-                let operation = match operator {
-                    NumericOperator::Add => FloatOperation::Add,
-                    NumericOperator::Subtract => FloatOperation::Subtract,
-                    NumericOperator::Multiply => FloatOperation::Multiply,
-                    NumericOperator::Divide => FloatOperation::Divide,
-                    NumericOperator::Remainder => FloatOperation::Remainder,
-                    NumericOperator::EuclideanRemainder => FloatOperation::EuclideanRemainder,
-                    NumericOperator::FloorDivide => FloatOperation::FloorDivide,
-                    NumericOperator::Power => FloatOperation::Power,
-                    _ => return Err(NumericRuntimeError::UnsupportedOperation),
-                };
-                if contract.trap_fp_exceptions
-                    && operator == NumericOperator::Divide
-                    && right.to_f64() == 0.0
+                (Self::Float(left), Self::Float(right)) if left.format() == right.format() => {
+                    let left_accumulated = Self::Float(*left).convert_to(
+                        contract.accumulation_type,
+                        contract.rounding,
+                        contract.overflow,
+                    )?;
+                    let right_accumulated = Self::Float(*right).convert_to(
+                        contract.accumulation_type,
+                        contract.rounding,
+                        contract.overflow,
+                    )?;
+                    let (left, right) = match (&left_accumulated, &right_accumulated) {
+                        (Self::Float(left), Self::Float(right)) => (left, right),
+                        _ => return Err(NumericRuntimeError::UnsupportedOperation),
+                    };
+                    let operation = match operator {
+                        NumericOperator::Add => FloatOperation::Add,
+                        NumericOperator::Subtract => FloatOperation::Subtract,
+                        NumericOperator::Multiply => FloatOperation::Multiply,
+                        NumericOperator::Divide => FloatOperation::Divide,
+                        NumericOperator::Remainder => FloatOperation::Remainder,
+                        NumericOperator::EuclideanRemainder => FloatOperation::EuclideanRemainder,
+                        NumericOperator::FloorDivide => FloatOperation::FloorDivide,
+                        NumericOperator::Power => FloatOperation::Power,
+                        _ => return Err(NumericRuntimeError::UnsupportedOperation),
+                    };
+                    if contract.trap_fp_exceptions
+                        && operator == NumericOperator::Divide
+                        && right.to_f64() == 0.0
+                    {
+                        return Err(NumericRuntimeError::DivisionByZero);
+                    }
+                    Self::Float(left.binary(*right, operation)?)
+                }
+                (Self::Complex64(left), Self::Complex64(right)) => {
+                    let left_accumulated = Self::Complex64(*left).convert_to(
+                        contract.accumulation_type,
+                        contract.rounding,
+                        contract.overflow,
+                    )?;
+                    let right_accumulated = Self::Complex64(*right).convert_to(
+                        contract.accumulation_type,
+                        contract.rounding,
+                        contract.overflow,
+                    )?;
+                    match (&left_accumulated, &right_accumulated) {
+                        (Self::Complex64(left), Self::Complex64(right)) => {
+                            Self::Complex64(match operator {
+                                NumericOperator::Add => left.checked_add(*right),
+                                NumericOperator::Subtract => left.checked_sub(*right),
+                                NumericOperator::Multiply => left.checked_mul(*right),
+                                NumericOperator::Divide => left.checked_div(*right)?,
+                                NumericOperator::Power => left.powc(*right),
+                                _ => return Err(NumericRuntimeError::UnsupportedOperation),
+                            })
+                        }
+                        (Self::Complex128(left), Self::Complex128(right)) => {
+                            Self::Complex128(match operator {
+                                NumericOperator::Add => left.checked_add(*right),
+                                NumericOperator::Subtract => left.checked_sub(*right),
+                                NumericOperator::Multiply => left.checked_mul(*right),
+                                NumericOperator::Divide => left.checked_div(*right)?,
+                                NumericOperator::Power => left.powc(*right),
+                                _ => return Err(NumericRuntimeError::UnsupportedOperation),
+                            })
+                        }
+                        _ => return Err(NumericRuntimeError::UnsupportedOperation),
+                    }
+                }
+                (Self::Complex128(left), Self::Complex128(right)) => {
+                    Self::Complex128(match operator {
+                        NumericOperator::Add => left.checked_add(*right),
+                        NumericOperator::Subtract => left.checked_sub(*right),
+                        NumericOperator::Multiply => left.checked_mul(*right),
+                        NumericOperator::Divide => left.checked_div(*right)?,
+                        _ => return Err(NumericRuntimeError::UnsupportedOperation),
+                    })
+                }
+                (Self::Interval32(left), Self::Interval32(right)) => {
+                    let left_accumulated = Self::Interval32(*left).convert_to(
+                        contract.accumulation_type,
+                        contract.rounding,
+                        contract.overflow,
+                    )?;
+                    let right_accumulated = Self::Interval32(*right).convert_to(
+                        contract.accumulation_type,
+                        contract.rounding,
+                        contract.overflow,
+                    )?;
+                    match (&left_accumulated, &right_accumulated) {
+                        (Self::Interval32(left), Self::Interval32(right)) => {
+                            Self::Interval32(match operator {
+                                NumericOperator::Add => left.checked_add(*right)?,
+                                NumericOperator::Subtract => left.checked_sub(*right)?,
+                                NumericOperator::Multiply => left.checked_mul(*right)?,
+                                NumericOperator::Divide => left.checked_div(*right)?,
+                                NumericOperator::Power => {
+                                    let exponent = interval32_exponent(*right)?;
+                                    left.checked_powi(exponent)?
+                                }
+                                _ => return Err(NumericRuntimeError::UnsupportedOperation),
+                            })
+                        }
+                        (Self::Interval64(left), Self::Interval64(right)) => {
+                            Self::Interval64(match operator {
+                                NumericOperator::Add => left.checked_add(*right)?,
+                                NumericOperator::Subtract => left.checked_sub(*right)?,
+                                NumericOperator::Multiply => left.checked_mul(*right)?,
+                                NumericOperator::Divide => left.checked_div(*right)?,
+                                NumericOperator::Power => {
+                                    let exponent = interval64_exponent(*right)?;
+                                    left.checked_powi(exponent)?
+                                }
+                                _ => return Err(NumericRuntimeError::UnsupportedOperation),
+                            })
+                        }
+                        _ => return Err(NumericRuntimeError::UnsupportedOperation),
+                    }
+                }
+                (Self::Interval64(left), Self::Interval64(right)) => {
+                    Self::Interval64(match operator {
+                        NumericOperator::Add => left.checked_add(*right)?,
+                        NumericOperator::Subtract => left.checked_sub(*right)?,
+                        NumericOperator::Multiply => left.checked_mul(*right)?,
+                        NumericOperator::Divide => left.checked_div(*right)?,
+                        NumericOperator::Power => {
+                            let exponent = interval64_exponent(*right)?;
+                            left.checked_powi(exponent)?
+                        }
+                        _ => return Err(NumericRuntimeError::UnsupportedOperation),
+                    })
+                }
+                (Self::Quantized(left), Self::Quantized(right))
+                    if contract.result_type == contract.value_type =>
                 {
-                    return Err(NumericRuntimeError::DivisionByZero);
+                    let result = match operator {
+                        NumericOperator::Add => left.checked_add(
+                            *right,
+                            left.scale(),
+                            left.zero_point(),
+                            contract.rounding,
+                        )?,
+                        NumericOperator::Multiply => left.checked_mul(
+                            *right,
+                            left.scale(),
+                            left.zero_point(),
+                            contract.rounding,
+                        )?,
+                        _ => return Err(NumericRuntimeError::UnsupportedOperation),
+                    };
+                    Self::Quantized(result.value)
                 }
-                Self::Float(left.binary(*right, operation)?)
-            }
-            (Self::Complex64(left), Self::Complex64(right)) => {
-                let left_accumulated = Self::Complex64(*left).convert_to(
-                    contract.accumulation_type,
-                    contract.rounding,
-                    contract.overflow,
-                )?;
-                let right_accumulated = Self::Complex64(*right).convert_to(
-                    contract.accumulation_type,
-                    contract.rounding,
-                    contract.overflow,
-                )?;
-                match (&left_accumulated, &right_accumulated) {
-                    (Self::Complex64(left), Self::Complex64(right)) => {
-                        Self::Complex64(match operator {
-                            NumericOperator::Add => left.checked_add(*right),
-                            NumericOperator::Subtract => left.checked_sub(*right),
-                            NumericOperator::Multiply => left.checked_mul(*right),
-                            NumericOperator::Divide => left.checked_div(*right)?,
-                            NumericOperator::Power => left.powc(*right),
-                            _ => return Err(NumericRuntimeError::UnsupportedOperation),
-                        })
-                    }
-                    (Self::Complex128(left), Self::Complex128(right)) => {
-                        Self::Complex128(match operator {
-                            NumericOperator::Add => left.checked_add(*right),
-                            NumericOperator::Subtract => left.checked_sub(*right),
-                            NumericOperator::Multiply => left.checked_mul(*right),
-                            NumericOperator::Divide => left.checked_div(*right)?,
-                            NumericOperator::Power => left.powc(*right),
-                            _ => return Err(NumericRuntimeError::UnsupportedOperation),
-                        })
-                    }
-                    _ => return Err(NumericRuntimeError::UnsupportedOperation),
-                }
-            }
-            (Self::Complex128(left), Self::Complex128(right)) => {
-                Self::Complex128(match operator {
-                    NumericOperator::Add => left.checked_add(*right),
-                    NumericOperator::Subtract => left.checked_sub(*right),
-                    NumericOperator::Multiply => left.checked_mul(*right),
-                    NumericOperator::Divide => left.checked_div(*right)?,
-                    _ => return Err(NumericRuntimeError::UnsupportedOperation),
-                })
-            }
-            (Self::Interval32(left), Self::Interval32(right)) => {
-                let left_accumulated = Self::Interval32(*left).convert_to(
-                    contract.accumulation_type,
-                    contract.rounding,
-                    contract.overflow,
-                )?;
-                let right_accumulated = Self::Interval32(*right).convert_to(
-                    contract.accumulation_type,
-                    contract.rounding,
-                    contract.overflow,
-                )?;
-                match (&left_accumulated, &right_accumulated) {
-                    (Self::Interval32(left), Self::Interval32(right)) => {
-                        Self::Interval32(match operator {
-                            NumericOperator::Add => left.checked_add(*right)?,
-                            NumericOperator::Subtract => left.checked_sub(*right)?,
-                            NumericOperator::Multiply => left.checked_mul(*right)?,
-                            NumericOperator::Divide => left.checked_div(*right)?,
-                            NumericOperator::Power => {
-                                let exponent = interval32_exponent(*right)?;
-                                left.checked_powi(exponent)?
-                            }
-                            _ => return Err(NumericRuntimeError::UnsupportedOperation),
-                        })
-                    }
-                    (Self::Interval64(left), Self::Interval64(right)) => {
-                        Self::Interval64(match operator {
-                            NumericOperator::Add => left.checked_add(*right)?,
-                            NumericOperator::Subtract => left.checked_sub(*right)?,
-                            NumericOperator::Multiply => left.checked_mul(*right)?,
-                            NumericOperator::Divide => left.checked_div(*right)?,
-                            NumericOperator::Power => {
-                                let exponent = interval64_exponent(*right)?;
-                                left.checked_powi(exponent)?
-                            }
-                            _ => return Err(NumericRuntimeError::UnsupportedOperation),
-                        })
-                    }
-                    _ => return Err(NumericRuntimeError::UnsupportedOperation),
-                }
-            }
-            (Self::Interval64(left), Self::Interval64(right)) => {
-                Self::Interval64(match operator {
-                    NumericOperator::Add => left.checked_add(*right)?,
-                    NumericOperator::Subtract => left.checked_sub(*right)?,
-                    NumericOperator::Multiply => left.checked_mul(*right)?,
-                    NumericOperator::Divide => left.checked_div(*right)?,
-                    NumericOperator::Power => {
-                        let exponent = interval64_exponent(*right)?;
-                        left.checked_powi(exponent)?
-                    }
-                    _ => return Err(NumericRuntimeError::UnsupportedOperation),
-                })
-            }
-            (Self::Quantized(left), Self::Quantized(right))
-                if contract.result_type == contract.value_type =>
-            {
-                let result = match operator {
-                    NumericOperator::Add => left.checked_add(
-                        *right,
-                        left.scale(),
-                        left.zero_point(),
-                        contract.rounding,
-                    )?,
-                    NumericOperator::Multiply => left.checked_mul(
-                        *right,
-                        left.scale(),
-                        left.zero_point(),
-                        contract.rounding,
-                    )?,
-                    _ => return Err(NumericRuntimeError::UnsupportedOperation),
-                };
-                Self::Quantized(result.value)
-            }
                 _ => return Err(NumericRuntimeError::UnsupportedOperation),
             }
         };
@@ -567,18 +565,30 @@ impl NumericValue {
                     return Err(NumericRuntimeError::UnsupportedOperation);
                 }
                 Self::integer(*ty, apply_overflow(-value, *ty, overflow)?)?
-            },
-            Self::BigInt(value) => Self::BigInt(BigInteger::parse(&(-value.as_inner().clone()).to_str_radix(10), 10)?),
+            }
+            Self::BigInt(value) => Self::BigInt(BigInteger::parse(
+                &(-value.as_inner().clone()).to_str_radix(10),
+                10,
+            )?),
             Self::Rational(value) => Self::Rational(Rational::new(
                 -value.numerator().clone(),
                 value.denominator().clone(),
             )?),
-            Self::Decimal { format, value } => Self::Decimal { format: *format, value: value.negated() },
-            Self::Float(value) => Self::Float(BinaryFloat::from_f64(-value.to_f64(), value.format())),
+            Self::Decimal { format, value } => Self::Decimal {
+                format: *format,
+                value: value.negated(),
+            },
+            Self::Float(value) => {
+                Self::Float(BinaryFloat::from_f64(-value.to_f64(), value.format()))
+            }
             Self::Complex64(value) => Self::Complex64(Complex64::new(-value.re, -value.im)),
             Self::Complex128(value) => Self::Complex128(Complex128::new(-value.re, -value.im)),
-            Self::Interval32(value) => Self::Interval32(Interval32::new(-value.upper(), -value.lower())?),
-            Self::Interval64(value) => Self::Interval64(Interval64::new(-value.upper(), -value.lower())?),
+            Self::Interval32(value) => {
+                Self::Interval32(Interval32::new(-value.upper(), -value.lower())?)
+            }
+            Self::Interval64(value) => {
+                Self::Interval64(Interval64::new(-value.upper(), -value.lower())?)
+            }
             Self::Quantized(_) => return Err(NumericRuntimeError::UnsupportedOperation),
         })
     }
@@ -593,8 +603,7 @@ impl NumericValue {
         if self.numeric_type() == target {
             return Ok(self.clone());
         }
-        if self.numeric_type().conversion_to(target)
-            == crate::numeric::ConversionKind::Unsupported
+        if self.numeric_type().conversion_to(target) == crate::numeric::ConversionKind::Unsupported
         {
             return Err(NumericRuntimeError::UnsupportedOperation);
         }
@@ -623,19 +632,17 @@ impl NumericValue {
                         f64::INFINITY
                     }
                 })),
-                Self::Decimal { value, .. } => {
-                    decimal_to_f64(value).or_else(|error| {
-                        if error == NumericRuntimeError::Overflow && value.is_finite() {
-                            Ok(if value.sign_negative() {
-                                f64::NEG_INFINITY
-                            } else {
-                                f64::INFINITY
-                            })
+                Self::Decimal { value, .. } => decimal_to_f64(value).or_else(|error| {
+                    if error == NumericRuntimeError::Overflow && value.is_finite() {
+                        Ok(if value.sign_negative() {
+                            f64::NEG_INFINITY
                         } else {
-                            Err(error)
-                        }
-                    })
-                },
+                            f64::INFINITY
+                        })
+                    } else {
+                        Err(error)
+                    }
+                }),
                 Self::Float(value) => Ok(value.to_f64()),
                 _ => Err(NumericRuntimeError::UnsupportedOperation),
             }
@@ -714,9 +721,7 @@ impl NumericValue {
                     let exact = rational_from_f64_exact(value.to_f64())?;
                     DecimalValue::from_ratio(exact.numerator(), exact.denominator(), context)?
                 }
-                Self::Float(value) => {
-                    DecimalValue::parse(&value.to_f64().to_string(), context)?
-                }
+                Self::Float(value) => DecimalValue::parse(&value.to_f64().to_string(), context)?,
                 Self::Decimal { value, .. } => DecimalValue::parse(&value.to_string(), context)?,
                 _ => DecimalValue::parse(&self.to_string_value()?, context)?,
             };
@@ -867,9 +872,10 @@ impl NumericValue {
                 };
                 Self::integer(*ty, magnitude)?
             }
-            Self::BigInt(value) => {
-                Self::BigInt(BigInteger::parse(&value.as_inner().abs().to_str_radix(10), 10)?)
-            }
+            Self::BigInt(value) => Self::BigInt(BigInteger::parse(
+                &value.as_inner().abs().to_str_radix(10),
+                10,
+            )?),
             Self::Rational(value) => Self::Rational(value.abs()),
             Self::Decimal { format, value } => Self::Decimal {
                 format: *format,
@@ -921,16 +927,57 @@ impl NumericValue {
     pub fn compare(&self, rhs: &Self) -> Result<Option<std::cmp::Ordering>, NumericRuntimeError> {
         use std::cmp::Ordering;
         Ok(match (self, rhs) {
-            (Self::Integer { ty: a_ty, value: a }, Self::Integer { ty: b_ty, value: b }) if a_ty == b_ty => Some(a.cmp(b)),
+            (Self::Integer { ty: a_ty, value: a }, Self::Integer { ty: b_ty, value: b })
+                if a_ty == b_ty =>
+            {
+                Some(a.cmp(b))
+            }
             (Self::BigInt(a), Self::BigInt(b)) => Some(a.cmp_exact(b)),
             (Self::Rational(a), Self::Rational(b)) => Some(a.cmp_exact(b)),
-            (Self::Decimal { format: a_format, value: a }, Self::Decimal { format: b_format, value: b }) if a_format == b_format => a.partial_cmp_numeric(b),
-            (Self::Float(a), Self::Float(b)) if a.format() == b.format() => a.to_f64().partial_cmp(&b.to_f64()),
-            (Self::Complex64(a), Self::Complex64(b)) => if a == b { Some(Ordering::Equal) } else { None },
-            (Self::Complex128(a), Self::Complex128(b)) => if a == b { Some(Ordering::Equal) } else { None },
-            (Self::Interval32(a), Self::Interval32(b)) => if a == b { Some(Ordering::Equal) } else { None },
-            (Self::Interval64(a), Self::Interval64(b)) => if a == b { Some(Ordering::Equal) } else { None },
-            (Self::Quantized(a), Self::Quantized(b)) if a.dtype() == b.dtype() => a.dequantize().partial_cmp(&b.dequantize()),
+            (
+                Self::Decimal {
+                    format: a_format,
+                    value: a,
+                },
+                Self::Decimal {
+                    format: b_format,
+                    value: b,
+                },
+            ) if a_format == b_format => a.partial_cmp_numeric(b),
+            (Self::Float(a), Self::Float(b)) if a.format() == b.format() => {
+                a.to_f64().partial_cmp(&b.to_f64())
+            }
+            (Self::Complex64(a), Self::Complex64(b)) => {
+                if a == b {
+                    Some(Ordering::Equal)
+                } else {
+                    None
+                }
+            }
+            (Self::Complex128(a), Self::Complex128(b)) => {
+                if a == b {
+                    Some(Ordering::Equal)
+                } else {
+                    None
+                }
+            }
+            (Self::Interval32(a), Self::Interval32(b)) => {
+                if a == b {
+                    Some(Ordering::Equal)
+                } else {
+                    None
+                }
+            }
+            (Self::Interval64(a), Self::Interval64(b)) => {
+                if a == b {
+                    Some(Ordering::Equal)
+                } else {
+                    None
+                }
+            }
+            (Self::Quantized(a), Self::Quantized(b)) if a.dtype() == b.dtype() => {
+                a.dequantize().partial_cmp(&b.dequantize())
+            }
             _ => return Err(NumericRuntimeError::UnsupportedOperation),
         })
     }
@@ -952,8 +999,14 @@ impl NumericValue {
             Self::Integer { ty, .. } => *ty,
             Self::BigInt(_) => NumericType::BigInt,
             Self::Rational(_) => NumericType::Rational,
-            Self::Decimal { format: DecimalFormat::Decimal32, .. } => NumericType::Decimal32,
-            Self::Decimal { format: DecimalFormat::Decimal64, .. } => NumericType::Decimal64,
+            Self::Decimal {
+                format: DecimalFormat::Decimal32,
+                ..
+            } => NumericType::Decimal32,
+            Self::Decimal {
+                format: DecimalFormat::Decimal64,
+                ..
+            } => NumericType::Decimal64,
             Self::Float(value) => match value.format() {
                 super::float::FloatFormat::F16 => NumericType::F16,
                 super::float::FloatFormat::BF16 => NumericType::BF16,
@@ -1038,17 +1091,24 @@ fn operation_is_inexact(
                     .checked_div(&denominator)?,
             )
         }
-        NumericOperator::FloorDivide if b.is_zero() && d.is_zero() => {
-            (Rational::integer(a.checked_div(&c)?.floor()), Rational::integer(0))
-        }
+        NumericOperator::FloorDivide if b.is_zero() && d.is_zero() => (
+            Rational::integer(a.checked_div(&c)?.floor()),
+            Rational::integer(0),
+        ),
         NumericOperator::Remainder if b.is_zero() && d.is_zero() => {
             let quotient = a.checked_div(&c)?.trunc();
-            (a.checked_sub(&c.checked_mul(&Rational::integer(quotient))), Rational::integer(0))
+            (
+                a.checked_sub(&c.checked_mul(&Rational::integer(quotient))),
+                Rational::integer(0),
+            )
         }
         NumericOperator::EuclideanRemainder if b.is_zero() && d.is_zero() => {
             let divisor = c.abs();
             let quotient = a.checked_div(&divisor)?.floor();
-            (a.checked_sub(&divisor.checked_mul(&Rational::integer(quotient))), Rational::integer(0))
+            (
+                a.checked_sub(&divisor.checked_mul(&Rational::integer(quotient))),
+                Rational::integer(0),
+            )
         }
         NumericOperator::Power if b.is_zero() && d.is_zero() && c.is_integer() => {
             let exponent = c
@@ -1126,9 +1186,7 @@ fn enforce_error_bounds(
             if b.is_zero() && d.is_zero() =>
         {
             let real = match operator {
-                NumericOperator::FloorDivide => {
-                    Rational::integer(a.checked_div(&c)?.floor())
-                }
+                NumericOperator::FloorDivide => Rational::integer(a.checked_div(&c)?.floor()),
                 NumericOperator::Remainder => {
                     if c.is_zero() {
                         return Err(NumericRuntimeError::DivisionByZero);
@@ -1198,9 +1256,7 @@ fn enforce_error_bounds(
                 BigInt::from(tolerance.numerator()),
                 BigInt::from(tolerance.denominator()),
             )?;
-            let maximum_squared = maximum
-                .checked_mul(&maximum)
-                .checked_mul(&expected_squared);
+            let maximum_squared = maximum.checked_mul(&maximum).checked_mul(&expected_squared);
             if error_squared.cmp_exact(&maximum_squared).is_gt() {
                 return Err(NumericRuntimeError::ErrorBoundExceeded);
             }
@@ -1339,11 +1395,17 @@ fn integer_operation(
         NumericOperator::BitOr => left | right,
         NumericOperator::BitXor => left ^ right,
         NumericOperator::ShiftLeft | NumericOperator::ShiftRight => {
-            let shift = right.to_usize().ok_or(NumericRuntimeError::InvalidPrecision)?;
+            let shift = right
+                .to_usize()
+                .ok_or(NumericRuntimeError::InvalidPrecision)?;
             if shift > 1_000_000 {
                 return Err(NumericRuntimeError::InvalidPrecision);
             }
-            if operator == NumericOperator::ShiftLeft { left << shift } else { left >> shift }
+            if operator == NumericOperator::ShiftLeft {
+                left << shift
+            } else {
+                left >> shift
+            }
         }
     })
 }
@@ -1353,7 +1415,9 @@ fn apply_overflow(
     ty: NumericType,
     mode: OverflowMode,
 ) -> Result<BigInt, NumericRuntimeError> {
-    let bits = ty.integer_bits().ok_or(NumericRuntimeError::UnsupportedOperation)?;
+    let bits = ty
+        .integer_bits()
+        .ok_or(NumericRuntimeError::UnsupportedOperation)?;
     let signed = ty.is_signed_integer();
     let (minimum, maximum) = crate::numeric::integer_bounds(bits, signed)
         .ok_or(NumericRuntimeError::UnsupportedOperation)?;
@@ -1445,14 +1509,14 @@ mod tests {
         wrapping.overflow = OverflowMode::Wrapping;
         assert_eq!(
             max.binary(&one, NumericOperator::Add, wrapping),
-            Ok(NumericValue::Integer { ty: NumericType::I8, value: BigInt::from(-128) })
+            Ok(NumericValue::Integer {
+                ty: NumericType::I8,
+                value: BigInt::from(-128)
+            })
         );
         let mut saturating = contract(NumericType::I8);
         saturating.overflow = OverflowMode::Saturating;
-        assert_eq!(
-            max.binary(&one, NumericOperator::Add, saturating),
-            Ok(max)
-        );
+        assert_eq!(max.binary(&one, NumericOperator::Add, saturating), Ok(max));
 
         let a = NumericValue::integer(NumericType::I8, BigInt::from(100)).unwrap();
         let b = NumericValue::integer(NumericType::I8, BigInt::from(100)).unwrap();
@@ -1577,12 +1641,24 @@ mod tests {
     fn big_integer_and_rational_operators_execute() {
         let big = NumericValue::BigInt(BigInteger::from(1_i128).checked_pow(200));
         let two = NumericValue::BigInt(BigInteger::from(2_i128));
-        let result = big.binary(&two, NumericOperator::Multiply, contract(NumericType::BigInt)).unwrap();
+        let result = big
+            .binary(
+                &two,
+                NumericOperator::Multiply,
+                contract(NumericType::BigInt),
+            )
+            .unwrap();
         assert_eq!(result.numeric_type(), NumericType::BigInt);
 
         let half = NumericValue::Rational(Rational::new(1, 2).unwrap());
         let third = NumericValue::Rational(Rational::new(1, 3).unwrap());
-        let sum = half.binary(&third, NumericOperator::Add, contract(NumericType::Rational)).unwrap();
+        let sum = half
+            .binary(
+                &third,
+                NumericOperator::Add,
+                contract(NumericType::Rational),
+            )
+            .unwrap();
         assert_eq!(sum, NumericValue::Rational(Rational::new(5, 6).unwrap()));
     }
 
@@ -1625,7 +1701,11 @@ mod tests {
         let left = NumericValue::BigInt(BigInteger::from(-7_i128));
         let right = NumericValue::BigInt(BigInteger::from(3_i128));
         assert_eq!(
-            left.binary(&right, NumericOperator::Divide, contract(NumericType::BigInt)),
+            left.binary(
+                &right,
+                NumericOperator::Divide,
+                contract(NumericType::BigInt)
+            ),
             Ok(NumericValue::BigInt(BigInteger::from(-3_i128)))
         );
         let mut truncating = contract(NumericType::BigInt);
@@ -1654,17 +1734,29 @@ mod tests {
     fn explicit_conversions_preserve_exact_domains_and_round_approximate_ones() {
         let integer = NumericValue::integer(NumericType::I16, BigInt::from(123)).unwrap();
         let decimal = integer
-            .convert_to(NumericType::Decimal32, RoundingMode::TiesToEven, OverflowMode::Checked)
+            .convert_to(
+                NumericType::Decimal32,
+                RoundingMode::TiesToEven,
+                OverflowMode::Checked,
+            )
             .unwrap();
         assert_eq!(decimal.numeric_type(), NumericType::Decimal32);
         let rational = decimal
-            .convert_to(NumericType::Rational, RoundingMode::TiesToEven, OverflowMode::Checked)
+            .convert_to(
+                NumericType::Rational,
+                RoundingMode::TiesToEven,
+                OverflowMode::Checked,
+            )
             .unwrap();
         assert_eq!(rational, NumericValue::Rational(Rational::integer(123)));
 
         let third = NumericValue::Rational(Rational::new(1, 3).unwrap());
         let decimal_third = third
-            .convert_to(NumericType::Decimal32, RoundingMode::TiesToEven, OverflowMode::Checked)
+            .convert_to(
+                NumericType::Decimal32,
+                RoundingMode::TiesToEven,
+                OverflowMode::Checked,
+            )
             .unwrap();
         assert_eq!(
             decimal_third,
@@ -1691,12 +1783,9 @@ mod tests {
             decimal64,
             NumericValue::Decimal {
                 format: DecimalFormat::Decimal64,
-                value: DecimalValue::parse(
-                    "0.1000000000000000",
-                    DecimalContext::decimal64(),
-                )
-                .unwrap()
-                .value,
+                value: DecimalValue::parse("0.1000000000000000", DecimalContext::decimal64(),)
+                    .unwrap()
+                    .value,
             }
         );
 
@@ -1705,7 +1794,11 @@ mod tests {
             super::super::float::FloatFormat::F64,
         ));
         let integer = real
-            .convert_to(NumericType::I8, RoundingMode::TiesAway, OverflowMode::Checked)
+            .convert_to(
+                NumericType::I8,
+                RoundingMode::TiesAway,
+                OverflowMode::Checked,
+            )
             .unwrap();
         assert_eq!(
             integer,
@@ -1774,7 +1867,11 @@ mod tests {
             super::super::float::FloatFormat::F64,
         ));
         let interval = real
-            .convert_to(NumericType::Interval32, RoundingMode::Outward, OverflowMode::Checked)
+            .convert_to(
+                NumericType::Interval32,
+                RoundingMode::Outward,
+                OverflowMode::Checked,
+            )
             .unwrap();
         let NumericValue::Interval32(interval) = interval else {
             panic!("expected binary32 interval");
@@ -1791,14 +1888,17 @@ mod tests {
         let left = NumericValue::integer(NumericType::I32, BigInt::from(-7)).unwrap();
         let right = NumericValue::integer(NumericType::I32, BigInt::from(3)).unwrap();
         assert_eq!(
-            left.binary(&right, NumericOperator::FloorDivide, contract(NumericType::I32)),
+            left.binary(
+                &right,
+                NumericOperator::FloorDivide,
+                contract(NumericType::I32)
+            ),
             Ok(NumericValue::Integer {
                 ty: NumericType::I32,
                 value: BigInt::from(-3),
             })
         );
-        let negative_divisor =
-            NumericValue::integer(NumericType::I32, BigInt::from(-3)).unwrap();
+        let negative_divisor = NumericValue::integer(NumericType::I32, BigInt::from(-3)).unwrap();
         assert_eq!(
             left.binary(
                 &negative_divisor,
@@ -1817,16 +1917,28 @@ mod tests {
         let left = NumericValue::BigInt(BigInteger::from(0b1100_i128));
         let right = NumericValue::BigInt(BigInteger::from(0b1010_i128));
         assert_eq!(
-            left.binary(&right, NumericOperator::BitAnd, contract(NumericType::BigInt)),
+            left.binary(
+                &right,
+                NumericOperator::BitAnd,
+                contract(NumericType::BigInt)
+            ),
             Ok(NumericValue::BigInt(BigInteger::from(0b1000_i128)))
         );
         assert_eq!(
-            left.binary(&right, NumericOperator::BitXor, contract(NumericType::BigInt)),
+            left.binary(
+                &right,
+                NumericOperator::BitXor,
+                contract(NumericType::BigInt)
+            ),
             Ok(NumericValue::BigInt(BigInteger::from(0b0110_i128)))
         );
         let shift = NumericValue::BigInt(BigInteger::from(2_i128));
         assert_eq!(
-            left.binary(&shift, NumericOperator::ShiftLeft, contract(NumericType::BigInt)),
+            left.binary(
+                &shift,
+                NumericOperator::ShiftLeft,
+                contract(NumericType::BigInt)
+            ),
             Ok(NumericValue::BigInt(BigInteger::from(48_i128)))
         );
     }
@@ -1883,7 +1995,11 @@ mod tests {
         let base = NumericValue::Rational(Rational::new(2, 3).unwrap());
         let exponent = NumericValue::Rational(Rational::integer(-2));
         assert_eq!(
-            base.binary(&exponent, NumericOperator::Power, contract(NumericType::Rational)),
+            base.binary(
+                &exponent,
+                NumericOperator::Power,
+                contract(NumericType::Rational)
+            ),
             Ok(NumericValue::Rational(Rational::new(9, 4).unwrap()))
         );
     }
@@ -1901,9 +2017,7 @@ mod tests {
         let mut contract = contract(NumericType::F32);
         contract.accumulation_type = NumericType::F64;
         contract.result_type = NumericType::F64;
-        let result = left
-            .binary(&right, NumericOperator::Add, contract)
-            .unwrap();
+        let result = left.binary(&right, NumericOperator::Add, contract).unwrap();
         let NumericValue::Float(result) = result else {
             panic!("expected float result");
         };
@@ -1922,7 +2036,11 @@ mod tests {
             super::super::float::FloatFormat::F64,
         ));
         let ordinary = left
-            .binary(&right, NumericOperator::Remainder, contract(NumericType::F64))
+            .binary(
+                &right,
+                NumericOperator::Remainder,
+                contract(NumericType::F64),
+            )
             .unwrap();
         let euclidean = left
             .binary(
@@ -2008,11 +2126,35 @@ mod tests {
     fn integer_euclidean_remainder_is_nonnegative() {
         let left = NumericValue::integer(NumericType::I32, BigInt::from(-7)).unwrap();
         let right = NumericValue::integer(NumericType::I32, BigInt::from(3)).unwrap();
-        let result = left.binary(&right, NumericOperator::EuclideanRemainder, contract(NumericType::I32)).unwrap();
-        assert_eq!(result, NumericValue::Integer { ty: NumericType::I32, value: BigInt::from(2) });
+        let result = left
+            .binary(
+                &right,
+                NumericOperator::EuclideanRemainder,
+                contract(NumericType::I32),
+            )
+            .unwrap();
+        assert_eq!(
+            result,
+            NumericValue::Integer {
+                ty: NumericType::I32,
+                value: BigInt::from(2)
+            }
+        );
 
         let negative_divisor = NumericValue::integer(NumericType::I32, BigInt::from(-3)).unwrap();
-        let result = left.binary(&negative_divisor, NumericOperator::EuclideanRemainder, contract(NumericType::I32)).unwrap();
-        assert_eq!(result, NumericValue::Integer { ty: NumericType::I32, value: BigInt::from(2) });
+        let result = left
+            .binary(
+                &negative_divisor,
+                NumericOperator::EuclideanRemainder,
+                contract(NumericType::I32),
+            )
+            .unwrap();
+        assert_eq!(
+            result,
+            NumericValue::Integer {
+                ty: NumericType::I32,
+                value: BigInt::from(2)
+            }
+        );
     }
 }

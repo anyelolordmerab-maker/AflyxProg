@@ -344,9 +344,7 @@ impl NumericType {
                 ConversionKind::Rounded
             };
         }
-        if (self.is_integer()
-            || self == Rational
-            || matches!(self, Decimal32 | Decimal64))
+        if (self.is_integer() || self == Rational || matches!(self, Decimal32 | Decimal64))
             && matches!(target, Interval32 | Interval64)
         {
             return ConversionKind::PotentiallyLossy;
