@@ -307,12 +307,12 @@ pub fn is_prime_u64(value: u64) -> bool {
     if value == 2 || value == 3 {
         return true;
     }
-    if value % 2 == 0 || value % 3 == 0 {
+    if value.is_multiple_of(2) || value.is_multiple_of(3) {
         return false;
     }
     let mut divisor = 5_u64;
     while divisor <= value / divisor {
-        if value % divisor == 0 || value % (divisor + 2) == 0 {
+        if value.is_multiple_of(divisor) || value.is_multiple_of(divisor + 2) {
             return false;
         }
         divisor += 6;
