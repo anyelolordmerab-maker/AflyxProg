@@ -920,6 +920,18 @@ fn operation_is_inexact(
                     .checked_div(&denominator)?,
             )
         }
+        NumericOperator::FloorDivide if b.is_zero() && d.is_zero() => {
+            (Rational::integer(a.checked_div(&c)?.floor()), Rational::integer(0))
+        }
+        NumericOperator::Remainder if b.is_zero() && d.is_zero() => {
+            let quotient = a.checked_div(&c)?.trunc();
+            (a.checked_sub(&c.checked_mul(&Rational::integer(quotient))), Rational::integer(0))
+        }
+        NumericOperator::EuclideanRemainder if b.is_zero() && d.is_zero() => {
+            let divisor = c.abs();
+            let quotient = a.checked_div(&divisor)?.floor();
+            (a.checked_sub(&divisor.checked_mul(&Rational::integer(quotient))), Rational::integer(0))
+        }
         NumericOperator::Power if b.is_zero() && d.is_zero() && c.is_integer() => {
             let exponent = c
                 .numerator()
@@ -999,18 +1011,20 @@ fn enforce_error_bounds(
                 NumericOperator::FloorDivide => {
                     Rational::integer(a.checked_div(&c)?.floor())
                 }
-                NumericOperator::Remainder | NumericOperator::EuclideanRemainder => {
-                    if !a.is_integer() || !c.is_integer() || c.is_zero() {
-                        return Err(NumericRuntimeError::UnsupportedOperation);
+                NumericOperator::Remainder => {
+                    if c.is_zero() {
+                        return Err(NumericRuntimeError::DivisionByZero);
                     }
-                    if operator == NumericOperator::EuclideanRemainder
-                        || contract.division == crate::numeric::DivisionMode::Euclidean
-                    {
-                        Rational::integer(a.numerator().mod_floor(&c.numerator().abs()))
-                    } else {
-                        let quotient = a.checked_div(&c)?.trunc();
-                        a.checked_sub(&c.checked_mul(&Rational::integer(quotient)))
+                    let quotient = a.checked_div(&c)?.trunc();
+                    a.checked_sub(&c.checked_mul(&Rational::integer(quotient)))
+                }
+                NumericOperator::EuclideanRemainder => {
+                    if c.is_zero() {
+                        return Err(NumericRuntimeError::DivisionByZero);
                     }
+                    let divisor = c.abs();
+                    let quotient = a.checked_div(&divisor)?.floor();
+                    a.checked_sub(&divisor.checked_mul(&Rational::integer(quotient)))
                 }
                 NumericOperator::Power => {
                     if !c.is_integer() {
