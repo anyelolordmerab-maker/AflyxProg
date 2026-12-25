@@ -250,6 +250,49 @@ fn s1_numeric_domains_execute_from_source_through_mir() {
 }
 
 #[test]
+fn unary_transcendental_uses_declared_wider_complex_accumulator() {
+    let program = compile(concat!(
+        "funcion exp_wide(x: Complejo64) -> Complejo64 numerico acumulacion=Complejo128:\n",
+        "    retornar exp(x)\n",
+        "principal:\n",
+        "    let listo = 1\n",
+    ));
+    let cases = [
+        (4.4014802_f32, -1.4330955_f32),
+        (-2.14958_f32, 2.8939505_f32),
+        (1.6976134_f32, 4.9654574_f32),
+        (3.0937865_f32, 4.8888836_f32),
+        (-1.6834469_f32, -2.6286283_f32),
+    ];
+    let mut saw_wider_result = false;
+
+    for (real, imaginary) in cases {
+        let input = Complex64::new(real, imaginary);
+        let expected = NumericValue::Complex128(
+            Complex128::new(f64::from(real), f64::from(imaginary)).exp(),
+        )
+        .convert_to(
+            NumericType::C64,
+            RoundingMode::TiesToEven,
+            aflyx::numeric::OverflowMode::Checked,
+        )
+        .unwrap();
+        let direct = NumericValue::Complex64(input.exp());
+        saw_wider_result |= expected != direct;
+
+        let result = run_with_args(
+            &program,
+            "exp_wide",
+            vec![RuntimeValue::Numeric(NumericValue::Complex64(input))],
+        )
+        .unwrap();
+        assert_eq!(result.value, RuntimeValue::Numeric(expected));
+    }
+
+    assert!(saw_wider_result, "test inputs must distinguish C64 from C128 accumulation");
+}
+
+#[test]
 fn source_integer_overflow_is_checked_at_runtime_for_dynamic_operands() {
     let program = compile(concat!(
         "funcion sumar(a: Entero8, b: Entero8) -> Entero8:\n",
