@@ -1351,6 +1351,24 @@ mod tests {
     }
 
     #[test]
+    fn quantized_saturation_is_an_overflow_under_checked_contracts() {
+        use crate::numeric_runtime::quantized::{Quantized, QuantizedDType};
+
+        let left = NumericValue::Quantized(
+            Quantized::new(QuantizedDType::QInt4, 7, 1.0, 0).unwrap(),
+        );
+        let right = left.clone();
+        let program = numeric_binary_program(NumericType::QInt4, "+");
+        let result = execute(
+            &program,
+            "operar",
+            vec![RuntimeValue::Numeric(left), RuntimeValue::Numeric(right)],
+            ExecutionLimits::default(),
+        );
+        assert!(result.unwrap_err().message.contains("overflow"));
+    }
+
+    #[test]
     fn signed_quantized_negation_is_checked_and_unsigned_is_rejected() {
         use crate::numeric_runtime::quantized::{Quantized, QuantizedDType};
 
