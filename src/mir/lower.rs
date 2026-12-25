@@ -1150,7 +1150,7 @@ mod tests {
         assert_eq!(
             diagnostics
                 .iter()
-                .filter(|diagnostic| diagnostic.message.contains("promoción numérica segura"))
+                .filter(|diagnostic| diagnostic.message.contains("no está soportado"))
                 .count(),
             1,
             "{diagnostics:#?}"
