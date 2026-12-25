@@ -1215,6 +1215,36 @@ mod tests {
     }
 
     #[test]
+    fn decimal_floor_and_remainder_follow_distinct_signed_rules() {
+        let context = DecimalContext::decimal64();
+        let left = DecimalValue::parse("-7.5", context).unwrap().value;
+        let right = DecimalValue::parse("2", context).unwrap().value;
+        assert_eq!(
+            left.checked_floor_div(&right, context)
+                .unwrap()
+                .value
+                .to_string(),
+            "-4"
+        );
+        assert_eq!(
+            left.checked_rem(&right, context)
+                .unwrap()
+                .value
+                .to_rational_exact()
+                .unwrap(),
+            Rational::new(-3, 2).unwrap()
+        );
+        assert_eq!(
+            left.checked_euclidean_rem(&right, context)
+                .unwrap()
+                .value
+                .to_rational_exact()
+                .unwrap(),
+            Rational::new(1, 2).unwrap()
+        );
+    }
+
+    #[test]
     fn decimal_integer_powers_round_once_in_the_selected_context() {
         let context = DecimalContext::decimal64();
         let two = DecimalValue::parse("2", context).unwrap().value;
