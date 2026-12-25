@@ -1,10 +1,10 @@
 # Aflyx — Roadmap maestro único
-**Versión:** 1.1
+**Versión:** 1.2
 **Fecha de auditoría:** 2026-12-25
 **Rama auditada:** work/congruence-analysis
 **Último SHA con CI:** 08bc9810d03b90f1ff6ce755877250e5cf499a07
-**HEAD de código sin CI:** e1aa5030d82d8439f015dd51e9d0d4cdc9f6f551
-**HEAD documental de base:** 8b7afada888aa4c0196f8d3954bfcb589ca67068
+**HEAD de código auditado sin CI:** 4403a61633f6185a82a50b85df3ca81de533f2e2
+**Blob del roadmap en el HEAD auditado:** 4dfba603f1cf83a4ff8d45476e4cd6950a241c35
 **CI de evidencia:** run #834 — FAILED (https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/51811817593)
 **Estado global:** EN DESARROLLO. Aflyx todavía no es un lenguaje de uso general funcional de extremo a extremo.
 **Autoridad:** este documento es la única fuente de verdad para alcance, orden, criterios de cierre y estado de bloques.
@@ -483,7 +483,7 @@ Cierre: pruebas de preservación/diferencial O0 vs optimizado, benchmarks reprod
 - modelo de memoria y ausencia de data races en safe.
 Cierre: tests deterministas, stress, cancelación, deadlocks documentados y validación de memoria.
 
-### B18 — Matemática, ciencia y unidades
+### B18.1 — Matemática, ciencia y unidades
 - aritmética exacta, conjuntos, lógica y teoría de números;
 - álgebra lineal y tensores;
 - cálculo numérico y simbólico;
@@ -492,7 +492,7 @@ Cierre: tests deterministas, stress, cancelación, deadlocks documentados y vali
 - ODE/PDE, simulación y métodos científicos.
 Cierre: integración de sintaxis, tipos, runtime, tests de referencia y documentación; los módulos Rust aislados no cuentan como características fuente.
 
-### B18 — IA/ML
+### B18.2 — IA/ML
 - Tensor<T, Shape, Layout, Device>;
 - inferencia de formas estáticas/dinámicas;
 - broadcasting, matmul, conv, reductions, attention;
@@ -504,7 +504,7 @@ Cierre: integración de sintaxis, tipos, runtime, tests de referencia y document
 - adaptadores Python/NumPy/PyTorch sin copiar APIs enteras.
 Cierre: entrenamiento e inferencia reales con pruebas de gradiente, precisión, rendimiento y reproducibilidad. Shape inference no equivale a ejecutar tensores.
 
-### B18 — GPU y aceleradores
+### B18.3 — GPU y aceleradores
 - interfaz de dispositivos y memoria;
 - runtime host/device;
 - backend CUDA y kernels;
@@ -689,9 +689,9 @@ Registrar en esta misma hoja:
 
 ## 10. Registro vivo de la rama auditada
 
-**Último CI observado:** HEAD 08bc9810d03b90f1ff6ce755877250e5cf499a07, run #834 FAILED.
+**Último CI observado:** run #834 FAILED, ejecutado sobre el merge SHA `79146f494d495232fcf059de165b649b6ba02855` (HEAD de PR entonces `08bc9810d03b90f1ff6ce755877250e5cf499a07`). No valida el HEAD actual `4403a61633f6185a82a50b85df3ca81de533f2e2`.
 **Actualizaciones posteriores sin CI:** 69d1907f2a5f57f695a2cdb5bef70fc33ea13298 (auditoría incremental); 89d72a4f3bdb7a3a0d400d735b6967eee94bbc55 (formato y compilación de pruebas); 80d36851d907a374dd4b6988ceef3886e98ac963 (IDs/roadmap); e6db8ce77211b2df31c311131ddf2bb55b757f99 (radix y diagnóstico de parámetros); c809c889be7dcb917c644d6fbcd4d97ca67ed9e2 (tests de regresión); e1aa5030d82d8439f015dd51e9d0d4cdc9f6f551 (diagnóstico de parámetros y formato); 4eb1655ecbbb2251d4f396d54a5ac50a8401c92e (investigación Blood 0.0.23); 4fb6b218f5316b0c424531bf1313399807b0b691 (README y estado); 8b7afada888aa4c0196f8d3954bfcb589ca67068 (registro documental).
-**HEAD de código:** e1aa5030d82d8439f015dd51e9d0d4cdc9f6f551. **HEAD documental:** 4eb1655ecbbb2251d4f396d54a5ac50a8401c92e. Ninguno tiene validación CI.
+**HEAD de código auditado:** `4403a61633f6185a82a50b85df3ca81de533f2e2`. **Roadmap en ese HEAD:** blob `4dfba603f1cf83a4ff8d45476e4cd6950a241c35`. Entre el SHA validado por el run #834 y este HEAD hay 23 commits posteriores; están marcados `[skip ci]` y no tienen validación CI.
 **Run #834:** https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/51811817593 — FAILED.
 - Linux Format: FAILED por 78 diferencias rustfmt en 14 archivos de código/test/benchmark.
 - Linux Clippy: FAILED por dos literales f32 con precisión excesiva y dos llamadas del benchmark que pasaban BigInteger donde la API exige BigInt.
@@ -701,10 +701,11 @@ Registrar en esta misma hoja:
 - Android ARM64/Bionic cargo check: PASSED; solo demuestra compilación cruzada, no ejecución nativa.
 - Diff whitespace: FAILED por espacios finales en el roadmap anterior.
 **Run #830:** 288/299 tests de biblioteca pasaron; 11 fallaron. En contratos 6/8 pasaron; dos fallaron durante parseo. En semántica 132/133 pasaron; uno falló por discrepancia en el número de diagnósticos. Cambios posteriores tocaron decimal, intervalos, cuantización, rango entero y semántica, pero no han sido revalidados.
-**Correcciones aplicadas sin CI:** formato rustfmt según el run #834; importaciones/tipos BigInt; precisión f32; roadmap único e IDs coherentes; corrección del lexer para consumir el cero inicial y el prefijo radix en 0x/0b/0o, con tests de regresión; diagnóstico temporal ampliado para identificar el token inesperado en parámetros. Todo queda PENDIENTE DE VALIDACIÓN.
+**Correcciones posteriores al run #834, todavía sin CI:** commits posteriores ajustaron formato, importaciones y tipos BigInt, rutas Decimal, precisión de literales f32, lexer radix y diagnósticos del parser; añadieron regresiones y ampliaron políticas de cuantización. La inspección del HEAD actual confirma que el benchmark usa `BigInt` donde la API lo requiere y que el test importa Decimal desde `numeric_runtime::decimal`; sin ejecutar la suite en este SHA, estas correcciones no se consideran validadas ni se da por resuelta la regresión funcional histórica.
 **Bloqueo parser:** los fallos multi-parámetro de run #830 señalan el segundo parámetro de las firmas; src/program.rs y src/lexer.rs no habían cambiado desde ese run antes del fix radix. La causa del token inválido del segundo parámetro aún debe aislarse; no declarar parser cerrado.
 **S1:** EXPERIMENTAL / BLOQUEADA. No hay tests end-to-end verdes en el HEAD actual.
 **Backend:** Cargo.toml no incluye Cranelift; no existen aflyx build/emit-obj completos, objeto ELF generado por Aflyx ni ejecutable nativo de programa Aflyx. Tampoco existe todavía backend propio de máquina.
+**Relación de PR:** PR #11 sigue abierta y apunta a `work/complete-existing-front-end`, no directamente a `main`; su integración final depende de la cadena de PR anterior. No saltar la base ni mezclar ramas sin comparar sus commits.
 **Conclusión:** no declarar S1, codegen, runtime numérico estable ni ejecución Android terminados.
 
 ---
