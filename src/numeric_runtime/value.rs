@@ -184,6 +184,11 @@ impl NumericValue {
         if self.numeric_type() != contract.value_type || rhs.numeric_type() != contract.value_type {
             return Err(NumericRuntimeError::UnsupportedOperation);
         }
+        if let Some(range) = contract.integer_range {
+            if !integer_value_in_range(self, range) || !integer_value_in_range(rhs, range) {
+                return Err(NumericRuntimeError::InvalidContract);
+            }
+        }
         if contract.require_finite && (!self.is_finite() || !rhs.is_finite()) {
             return Err(NumericRuntimeError::NonFinite);
         }
@@ -655,6 +660,11 @@ impl NumericValue {
         if contract.absolute_error.is_some() || contract.relative_error.is_some() {
             enforce_error_bounds(self, rhs, &result, operator, contract)?;
         }
+        if let Some(range) = contract.integer_range {
+            if result.numeric_type() == contract.value_type && !integer_value_in_range(&result, range) {
+                return Err(NumericRuntimeError::InvalidContract);
+            }
+        }
         Ok(result)
     }
 
@@ -1097,8 +1107,13 @@ impl NumericValue {
                 }
             }
             Self::Quantized(value) => {
-                let result =
-                    value.requantize(value.dtype(), value.scale(), value.zero_point(), rounding)?;
+                let result = Quantized::quantize(
+                    value.dequantize().abs(),
+                    value.dtype(),
+                    value.scale(),
+                    value.zero_point(),
+                    rounding,
+                )?;
                 if result.saturated && overflow != OverflowMode::Saturating {
                     return Err(NumericRuntimeError::Overflow);
                 }
@@ -1225,6 +1240,18 @@ impl NumericValue {
                 QuantizedDType::QUInt8 => NumericType::QUInt8,
             },
         }
+    }
+}
+
+fn integer_value_in_range(
+    value: &NumericValue,
+    range: crate::numeric::IntegerRange,
+) -> bool {
+    match value {
+        NumericValue::Integer { value, .. } => {
+            *value >= BigInt::from(range.minimum) && *value <= BigInt::from(range.maximum)
+        }
+        _ => false,
     }
 }
 
