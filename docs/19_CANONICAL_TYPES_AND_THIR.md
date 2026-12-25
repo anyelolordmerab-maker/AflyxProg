@@ -1,7 +1,7 @@
 # Aflyx v6 — tipos canónicos, semántica resuelta y preparación de THIR
 
 **Propiedad:** Aflyx.
-**Estado:** primera unificación de tipos implementada en `src/types.rs`; `semantic.rs` y `hir.rs` consumen el mismo tipo. La revisión de código está pendiente de CI del SHA actual. La integración completa de `SymbolId` en el checker y la THIR ejecutable siguen pendientes.
+**Estado:** tipos canónicos compartidos y primer `TypeckResults` por body implementados; el índice y verifier HIR se integran antes de MIR. La migración completa del checker a `SymbolId`, IDs de expresión estables entre revisiones y THIR ejecutable siguen pendientes de implementación y validación.
 
 ## 1. Investigación y decisiones de arquitectura
 
@@ -42,12 +42,24 @@ Ahora `src/types.rs` es la única definición fuente-level:
 - `hir::HirType` es un re-export compatible del tipo canónico, no otro enum.
 - `semantic.rs` usa el mismo tipo y no define una segunda igualdad de tipos.
 
+### TypeckResults inicial implementado
+
+`src/typeck.rs` añade una primera salida reutilizable de type checking construida desde HIR ya tipada:
+
+- `BodyId::Function(SymbolId)` y `BodyId::Principal(0)` separan los resultados por body.
+- `ExprId { body, index }` asigna IDs deterministas por recorrido preorder dentro de cada body; no son IDs persistentes entre ediciones.
+- Cada `TypedExpression` conserva ID, span fuente y `Type` canónico.
+- Se exponen consultas de tipo por expresión/símbolo y firmas de función.
+- Un verifier independiente contrasta firmas/parámetros, referencias locales, llamadas/argumentos/retornos, declaraciones, asignaciones, retornos y condiciones booleanas contra `SemanticModel`.
+- El CLI ejecuta esta frontera obligatoriamente después de HIR y antes de MIR; un desacuerdo impide continuar.
+
+Esta primera versión indexa tipos ya calculados por el lowering HIR; **no** reemplaza todavía el checker ni pretende ofrecer `HirId` persistentes. La siguiente mejora debe hacer que el checker produzca `TypeckResults` directamente y sustituir los IDs ordinales por IDs de nodo HIR owner-local.
 ### Límites actuales
 
 - Es un enum canónico por valor, todavía no un interner/TypeId global.
 - No hay TypeContext/arena por crate ni identidad para tipos nominales/compuestos/genéricos.
 - `semantic.rs` publica ahora `SemanticModel`: firmas de funciones y tipos de parámetros/variables locales indexados por `SymbolId`. El checker aún mantiene scopes `HashMap<String, Binding>` y funciones por nombre para el análisis interno; la siguiente fase debe usar SymbolId también para cada lookup.
-- `SemanticModel` aún no publica tipos por ID de expresión/HIR ni ajustes/coerciones; el type checker calcula esos tipos durante el análisis sin conservar un mapa completo reutilizable.
+- `TypeckResults` ya publica tipos de expresión por body desde HIR y verifica la coherencia semántica; todavía no captura directamente cada decisión del checker ni registra ajustes/coerciones.
 - `Unknown` aún sirve para recuperación; debe separarse formalmente en ErrorType, InferVar y DynamicType antes de ampliar el lenguaje.
 
 ## 3. Modelo de semántica y type-checking objetivo
