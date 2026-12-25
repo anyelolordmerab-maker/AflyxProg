@@ -544,8 +544,8 @@ fn postcondition_value(
             right,
         } if operator == "o" || operator == "||" => {
             match (
-                postcondition_value(left, return_value),
-                postcondition_value(right, return_value),
+                postcondition_value(left, return_value, preconditions),
+                postcondition_value(right, return_value, preconditions),
             ) {
                 (Some(true), _) | (_, Some(true)) => Some(true),
                 (Some(false), Some(false)) => Some(false),
