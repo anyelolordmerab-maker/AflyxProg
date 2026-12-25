@@ -1079,15 +1079,8 @@ impl NumericValue {
     ) -> Result<QuantizationResult, NumericRuntimeError> {
         let dtype = QuantizedDType::from_numeric_type(target)
             .ok_or(NumericRuntimeError::UnsupportedOperation)?;
-        let converted = self.convert_to(
-            NumericType::F64,
-            RoundingMode::TiesToEven,
-            OverflowMode::Checked,
-        )?;
-        let NumericValue::Float(value) = converted else {
-            return Err(NumericRuntimeError::UnsupportedOperation);
-        };
-        Quantized::quantize(value.to_f64(), dtype, scale, zero_point, rounding)
+        let exact = self.exact_real_rational()?;
+        Quantized::quantize_rational(&exact, dtype, scale, zero_point, rounding)
     }
 
     fn to_string_value(&self) -> Result<String, NumericRuntimeError> {
