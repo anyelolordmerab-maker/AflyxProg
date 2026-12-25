@@ -907,5 +907,64 @@ mod tests {
             report.incomplete_paths[0].reason,
             IncompleteReason::LoopRequiresInvariant
         );
+    } 
+    fn condition_with_formula(formula: VcExpr) -> MirVerificationCondition {
+        MirVerificationCondition {
+            function: "test".into(),
+            return_block: BlockId(0),
+            postcondition_index: 0,
+            clause_span: Span::new(0, 1),
+            formula,
+        }
     }
+
+    #[test]
+    fn propositional_discharge_proves_tautologies() {
+        let atom = VcExpr {
+            ty: MirType::Bool,
+            kind: VcExprKind::Parameter(0),
+        };
+        let condition = condition_with_formula(binary(
+            MirType::Bool,
+            atom.clone(),
+            "=>",
+            atom,
+        ));
+        let result = discharge_propositionally(&condition, 100);
+        assert_eq!(result.status, VcProofStatus::Proven);
+    }
+
+    #[test]
+    fn arithmetic_atoms_that_are_not_tautologies_remain_unknown() {
+        let condition = condition_with_formula(VcExpr {
+            ty: MirType::Bool,
+            kind: VcExprKind::Binary {
+                left: Box::new(VcExpr {
+                    ty: int_type(),
+                    kind: VcExprKind::Parameter(0),
+                }),
+                operator: ">".into(),
+                right: Box::new(VcExpr {
+                    ty: int_type(),
+                    kind: VcExprKind::Integer(0),
+                }),
+            },
+        });
+        let result = discharge_propositionally(&condition, 100);
+        assert_eq!(result.status, VcProofStatus::Unknown);
+    }
+
+    #[test]
+    fn opaque_calls_are_never_discharged_propositionally() {
+        let condition = condition_with_formula(VcExpr {
+            ty: MirType::Bool,
+            kind: VcExprKind::Call {
+                function: "possibly_effectful".into(),
+                arguments: vec![],
+            },
+        });
+        let result = discharge_propositionally(&condition, 100);
+        assert_eq!(result.status, VcProofStatus::Unknown);
+    }
+
 }
