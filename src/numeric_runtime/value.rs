@@ -431,6 +431,10 @@ impl NumericValue {
                             NumericOperator::Subtract => left.checked_sub(*right)?,
                             NumericOperator::Multiply => left.checked_mul(*right)?,
                             NumericOperator::Divide => left.checked_div(*right)?,
+                            NumericOperator::Power => {
+                                let exponent = interval32_exponent(*right)?;
+                                left.checked_powi(exponent)?
+                            }
                             _ => return Err(NumericRuntimeError::UnsupportedOperation),
                         })
                     }
@@ -440,6 +444,10 @@ impl NumericValue {
                             NumericOperator::Subtract => left.checked_sub(*right)?,
                             NumericOperator::Multiply => left.checked_mul(*right)?,
                             NumericOperator::Divide => left.checked_div(*right)?,
+                            NumericOperator::Power => {
+                                let exponent = interval64_exponent(*right)?;
+                                left.checked_powi(exponent)?
+                            }
                             _ => return Err(NumericRuntimeError::UnsupportedOperation),
                         })
                     }
@@ -1054,6 +1062,32 @@ fn enforce_error_bounds(
         }
     }
     Ok(())
+}
+
+fn interval32_exponent(value: Interval32) -> Result<i32, NumericRuntimeError> {
+    let exponent = f64::from(value.lower());
+    if value.lower() != value.upper()
+        || !exponent.is_finite()
+        || exponent.fract() != 0.0
+        || exponent < f64::from(i32::MIN)
+        || exponent > f64::from(i32::MAX)
+    {
+        return Err(NumericRuntimeError::InvalidPrecision);
+    }
+    Ok(exponent as i32)
+}
+
+fn interval64_exponent(value: Interval64) -> Result<i32, NumericRuntimeError> {
+    let exponent = value.lower();
+    if value.lower() != value.upper()
+        || !exponent.is_finite()
+        || exponent.fract() != 0.0
+        || exponent < f64::from(i32::MIN)
+        || exponent > f64::from(i32::MAX)
+    {
+        return Err(NumericRuntimeError::InvalidPrecision);
+    }
+    Ok(exponent as i32)
 }
 
 fn integer_value_in_range(
