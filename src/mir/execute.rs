@@ -137,6 +137,16 @@ impl<'a> Interpreter<'a> {
             ));
         }
         for (argument, expected) in arguments.iter().zip(&function.signature.parameters) {
+            if let RuntimeValue::Numeric(value) = argument {
+                if value.estimated_bits() > self.limits.max_numeric_bits {
+                    return Err(Self::error(
+                        name,
+                        None,
+                        Span::new(0, 0),
+                        "numeric value exceeds configured bit budget",
+                    ));
+                }
+            }
             if !value_matches_type(argument, *expected) {
                 return Err(Self::error(
                     name,
@@ -234,6 +244,16 @@ impl<'a> Interpreter<'a> {
                     &values,
                     depth,
                 )?;
+                if let RuntimeValue::Numeric(value) = &result {
+                    if value.estimated_bits() > self.limits.max_numeric_bits {
+                        return Err(Self::error(
+                            name,
+                            Some(block_id),
+                            instruction.span,
+                            "numeric result exceeds configured bit budget",
+                        ));
+                    }
+                }
                 if !value_matches_type(&result, instruction.ty) {
                     return Err(Self::error(
                         name,
@@ -1185,6 +1205,25 @@ mod tests {
     }
 
     #[test]
+    fn enforces_bigint_bit_budget_before_and_after_operations() {
+        let program = numeric_binary_program(NumericType::BigInt, "*");
+        let value = |text: &str| {
+            RuntimeValue::Numeric(NumericValue::BigInt(BigInteger::parse(text, 10).unwrap()))
+        };
+        let result = execute(
+            &program,
+            "operar",
+            vec![value("65535"), value("65535")],
+            ExecutionLimits {
+                max_steps: 100,
+                max_call_depth: 8,
+                max_numeric_bits: 24,
+            },
+        );
+        assert!(result.unwrap_err().message.contains("bit budget"));
+    }
+
+    #[test]
     fn checks_instruction_budget() {
         let mut program = add_program();
         program.functions[0].blocks[0].instructions.clear();
@@ -1208,7 +1247,7 @@ mod tests {
             &program,
             "sumar",
             vec![i64_value(20), i64_value(22)],
-            ExecutionLimits { max_steps: 3, max_call_depth: 8 },
+            ExecutionLimits { max_steps: 3, max_call_depth: 8, max_numeric_bits: 1024 },
         );
         assert!(result.unwrap_err().message.contains("budget"));
     }

@@ -1040,6 +1040,25 @@ impl NumericValue {
         }
     }
 
+    /// Conservative storage-size estimate used by bounded interpreters.
+    pub fn estimated_bits(&self) -> u64 {
+        match self {
+            Self::Integer { value, .. } => value.bits(),
+            Self::BigInt(value) => value.as_inner().bits(),
+            Self::Rational(value) => value
+                .numerator()
+                .bits()
+                .saturating_add(value.denominator().bits()),
+            Self::Decimal { value, .. } => value.coefficient().bits().saturating_add(64),
+            Self::Float(_) => 64,
+            Self::Complex64(_) => 64,
+            Self::Complex128(_) => 128,
+            Self::Interval32(_) => 64,
+            Self::Interval64(_) => 128,
+            Self::Quantized(_) => 32,
+        }
+    }
+
     pub fn numeric_type(&self) -> NumericType {
         match self {
             Self::Integer { ty, .. } => *ty,
