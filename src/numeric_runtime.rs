@@ -36,6 +36,30 @@ pub enum NumericRuntimeError {
     FloatingPointException,
 }
 
+impl std::fmt::Display for NumericRuntimeError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
+            Self::DivisionByZero => "division by zero",
+            Self::InexactDivision => "division is not exact",
+            Self::InvalidLiteral => "invalid numeric literal",
+            Self::InvalidRadix => "radix must be between 2 and 36",
+            Self::Overflow => "numeric overflow",
+            Self::InvalidDecimal => "invalid decimal operation or literal",
+            Self::InvalidPrecision => "invalid or excessive numeric precision",
+            Self::InvalidInterval => "invalid interval",
+            Self::IntervalContainsZero => "interval divisor contains zero",
+            Self::InvalidQuantization => "invalid quantized value or parameters",
+            Self::UnsupportedOperation => "unsupported numeric operation or conversion",
+            Self::NonFinite => "non-finite value is not permitted",
+            Self::InvalidContract => "invalid numeric contract",
+            Self::ErrorBoundExceeded => "numeric error bound exceeded",
+            Self::FloatingPointException => "trapped floating-point exception",
+        })
+    }
+}
+
+impl std::error::Error for NumericRuntimeError {}
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct BigInteger(InnerBigInt);
 
