@@ -197,3 +197,61 @@ fn seeded_numeric_frontend_fuzz_corpus_is_panic_free() {
         }
     }
 }
+
+
+#[test]
+fn numeric_golden_corpus_matches_fixed_width_runtime_semantics() {
+    let corpus = include_str!("data/s1_numeric_golden.tsv");
+    for (line_number, line) in corpus.lines().enumerate() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let fields: Vec<_> = line.split('|').collect();
+        assert_eq!(fields.len(), 6, "invalid golden row {}", line_number + 1);
+        let ty = match fields[0] {
+            "I8" => NumericType::I8,
+            "U8" => NumericType::U8,
+            "I128" => NumericType::I128,
+            "U128" => NumericType::U128,
+            other => panic!("unknown numeric type {other}"),
+        };
+        let operator = match fields[1] {
+            "add" => NumericOperator::Add,
+            "sub" => NumericOperator::Subtract,
+            "mul" => NumericOperator::Multiply,
+            other => panic!("unknown numeric operator {other}"),
+        };
+        let overflow = match fields[2] {
+            "checked" => OverflowMode::Checked,
+            "wrapping" => OverflowMode::Wrapping,
+            "saturating" => OverflowMode::Saturating,
+            "trap" => OverflowMode::Trap,
+            other => panic!("unknown overflow mode {other}"),
+        };
+        let left = BigInt::parse_bytes(fields[3].as_bytes(), 10).unwrap();
+        let right = BigInt::parse_bytes(fields[4].as_bytes(), 10).unwrap();
+        let left = NumericValue::integer(ty, left).unwrap();
+        let right = NumericValue::integer(ty, right).unwrap();
+        let mut contract = NumericContract::checked(ty);
+        contract.overflow = overflow;
+        let actual = left.binary(&right, operator, contract);
+
+        if fields[5] == "overflow" {
+            assert_eq!(
+                actual,
+                Err(NumericRuntimeError::Overflow),
+                "golden row {}: {line}",
+                line_number + 1
+            );
+        } else {
+            let expected = BigInt::parse_bytes(fields[5].as_bytes(), 10).unwrap();
+            assert_eq!(
+                actual,
+                Ok(NumericValue::integer(ty, expected).unwrap()),
+                "golden row {}: {line}",
+                line_number + 1
+            );
+        }
+    }
+}
