@@ -112,7 +112,7 @@ fn integer_fits(value: i128, ty: HirType) -> bool {
                 }
             } else if value < 0 {
                 false
-            } else if bits == 128 {
+            } else if bits >= 127 {
                 true
             } else {
                 value < (1_i128 << bits)
@@ -406,6 +406,8 @@ fn integer_type_bounds(ty: HirType) -> Option<(i128, i128)> {
                 }
             } else if bits == 128 {
                 None
+            } else if bits == 127 {
+                Some((0, i128::MAX))
             } else {
                 Some((0, (1_i128 << bits) - 1))
             }
