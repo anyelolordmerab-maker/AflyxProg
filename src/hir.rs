@@ -55,6 +55,28 @@ impl HirType {
         })
     }
 
+    fn name(self) -> String {
+        match self {
+            Self::Unit => "Unidad".into(),
+            Self::Bool => "Booleano".into(),
+            Self::Integer {
+                bits: 128,
+                signed: false,
+            } => "Natural".into(),
+            Self::Integer {
+                bits,
+                signed: true,
+            } => format!("Entero{bits}"),
+            Self::Integer {
+                bits,
+                signed: false,
+            } => format!("Natural{bits}"),
+            Self::Numeric(ty) => ty.source_name().into(),
+            Self::Text => "Cadena".into(),
+            Self::Unknown => "desconocido".into(),
+        }
+    }
+
     pub const fn is_integer(self) -> bool {
         matches!(self, Self::Integer { .. })
     }

@@ -466,7 +466,7 @@ pub struct NumericContract {
     pub integer_range: Option<IntegerRange>,
 }
 
-const const const fn default_division(ty: NumericType) -> DivisionMode {
+const fn default_division(ty: NumericType) -> DivisionMode {
     if ty.is_interval() {
         DivisionMode::Directed
     } else if ty.is_float() || ty.is_complex() {
