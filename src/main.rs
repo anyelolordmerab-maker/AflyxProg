@@ -257,6 +257,31 @@ fn main() {
                 process::exit(1);
             }
         },
+        Command::Run => {
+            let hir = match analyze_source(&source) {
+                Ok(hir) => hir,
+                Err(diagnostics) => {
+                    print_diagnostics(&source, &diagnostics);
+                    process::exit(1);
+                }
+            };
+            let mir = match aflyx::mir::lower::lower(&hir) {
+                Ok(mir) => mir,
+                Err(errors) => fail(format!("No se pudo bajar a MIR: {errors:?}"), 1),
+            };
+            match aflyx::mir::execute::execute(
+                &mir,
+                "__aflyx_principal",
+                Vec::new(),
+                aflyx::mir::execute::ExecutionLimits::default(),
+            ) {
+                Ok(aflyx::mir::execute::RuntimeValue::Unit) => {
+                    println!("Ejecución completada correctamente.");
+                }
+                Ok(value) => println!("Resultado: {value:?}"),
+                Err(error) => fail(error, 1),
+            }
+        }
         Command::Vc => {
             let hir = match analyze_source(&source) {
                 Ok(hir) => hir,
