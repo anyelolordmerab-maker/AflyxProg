@@ -561,11 +561,7 @@ impl DecimalValue {
         rhs: &Self,
         context: DecimalContext,
     ) -> Result<DecimalResult, NumericRuntimeError> {
-        if self.is_nan()
-            || rhs.is_nan()
-            || (self.is_zero() && rhs.is_zero())
-            || (self.is_infinite() && rhs.is_infinite())
-        {
+        if self.is_nan() || rhs.is_nan() {
             return Ok(DecimalResult {
                 value: Self {
                     negative: false,
@@ -573,10 +569,25 @@ impl DecimalValue {
                     exponent: 0,
                     special: DecimalSpecial::NaN,
                 },
-                status: DecimalStatus {
-                    invalid: true,
-                    ..DecimalStatus::default()
+                status: DecimalStatus::default(),
+            });
+        }
+        if (self.is_zero() && rhs.is_zero())
+            || (self.is_infinite() && rhs.is_infinite())
+        {
+            let status = DecimalStatus {
+                invalid: true,
+                ..DecimalStatus::default()
+            };
+            context.trap(status)?;
+            return Ok(DecimalResult {
+                value: Self {
+                    negative: false,
+                    coefficient: BigInt::zero(),
+                    exponent: 0,
+                    special: DecimalSpecial::NaN,
                 },
+                status,
             });
         }
         if rhs.is_zero() {
