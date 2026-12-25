@@ -396,6 +396,7 @@ impl Builder<'_> {
                     operator: operator.clone(),
                     left,
                     right,
+                    contract: result_type.numeric_type().map(crate::numeric::NumericContract::checked),
                 }
             }
             HirExprKind::Result => {
