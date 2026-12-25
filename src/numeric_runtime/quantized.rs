@@ -30,10 +30,10 @@ impl QuantizedDType {
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Quantized {
-    pub dtype: QuantizedDType,
-    pub raw: i16,
-    pub scale: f32,
-    pub zero_point: i16,
+    dtype: QuantizedDType,
+    raw: i16,
+    scale: f32,
+    zero_point: i16,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -65,6 +65,22 @@ impl Quantized {
             scale,
             zero_point,
         })
+    }
+
+    pub const fn dtype(self) -> QuantizedDType {
+        self.dtype
+    }
+
+    pub const fn raw(self) -> i16 {
+        self.raw
+    }
+
+    pub const fn scale(self) -> f32 {
+        self.scale
+    }
+
+    pub const fn zero_point(self) -> i16 {
+        self.zero_point
     }
 
     pub fn dequantize(self) -> f64 {
