@@ -143,7 +143,9 @@ impl NumericValue {
                     status.inexact = inexact;
                     status.rounded = inexact;
                 }
-                Err(_) => status.uncertain = true,
+                Err(_) => {
+                    status.uncertain = self.is_finite() && rhs.is_finite() && result.is_finite();
+                },
             }
             status.invalid = numeric_is_nan(&result)
                 && !numeric_is_nan(self)
