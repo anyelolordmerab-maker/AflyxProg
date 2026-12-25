@@ -61,6 +61,8 @@ Required CI checks:
 
 **Estado: EN CURSO; el runtime numérico y el intérprete MIR ya existen en la rama, pero no están validados en el HEAD actual.** La presencia de código y pruebas no equivale a validación del SHA.
 
+**Último intento observado:** Actions run `51803685098` sobre `b797bc0b1384fb32d53f94c6398fadd6e05c79dd`: release build y CLI smoke pasaron; Android ARM64/Bionic cross-check pasó; Linux falló formato, Clippy y tests (288 unitarias pasaron, 11 fallaron; además 2 contratos y 1 semántica). Los fallos incluyeron fixtures con identificadores reservados, igualdad/representación decimal, intervalo cero por no acotado, `abs` cuantizado, rango entero y una expectativa semántica obsoleta. Se corrigieron fixtures, runtime y lint en commits posteriores con `[skip ci]`; esos cambios todavía no se han ejecutado ni validado.
+
 - Catálogo compartido en `src/numeric.rs`, con dominios I/U8–128, BigInt, Rational, Decimal32/64, F16/BF16/F32/F64, C64/C128, intervalos y cuantizados; reglas de promoción y contratos numéricos.
 - Tipos fuente sin signo U8/U16/U32/U64/U128 reconocidos; `src/mir/execute.rs` incluye pruebas de lowering y ejecución para los cinco anchos.
 - Runtime en `src/numeric_runtime.rs` y submódulos: BigInteger, Rational, Decimal, BinaryFloat, Complex, Interval y Quantized. `NumericValue` centraliza operaciones y conversiones.
