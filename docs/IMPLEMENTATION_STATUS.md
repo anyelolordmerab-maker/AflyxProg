@@ -597,3 +597,14 @@ Este bloque completa y conecta capacidades que ya existían parcialmente; no int
 **Validación #490:** 364 pruebas unitarias y de integración, rustfmt, Clippy estricto, build release, smoke CLI, artefacto Linux, diff whitespace y Android ARM64/Bionic cross-check correctos.
 
 **Límites:** no es todavía un generador general de VCs. No prueba cuerpos con ramas, bucles o retornos múltiples; no razona sobre desigualdades simbólicas como `x + 1 > x`; tampoco demuestra satisfacibilidad de precondiciones ni analiza completamente la alcanzabilidad de llamadas. Esas situaciones permanecen UNKNOWN, nunca PROVEN.
+
+## Bloque 1.19 — Lowering de contratos a metadatos tipados de MIR
+
+**Estado: implementado en la rama de trabajo; validación CI del SHA integrado pendiente.**
+
+- `MirFunction` conserva las cláusulas `requiere` y `garantiza` como metadatos tipados de MIR.
+- Las expresiones de contrato se convierten a una representación MIR propia: parámetros por índice de firma, referencia especial `resultado` y llamadas por nombre de función.
+- El verificador MIR comprueba que cada cláusula sea Booleano, que los tipos de operandos sean compatibles, que los índices de parámetros y el tipo de `resultado` sean válidos, que las llamadas respeten sus firmas y que los literales enteros respeten el ancho declarado.
+- `aflyx check` y `aflyx verify` pasan por el lowering/verificador MIR mediante el análisis compartido del programa.
+
+**Límites:** las cláusulas son metadatos tipados separados de las instrucciones SSA ejecutables. Todavía no se insertan checks en cada retorno ni se generan VCs por ruta; el verificador de contratos conserva su alcance conservador de retornos directos y argumentos concretos. No hay todavía pruebas generales de cuerpos con ramas/bucles, contraejemplos, certificados ni fallback runtime. Este bloque no implementa backend ni ejecución.
