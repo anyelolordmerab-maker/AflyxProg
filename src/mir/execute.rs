@@ -936,9 +936,21 @@ mod tests {
         let mut program = add_program();
         program.functions[0].blocks[0].instructions.clear();
         program.functions[0].blocks[0].terminator = MirTerminator::Jump {
-            target: BlockId(0),
+            target: BlockId(1),
             arguments: vec![ValueId(0), ValueId(1)],
         };
+        program.functions[0].blocks.push(super::super::MirBlock {
+            id: BlockId(1),
+            parameters: vec![
+                (ValueId(3), MirType::Integer { bits: 64, signed: true }),
+                (ValueId(4), MirType::Integer { bits: 64, signed: true }),
+            ],
+            instructions: Vec::new(),
+            terminator: MirTerminator::Jump {
+                target: BlockId(1),
+                arguments: vec![ValueId(3), ValueId(4)],
+            },
+        });
         let result = execute(
             &program,
             "sumar",
