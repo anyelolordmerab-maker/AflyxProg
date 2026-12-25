@@ -102,14 +102,24 @@ impl Interval64 {
             self.upper * rhs.lower,
             self.upper * rhs.upper,
         ];
-        if products.iter().any(|value| value.is_nan()) {
-            return Err(NumericRuntimeError::InvalidInterval);
-        }
-        let lower = products.iter().copied().fold(f64::INFINITY, f64::min);
-        let upper = products
+        let mut lower = products
             .iter()
             .copied()
+            .filter(|value| !value.is_nan())
+            .fold(f64::INFINITY, f64::min);
+        let mut upper = products
+            .iter()
+            .copied()
+            .filter(|value| !value.is_nan())
             .fold(f64::NEG_INFINITY, f64::max);
+        if self.contains_zero() || rhs.contains_zero() {
+            lower = lower.min(0.0);
+            upper = upper.max(0.0);
+        }
+        if lower == f64::INFINITY && upper == f64::NEG_INFINITY {
+            lower = 0.0;
+            upper = 0.0;
+        }
         Self::new(next_down_f64(lower), next_up_f64(upper))
     }
 
@@ -175,15 +185,25 @@ impl Interval32 {
             f64::from(self.upper) * f64::from(rhs.lower),
             f64::from(self.upper) * f64::from(rhs.upper),
         ];
-        if products.iter().any(|value| value.is_nan()) {
-            return Err(NumericRuntimeError::InvalidInterval);
-        }
-        let lower = products.iter().copied().fold(f64::INFINITY, f64::min) as f32;
-        let upper = products
+        let mut lower = products
             .iter()
             .copied()
-            .fold(f64::NEG_INFINITY, f64::max) as f32;
-        Self::new(next_down_f32(lower), next_up_f32(upper))
+            .filter(|value| !value.is_nan())
+            .fold(f64::INFINITY, f64::min);
+        let mut upper = products
+            .iter()
+            .copied()
+            .filter(|value| !value.is_nan())
+            .fold(f64::NEG_INFINITY, f64::max);
+        if self.contains_zero() || rhs.contains_zero() {
+            lower = lower.min(0.0);
+            upper = upper.max(0.0);
+        }
+        if lower == f64::INFINITY && upper == f64::NEG_INFINITY {
+            lower = 0.0;
+            upper = 0.0;
+        }
+        Self::new(next_down_f32(lower as f32), next_up_f32(upper as f32))
     }
 
     pub fn checked_div(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
@@ -211,6 +231,15 @@ mod tests {
         let product = a.checked_mul(b).unwrap();
         assert!(product.contains(0.1_f64 * 0.3_f64));
         assert!(product.contains(0.2_f64 * 0.4_f64));
+    }
+
+    #[test]
+    fn zero_times_unbounded_interval_is_exactly_zero() {
+        let zero = Interval64::point(0.0).unwrap();
+        let unbounded = Interval64::new(f64::NEG_INFINITY, f64::INFINITY).unwrap();
+        let product = zero.checked_mul(unbounded).unwrap();
+        assert!(product.contains(0.0));
+        assert_eq!(product, Interval64 { lower: -f64::from_bits(1), upper: f64::from_bits(1) });
     }
 
     #[test]
