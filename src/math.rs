@@ -437,4 +437,88 @@ mod tests {
         assert_eq!(pow_u128(3, 20), Ok(3_486_784_401));
         assert_eq!(pow_u128(u128::MAX, 2), Err(MathError::Overflow));
     }
+    fn reference_gcd(mut left: u128, mut right: u128) -> u128 {
+        while right != 0 {
+            let remainder = left % right;
+            left = right;
+            right = remainder;
+        }
+        left
+    }
+
+    fn reference_normalize(numerator: i128, denominator: u128) -> (i128, u128) {
+        let divisor = reference_gcd(numerator.unsigned_abs(), denominator);
+        (
+            numerator / divisor as i128,
+            denominator / divisor,
+        )
+    }
+
+    fn reference_add(left: Rational, right: Rational) -> (i128, u128) {
+        reference_normalize(
+            left.numerator() * right.denominator() as i128
+                + right.numerator() * left.denominator() as i128,
+            left.denominator() * right.denominator(),
+        )
+    }
+
+    fn reference_mul(left: Rational, right: Rational) -> (i128, u128) {
+        reference_normalize(
+            left.numerator() * right.numerator(),
+            left.denominator() * right.denominator(),
+        )
+    }
+
+    fn reference_div(left: Rational, right: Rational) -> (i128, u128) {
+        let sign = if right.numerator() < 0 { -1 } else { 1 };
+        reference_normalize(
+            left.numerator() * right.denominator() as i128 * sign,
+            left.denominator() * right.numerator().unsigned_abs(),
+        )
+    }
+
+    #[test]
+    fn rational_operations_match_reference_and_obey_exact_algebra() {
+        let mut values = Vec::new();
+        for numerator in -3_i128..=3 {
+            for denominator in 1_u128..=3 {
+                values.push(Rational::new(numerator, denominator).unwrap());
+            }
+        }
+
+        for &left in &values {
+            assert_eq!(left.checked_sub(left), Ok(Rational::integer(0)));
+            for &right in &values {
+                let sum = left.checked_add(right).unwrap();
+                assert_eq!(
+                    (sum.numerator(), sum.denominator()),
+                    reference_add(left, right)
+                );
+                assert_eq!(sum, right.checked_add(left).unwrap());
+
+                let product = left.checked_mul(right).unwrap();
+                assert_eq!(
+                    (product.numerator(), product.denominator()),
+                    reference_mul(left, right)
+                );
+                assert_eq!(product, right.checked_mul(left).unwrap());
+
+                if right.numerator() != 0 {
+                    let quotient = left.checked_div(right).unwrap();
+                    assert_eq!(
+                        (quotient.numerator(), quotient.denominator()),
+                        reference_div(left, right)
+                    );
+                    assert_eq!(quotient.checked_mul(right), Ok(left));
+                }
+
+                for &third in &values {
+                    let left_grouped = left.checked_add(right).unwrap().checked_add(third);
+                    let right_grouped = left.checked_add(right.checked_add(third).unwrap());
+                    assert_eq!(left_grouped, right_grouped);
+                }
+            }
+        }
+    }
+
 }

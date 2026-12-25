@@ -47,3 +47,7 @@ Se añadieron módulos internos para cálculo simbólico y derivación, unidades
 Esto no significa que Aflyx ya entrene modelos, ejecute tensores, genere kernels CUDA o implemente bindings PyTorch/Python. Son fundamentos y análisis de formas; esas capacidades requieren runtime, AD reverse-mode, kernels, FFI y pruebas en hardware. Ver el estado detallado en `docs/08_SCIENTIFIC_COMPUTING_AND_AI.md`.
 
 - [Arquitectura de la plataforma matemática y científica](docs/10_MATHEMATICAL_PLATFORM_ARCHITECTURE.md) — capas, dominios, contratos científicos, coste y fases de integración.
+
+
+- [Estado de implementación](IMPLEMENTATION_STATUS.md) — capacidades conectadas, experimentales y pendientes.
+- [ADR-001: modelo numérico](docs/adr/ADR-001-numeric-model.md) — dominios, promociones, conversiones y contratos.

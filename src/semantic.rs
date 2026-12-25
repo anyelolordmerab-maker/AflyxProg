@@ -13,6 +13,7 @@ enum Type {
     Int64,
     Int128,
     Natural,
+    Numeric(crate::numeric::NumericType),
     String,
     Bool,
     Unknown,
@@ -30,7 +31,7 @@ impl Type {
             "Natural" => Some(Self::Natural),
             "Cadena" | "Texto" => Some(Self::String),
             "Booleano" => Some(Self::Bool),
-            _ => None,
+            _ => crate::numeric::NumericType::from_source_name(name).map(Self::Numeric),
         }
     }
 
@@ -43,6 +44,7 @@ impl Type {
             Self::Int64 => "Entero64",
             Self::Int128 => "Entero128",
             Self::Natural => "Natural",
+            Self::Numeric(ty) => ty.source_name(),
             Self::String => "Cadena",
             Self::Bool => "Booleano",
             Self::Unknown => "desconocido",
@@ -64,15 +66,16 @@ impl Type {
     }
 
     fn integer_range(self) -> Option<(i128, u128)> {
-        match self {
-            Self::Int8 => Some((i8::MIN as i128, i8::MAX as u128)),
-            Self::Int16 => Some((i16::MIN as i128, i16::MAX as u128)),
-            Self::Int32 => Some((i32::MIN as i128, i32::MAX as u128)),
-            Self::Int64 => Some((i64::MIN as i128, i64::MAX as u128)),
-            Self::Int128 => Some((i128::MIN, i128::MAX as u128)),
-            Self::Natural => Some((0, u128::MAX)),
-            _ => None,
-        }
+        let (bits, signed) = match self {
+            Self::Int8 => (8, true),
+            Self::Int16 => (16, true),
+            Self::Int32 => (32, true),
+            Self::Int64 => (64, true),
+            Self::Int128 => (128, true),
+            Self::Natural => (128, false),
+            _ => return None,
+        };
+        crate::numeric::integer_bounds(bits, signed)
     }
 }
 
@@ -439,7 +442,7 @@ fn declared_type(name: &str, span: Span, context: &str, diagnostics: &mut Vec<Di
         None => {
             diagnostic(
                 diagnostics,
-                if matches!(name, "Decimal" | "Decimal32" | "Decimal64") {
+                if name == "Decimal" {
                     format!(
                         "El tipo decimal '{name}' requiere un ADR de representación y precisión antes de poder usarse en {context}"
                     )
@@ -1102,46 +1105,7 @@ pub(crate) fn constant_boolean(expr: &Expr) -> Option<bool> {
 }
 
 fn parse_u128_literal(value: &str) -> Option<u128> {
-    if value.starts_with('_')
-        || value.ends_with('_')
-        || value.contains("__")
-        || (value.len() > 2 && value.starts_with("0x") && value.as_bytes()[2] == b'_')
-        || (value.len() > 2 && value.starts_with("0X") && value.as_bytes()[2] == b'_')
-        || (value.len() > 2 && value.starts_with("0b") && value.as_bytes()[2] == b'_')
-        || (value.len() > 2 && value.starts_with("0B") && value.as_bytes()[2] == b'_')
-        || (value.len() > 2 && value.starts_with("0o") && value.as_bytes()[2] == b'_')
-        || (value.len() > 2 && value.starts_with("0O") && value.as_bytes()[2] == b'_')
-    {
-        return None;
-    }
-    let normalized = value.replace('_', "");
-    if let Some(digits) = normalized
-        .strip_prefix("0x")
-        .or_else(|| normalized.strip_prefix("0X"))
-    {
-        if digits.is_empty() || digits.starts_with('_') {
-            return None;
-        }
-        u128::from_str_radix(digits, 16).ok()
-    } else if let Some(digits) = normalized
-        .strip_prefix("0b")
-        .or_else(|| normalized.strip_prefix("0B"))
-    {
-        if digits.is_empty() || digits.starts_with('_') {
-            return None;
-        }
-        u128::from_str_radix(digits, 2).ok()
-    } else if let Some(digits) = normalized
-        .strip_prefix("0o")
-        .or_else(|| normalized.strip_prefix("0O"))
-    {
-        if digits.is_empty() || digits.starts_with('_') {
-            return None;
-        }
-        u128::from_str_radix(digits, 8).ok()
-    } else {
-        normalized.parse::<u128>().ok()
-    }
+    crate::numeric::parse_integer_literal(value)
 }
 
 fn eval_constant(expr: &Expr) -> Option<ConstValue> {

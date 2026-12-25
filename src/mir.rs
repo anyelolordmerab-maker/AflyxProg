@@ -22,6 +22,7 @@ pub enum MirType {
     Unit,
     Bool,
     Integer { bits: u16, signed: bool },
+    Numeric(crate::numeric::NumericType),
     Text,
 }
 
@@ -30,10 +31,29 @@ impl MirType {
         matches!(self, Self::Integer { .. })
     }
 
+    pub fn numeric_type(self) -> Option<crate::numeric::NumericType> {
+        use crate::numeric::NumericType as N;
+        match self {
+            Self::Numeric(ty) => Some(ty),
+            Self::Integer { bits: 8, signed: true } => Some(N::I8),
+            Self::Integer { bits: 16, signed: true } => Some(N::I16),
+            Self::Integer { bits: 32, signed: true } => Some(N::I32),
+            Self::Integer { bits: 64, signed: true } => Some(N::I64),
+            Self::Integer { bits: 128, signed: true } => Some(N::I128),
+            Self::Integer { bits: 8, signed: false } => Some(N::U8),
+            Self::Integer { bits: 16, signed: false } => Some(N::U16),
+            Self::Integer { bits: 32, signed: false } => Some(N::U32),
+            Self::Integer { bits: 64, signed: false } => Some(N::U64),
+            Self::Integer { bits: 128, signed: false } => Some(N::U128),
+            _ => None,
+        }
+    }
+
     fn valid(self) -> bool {
         match self {
             Self::Unit | Self::Bool | Self::Text => true,
             Self::Integer { bits, .. } => matches!(bits, 8 | 16 | 32 | 64 | 128),
+            Self::Numeric(ty) => ty != crate::numeric::NumericType::Bool,
         }
     }
 }
@@ -1351,5 +1371,43 @@ mod tests {
             MirType::Text,
         );
         assert_eq!(p.verify(), Ok(()));
+    }
+}
+
+#[cfg(test)]
+mod shared_numeric_type_tests {
+    use super::MirType;
+    use crate::numeric::NumericType;
+
+    #[test]
+    fn integer_mir_types_use_the_shared_numeric_catalog() {
+        assert_eq!(
+            MirType::Integer {
+                bits: 64,
+                signed: true,
+            }
+            .numeric_type(),
+            Some(NumericType::I64)
+        );
+        assert_eq!(
+            MirType::Integer {
+                bits: 128,
+                signed: false,
+            }
+            .numeric_type(),
+            Some(NumericType::U128)
+        );
+    }
+
+    #[test]
+    fn source_numeric_descriptors_are_preserved_in_mir() {
+        assert_eq!(
+            MirType::Numeric(NumericType::Decimal64).numeric_type(),
+            Some(NumericType::Decimal64)
+        );
+        assert_eq!(
+            MirType::Numeric(NumericType::C128).numeric_type(),
+            Some(NumericType::C128)
+        );
     }
 }

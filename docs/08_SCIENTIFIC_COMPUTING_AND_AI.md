@@ -159,7 +159,13 @@ El backend host de Termux/Android debe seguir funcionando sin CUDA ni GPU dedica
 - Parser y checker soportan potencia entera, división de piso, shifts y operaciones bitwise; división de piso negativa sigue la regla euclidiana.
 - El lexer reconoce notación de lógica, conjuntos, cálculo, álgebra lineal y conjuntos numéricos, pero no todos esos símbolos tienen gramática o semántica fuente conectada.
 
-## 7. Reglas de seguridad numérica y científica
+## 7. Modelo numérico compartido y contratos
+
+El catálogo común vive en src/numeric.rs y es consumido por science, HIR y MIR. Define dominios enteros, BigInt, racionales, decimales, IEEE-754, complejos, intervalos y cuantizados; centraliza rangos enteros, lectura de literales radix, promociones seguras y clasificación de conversiones. NumericContract separa almacenamiento, acumulación y resultado, valida rangos enteros contra el tipo de almacenamiento, declara overflow, redondeo, división, finitud y excepciones IEEE, y admite cotas absolutas/relativas racionales exactas. Los intervalos requieren redondeo hacia afuera y división dirigida.
+
+Los nombres fuente EnteroArbitrario, Racional, Decimal32/64, Real16/BFloat16/Real32/64, Complejo64/128, Intervalo32/64 y CuantizadoInt4/Int8/Natural8 se reconocen en declaraciones, parámetros, retornos y HIR/MIR. Esto no implica ejecución: el checker conserva y pasa esos tipos, pero rechaza operaciones aritméticas sin semántica ejecutable; literales y runtime siguen pendientes. El estado detallado está en IMPLEMENTATION_STATUS.md y la decisión normativa en docs/adr/ADR-001-numeric-model.md.
+
+## 8. Reglas de seguridad numérica y científica
 
 - No usar overflow indefinido de C como semántica del lenguaje.
 - Definir checked/wrapping/saturating por tipo u operación, sin comportamiento accidental.
@@ -170,7 +176,7 @@ El backend host de Termux/Android debe seguir funcionando sin CUDA ni GPU dedica
 - Los algoritmos numéricos documentan tolerancias, estabilidad y condicionamiento.
 - Los resultados no demostrados o dimensiones no resueltas se marcan como desconocidos/restricciones, nunca como pruebas.
 
-## 8. Secuencia de integración
+## 9. Secuencia de integración
 
 1. Cerrar la semántica de literales, tipos numéricos, promociones y overflow; integrar enteros radix en todos los caminos.
 2. Integrar tipos racionales, reales, complejos, conjuntos, unidades y expresiones simbólicas en parser, AST, HIR y MIR.

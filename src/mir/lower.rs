@@ -22,6 +22,7 @@ fn lower_type(ty: HirType) -> Option<MirType> {
         HirType::Unit => MirType::Unit,
         HirType::Bool => MirType::Bool,
         HirType::Integer { bits, signed } => MirType::Integer { bits, signed },
+        HirType::Numeric(ty) => MirType::Numeric(ty),
         HirType::Text => MirType::Text,
         HirType::Unknown => return None,
     })
@@ -42,17 +43,16 @@ fn lower_contract_expression(
         .ok_or_else(|| fail("tipo de contrato no soportado por MIR".into()))?;
     let kind = match &expression.kind {
         HirExprKind::Integer(value) => {
-            let value = value.replace('_', "");
+            let magnitude = crate::numeric::parse_integer_literal(value)
+                .ok_or_else(|| fail("literal entero de contrato fuera de rango MIR".into()))?;
             match ty {
                 MirType::Integer { signed: true, .. } => {
-                    MirContractExprKind::Integer(value.parse::<i128>().map_err(|_| {
+                    MirContractExprKind::Integer(i128::try_from(magnitude).map_err(|_| {
                         fail("literal entero de contrato fuera de rango MIR".into())
                     })?)
                 }
                 MirType::Integer { signed: false, .. } => {
-                    MirContractExprKind::Natural(value.parse::<u128>().map_err(|_| {
-                        fail("literal Natural de contrato fuera de rango MIR".into())
-                    })?)
+                    MirContractExprKind::Natural(magnitude)
                 }
                 _ => return Err(fail("literal entero de contrato con tipo no entero".into())),
             }
@@ -65,6 +65,21 @@ fn lower_contract_expression(
             })?)
         }
         HirExprKind::Result => MirContractExprKind::Result,
+        HirExprKind::Unary { operator, operand }
+            if operator == "-"
+                && ty == (MirType::Integer {
+                    bits: 128,
+                    signed: true,
+                })
+                && matches!(
+                    &operand.kind,
+                    HirExprKind::Integer(magnitude)
+                        if crate::numeric::parse_integer_literal(magnitude)
+                            == Some(1_u128 << 127)
+                ) =>
+        {
+            MirContractExprKind::Integer(i128::MIN)
+        }
         HirExprKind::Unary { operator, operand } => MirContractExprKind::Unary {
             operator: operator.clone(),
             operand: Box::new(lower_contract_expression(
@@ -249,27 +264,27 @@ impl Builder<'_> {
             }
         };
         let operation = match &expression.kind {
-            HirExprKind::Integer(value) => match result_type {
-                MirType::Integer { signed: true, .. } => match value.parse::<i128>() {
-                    Ok(value) => MirOperation::Integer(value),
-                    Err(_) => {
-                        self.error(
-                            expression.span,
-                            "literal entero con signo fuera del rango MIR",
-                        );
-                        return None;
-                    }
-                },
-                MirType::Integer { signed: false, .. } => match value.parse::<u128>() {
-                    Ok(value) => MirOperation::Natural(value),
-                    Err(_) => {
-                        self.error(expression.span, "literal Natural fuera del rango MIR");
-                        return None;
-                    }
-                },
-                _ => {
-                    self.error(expression.span, "literal entero con tipo no entero");
+            HirExprKind::Integer(value) => {
+                let Some(magnitude) = crate::numeric::parse_integer_literal(value) else {
+                    self.error(expression.span, "literal entero fuera del rango MIR");
                     return None;
+                };
+                match result_type {
+                    MirType::Integer { signed: true, .. } => {
+                        let Ok(value) = i128::try_from(magnitude) else {
+                            self.error(
+                                expression.span,
+                                "literal entero con signo fuera del rango MIR",
+                            );
+                            return None;
+                        };
+                        MirOperation::Integer(value)
+                    }
+                    MirType::Integer { signed: false, .. } => MirOperation::Natural(magnitude),
+                    _ => {
+                        self.error(expression.span, "literal entero con tipo no entero");
+                        return None;
+                    }
                 }
             },
             HirExprKind::Text(value) => MirOperation::Text(value.clone()),
@@ -313,10 +328,26 @@ impl Builder<'_> {
                 }
             }
             HirExprKind::Unary { operator, operand } => {
-                let operand = self.expression(operand, env, local_types)?;
-                MirOperation::Unary {
-                    operator: operator.clone(),
-                    operand,
+                let minimum_i128 = operator == "-"
+                    && result_type
+                        == (MirType::Integer {
+                            bits: 128,
+                            signed: true,
+                        })
+                    && matches!(
+                        &operand.kind,
+                        HirExprKind::Integer(magnitude)
+                            if crate::numeric::parse_integer_literal(magnitude)
+                                == Some(1_u128 << 127)
+                    );
+                if minimum_i128 {
+                    MirOperation::Integer(i128::MIN)
+                } else {
+                    let operand = self.expression(operand, env, local_types)?;
+                    MirOperation::Unary {
+                        operator: operator.clone(),
+                        operand,
+                    }
                 }
             }
             HirExprKind::Binary {
@@ -989,5 +1020,96 @@ mod tests {
             .count();
         assert!(backedges >= 2, "loop needs preheader and backedge");
         assert!(program.verify().is_ok());
+    }
+
+    #[test]
+    fn lowers_radix_integer_literals_and_contracts() {
+        let program = lower_source(concat!(
+            "funcion identidad(x: Entero64) -> Entero64:\n",
+            "    requiere x > 0xff_ff\n",
+            "    retornar x\n",
+            "principal:\n",
+            "    let salida = identidad(0xff_ff)\n",
+        ));
+        assert!(program.verify().is_ok());
+        let function = program
+            .functions
+            .iter()
+            .find(|function| function.name == "identidad")
+            .expect("identity function must be lowered");
+        assert_eq!(function.contracts.len(), 1);
+    }
+
+    #[test]
+    fn lowers_signed_i128_minimum_without_intermediate_overflow() {
+        let program = lower_source(concat!(
+            "funcion minimo() -> Entero128:\n",
+            "    retornar -170141183460469231731687303715884105728\n",
+            "principal:\n",
+            "    let valor = minimo()\n",
+        ));
+        assert!(program.verify().is_ok());
+        let function = program
+            .functions
+            .iter()
+            .find(|function| function.name == "minimo")
+            .expect("minimum function must be lowered");
+        assert!(function.blocks.iter().any(|block| {
+            block.instructions.iter().any(|instruction| {
+                instruction.ty == (MirType::Integer {
+                    bits: 128,
+                    signed: true,
+                }) && instruction.operation == MirOperation::Integer(i128::MIN)
+            })
+        }));
+    }
+
+    #[test]
+    fn source_numeric_domains_reach_semantic_hir_and_mir_signatures() {
+        let program = lower_source(concat!(
+            "funcion conservar(x: Real64, r: Racional, d: Decimal32, z: Complejo128, ",
+            "i: Intervalo64, q: CuantizadoInt8, b: EnteroArbitrario) -> Real64:\n",
+            "    retornar x\n",
+            "principal:\n",
+            "    let dummy = 0\n",
+        ));
+        let function = program
+            .functions
+            .iter()
+            .find(|function| function.name == "conservar")
+            .expect("numeric signature function must be lowered");
+        let signature = &function.signature;
+        assert_eq!(
+            signature.parameters,
+            vec![
+                MirType::Numeric(crate::numeric::NumericType::F64),
+                MirType::Numeric(crate::numeric::NumericType::Rational),
+                MirType::Numeric(crate::numeric::NumericType::Decimal32),
+                MirType::Numeric(crate::numeric::NumericType::C128),
+                MirType::Numeric(crate::numeric::NumericType::Interval64),
+                MirType::Numeric(crate::numeric::NumericType::QInt8),
+                MirType::Numeric(crate::numeric::NumericType::BigInt),
+            ]
+        );
+        assert_eq!(
+            signature.result,
+            MirType::Numeric(crate::numeric::NumericType::F64)
+        );
+        assert!(program.verify().is_ok());
+    }
+
+    #[test]
+    fn checker_rejects_numeric_arithmetic_until_runtime_semantics_exist() {
+        let (program, parse_diagnostics) = parse_program(concat!(
+            "funcion sumar(x: Real64, y: Real64) -> Real64:\n",
+            "    retornar x + y\n",
+            "principal:\n",
+            "    let dummy = 0\n",
+        ));
+        assert!(parse_diagnostics.is_empty(), "{parse_diagnostics:#?}");
+        let diagnostics = crate::semantic::analyze(&program);
+        assert!(diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.message.contains("operandos enteros")));
     }
 }

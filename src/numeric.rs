@@ -1,0 +1,945 @@
+//! Shared numeric domains, promotion rules and numeric contracts.
+//!
+//! Descriptors do not imply source syntax or runtime support.
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum NumericType {
+    Bool,
+    I8,
+    I16,
+    I32,
+    I64,
+    I128,
+    U8,
+    U16,
+    U32,
+    U64,
+    U128,
+    BigInt,
+    Rational,
+    Decimal32,
+    Decimal64,
+    F16,
+    BF16,
+    F32,
+    F64,
+    C64,
+    C128,
+    Interval32,
+    Interval64,
+    QInt4,
+    QInt8,
+    QUInt8,
+}
+
+impl NumericType {
+    pub fn from_source_name(name: &str) -> Option<Self> {
+        Some(match name {
+            "Entero8" => Self::I8,
+            "Entero16" => Self::I16,
+            "Entero32" => Self::I32,
+            "Entero64" => Self::I64,
+            "Entero128" => Self::I128,
+            "Natural" => Self::U128,
+            "EnteroArbitrario" | "BigInt" => Self::BigInt,
+            "Racional" | "Rational" => Self::Rational,
+            "Decimal32" => Self::Decimal32,
+            "Decimal64" => Self::Decimal64,
+            "Real16" => Self::F16,
+            "BFloat16" | "BF16" => Self::BF16,
+            "Real32" | "Float32" => Self::F32,
+            "Real64" | "Float64" => Self::F64,
+            "Complejo64" | "Complex64" => Self::C64,
+            "Complejo128" | "Complex128" => Self::C128,
+            "Intervalo32" | "Interval32" => Self::Interval32,
+            "Intervalo64" | "Interval64" => Self::Interval64,
+            "CuantizadoInt4" | "QInt4" => Self::QInt4,
+            "CuantizadoInt8" | "QInt8" => Self::QInt8,
+            "CuantizadoNatural8" | "QUInt8" => Self::QUInt8,
+            _ => return None,
+        })
+    }
+
+    pub const fn source_name(self) -> &'static str {
+        match self {
+            Self::Bool => "Booleano",
+            Self::I8 => "Entero8",
+            Self::I16 => "Entero16",
+            Self::I32 => "Entero32",
+            Self::I64 => "Entero64",
+            Self::I128 => "Entero128",
+            Self::U8 => "U8",
+            Self::U16 => "U16",
+            Self::U32 => "U32",
+            Self::U64 => "U64",
+            Self::U128 => "Natural",
+            Self::BigInt => "EnteroArbitrario",
+            Self::Rational => "Racional",
+            Self::Decimal32 => "Decimal32",
+            Self::Decimal64 => "Decimal64",
+            Self::F16 => "Real16",
+            Self::BF16 => "BFloat16",
+            Self::F32 => "Real32",
+            Self::F64 => "Real64",
+            Self::C64 => "Complejo64",
+            Self::C128 => "Complejo128",
+            Self::Interval32 => "Intervalo32",
+            Self::Interval64 => "Intervalo64",
+            Self::QInt4 => "CuantizadoInt4",
+            Self::QInt8 => "CuantizadoInt8",
+            Self::QUInt8 => "CuantizadoNatural8",
+        }
+    }
+
+    pub const fn is_integer(self) -> bool {
+        matches!(
+            self,
+            Self::I8 | Self::I16 | Self::I32 | Self::I64 | Self::I128
+                | Self::U8 | Self::U16 | Self::U32 | Self::U64 | Self::U128 | Self::BigInt
+        )
+    }
+
+    pub const fn is_float(self) -> bool {
+        matches!(self, Self::F16 | Self::BF16 | Self::F32 | Self::F64)
+    }
+
+    pub const fn is_complex(self) -> bool {
+        matches!(self, Self::C64 | Self::C128)
+    }
+
+    pub const fn is_exact(self) -> bool {
+        self.is_integer() || matches!(self, Self::Rational | Self::Decimal32 | Self::Decimal64)
+    }
+
+    pub const fn is_quantized(self) -> bool {
+        matches!(self, Self::QInt4 | Self::QInt8 | Self::QUInt8)
+    }
+
+    pub const fn is_interval(self) -> bool {
+        matches!(self, Self::Interval32 | Self::Interval64)
+    }
+
+    pub const fn is_fixed_integer(self) -> bool {
+        self.integer_bits().is_some()
+    }
+
+    pub const fn is_signed_integer(self) -> bool {
+        matches!(self, Self::I8 | Self::I16 | Self::I32 | Self::I64 | Self::I128)
+    }
+
+    pub const fn integer_bits(self) -> Option<u16> {
+        match self {
+            Self::I8 | Self::U8 => Some(8),
+            Self::I16 | Self::U16 => Some(16),
+            Self::I32 | Self::U32 => Some(32),
+            Self::I64 | Self::U64 => Some(64),
+            Self::I128 | Self::U128 => Some(128),
+            _ => None,
+        }
+    }
+
+    /// Finds a common type only when the conversion preserves all input values.
+    pub fn promote(self, other: Self) -> Result<Self, PromotionError> {
+        use NumericType::*;
+
+        if self == other {
+            return Ok(self);
+        }
+        if self == Bool || other == Bool || self.is_quantized() || other.is_quantized() {
+            return Err(PromotionError::ExplicitConversionRequired);
+        }
+
+        if self.is_integer() && other.is_integer() {
+            if self == BigInt || other == BigInt {
+                return Ok(BigInt);
+            }
+
+            let a_bits = self.integer_bits().ok_or(PromotionError::UnsupportedDomain)?;
+            let b_bits = other.integer_bits().ok_or(PromotionError::UnsupportedDomain)?;
+            let a_signed = self.is_signed_integer();
+            let b_signed = other.is_signed_integer();
+
+            if a_signed == b_signed {
+                return Ok(integer_type(a_signed, a_bits.max(b_bits)));
+            }
+
+            let (signed_bits, unsigned_bits) = if a_signed {
+                (a_bits, b_bits)
+            } else {
+                (b_bits, a_bits)
+            };
+
+            if signed_bits > unsigned_bits {
+                return Ok(integer_type(true, signed_bits));
+            }
+
+            if let Some(width) = [8_u16, 16, 32, 64, 128]
+                .into_iter()
+                .find(|width| *width >= signed_bits && *width > unsigned_bits)
+            {
+                return Ok(integer_type(true, width));
+            }
+
+            return Ok(BigInt);
+        }
+
+        if (self == Rational && other.is_integer()) || (other == Rational && self.is_integer()) {
+            return Ok(Rational);
+        }
+
+        if matches!(self, Decimal32 | Decimal64) && matches!(other, Decimal32 | Decimal64) {
+            return Ok(if self == Decimal64 || other == Decimal64 {
+                Decimal64
+            } else {
+                Decimal32
+            });
+        }
+        if matches!(self, Decimal32 | Decimal64) && other.is_integer() {
+            return decimal_integer(self, other);
+        }
+        if matches!(other, Decimal32 | Decimal64) && self.is_integer() {
+            return decimal_integer(other, self);
+        }
+
+        if self.is_float() && other.is_float() {
+            return Ok(promote_float(self, other));
+        }
+        if self.is_complex() && other.is_complex() {
+            return Ok(if self == C128 || other == C128 { C128 } else { C64 });
+        }
+        if self.is_interval() && other.is_interval() {
+            return Ok(if self == Interval64 || other == Interval64 {
+                Interval64
+            } else {
+                Interval32
+            });
+        }
+
+        Err(PromotionError::ExplicitConversionRequired)
+    }
+
+    /// Classifies an explicit conversion without performing it.
+    pub fn conversion_to(self, target: Self) -> ConversionKind {
+        use NumericType::*;
+
+        if self == target {
+            return ConversionKind::Exact;
+        }
+        if self.is_integer() && matches!(target, BigInt | Rational) {
+            return ConversionKind::Exact;
+        }
+        if self.is_integer() && target.is_integer() {
+            return if self.promote(target).ok() == Some(target) {
+                ConversionKind::Exact
+            } else {
+                ConversionKind::Checked
+            };
+        }
+        if (matches!(self, F16 | BF16) && matches!(target, F32 | F64))
+            || (self == F32 && target == F64)
+            || (self == C64 && target == C128)
+        {
+            return ConversionKind::Exact;
+        }
+        if self == Interval32 && target == Interval64 {
+            return ConversionKind::Exact;
+        }
+        if (self == Interval64 && target == Interval32) || (self == C128 && target == C64) {
+            return ConversionKind::Rounded;
+        }
+        if self.is_float() && target.is_float() {
+            return ConversionKind::Rounded;
+        }
+        if self.is_integer() && target.is_float() {
+            return ConversionKind::PotentiallyLossy;
+        }
+        if self.is_float() && target.is_integer() {
+            return ConversionKind::Checked;
+        }
+        if self == Rational && (target.is_float() || matches!(target, Decimal32 | Decimal64)) {
+            return ConversionKind::Rounded;
+        }
+        if matches!(self, Decimal32 | Decimal64) && matches!(target, Decimal32 | Decimal64) {
+            return if self == Decimal32 && target == Decimal64 {
+                ConversionKind::Exact
+            } else {
+                ConversionKind::Rounded
+            };
+        }
+        ConversionKind::Unsupported
+    }
+}
+
+fn integer_type(signed: bool, bits: u16) -> NumericType {
+    match (signed, bits) {
+        (true, 8) => NumericType::I8,
+        (true, 16) => NumericType::I16,
+        (true, 32) => NumericType::I32,
+        (true, 64) => NumericType::I64,
+        (true, _) => NumericType::I128,
+        (false, 8) => NumericType::U8,
+        (false, 16) => NumericType::U16,
+        (false, 32) => NumericType::U32,
+        (false, 64) => NumericType::U64,
+        (false, _) => NumericType::U128,
+    }
+}
+
+fn promote_float(a: NumericType, b: NumericType) -> NumericType {
+    use NumericType::*;
+
+    if a == F64 || b == F64 {
+        F64
+    } else if a == F32 || b == F32 || a != b {
+        F32
+    } else {
+        a
+    }
+}
+
+fn decimal_integer(
+    decimal: NumericType,
+    integer: NumericType,
+) -> Result<NumericType, PromotionError> {
+    let precision = if decimal == NumericType::Decimal32 { 7 } else { 16 };
+    let bits = integer.integer_bits().ok_or(PromotionError::UnsupportedDomain)?;
+    let digits = match bits {
+        8 => 3,
+        16 => 5,
+        32 => 10,
+        64 => 20,
+        _ => 39,
+    };
+
+    if digits <= precision {
+        Ok(decimal)
+    } else {
+        Err(PromotionError::ExplicitConversionRequired)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PromotionError {
+    ExplicitConversionRequired,
+    UnsupportedDomain,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConversionKind {
+    Exact,
+    Checked,
+    Rounded,
+    PotentiallyLossy,
+    Unsupported,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OverflowMode {
+    Checked,
+    Wrapping,
+    Saturating,
+    Trap,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RoundingMode {
+    Outward,
+    TiesToEven,
+    TiesAway,
+    TowardZero,
+    TowardPositive,
+    TowardNegative,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DivisionMode {
+    Truncating,
+    Euclidean,
+    Exact,
+    Rounded,
+    Ieee754,
+    Directed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct IntegerRange {
+    pub minimum: i128,
+    pub maximum: u128,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NumericContract {
+    pub value_type: NumericType,
+    pub accumulation_type: NumericType,
+    pub result_type: NumericType,
+    pub overflow: OverflowMode,
+    pub rounding: RoundingMode,
+    pub division: DivisionMode,
+    pub require_finite: bool,
+    pub trap_fp_exceptions: bool,
+    pub absolute_error: Option<RationalTolerance>,
+    pub relative_error: Option<RationalTolerance>,
+    pub integer_range: Option<IntegerRange>,
+}
+
+const const const fn default_division(ty: NumericType) -> DivisionMode {
+    if ty.is_interval() {
+        DivisionMode::Directed
+    } else if ty.is_float() || ty.is_complex() {
+        DivisionMode::Ieee754
+    } else if ty == NumericType::Rational {
+        DivisionMode::Exact
+    } else if matches!(
+        ty,
+        NumericType::Decimal32
+            | NumericType::Decimal64
+            | NumericType::QInt4
+            | NumericType::QInt8
+            | NumericType::QUInt8
+    ) {
+        DivisionMode::Rounded
+    } else {
+        DivisionMode::Euclidean
+    }
+}
+
+fn division_mode_valid(ty: NumericType, mode: DivisionMode) -> bool {
+    if ty.is_interval() {
+        mode == DivisionMode::Directed
+    } else if ty.is_float() || ty.is_complex() {
+        mode == DivisionMode::Ieee754
+    } else if ty == NumericType::Rational {
+        mode == DivisionMode::Exact
+    } else if matches!(
+        ty,
+        NumericType::Decimal32
+            | NumericType::Decimal64
+            | NumericType::QInt4
+            | NumericType::QInt8
+            | NumericType::QUInt8
+    ) {
+        matches!(mode, DivisionMode::Rounded | DivisionMode::Exact)
+    } else {
+        matches!(
+            mode,
+            DivisionMode::Truncating | DivisionMode::Euclidean | DivisionMode::Exact
+        )
+    }
+}
+
+const fn default_rounding(ty: NumericType) -> RoundingMode {
+    if ty.is_interval() {
+        RoundingMode::Outward
+    } else {
+        RoundingMode::TiesToEven
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RationalTolerance {
+    numerator: u128,
+    denominator: u128,
+}
+
+impl RationalTolerance {
+    pub const fn numerator(self) -> u128 {
+        self.numerator
+    }
+
+    pub const fn denominator(self) -> u128 {
+        self.denominator
+    }
+
+    pub const fn new(numerator: u128, denominator: u128) -> Option<Self> {
+        if denominator == 0 {
+            return None;
+        }
+        let divisor = gcd(numerator, denominator);
+        Some(Self {
+            numerator: numerator / divisor,
+            denominator: denominator / divisor,
+        })
+    }
+}
+
+const fn gcd(mut left: u128, mut right: u128) -> u128 {
+    while right != 0 {
+        let remainder = left % right;
+        left = right;
+        right = remainder;
+    }
+    if left == 0 { 1 } else { left }
+}
+
+impl NumericContract {
+    pub const fn checked(value_type: NumericType) -> Self {
+        Self {
+            value_type,
+            accumulation_type: value_type,
+            result_type: value_type,
+            overflow: OverflowMode::Checked,
+            rounding: default_rounding(value_type),
+            division: default_division(value_type),
+            require_finite: false,
+            trap_fp_exceptions: false,
+            absolute_error: None,
+            relative_error: None,
+            integer_range: None,
+        }
+    }
+
+    pub fn validate(self) -> Result<(), ContractError> {
+        if self.value_type == NumericType::Bool
+            || self.accumulation_type == NumericType::Bool
+            || self.result_type == NumericType::Bool
+        {
+            return Err(ContractError::BooleanIsNotNumeric);
+        }
+
+        if let Some(range) = self.integer_range {
+            if !self.value_type.is_fixed_integer() {
+                return Err(ContractError::RangePolicyNotApplicable);
+            }
+            let Some(bits) = self.value_type.integer_bits() else {
+                return Err(ContractError::InvalidIntegerRange);
+            };
+            let Some((type_minimum, type_maximum)) =
+                integer_bounds(bits, self.value_type.is_signed_integer())
+            else {
+                return Err(ContractError::InvalidIntegerRange);
+            };
+            if self.value_type.is_signed_integer() {
+                if range.minimum < type_minimum || range.maximum > type_maximum {
+                    return Err(ContractError::InvalidIntegerRange);
+                }
+                if range.minimum > range.maximum as i128 {
+                    return Err(ContractError::InvalidIntegerRange);
+                }
+            } else if range.minimum < 0
+                || range.maximum < range.minimum as u128
+                || range.maximum > type_maximum
+            {
+                return Err(ContractError::InvalidIntegerRange);
+            }
+        }
+
+        if self.value_type.is_quantized()
+            || self.accumulation_type.is_quantized()
+            || self.result_type.is_quantized()
+        {
+            if self.value_type != self.accumulation_type
+                || self.accumulation_type != self.result_type
+            {
+                return Err(ContractError::QuantizedConversionRequiresParameters);
+            }
+        } else if self.value_type.promote(self.accumulation_type).ok()
+            != Some(self.accumulation_type)
+        {
+            return Err(ContractError::UnsafeAccumulationType);
+        }
+
+        if self.accumulation_type.conversion_to(self.result_type) == ConversionKind::Unsupported {
+            return Err(ContractError::UnsupportedResultConversion);
+        }
+        if !self.value_type.is_fixed_integer()
+            && matches!(self.overflow, OverflowMode::Wrapping | OverflowMode::Saturating)
+        {
+            return Err(ContractError::OverflowPolicyNotApplicable);
+        }
+        if self.value_type.is_interval() && self.rounding != RoundingMode::Outward {
+            return Err(ContractError::RoundingPolicyNotApplicable);
+        }
+        if !self.value_type.is_interval() && self.rounding == RoundingMode::Outward {
+            return Err(ContractError::RoundingPolicyNotApplicable);
+        }
+        if !(self.value_type.is_float()
+            || self.value_type.is_complex()
+            || self.value_type.is_interval()
+            || matches!(
+                self.value_type,
+                NumericType::Decimal32
+                    | NumericType::Decimal64
+                    | NumericType::QInt4
+                    | NumericType::QInt8
+                    | NumericType::QUInt8
+            ))
+            && self.rounding != RoundingMode::TiesToEven
+        {
+            return Err(ContractError::RoundingPolicyNotApplicable);
+        }
+        if !division_mode_valid(self.value_type, self.division) {
+            return Err(ContractError::DivisionPolicyNotApplicable);
+        }
+        if self.trap_fp_exceptions
+            && !(self.value_type.is_float() || self.value_type.is_complex())
+        {
+            return Err(ContractError::FloatingExceptionPolicyNotApplicable);
+        }
+
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ContractError {
+    BooleanIsNotNumeric,
+    QuantizedConversionRequiresParameters,
+    UnsafeAccumulationType,
+    UnsupportedResultConversion,
+    OverflowPolicyNotApplicable,
+    RoundingPolicyNotApplicable,
+    DivisionPolicyNotApplicable,
+    FloatingExceptionPolicyNotApplicable,
+    RangePolicyNotApplicable,
+    InvalidIntegerRange,
+}
+
+/// Inclusive range (minimum, maximum); unsigned 128-bit uses u128::MAX.
+pub const fn integer_bounds(bits: u16, signed: bool) -> Option<(i128, u128)> {
+    match (bits, signed) {
+        (8, true) => Some((i8::MIN as i128, i8::MAX as u128)),
+        (16, true) => Some((i16::MIN as i128, i16::MAX as u128)),
+        (32, true) => Some((i32::MIN as i128, i32::MAX as u128)),
+        (64, true) => Some((i64::MIN as i128, i64::MAX as u128)),
+        (128, true) => Some((i128::MIN, i128::MAX as u128)),
+        (8, false) => Some((0, u8::MAX as u128)),
+        (16, false) => Some((0, u16::MAX as u128)),
+        (32, false) => Some((0, u32::MAX as u128)),
+        (64, false) => Some((0, u64::MAX as u128)),
+        (128, false) => Some((0, u128::MAX)),
+        _ => None,
+    }
+}
+
+/// Parses decimal, hexadecimal, binary and octal integer literals with strict separators.
+pub fn parse_integer_literal(source: &str) -> Option<u128> {
+    if source.is_empty()
+        || source.starts_with('_')
+        || source.ends_with('_')
+        || source.contains("__")
+    {
+        return None;
+    }
+
+    let (radix, digits) = if let Some(value) = source
+        .strip_prefix("0x")
+        .or_else(|| source.strip_prefix("0X"))
+    {
+        (16, value)
+    } else if let Some(value) = source.strip_prefix("0b").or_else(|| source.strip_prefix("0B")) {
+        (2, value)
+    } else if let Some(value) = source.strip_prefix("0o").or_else(|| source.strip_prefix("0O")) {
+        (8, value)
+    } else {
+        (10, source)
+    };
+
+    if digits.is_empty()
+        || digits.starts_with('_')
+        || digits.ends_with('_')
+        || digits.contains("__")
+    {
+        return None;
+    }
+
+    u128::from_str_radix(&digits.replace('_', ""), radix).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn radix_literals_and_separators() {
+        assert_eq!(parse_integer_literal("0xff_ff"), Some(65_535));
+        assert_eq!(parse_integer_literal("0b1010_0101"), Some(165));
+        assert_eq!(parse_integer_literal("0o7_7"), Some(63));
+        assert_eq!(parse_integer_literal("1_000_000"), Some(1_000_000));
+
+        for invalid in ["", "_1", "1_", "1__0", "0x_ff", "0b_1", "0o__7", "0x"] {
+            assert_eq!(parse_integer_literal(invalid), None, "{invalid}");
+        }
+    }
+
+    #[test]
+    fn source_names_round_trip_numeric_domains() {
+        for name in [
+            "EnteroArbitrario",
+            "Racional",
+            "Decimal32",
+            "Real64",
+            "Complejo128",
+            "Intervalo64",
+            "CuantizadoInt8",
+        ] {
+            let ty = NumericType::from_source_name(name).expect("known numeric type name");
+            assert_eq!(ty.source_name(), name);
+        }
+    }
+
+    #[test]
+    fn integer_promotions_cover_mixed_signedness() {
+        assert_eq!(NumericType::I8.promote(NumericType::U8), Ok(NumericType::I16));
+        assert_eq!(NumericType::I16.promote(NumericType::U8), Ok(NumericType::I16));
+        assert_eq!(NumericType::I32.promote(NumericType::U32), Ok(NumericType::I64));
+        assert_eq!(NumericType::I64.promote(NumericType::U64), Ok(NumericType::I128));
+        assert_eq!(NumericType::I128.promote(NumericType::U128), Ok(NumericType::BigInt));
+    }
+
+    #[test]
+    fn exact_and_binary_domains_do_not_mix_silently() {
+        assert!(NumericType::Rational.promote(NumericType::F64).is_err());
+        assert!(NumericType::I64.promote(NumericType::F64).is_err());
+        assert_eq!(NumericType::I64.promote(NumericType::Rational), Ok(NumericType::Rational));
+    }
+
+    #[test]
+    fn float_and_complex_promotions() {
+        assert_eq!(NumericType::F16.promote(NumericType::BF16), Ok(NumericType::F32));
+        assert_eq!(NumericType::F32.promote(NumericType::F64), Ok(NumericType::F64));
+        assert_eq!(NumericType::C64.promote(NumericType::C128), Ok(NumericType::C128));
+        assert!(NumericType::C64.promote(NumericType::I32).is_err());
+    }
+
+    #[test]
+    fn decimal_promotion_checks_significant_digits() {
+        assert_eq!(
+            NumericType::Decimal32.promote(NumericType::U16),
+            Ok(NumericType::Decimal32)
+        );
+        assert!(NumericType::Decimal32.promote(NumericType::I32).is_err());
+        assert_eq!(
+            NumericType::Decimal64.promote(NumericType::U32),
+            Ok(NumericType::Decimal64)
+        );
+        assert!(NumericType::Decimal64.promote(NumericType::I64).is_err());
+    }
+
+    #[test]
+    fn conversion_classes_are_not_conflated() {
+        assert_eq!(
+            NumericType::F32.conversion_to(NumericType::F64),
+            ConversionKind::Exact
+        );
+        assert_eq!(
+            NumericType::I64.conversion_to(NumericType::F64),
+            ConversionKind::PotentiallyLossy
+        );
+        assert_eq!(
+            NumericType::F64.conversion_to(NumericType::I32),
+            ConversionKind::Checked
+        );
+        assert_eq!(
+            NumericType::Rational.conversion_to(NumericType::F64),
+            ConversionKind::Rounded
+        );
+    }
+
+    #[test]
+    fn integer_promotion_is_commutative_and_preserves_every_source_range() {
+        let types = [
+            NumericType::I8,
+            NumericType::I16,
+            NumericType::I32,
+            NumericType::I64,
+            NumericType::I128,
+            NumericType::U8,
+            NumericType::U16,
+            NumericType::U32,
+            NumericType::U64,
+            NumericType::U128,
+        ];
+
+        for left in types {
+            for right in types {
+                let promoted = left.promote(right).unwrap();
+                assert_eq!(left.promote(right), right.promote(left));
+                if promoted == NumericType::BigInt {
+                    continue;
+                }
+
+                let left_bits = left.integer_bits().unwrap();
+                let left_signed = left.is_signed_integer();
+                let right_bits = right.integer_bits().unwrap();
+                let right_signed = right.is_signed_integer();
+                let (promoted_bits, promoted_signed) =
+                    (promoted.integer_bits().unwrap(), promoted.is_signed_integer());
+                let (promoted_min, promoted_max) =
+                    integer_bounds(promoted_bits, promoted_signed).unwrap();
+                let (left_min, left_max) = integer_bounds(left_bits, left_signed).unwrap();
+                let (right_min, right_max) = integer_bounds(right_bits, right_signed).unwrap();
+
+                assert!(promoted_min <= left_min && promoted_max >= left_max);
+                assert!(promoted_min <= right_min && promoted_max >= right_max);
+            }
+        }
+    }
+
+    #[test]
+    fn ieee_binary_widening_round_trips_finite_f32_values() {
+        let mut state = 0x9e37_79b9_u32;
+        for _ in 0..20_000 {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let value = f32::from_bits(state);
+            if value.is_finite() {
+                assert_eq!((value as f64) as f32, value);
+            }
+        }
+        assert_eq!(
+            NumericType::F32.conversion_to(NumericType::F64),
+            ConversionKind::Exact
+        );
+        assert_eq!(
+            NumericType::F64.conversion_to(NumericType::F32),
+            ConversionKind::Rounded
+        );
+    }
+
+    #[test]
+    fn ieee_f32_addition_matches_exact_f64_reference_for_bounded_exponents() {
+        let mut state = 0x243f_6a88_u32;
+        let mut compared = 0;
+
+        for _ in 0..20_000 {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let left_bits = state;
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let right_bits = state;
+            let left = f32::from_bits(left_bits);
+            let right = f32::from_bits(right_bits);
+            let left_exponent = ((left_bits >> 23) & 0xff) as i32;
+            let right_exponent = ((right_bits >> 23) & 0xff) as i32;
+
+            if left.is_finite()
+                && right.is_finite()
+                && left_exponent != 0
+                && right_exponent != 0
+                && (left_exponent - right_exponent).abs() <= 20
+            {
+                let reference = (left as f64 + right as f64) as f32;
+                assert_eq!((left + right).to_bits(), reference.to_bits());
+                compared += 1;
+            }
+        }
+
+        assert!(compared > 0);
+    }
+
+    #[test]
+    fn interval_widening_preserves_bounds_and_narrowing_rounds_outward() {
+        assert_eq!(
+            NumericType::Interval32.conversion_to(NumericType::Interval64),
+            ConversionKind::Exact
+        );
+        assert_eq!(
+            NumericType::Interval64.conversion_to(NumericType::Interval32),
+            ConversionKind::Rounded
+        );
+    }
+
+    #[test]
+    fn numeric_contract_checks_accumulation_and_bool() {
+        let mut contract = NumericContract::checked(NumericType::F16);
+        contract.accumulation_type = NumericType::F32;
+        assert_eq!(contract.division, DivisionMode::Ieee754);
+        assert!(contract.validate().is_ok());
+
+        contract.value_type = NumericType::Bool;
+        assert_eq!(
+            contract.validate(),
+            Err(ContractError::BooleanIsNotNumeric)
+        );
+    }
+
+    #[test]
+    fn numeric_contract_rejects_incompatible_division_and_overflow_policies() {
+        let mut contract = NumericContract::checked(NumericType::F64);
+        contract.division = DivisionMode::Euclidean;
+        assert_eq!(
+            contract.validate(),
+            Err(ContractError::DivisionPolicyNotApplicable)
+        );
+
+        let mut big_integer = NumericContract::checked(NumericType::BigInt);
+        big_integer.overflow = OverflowMode::Wrapping;
+        assert_eq!(
+            big_integer.validate(),
+            Err(ContractError::OverflowPolicyNotApplicable)
+        );
+    }
+
+    #[test]
+    fn integer_range_contracts_are_checked_against_the_storage_type() {
+        let mut contract = NumericContract::checked(NumericType::I8);
+        contract.integer_range = Some(IntegerRange {
+            minimum: -100,
+            maximum: 100,
+        });
+        assert!(contract.validate().is_ok());
+
+        contract.integer_range = Some(IntegerRange {
+            minimum: -129,
+            maximum: 100,
+        });
+        assert_eq!(
+            contract.validate(),
+            Err(ContractError::InvalidIntegerRange)
+        );
+
+        let mut unsigned = NumericContract::checked(NumericType::U8);
+        unsigned.integer_range = Some(IntegerRange {
+            minimum: 0,
+            maximum: u8::MAX as u128,
+        });
+        assert!(unsigned.validate().is_ok());
+        unsigned.integer_range = Some(IntegerRange {
+            minimum: 0,
+            maximum: u8::MAX as u128 + 1,
+        });
+        assert_eq!(
+            unsigned.validate(),
+            Err(ContractError::InvalidIntegerRange)
+        );
+
+        contract.value_type = NumericType::F64;
+        assert_eq!(
+            contract.validate(),
+            Err(ContractError::RangePolicyNotApplicable)
+        );
+    }
+
+    #[test]
+    fn interval_contracts_require_outward_rounding_and_directed_division() {
+        let contract = NumericContract::checked(NumericType::Interval32);
+        assert_eq!(contract.rounding, RoundingMode::Outward);
+        assert_eq!(contract.division, DivisionMode::Directed);
+        assert!(contract.validate().is_ok());
+    }
+
+    #[test]
+    fn error_tolerances_are_exact_and_normalized() {
+        assert_eq!(
+            RationalTolerance::new(25, 100),
+            RationalTolerance::new(1, 4)
+        );
+        let tolerance = RationalTolerance::new(1, 4).unwrap();
+        assert_eq!(tolerance.numerator(), 1);
+        assert_eq!(tolerance.denominator(), 4);
+        assert_eq!(RationalTolerance::new(1, 0), None);
+        let mut contract = NumericContract::checked(NumericType::F64);
+        contract.absolute_error = RationalTolerance::new(1, 1_000_000);
+        contract.relative_error = RationalTolerance::new(1, 10_000);
+        assert!(contract.validate().is_ok());
+    }
+
+    #[test]
+    fn integer_bounds_are_shared() {
+        assert_eq!(integer_bounds(8, true), Some((-128, 127)));
+        assert_eq!(integer_bounds(64, false), Some((0, u64::MAX as u128)));
+        assert_eq!(
+            integer_bounds(128, true),
+            Some((i128::MIN, i128::MAX as u128))
+        );
+        assert_eq!(integer_bounds(7, true), None);
+    }
+}

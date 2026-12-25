@@ -6,108 +6,7 @@
 
 use std::fmt;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum NumericType {
-    Bool,
-    I8,
-    I16,
-    I32,
-    I64,
-    U8,
-    U16,
-    U32,
-    U64,
-    F16,
-    BF16,
-    F32,
-    F64,
-    C64,
-    C128,
-}
-
-impl NumericType {
-    pub const fn is_float(self) -> bool {
-        matches!(self, Self::F16 | Self::BF16 | Self::F32 | Self::F64)
-    }
-    pub const fn is_complex(self) -> bool {
-        matches!(self, Self::C64 | Self::C128)
-    }
-    pub const fn is_integer(self) -> bool {
-        matches!(
-            self,
-            Self::I8
-                | Self::I16
-                | Self::I32
-                | Self::I64
-                | Self::U8
-                | Self::U16
-                | Self::U32
-                | Self::U64
-        )
-    }
-
-    /// Conservative promotion. Unsafe signed/unsigned combinations require an explicit cast.
-    pub fn promote(self, other: Self) -> Result<Self, ShapeError> {
-        use NumericType::*;
-        if self == other {
-            return Ok(self);
-        }
-        if self == Bool {
-            return Ok(other);
-        }
-        if other == Bool {
-            return Ok(self);
-        }
-        if self == C128 || other == C128 {
-            return Ok(C128);
-        }
-        if self == C64 || other == C64 {
-            let other = if self == C64 { other } else { self };
-            return Ok(if matches!(other, F64 | I32 | I64 | U32 | U64) {
-                C128
-            } else {
-                C64
-            });
-        }
-        if self == F64 || other == F64 {
-            return Ok(F64);
-        }
-        if self == F32 || other == F32 {
-            let other = if self == F32 { other } else { self };
-            if matches!(other, I64 | U64) {
-                return Err(ShapeError::UnsafeNumericPromotion);
-            }
-            return Ok(F32);
-        }
-        if self.is_float() || other.is_float() {
-            return Ok(F32);
-        }
-        if (self == U64 && matches!(other, I8 | I16 | I32 | I64))
-            || (other == U64 && matches!(self, I8 | I16 | I32 | I64))
-        {
-            return Err(ShapeError::UnsafeNumericPromotion);
-        }
-        if self == U64 || other == U64 {
-            return Ok(U64);
-        }
-        if self == I64 || other == I64 {
-            return Ok(I64);
-        }
-        if self == U32 || other == U32 {
-            return Ok(I64);
-        }
-        if self == I32 || other == I32 {
-            return Ok(I32);
-        }
-        if self == U16 || other == U16 || self == I16 || other == I16 {
-            return Ok(I32);
-        }
-        if self == U8 || other == U8 {
-            return Ok(I16);
-        }
-        Ok(I16)
-    }
-}
+pub use crate::numeric::NumericType;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ComputeTarget {
@@ -535,6 +434,12 @@ impl fmt::Display for ShapeError {
 }
 impl std::error::Error for ShapeError {}
 
+impl From<crate::numeric::PromotionError> for ShapeError {
+    fn from(_: crate::numeric::PromotionError) -> Self {
+        Self::UnsafeNumericPromotion
+    }
+}
+
 /// Forward-mode scalar automatic differentiation using dual numbers.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Dual64 {
@@ -812,18 +717,18 @@ mod tests {
     }
 
     #[test]
-    fn unsafe_integer_promotion_requires_explicit_cast() {
+    fn mixed_integer_promotion_uses_a_type_that_contains_both_ranges() {
         assert_eq!(
             NumericType::I64.promote(NumericType::U64),
-            Err(ShapeError::UnsafeNumericPromotion)
+            Ok(NumericType::I128)
         );
         assert_eq!(
             NumericType::I32.promote(NumericType::U64),
-            Err(ShapeError::UnsafeNumericPromotion)
+            Ok(NumericType::I128)
         );
         assert_eq!(
             NumericType::C64.promote(NumericType::I64),
-            Ok(NumericType::C128)
+            Err(crate::numeric::PromotionError::ExplicitConversionRequired)
         );
     }
 

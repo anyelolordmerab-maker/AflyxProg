@@ -16,6 +16,7 @@ pub enum HirType {
     Unit,
     Bool,
     Integer { bits: u16, signed: bool },
+    Numeric(crate::numeric::NumericType),
     Text,
     Unknown,
 }
@@ -50,7 +51,7 @@ impl HirType {
                 bits: 128,
                 signed: false,
             },
-            _ => return None,
+            _ => Self::Numeric(crate::numeric::NumericType::from_source_name(name)?),
         })
     }
 
@@ -62,43 +63,35 @@ impl HirType {
         matches!(self, Self::Integer { signed: true, .. })
     }
 
-    fn accepts_integer(self, literal: &str) -> bool {
-        let Self::Integer { bits, signed } = self else {
-            return false;
-        };
-        if !matches!(bits, 8 | 16 | 32 | 64 | 128) {
-            return false;
-        }
-        if signed {
-            let Ok(value) = literal.parse::<i128>() else {
-                return false;
-            };
-            if bits == 128 {
-                true
-            } else {
-                let bound = 1_i128 << (bits - 1);
-                value >= -bound && value < bound
-            }
-        } else {
-            let Ok(value) = literal.parse::<u128>() else {
-                return false;
-            };
-            bits == 128 || value < (1_u128 << bits)
+    pub fn numeric_type(self) -> Option<crate::numeric::NumericType> {
+        use crate::numeric::NumericType as N;
+        match self {
+            Self::Numeric(ty) => Some(ty),
+            Self::Integer { bits: 8, signed: true } => Some(N::I8),
+            Self::Integer { bits: 16, signed: true } => Some(N::I16),
+            Self::Integer { bits: 32, signed: true } => Some(N::I32),
+            Self::Integer { bits: 64, signed: true } => Some(N::I64),
+            Self::Integer { bits: 128, signed: true } => Some(N::I128),
+            Self::Integer { bits: 8, signed: false } => Some(N::U8),
+            Self::Integer { bits: 16, signed: false } => Some(N::U16),
+            Self::Integer { bits: 32, signed: false } => Some(N::U32),
+            Self::Integer { bits: 64, signed: false } => Some(N::U64),
+            Self::Integer { bits: 128, signed: false } => Some(N::U128),
+            _ => None,
         }
     }
 
+    fn accepts_integer(self, literal: &str) -> bool {
+        let Self::Integer { bits, signed } = self else { return false; };
+        let Some(value) = crate::numeric::parse_integer_literal(literal) else { return false; };
+        crate::numeric::integer_bounds(bits, signed).is_some_and(|(_, maximum)| value <= maximum)
+    }
+
     fn accepts_negative_integer(self, magnitude: &str) -> bool {
-        let Self::Integer { bits, signed: true } = self else {
-            return false;
-        };
-        if !matches!(bits, 8 | 16 | 32 | 64 | 128) {
-            return false;
-        }
-        let Ok(value) = magnitude.parse::<u128>() else {
-            return false;
-        };
-        let minimum_magnitude = 1_u128 << (bits - 1);
-        value <= minimum_magnitude
+        let Self::Integer { bits, signed: true } = self else { return false; };
+        let Some(value) = crate::numeric::parse_integer_literal(magnitude) else { return false; };
+        crate::numeric::integer_bounds(bits, true)
+            .is_some_and(|(minimum, _)| value <= minimum.unsigned_abs())
     }
 }
 
@@ -881,6 +874,7 @@ fn collect_hir_block_calls(block: &HirBlock, calls: &mut Vec<(SymbolId, Span)>) 
 fn valid_type(ty: HirType) -> bool {
     match ty {
         HirType::Integer { bits, .. } => matches!(bits, 8 | 16 | 32 | 64 | 128),
+        HirType::Numeric(ty) => ty != crate::numeric::NumericType::Bool,
         HirType::Unit | HirType::Bool | HirType::Text => true,
         HirType::Unknown => false,
     }
@@ -1597,7 +1591,7 @@ impl HirLowerer<'_> {
         match HirType::from_name(name) {
             Some(ty) => ty,
             None => {
-                if matches!(name, "Decimal" | "Decimal32" | "Decimal64") {
+                if name == "Decimal" {
                     self.error(
                         format!(
                             "El tipo decimal '{name}' requiere un ADR de representación y precisión"
@@ -1632,24 +1626,23 @@ impl HirLowerer<'_> {
         let span = expression.span();
         match expression {
             Expr::Number(value, _) => {
-                let inferred = if value.parse::<i64>().is_ok() {
-                    HirType::Integer {
+                let inferred = match crate::numeric::parse_integer_literal(value) {
+                    Some(magnitude) if magnitude <= i64::MAX as u128 => HirType::Integer {
                         bits: 64,
                         signed: true,
-                    }
-                } else if value.parse::<i128>().is_ok() {
-                    HirType::Integer {
+                    },
+                    Some(magnitude) if magnitude <= i128::MAX as u128 => HirType::Integer {
                         bits: 128,
                         signed: true,
-                    }
-                } else if value.parse::<u128>().is_ok() {
-                    HirType::Integer {
+                    },
+                    Some(_) => HirType::Integer {
                         bits: 128,
                         signed: false,
+                    },
+                    None => {
+                        self.error("Literal entero fuera del rango soportado por HIR", span);
+                        HirType::Unknown
                     }
-                } else {
-                    self.error("Literal entero fuera del rango soportado por HIR", span);
-                    HirType::Unknown
                 };
                 let ty = expected
                     .filter(|ty| ty.accepts_integer(value))
@@ -2295,4 +2288,57 @@ pub fn lower_program(
             .collect::<Vec<_>>()
     })?;
     Ok(hir)
+}
+
+#[cfg(test)]
+mod shared_numeric_type_tests {
+    use super::HirType;
+    use crate::numeric::NumericType;
+
+    #[test]
+    fn integer_hir_types_use_the_shared_numeric_catalog() {
+        assert_eq!(
+            HirType::Integer {
+                bits: 32,
+                signed: true,
+            }
+            .numeric_type(),
+            Some(NumericType::I32)
+        );
+        assert_eq!(
+            HirType::Integer {
+                bits: 128,
+                signed: false,
+            }
+            .numeric_type(),
+            Some(NumericType::U128)
+        );
+    }
+
+    #[test]
+    fn source_numeric_descriptors_resolve_in_hir() {
+        assert_eq!(
+            HirType::from_name("Decimal64"),
+            Some(HirType::Numeric(NumericType::Decimal64))
+        );
+        assert_eq!(
+            HirType::from_name("Real64"),
+            Some(HirType::Numeric(NumericType::F64))
+        );
+        assert_eq!(
+            HirType::from_name("Complejo128"),
+            Some(HirType::Numeric(NumericType::C128))
+        );
+    }
+
+    #[test]
+    fn integer_literal_range_checks_share_radix_parser() {
+        let ty = HirType::Integer {
+            bits: 16,
+            signed: false,
+        };
+        assert!(ty.accepts_integer("0xff_ff"));
+        assert!(!ty.accepts_integer("0x1_0000"));
+        assert!(!ty.accepts_integer("0x_ff"));
+    }
 }
