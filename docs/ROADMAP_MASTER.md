@@ -1642,7 +1642,7 @@ Documentos normativos añadidos:
 | Lexer | Base Unicode XID/NFC y escapes validados en CI #902; no nivel líder todavía. | Seguridad de comentarios/confusables, fidelidad raw/cooked, fuzzing y límites. |
 | Parser | Precedencia unaria corregida, comas finales y recuperación básica validadas en CI #902; gramática general incompleta. | Alinear tokens con AST/gramática completa, recuperación por categorías, golden AST/diagnósticos y fuzzing. |
 | Diagnósticos | Spans y mensajes básicos disponibles. | SourceId, labels, notes/help, codes, fix-its y columnas Unicode/display correctas. |
-| Semántica | Checker con tipos numéricos, flujo, efectos y contratos; modelo Type compartido con HIR en implementación. | Integrar SymbolId/TypeckResults; módulos, genéricos, ADTs, coerciones y reglas composicionales. |
+| Semántica | Checker con Type canónico y SemanticModel con firmas/tipos de declaraciones por SymbolId. | Lookup interno por SymbolId, tipos por expresión/HIR ID, módulos, genéricos, ADTs, coerciones y reglas composicionales. |
 | HIR | Tipada/resuelta por SymbolId y usando `types::Type` compartido. | TypeckResults por body, módulos, ErrorType/InferVar separados y verifier de frontera. |
 | MIR | CFG/SSA y verifier existente. | Places, memoria, inicialización, ownership/moves/borrows/drops, efectos y calls con edges de error. |
 | LIR | Todavía espejo de MIR; verify reutiliza MIR verifier mediante adaptador. | LIR primitiva tipada, verifier propio, legalizer y separación Machine IR. |
@@ -1653,7 +1653,7 @@ Documentos normativos añadidos:
 1. **B09:** mantener B09.1–B09.6 y avanzar primero spill/reload real, parallel copies, ABI calls/relocations y validación de frames. B09.7–B09.8 siguen posteriores según dependencias.
 2. **LIR:** definir opcodes tipados y etapas neutral/legalized; retirar el espejo de MIR sin perder NumericContract, efectos ni source provenance.
 3. **MIR:** diseñar Places/projections y operaciones de memoria/ownership antes de añadir borrow checker; construir verifier y dataflow analyses en incrementos independientes.
-4. **HIR:** integrar SymbolId en type checking, TypeckResults por body y completar módulos/tipos compuestos manteniendo control estructurado y spans.
+4. **HIR:** migrar lookup semántico a SymbolId, completar TypeckResults por body/expresión y tipos compuestos manteniendo control estructurado y spans.
 5. **THIR:** preparar interfaces de lowering por body y source mapping; diseño/aceptación en `docs/19_CANONICAL_TYPES_AND_THIR.md`, sin añadir representación redundante hasta que una feature concreta lo requiera.
 6. **Frontend:** gates de Unicode, recuperación, diagnósticos, gramática y fuzzing antes de ampliar sintaxis.
 
