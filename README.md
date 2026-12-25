@@ -62,3 +62,9 @@ El comando `aflyx obj archivo.aflyx linux-x86_64 salida.o` o `aflyx obj archivo.
 Aflyx es propiedad de **Anyelo Mera Borrero**. El código y los materiales están sujetos a la licencia propietaria del repositorio. La reutilización, modificación, distribución o creación de derivados requiere autorización previa, expresa y por escrito del titular, y debe conservar la atribución exigida por la licencia. Los componentes de terceros mantienen sus propias licencias.
 
 Consulta el archivo [LICENSE](LICENSE).
+
+## Language specification
+
+- [Aflyx v6 language core](docs/01_LANGUAGE_CORE.md)
+- [Implemented grammar subset](docs/02_LANGUAGE_GRAMMAR.md)
+- [Frontend architecture and acceptance](docs/14_FRONTEND_ARCHITECTURE.md)
