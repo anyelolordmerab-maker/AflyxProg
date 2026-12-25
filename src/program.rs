@@ -887,7 +887,9 @@ impl<'a> ProgramParser<'a> {
                         ) {
                             consumed = 3;
                             match line.get(*index + 2).map(|token| &token.kind) {
-                                Some(TokenKind::Number(raw)) => crate::numeric::parse_integer_literal(raw),
+                                Some(TokenKind::Number(raw)) => {
+                                    crate::numeric::parse_integer_literal(raw)
+                                }
                                 _ => None,
                             }
                         } else {
@@ -923,7 +925,9 @@ impl<'a> ProgramParser<'a> {
                     } else {
                         let maximum_index = range_index + 1;
                         let maximum = match line.get(maximum_index).map(|token| &token.kind) {
-                            Some(TokenKind::Number(raw)) => crate::numeric::parse_integer_literal(raw),
+                            Some(TokenKind::Number(raw)) => {
+                                crate::numeric::parse_integer_literal(raw)
+                            }
                             _ => None,
                         };
                         if let Some(maximum) = maximum {
