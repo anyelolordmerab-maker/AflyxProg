@@ -889,6 +889,9 @@ impl NumericValue {
                 Self::Decimal { value, .. } => DecimalValue::parse(&value.to_string(), context)?,
                 _ => DecimalValue::parse(&self.to_string_value()?, context)?,
             };
+            if overflow == OverflowMode::Trap && result.status.overflow {
+                return Err(NumericRuntimeError::Overflow);
+            }
             return Ok(Self::Decimal {
                 format,
                 value: result.value,
@@ -927,11 +930,11 @@ impl NumericValue {
                 }
             }
             let exact = self.exact_real_rational()?;
-            return Ok(Self::Float(BinaryFloat::from_rational(
-                &exact,
-                format,
-                rounding,
-            )?));
+            let converted = BinaryFloat::from_rational(&exact, format, rounding)?;
+            if overflow == OverflowMode::Trap && converted.is_infinite() {
+                return Err(NumericRuntimeError::Overflow);
+            }
+            return Ok(Self::Float(converted));
         }
 
         if target.is_complex() {
@@ -945,7 +948,11 @@ impl NumericValue {
                     Ok(BinaryFloat::from_f64(component, format).to_f64())
                 } else {
                     let exact = rational_from_f64_exact(component)?;
-                    Ok(BinaryFloat::from_rational(&exact, format, rounding)?.to_f64())
+                    let converted = BinaryFloat::from_rational(&exact, format, rounding)?;
+                    if overflow == OverflowMode::Trap && converted.is_infinite() {
+                        return Err(NumericRuntimeError::Overflow);
+                    }
+                    Ok(converted.to_f64())
                 }
             };
             let (re, im) = match self {
@@ -972,10 +979,11 @@ impl NumericValue {
                 ),
                 _ => {
                     let exact = self.exact_real_rational()?;
-                    (
-                        BinaryFloat::from_rational(&exact, format, rounding)?.to_f64(),
-                        0.0,
-                    )
+                    let converted = BinaryFloat::from_rational(&exact, format, rounding)?;
+                    if overflow == OverflowMode::Trap && converted.is_infinite() {
+                        return Err(NumericRuntimeError::Overflow);
+                    }
+                    (converted.to_f64(), 0.0)
                 }
             };
             return Ok(if target == NumericType::C64 {
