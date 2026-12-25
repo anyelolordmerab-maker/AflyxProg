@@ -990,7 +990,8 @@ pub fn analyze_program(
 mod analysis_tests {
     use super::*;
     use crate::parser::Expr;
-    use crate::program::{parse_program, Terminator};
+    use crate::cfg::Terminator;
+    use crate::program::parse_program;
     use crate::symbols::resolve;
 
     fn analyze(source: &str, name: &str) -> (crate::cfg::ControlFlowGraph, RelationalAnalysis) {
