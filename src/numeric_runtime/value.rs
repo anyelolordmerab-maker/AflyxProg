@@ -3,7 +3,7 @@ use num_bigint::BigInt;
 use num_integer::Integer;
 use num_traits::{One, Signed, ToPrimitive, Zero};
 
-use crate::numeric::{NumericContract, NumericType, OverflowMode, RoundingMode};
+use crate::numeric::{DivisionMode, NumericContract, NumericType, OverflowMode, RoundingMode};
 
 use super::{
     BigInteger, NumericRuntimeError, Rational,
