@@ -637,3 +637,12 @@ Este bloque completa y conecta capacidades que ya existían parcialmente; no int
 - Run #51712532173 (#549) PASS completo sobre `20f9e77ddc451aa4d7c82edf1157ec910c6520ae`: rustfmt, Clippy estricto, tests (incluidos los dos tests CLI nuevos), release build, CLI smoke, diff whitespace y Android ARM64/Bionic cross-check.
 - Este comando es un generador/inspector, no un verificador: no llama a SMT, no produce modelos ni certificados y no cambia el estado de `aflyx verify`.
 - **Estado: implementado y validado en GitHub Actions #549 sobre el SHA exacto `20f9e77ddc451aa4d7c82edf1157ec910c6520ae`.**
+
+## Bloque 1.22 — Descarga proposicional conservadora de VCs (pendiente de CI)
+
+- Se añade una descarga proposicional de VCs MIR: comprueba la insatisfacibilidad de la negación de cada obligación con el solver Tseitin/DPLL existente.
+- Las comparaciones aritméticas se tratan como átomos Booleanos independientes. Por ello, solo se acepta una tautología proposicional de la abstracción; no se atribuye razonamiento aritmético al SAT.
+- Las llamadas opacas se rechazan para esta descarga porque su pureza/estabilidad no está demostrada. SAT de la negación y agotamiento de presupuesto devuelven `UNKNOWN`, nunca `REFUTED`.
+- `aflyx verify` intenta descargar postcondiciones `UNKNOWN` por todas las rutas normales cuando el CFG es acíclico y todas las VCs son tautologías proposicionales. Si falta una ruta, hay ciclo, llamada opaca o fórmula no tautológica, se conserva `UNKNOWN`.
+- Se añade una prueba CLI para una postcondición satisfecha en ambas ramas de un condicional.
+- **Estado:** código implementado; CI del SHA que contiene este bloque pendiente.
