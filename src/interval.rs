@@ -1639,4 +1639,52 @@ mod tests {
             Interval::new(Some(0), Some(3))
         );
     }
+
+    #[test]
+    fn relational_cfg_analysis_prunes_nested_contradictory_branch() {
+        use crate::cfg::Terminator;
+        use crate::parser::Expr;
+        use crate::program::parse_program;
+        use crate::symbols::resolve;
+
+        let source = concat!(
+            "modulo prueba\n",
+            "funcion ordenar(x: Entero64, limite: Entero64) -> Entero64:\n",
+            "    si x < limite:\n",
+            "        si x >= limite:\n",
+            "            retornar 1\n",
+            "        retornar 2\n",
+            "    retornar 3\n",
+            "principal:\n",
+            "    let resultado = ordenar(1, 2)\n",
+        );
+        let (program, diagnostics) = parse_program(source);
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+        let resolution = resolve(&program);
+        assert!(resolution.is_valid(), "{:#?}", resolution.diagnostics);
+
+        let cfg = crate::cfg::build_program(&program)
+            .into_iter()
+            .find(|cfg| cfg.name == "ordenar")
+            .expect("function CFG must exist");
+        let analysis = analyze_program(&program, &resolution)
+            .into_iter()
+            .find(|analysis| analysis.name == "ordenar")
+            .expect("function interval analysis must exist");
+        let impossible = cfg
+            .blocks
+            .iter()
+            .find_map(|block| match &block.terminator {
+                Terminator::Branch {
+                    condition: Expr::Binary { operator, .. },
+                    then_block,
+                    ..
+                } if operator == ">=" => Some(*then_block),
+                _ => None,
+            })
+            .expect("nested comparison branch must exist");
+        assert!(!analysis.reachable[impossible]);
+        assert!(analysis.in_states[impossible].is_none());
+    }
+
 }
