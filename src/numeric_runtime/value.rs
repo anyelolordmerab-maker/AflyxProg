@@ -264,7 +264,8 @@ impl NumericValue {
                                 left.as_inner() >> shift
                             };
                             BigInteger::parse(&value.to_str_radix(10), 10)?
-                        }                    };
+                        }
+                    };
                     Self::BigInt(value)
                 }
                 (Self::BigInt(_), Self::BigInt(_)) => {
