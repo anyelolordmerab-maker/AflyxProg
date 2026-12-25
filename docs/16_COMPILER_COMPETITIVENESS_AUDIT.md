@@ -36,6 +36,8 @@ No se atribuyen a Aflyx garantías de ownership/borrowing, seguridad de memoria 
 
 ## 3. Auditoría por subsistema Aflyx
 
+La gramática del subset implementado se ha separado de la visión completa en [`docs/02_LANGUAGE_GRAMMAR.md`](02_LANGUAGE_GRAMMAR.md), para impedir que el catálogo del lexer se confunda con soporte semántico.
+
 ### 3.1 Lexer — competente para el subconjunto, no líder
 
 **Implementado observado**
