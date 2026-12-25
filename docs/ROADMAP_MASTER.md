@@ -11,7 +11,7 @@
 **Estado global:** EN DESARROLLO. Aflyx todavía no es un lenguaje de uso general funcional de extremo a extremo.
 **Autoridad:** este documento es la única fuente de verdad para alcance, orden, criterios de cierre y estado de bloques.
 
-**Gramática del subset implementado:** [docs/02_LANGUAGE_GRAMMAR.md](02_LANGUAGE_GRAMMAR.md).
+**Gramática del subset implementado:** [docs/02_LANGUAGE_GRAMMAR.md](02_LANGUAGE_GRAMMAR.md).\n**Tipos canónicos y THIR:** [docs/19_CANONICAL_TYPES_AND_THIR.md](19_CANONICAL_TYPES_AND_THIR.md).
 
 **Auditoría comparativa vigente:** [docs/16_COMPILER_COMPETITIVENESS_AUDIT.md](16_COMPILER_COMPETITIVENESS_AUDIT.md) registra la comparación externa de lexer, parser, semántica, HIR/THIR/MIR/LIR y B09. Sus dictámenes son auditoría estática; no sustituyen la validación del SHA por Rust/CI.
 
@@ -214,12 +214,12 @@ La evaluación técnica y las brechas de diseño están desarrolladas en [docs/1
 - B04/HIR: tipos algebraicos, genéricos, módulos, nodos estables/internados y lowering completo pendientes.
 - B05/MIR: place/projection, moves, borrowing/loans, drops/storage, memoria agregada, calls con control de errores/unwind y operaciones atómicas pendientes; no afirmar borrow checker.
 - B09/LIR: ya existe LirProgram::verify mediante adaptador exhaustivo al verificador MIR; sigue pendiente reemplazar operadores textuales por opcodes tipados/legalizables, definir memoria/layout/calls/control explícitos y separar LIR neutral de machine IR.
-- THIR no se añadirá por imitación: se incorporará cuando pattern matching exhaustivo, coerciones, closures, async o desugaring complejo necesiten una frontera tipada intermedia verificable.
+- THIR no se añadirá por imitación: su arquitectura/aceptación está en `docs/19_CANONICAL_TYPES_AND_THIR.md`; se incorporará cuando pattern matching exhaustivo, coerciones, closures, async o desugaring complejo necesiten una frontera tipada intermedia verificable.
 
 ### 2.1 Frontend, semántica e IR
 
 - Lexer/parser: existen archivos y gramática funcional para un subconjunto del lenguaje; faltan construcciones de la especificación final. Los tokens matemáticos reconocidos no implican que tengan gramática o semántica fuente.
-- Símbolos y semántica: resolución léxica, SymbolId, scopes, tipos base, inicialización definida, efectos básicos y diagnósticos; genéricos/traits/structs/enums completos no están cerrados.
+- Símbolos y semántica: resolución léxica/SymbolId y tipos canónicos compartidos `src/types.rs`; checker aún conserva scopes por nombre y falta TypeckResults por body; genéricos/traits/structs/enums completos no están cerrados.
 - CFG/dataflow: CFG, dominadores, liveness, reaching definitions e inicialización definida existen parcialmente; no prueban ownership ni ausencia de data races.
 - HIR: lowering y verificador estructural/semántico existen; resolución y ejecución integral de módulos faltan.
 - MIR/SSA: MIR tipada, lowering HIR→MIR, CFG explícito, parámetros de bloque SSA y verificador existen en el alcance S1 validado; el intérprete MIR pasa CI #880/#881, pero no equivale a AOT. LIR posterior incorpora verify semántico antes de selección.
@@ -971,7 +971,7 @@ Cada subbloque debe entregar: (a) especificación normativa, (b) código integra
 - Dependencias: B01/B02. Cierre: análisis coherente con HIR/MIR.
 
 ### B04 — HIR y módulos
-- B04.1 HIR tipada, símbolos, efectos, contratos y origen.
+- B04.1 HIR tipada, símbolos, efectos, contratos y origen; usa el tipo canónico `src/types.rs`.
 - B04.2 Regla de lowering por nodo.
 - B04.3 Namespace, imports, alias, visibilidad y reexports.
 - B04.4 Ciclos e inicialización.
