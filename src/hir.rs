@@ -253,6 +253,7 @@ pub struct HirFunction {
     pub return_type: Option<HirType>,
     pub required_capabilities: Vec<HirEffect>,
     pub possible_failures: Vec<HirEffect>,
+    pub numeric_policy: crate::numeric::NumericPolicy,
     pub preconditions: Vec<HirExpr>,
     pub postconditions: Vec<HirExpr>,
     pub body: HirBlock,
@@ -3085,6 +3086,7 @@ impl HirLowerer<'_> {
                     span: effect.span,
                 })
                 .collect(),
+            numeric_policy: function.numeric_policy,
             preconditions,
             postconditions,
             body,
