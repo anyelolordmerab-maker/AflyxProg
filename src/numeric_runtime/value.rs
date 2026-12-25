@@ -881,6 +881,23 @@ impl NumericValue {
                     return Ok(Self::Float(BinaryFloat::from_f64(real, format)));
                 }
             }
+            if let Self::Decimal { value, .. } = self {
+                if value.is_nan() {
+                    return Ok(Self::Float(BinaryFloat::from_f64(f64::NAN, format)));
+                }
+                if value.is_infinite() {
+                    let real = if value.sign_negative() {
+                        f64::NEG_INFINITY
+                    } else {
+                        f64::INFINITY
+                    };
+                    return Ok(Self::Float(BinaryFloat::from_f64(real, format)));
+                }
+                if value.is_zero() {
+                    let real = if value.sign_negative() { -0.0 } else { 0.0 };
+                    return Ok(Self::Float(BinaryFloat::from_f64(real, format)));
+                }
+            }
             let exact = self.exact_real_rational()?;
             return Ok(Self::Float(BinaryFloat::from_rational(
                 &exact,
