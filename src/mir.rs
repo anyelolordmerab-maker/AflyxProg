@@ -341,7 +341,13 @@ fn verify_operation(f: &MirFunction, block: &MirBlock, i: &MirInstruction,
         MirOperation::Binary { operator, left, right } => {
             let l = ty(left); let r = ty(right);
             let valid = match operator.as_str() {
-                "+" | "-" | "*" | "/" | "%" => l.is_some_and(MirType::is_integer) && l == r && l == Some(i.ty),
+                "+" => {
+                    (l.is_some_and(MirType::is_integer) && l == r && l == Some(i.ty))
+                        || (l == Some(MirType::Text) && r == l && i.ty == MirType::Text)
+                }
+                "-" | "*" | "/" | "%" => {
+                    l.is_some_and(MirType::is_integer) && l == r && l == Some(i.ty)
+                }
                 "<" | "<=" | ">" | ">=" => l.is_some_and(MirType::is_integer) && l == r && i.ty == MirType::Bool,
                 "==" | "!=" => l.is_some() && l == r && i.ty == MirType::Bool,
                 "y" | "o" => l == Some(MirType::Bool) && r == l && i.ty == MirType::Bool,
@@ -606,6 +612,40 @@ mod tests {
             MirType::Unit,
         );
         assert!(p.verify().is_err());
+    }
+
+    #[test]
+    fn accepts_typed_text_concatenation() {
+        let p = function(
+            vec![MirBlock {
+                id: BlockId(0),
+                parameters: vec![],
+                instructions: vec![
+                    MirInstruction {
+                        result: ValueId(0),
+                        ty: MirType::Text,
+                        operation: MirOperation::Text("Af".into()),
+                    },
+                    MirInstruction {
+                        result: ValueId(1),
+                        ty: MirType::Text,
+                        operation: MirOperation::Text("lyx".into()),
+                    },
+                    MirInstruction {
+                        result: ValueId(2),
+                        ty: MirType::Text,
+                        operation: MirOperation::Binary {
+                            operator: "+".into(),
+                            left: ValueId(0),
+                            right: ValueId(1),
+                        },
+                    },
+                ],
+                terminator: MirTerminator::Return(Some(ValueId(2))),
+            }],
+            MirType::Text,
+        );
+        assert_eq!(p.verify(), Ok(()));
     }
 
 }
