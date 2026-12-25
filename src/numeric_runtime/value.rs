@@ -247,6 +247,7 @@ impl NumericValue {
             accumulated_contract.division = contract.division;
             accumulated_contract.require_finite = contract.require_finite;
             accumulated_contract.trap_fp_exceptions = contract.trap_fp_exceptions;
+            accumulated_contract.decimal_precision = contract.decimal_precision;
             let accumulated_result =
                 left_accumulated.binary(&right_accumulated, operator, accumulated_contract)?;
             accumulated_result.convert_to(
@@ -289,6 +290,7 @@ impl NumericValue {
                         accumulated_contract.division = contract.division;
                         accumulated_contract.require_finite = contract.require_finite;
                         accumulated_contract.trap_fp_exceptions = contract.trap_fp_exceptions;
+            accumulated_contract.decimal_precision = contract.decimal_precision;
                         let accumulated_result = left_accumulated.binary(
                             &right_accumulated,
                             operator,
@@ -407,6 +409,7 @@ impl NumericValue {
                     accumulated_contract.division = contract.division;
                     accumulated_contract.require_finite = contract.require_finite;
                     accumulated_contract.trap_fp_exceptions = contract.trap_fp_exceptions;
+            accumulated_contract.decimal_precision = contract.decimal_precision;
                     let accumulated_result = left_accumulated.binary(
                         &right_accumulated,
                         operator,

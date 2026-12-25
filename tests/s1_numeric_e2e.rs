@@ -5,7 +5,7 @@ use aflyx::numeric::{NumericType, RoundingMode};
 use aflyx::numeric_runtime::{
     NumericValue, Rational,
     complex::{Complex64, Complex128},
-    decimal::{DecimalContext, DecimalValue},
+    decimal::{DecimalContext, DecimalFormat, DecimalValue},
     quantized::{Quantized, QuantizedDType},
 };
 use aflyx::program::parse_program;
@@ -588,4 +588,47 @@ fn unary_transcendentals_use_the_declared_accumulation_type() {
     let expected = Complex128::new(f64::from(input.re), f64::from(input.im)).sqrt();
     assert_eq!(actual.re, expected.re as f32);
     assert_eq!(actual.im, expected.im as f32);
+}
+
+
+#[test]
+fn decimal_accumulation_obeys_contract_precision() {
+    let program = compile(concat!(
+        "funcion dividir_preciso(a: Decimal32, b: Decimal32) -> Decimal32 numerico acumulacion=Decimal64 precision=3:\n",
+        "    retornar a / b\n",
+        "principal:\n",
+        "    let listo = 1\n",
+    ));
+    let one = DecimalValue::parse("1", DecimalContext::decimal32())
+        .unwrap()
+        .value;
+    let seven = DecimalValue::parse("7", DecimalContext::decimal32())
+        .unwrap()
+        .value;
+    let report = run_with_args(
+        &program,
+        "dividir_preciso",
+        vec![
+            RuntimeValue::Numeric(NumericValue::Decimal {
+                format: DecimalFormat::Decimal32,
+                value: one,
+            }),
+            RuntimeValue::Numeric(NumericValue::Decimal {
+                format: DecimalFormat::Decimal32,
+                value: seven,
+            }),
+        ],
+    )
+    .unwrap();
+    let expected = DecimalValue::parse("0.143", DecimalContext::decimal32())
+        .unwrap()
+        .value;
+    assert!(matches!(
+        report.value,
+        RuntimeValue::Numeric(NumericValue::Decimal {
+            format: DecimalFormat::Decimal32,
+            value,
+        }) if value == expected
+    ));
+    assert!(report.decimal_status.inexact && report.decimal_status.rounded);
 }
