@@ -3,7 +3,8 @@
 **Fecha de auditoría:** 2026-12-25
 **Rama auditada:** work/congruence-analysis
 **Último SHA con CI:** 08bc9810d03b90f1ff6ce755877250e5cf499a07
-**HEAD actual sin CI:** c809c889be7dcb917c644d6fbcd4d97ca67ed9e2
+**HEAD de código sin CI:** c809c889be7dcb917c644d6fbcd4d97ca67ed9e2
+**HEAD documental:** 4eb1655ecbbb2251d4f396d54a5ac50a8401c92e
 **CI de evidencia:** run #834 — FAILED (https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/51811817593)
 **Estado global:** EN DESARROLLO. Aflyx todavía no es un lenguaje de uso general funcional de extremo a extremo.
 **Autoridad:** este documento es la única fuente de verdad para alcance, orden, criterios de cierre y estado de bloques.
@@ -690,7 +691,7 @@ Registrar en esta misma hoja:
 
 **Último CI observado:** HEAD 08bc9810d03b90f1ff6ce755877250e5cf499a07, run #834 FAILED.
 **Actualizaciones posteriores sin CI:** commits 69d1907f2a5f57f695a2cdb5bef70fc33ea13298 (auditoría incremental), 89d72a4f3bdb7a3a0d400d735b6967eee94bbc55 (formato y compilación de pruebas) y 80d36851d907a374dd4b6988ceef3886e98ac963 (IDs/roadmap).
-**HEAD de trabajo:** c809c889be7dcb917c644d6fbcd4d97ca67ed9e2. No tiene validación CI.
+**HEAD de código:** c809c889be7dcb917c644d6fbcd4d97ca67ed9e2. **HEAD documental:** 4eb1655ecbbb2251d4f396d54a5ac50a8401c92e. Ninguno tiene validación CI.
 **Run #834:** https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/51811817593 — FAILED.
 - Linux Format: FAILED por 78 diferencias rustfmt en 14 archivos de código/test/benchmark.
 - Linux Clippy: FAILED por dos literales f32 con precisión excesiva y dos llamadas del benchmark que pasaban BigInteger donde la API exige BigInt.

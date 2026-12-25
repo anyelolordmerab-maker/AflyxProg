@@ -15,23 +15,32 @@ Aflyx es un lenguaje de programación generalista, multiparadigma, seguro por de
 - Optimizador propio sobre MIR.
 - Linux x86_64 y Android ARM64/Bionic como targets iniciales.
 
-## Estado
+## Estado real
 
-El frontend integra lexer/parser, semántica, HIR y MIR/SSA verificada, checker matemático y un modelo numérico común. Los tipos fuente y constructores tipados incluyen enteros, BigInt con contexto, racionales, Decimal32/64 con sufijos d32/d64, Real32/64, complejos, intervalos y cuantizados. Las cláusulas numéricas admiten finito y abs junto con requiere/garantiza; las políticas de overflow, división, redondeo, precisión y error se describen en NumericContract. Los constructores complejos, intervalares y cuantizados se validan y bajan a MIR. La rama de trabajo incorpora un intérprete MIR acotado y el comando `aflyx run`, con operaciones/constructores numéricos, contratos, límites de ejecución, acumulación cuantizada i64 y reporte de flags IEEE-754 y decimales; su compilación y tests siguen pendientes de validación, por lo que aún no se anuncia como runtime estable. aflyx verify conserva su alcance conservador: rutas acíclicas y abstracción proposicional; teorías no soportadas, llamadas opacas y ciclos quedan UNKNOWN. Siguen pendientes ownership/borrowing/lifetimes, backend Cranelift/runtime ABI, paquetes/stdlib, concurrencia, optimizador, UI-IR/IDE y auto-hospedaje. Android CI es cross-check Bionic, no ejecución nativa Termux. Consulta docs/ROADMAP_MASTER.md y docs/09_REFERENCE_STUDY.md.
+- **Frontend y semántica: PARCIALES.** Lexer/parser, símbolos, tipos, CFG y diagnósticos cubren un subconjunto creciente; no está cerrada la gramática ni la recuperación completa.
+- **HIR/MIR/SSA: EXPERIMENTALES.** Hay lowering y verificación estructural, pero faltan invariantes completos de ownership, memoria y efectos.
+- **Checker: PARCIAL/EXPERIMENTAL.** Contratos, SAT proposicional, DBM y congruencias están integrados por etapas; no es SMT aritmético completo ni verificación end-to-end.
+- **Modelo numérico: EXPERIMENTAL.** Existen tipos/operaciones para enteros, BigInt, racionales, Decimal32/64, reales IEEE, complejos, intervalos y cuantizados; los cambios recientes aún no han pasado una suite completa verde.
+- **Ejecución: EXPERIMENTAL.** aflyx run usa un intérprete MIR acotado. No hay todavía aflyx build/emit-obj, objeto ELF o ejecutable nativo de un programa Aflyx.
+- **Backend final: NO IMPLEMENTADO.** La decisión es un backend propio en Rust desde LIR Aflyx; Cranelift solo puede ser un puente temporal, todavía no integrado.
+- **Runtime general, stdlib, módulos/paquetes, ownership/borrowing/lifetimes, concurrencia, optimizador, UI-IR, IDE y auto-hospedaje: PENDIENTES o solo especificados.**
+- **Android:** cargo check ARM64/Bionic es compilación cruzada; no demuestra ejecución nativa en Termux.
+
+El último CI observado es el run #834 y falló; el run #830 tuvo fallos funcionales. Los commits posteriores de corrección están marcados sin CI y no se presentan como validados. El estado por subbloque, el SHA exacto y los gates están en [docs/ROADMAP_MASTER.md](docs/ROADMAP_MASTER.md).
 
 ## Matemáticas y multimedia
 
 - [Matemáticas, cálculo y verificación formal](docs/07_MATHEMATICS_AND_FORMAL_VERIFICATION.md)
 - [UI/UX, TUI, gráficos 2D/3D y multimedia](docs/08_UI_GRAPHICS_AND_MULTIMEDIA.md)
 
-La crate aflyx::math ofrece racionales exactos checked, conjuntos finitos, divisibilidad, congruencia modular y cuantificadores sobre dominios finitos. En programas fuente ya se conectan los dominios escalares y sus constructores tipados; eso no implica ejecución en runtime. Otras expresiones matemáticas, cálculo simbólico, unidades, tensores y álgebra lineal fuente siguen pendientes de integración completa. Estos avances no equivalen a SMT aritmético ni lógica de primer orden completa; el estado real se mantiene en IMPLEMENTATION_STATUS.md.
+La crate aflyx::math ofrece racionales exactos checked, conjuntos finitos, divisibilidad, congruencia modular y cuantificadores sobre dominios finitos. En programas fuente ya se conectan los dominios escalares y sus constructores tipados; eso no implica ejecución en runtime. Otras expresiones matemáticas, cálculo simbólico, unidades, tensores y álgebra lineal fuente siguen pendientes de integración completa. Estos avances no equivalen a SMT aritmético ni lógica de primer orden completa; el estado real se mantiene en docs/ROADMAP_MASTER.md.
 
 ## Documentación
 
 - [Índice y reglas de contribución](docs/README.md)
 - [Especificación maestra](docs/00_MASTER_SPEC.md)
 - [Decisiones de arquitectura](docs/DECISIONS.md)
-- [Estado de implementación](docs/IMPLEMENTATION_STATUS.md)
+- [Roadmap maestro y estado real](docs/ROADMAP_MASTER.md)
 - [Frontend](docs/FRONTEND_03.md)
 - [Plataformas](docs/PLATFORM_SUPPORT.md)
 
