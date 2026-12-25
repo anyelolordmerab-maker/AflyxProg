@@ -432,7 +432,7 @@ Este bloque completa y conecta capacidades que ya existían parcialmente; no int
 
 ## Bloque 1.11 — Dominio relacional de diferencias (DBM)
 
-**Implementado; validación CI pendiente para el head que integra este bloque.**
+**Implementado y validado en GitHub Actions #406 sobre el SHA exacto `ed647e9b1a95640ca9cd546b30e48d4bfe460b0b`.**
 
 - Añade un dominio DBM sobre identidades SymbolId. Cada restricción representa x - y <= c; el nodo cero permite codificar límites superiores e inferiores.
 - El cierre transitivo deriva relaciones entre variables y detecta ciclos negativos como estados inconsistentes.
@@ -446,7 +446,24 @@ Este bloque completa y conecta capacidades que ya existían parcialmente; no int
 
 ### Seguimiento de validación del bloque 1.11
 
-- El run #380 sobre el head anterior falló en Linux por formato de `src/lib.rs` y por `clippy::needless_range_loop` en la inicialización de la matriz. La suite de tests, el build release, el smoke CLI y el Android ARM64/Bionic cross-check sí terminaron correctamente en ese run.
-- Corrección aplicada después: el dominio se movió a `src/relational.rs`, se dejó `src/lib.rs` con una declaración de módulo y la inicialización diagonal usa iteración con `enumerate`.
-- Commit correctivo: `063e9cb422bd9b0cb5b7a941fdb5b52a04836a89`.
-- **Estado: validación pendiente.** El run #380 no valida este commit correctivo. No declarar el bloque 1.11 validado hasta que CI pase sobre el SHA exacto.
+- El run #380 sobre el head anterior falló por formato y Clippy; no se usó como evidencia de validación.
+- Las correcciones posteriores se validaron en el run #406 sobre `ed647e9b1a95640ca9cd546b30e48d4bfe460b0b`.
+- **Resultado #406:** 81 pruebas de biblioteca, además de todas las suites de integración; rustfmt, Clippy con `-D warnings`, build release, smoke CLI, artefacto Linux, `git diff --check` y compilación cruzada Android ARM64/Bionic correctos.
+- La validación Android es cross-check de compilación; no demuestra ejecución nativa dentro de Termux.
+
+
+## Bloque 1.12 — Lowering HIR → MIR y verificación MIR en CLI
+
+**Implementado y validado en GitHub Actions #406 sobre el SHA exacto `ed647e9b1a95640ca9cd546b30e48d4bfe460b0b`.**
+
+- Añade `src/mir/lower.rs` para convertir HIR validada en MIR tipada con CFG explícito y SSA mediante parámetros de bloque.
+- Lowering de funciones y del bloque `principal` (como función sintética `__aflyx_principal`).
+- Soporta tipos Unidad, Booleano, texto e enteros; constantes, locales, operaciones unarias/binarias y llamadas.
+- Construye merges SSA para `si/sino`, incluidos locales declarados antes de la rama y asignados en todos los caminos que continúan.
+- Construye cabeceras de bucle con parámetros SSA y aristas de backedge; `romper` y `continuar` transfieren el estado a los destinos del bucle.
+- `aflyx check` ejecuta ahora lowering y verificación MIR antes de aceptar el programa.
+- Añade pruebas de regresión para merge SSA de ramas y bucles con backedge, `romper` y `continuar`.
+
+**Validación #406:** 81 pruebas unitarias de biblioteca superadas; todas las suites de integración, formato, Clippy estricto, build release, smoke CLI, artefacto Linux, diff whitespace y Android ARM64/Bionic cross-check correctos.
+
+**Límites:** es un lowering inicial, no un backend. No genera código C ni ejecutables desde MIR; aún no representa memoria, ownership/borrowing/lifetimes, efectos/capacidades, excepciones, concurrencia ni UI-IR. Las llamadas MIR conservan el nombre de función, no el SymbolId; las instrucciones MIR aún no preservan spans de origen. No declarar MIR ni el compilador completos.
