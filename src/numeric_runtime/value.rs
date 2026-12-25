@@ -3313,4 +3313,31 @@ mod tests {
         ));
     }
 
+    #[test]
+    fn float_and_decimal_to_complex_preserve_negative_zero_component() {
+        let float_negative_zero = NumericValue::Float(BinaryFloat::from_f64(
+            -0.0,
+            super::float::FloatFormat::F64,
+        ));
+        let decimal_negative_zero = NumericValue::Decimal {
+            format: DecimalFormat::Decimal64,
+            value: DecimalValue::parse("-0", DecimalContext::decimal64())
+                .unwrap()
+                .value,
+        };
+        for source in [float_negative_zero, decimal_negative_zero] {
+            let converted = source
+                .convert_to(
+                    NumericType::C128,
+                    RoundingMode::TiesToEven,
+                    OverflowMode::Checked,
+                )
+                .unwrap();
+            assert!(matches!(
+                converted,
+                NumericValue::Complex128(value) if value.re.is_sign_negative()
+            ));
+        }
+    }
+
 }
