@@ -25,9 +25,9 @@ pub mod program;
 pub mod cfg;
 pub mod semantic;
 
+pub mod congruence;
 pub mod dataflow;
 pub mod effects;
 pub mod hir;
 pub mod interval;
 pub mod symbols;
-pub mod congruence;
