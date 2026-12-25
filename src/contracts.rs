@@ -436,20 +436,15 @@ fn postcondition_value(expression: &HirExpr, return_value: &HirExpr) -> Option<b
             left,
             operator,
             right,
-        } if matches!(
-            operator.as_str(),
-            "==" | "!=" | "<" | "<=" | ">" | ">="
-        ) => {
+        } if matches!(operator.as_str(), "==" | "!=" | "<" | "<=" | ">" | ">=") => {
             if matches!(&left.kind, HirExprKind::Result)
-                && let (Some(left), Some(right)) =
-                    (affine_return(return_value), affine_atom(right))
+                && let (Some(left), Some(right)) = (affine_return(return_value), affine_atom(right))
                 && let Some(value) = compare_affine(operator, left, right)
             {
                 return Some(value);
             }
             if matches!(&right.kind, HirExprKind::Result)
-                && let (Some(left), Some(right)) =
-                    (affine_atom(left), affine_return(return_value))
+                && let (Some(left), Some(right)) = (affine_atom(left), affine_return(return_value))
                 && let Some(value) = compare_affine(operator, left, right)
             {
                 return Some(value);
