@@ -344,6 +344,13 @@ impl NumericType {
                 ConversionKind::Rounded
             };
         }
+        if (self.is_integer()
+            || self == Rational
+            || matches!(self, Decimal32 | Decimal64))
+            && matches!(target, Interval32 | Interval64)
+        {
+            return ConversionKind::PotentiallyLossy;
+        }
         if self.is_integer() && matches!(target, Decimal32 | Decimal64) {
             return if self.promote(target).ok() == Some(target) {
                 ConversionKind::Exact
