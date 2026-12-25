@@ -63,6 +63,12 @@ fn s1_numeric_domains_execute_from_source_through_mir() {
         "    retornar abs(Complejo128(3.0, 4.0))\n",
         "funcion seno_real() -> Real64:\n",
         "    retornar sin(Real64(0.0))\n",
+        "funcion resto_float() -> Real64:\n",
+        "    retornar 5.5 % 2.0\n",
+        "funcion piso_float() -> Real64:\n",
+        "    retornar 5.5 // 2.0\n",
+        "funcion potencia_float() -> Real64:\n",
+        "    retornar 2.0 ** 3.0\n",
         "funcion suma_cuantizada_exacta() -> CuantizadoInt8:\n",
         "    let grande = CuantizadoInt8(5, 1.0, 0)\n",
         "    let pequeno = CuantizadoInt8(1, 1.0e-30, 0)\n",
@@ -138,6 +144,25 @@ fn s1_numeric_domains_execute_from_source_through_mir() {
         sine.value,
         RuntimeValue::Numeric(NumericValue::Float(value))
             if value.to_f64().abs() < 1e-12
+    ));
+
+    let remainder = run(&program, "resto_float");
+    assert!(matches!(
+        remainder.value,
+        RuntimeValue::Numeric(NumericValue::Float(value))
+            if (value.to_f64() - 1.5).abs() < 1e-12
+    ));
+    let floor = run(&program, "piso_float");
+    assert!(matches!(
+        floor.value,
+        RuntimeValue::Numeric(NumericValue::Float(value))
+            if value.to_f64() == 2.0
+    ));
+    let power = run(&program, "potencia_float");
+    assert!(matches!(
+        power.value,
+        RuntimeValue::Numeric(NumericValue::Float(value))
+            if value.to_f64() == 8.0
     ));
 
     let quantized_sum = run(&program, "suma_cuantizada_exacta");
