@@ -1,7 +1,7 @@
 # Aflyx v6 — tipos canónicos, semántica resuelta y preparación de THIR
 
-**Propiedad:** Aflyx.  
-**Estado:** primera unificación de tipos implementada en `src/types.rs`; `semantic.rs` y `hir.rs` consumen el mismo tipo. La integración completa de `SymbolId` en el checker y la THIR ejecutable siguen pendientes.
+**Propiedad:** Aflyx.
+**Estado:** primera unificación de tipos implementada en `src/types.rs`; `semantic.rs` y `hir.rs` consumen el mismo tipo. La revisión de código está pendiente de CI del SHA actual. La integración completa de `SymbolId` en el checker y la THIR ejecutable siguen pendientes.
 
 ## 1. Investigación y decisiones de arquitectura
 
