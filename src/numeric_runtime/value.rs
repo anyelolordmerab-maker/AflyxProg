@@ -902,6 +902,13 @@ fn operation_is_inexact(
                     .checked_div(&denominator)?,
             )
         }
+        NumericOperator::Power if b.is_zero() && d.is_zero() && c.is_integer() => {
+            let exponent = c
+                .numerator()
+                .to_i32()
+                .ok_or(NumericRuntimeError::InvalidPrecision)?;
+            (a.checked_pow(exponent)?, Rational::integer(0))
+        }
         _ => return Err(NumericRuntimeError::UnsupportedOperation),
     };
     let actual = exact_complex_components(actual)?;
