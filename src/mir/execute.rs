@@ -1288,6 +1288,7 @@ fn eval_unary_with_contract(
                 contract.rounding,
                 contract.overflow,
                 contract.decimal_precision,
+                contract.trap_fp_exceptions,
             )?))
         }
         _ => Err(NumericRuntimeError::UnsupportedOperation),
