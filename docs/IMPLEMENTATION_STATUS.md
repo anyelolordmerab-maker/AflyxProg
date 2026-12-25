@@ -524,3 +524,15 @@ Este bloque completa y conecta capacidades que ya existían parcialmente; no int
 **Validación #450:** 92 pruebas unitarias, suites de integración, rustfmt, Clippy estricto, build release, smoke CLI, artefacto Linux, diff whitespace y Android ARM64/Bionic cross-check correctos.
 
 **Límites:** el producto sigue siendo parcial: los tres análisis se ejecutan por separado y reducen principalmente el dominio de intervalos; no hay reducción simétrica completa entre DBM y congruencias. Las disequaciones no convexas y muchas condiciones aritméticas permanecen UNKNOWN. No sustituye SMT ni genera certificados.
+
+
+## Bloque 1.15 — Autoactualizaciones relacionales y fallo conservador entre dominios
+
+**Implementado y validado en GitHub Actions #458 sobre el SHA exacto `0186ad50d310366631fa8d0b968628e13637bd14`.**
+
+- DBM ahora modela `x = x + c` desplazando la fila y la columna de la variable, preservando relaciones con otras variables y con el nodo cero.
+- La transferencia solo conserva esa relación cuando las cotas actuales demuestran que el resultado cabe en el tipo; ante overflow posible, olvida la variable.
+- Si intervalos, DBM y congruencias producen pruebas incompatibles, el análisis no aplica refinamientos de rama y propaga ambos caminos sin asumir la condición.
+- Añade regresiones para autoactualización relacional segura y para el comportamiento conservador ante pruebas abstractas contradictorias.
+
+**Validación #458:** 94 pruebas, rustfmt, Clippy estricto, build release, smoke CLI, artefacto Linux, diff whitespace y Android ARM64/Bionic cross-check correctos.
