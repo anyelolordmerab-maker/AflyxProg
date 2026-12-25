@@ -30,10 +30,16 @@ fn measure(name: &str, iterations: u64, mut operation: impl FnMut()) {
 fn sample_mir() -> aflyx::mir::MirProgram {
     let source = "modulo backend_bench\n\nprincipal:\n    let resultado = 20 + 22\n";
     let (program, parse_errors) = parse_program(source);
-    assert!(parse_errors.is_empty(), "backend benchmark parse failed: {parse_errors:#?}");
+    assert!(
+        parse_errors.is_empty(),
+        "backend benchmark parse failed: {parse_errors:#?}"
+    );
     let resolution = resolve(&program);
     let diagnostics = analyze_with_resolution(&program, &resolution);
-    assert!(diagnostics.is_empty(), "backend benchmark semantics failed: {diagnostics:#?}");
+    assert!(
+        diagnostics.is_empty(),
+        "backend benchmark semantics failed: {diagnostics:#?}"
+    );
     let hir = lower_program(&program, &resolution)
         .unwrap_or_else(|errors| panic!("backend benchmark HIR failed: {errors:#?}"));
     lower_mir(&hir).unwrap_or_else(|errors| panic!("backend benchmark MIR failed: {errors:#?}"))
@@ -42,7 +48,8 @@ fn sample_mir() -> aflyx::mir::MirProgram {
 fn run_target(name: &str, target: TargetSpec, mir: &aflyx::mir::MirProgram) {
     let selected = select_verified(mir, &target).expect("benchmark instruction selection");
     let allocated = allocate_registers(&selected).expect("benchmark register allocation");
-    let encoded = encode_leaf_program(&selected, &allocated, &target).expect("benchmark machine encoding");
+    let encoded =
+        encode_leaf_program(&selected, &allocated, &target).expect("benchmark machine encoding");
 
     measure(&format!("{name} select"), 2_000, || {
         black_box(select_verified(black_box(mir), black_box(&target)).expect("select"));
@@ -51,17 +58,19 @@ fn run_target(name: &str, target: TargetSpec, mir: &aflyx::mir::MirProgram) {
         black_box(allocate_registers(black_box(&selected)).expect("allocate"));
     });
     measure(&format!("{name} encode"), 2_000, || {
-        black_box(encode_leaf_program(
-            black_box(&selected),
-            black_box(&allocated),
-            black_box(&target),
-        ).expect("encode"));
+        black_box(
+            encode_leaf_program(
+                black_box(&selected),
+                black_box(&allocated),
+                black_box(&target),
+            )
+            .expect("encode"),
+        );
     });
     measure(&format!("{name} frame-plan"), 2_000, || {
-        black_box(plan_stack_frames(
-            black_box(&allocated),
-            black_box(&target),
-        ).expect("frame plan"));
+        black_box(
+            plan_stack_frames(black_box(&allocated), black_box(&target)).expect("frame plan"),
+        );
     });
     measure(&format!("{name} ELF writer"), 2_000, || {
         black_box(write_elf64_relocatable(black_box(&encoded)).expect("ELF"));
@@ -74,5 +83,9 @@ fn run_target(name: &str, target: TargetSpec, mir: &aflyx::mir::MirProgram) {
 fn main() {
     let mir = sample_mir();
     run_target("x86_64", TargetSpec::linux_x86_64(), &mir);
-    run_target("aarch64", TargetSpec::android_aarch64(28).expect("Android target"), &mir);
+    run_target(
+        "aarch64",
+        TargetSpec::android_aarch64(28).expect("Android target"),
+        &mir,
+    );
 }
