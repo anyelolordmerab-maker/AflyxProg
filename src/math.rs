@@ -253,6 +253,67 @@ pub fn congruent(left: i128, right: i128, modulus: u128) -> Result<bool, MathErr
     Ok(difference.rem_euclid(modulus) == 0)
 }
 
+/// Greatest common divisor of unsigned integers (Euclid's algorithm).
+pub fn gcd_u128(mut a: u128, mut b: u128) -> u128 {
+    while b != 0 { let r = a % b; a = b; b = r; }
+    a
+}
+
+/// Least common multiple, with checked multiplication. lcm(0,n) = 0.
+pub fn lcm_u128(a: u128, b: u128) -> Result<u128, MathError> {
+    if a == 0 || b == 0 { return Ok(0); }
+    (a / gcd_u128(a, b)).checked_mul(b).ok_or(MathError::Overflow)
+}
+
+/// Factorial over natural numbers with explicit overflow.
+pub fn factorial(n: u32) -> Result<u128, MathError> {
+    (2..=n).try_fold(1_u128, |value, factor| value.checked_mul(u128::from(factor)).ok_or(MathError::Overflow))
+}
+
+/// Binomial coefficient using exact multiplicative recurrence.
+pub fn binomial(n: u32, k: u32) -> Result<u128, MathError> {
+    if k > n { return Ok(0); }
+    let k = k.min(n - k);
+    let mut result = 1_u128;
+    for i in 0..k {
+        let numerator = u128::from(n - i);
+        let denominator = u128::from(i + 1);
+        let common = gcd_u128(numerator, denominator);
+        let numerator = numerator / common;
+        let denominator = denominator / common;
+        let common = gcd_u128(result, denominator);
+        let result_reduced = result / common;
+        let denominator_reduced = denominator / common;
+        if denominator_reduced != 1 { return Err(MathError::Overflow); }
+        result = result_reduced.checked_mul(numerator).ok_or(MathError::Overflow)?;
+    }
+    Ok(result)
+}
+
+/// Deterministic trial-division primality for u64; intended for small/moderate values.
+pub fn is_prime_u64(value: u64) -> bool {
+    if value < 2 { return false; }
+    if value == 2 || value == 3 { return true; }
+    if value % 2 == 0 || value % 3 == 0 { return false; }
+    let mut divisor = 5_u64;
+    while divisor <= value / divisor {
+        if value % divisor == 0 || value % (divisor + 2) == 0 { return false; }
+        divisor += 6;
+    }
+    true
+}
+
+/// Exponentiation by squaring for exact nonnegative integer powers.
+pub fn pow_u128(mut base: u128, mut exponent: u32) -> Result<u128, MathError> {
+    let mut result = 1_u128;
+    while exponent > 0 {
+        if exponent & 1 == 1 { result = result.checked_mul(base).ok_or(MathError::Overflow)?; }
+        exponent >>= 1;
+        if exponent > 0 { base = base.checked_mul(base).ok_or(MathError::Overflow)?; }
+    }
+    Ok(result)
+}
+
 /// Finite-domain semantics for universal quantification.
 pub fn forall<T>(
     domain: impl IntoIterator<Item = T>,
@@ -332,4 +393,19 @@ mod tests {
         assert!(forall([2, 4, 6], |value| *value % 2 == 0));
         assert!(exists([1, 3, 4], |value| value % 2 == 0));
     }
+
+    #[test]
+    fn number_theory_and_combinatorics_are_exact() {
+        use super::{binomial, factorial, gcd_u128, is_prime_u64, lcm_u128, pow_u128};
+        assert_eq!(gcd_u128(84, 30), 6);
+        assert_eq!(lcm_u128(21, 6), Ok(42));
+        assert_eq!(factorial(20), Ok(2_432_902_008_176_640_000));
+        assert_eq!(binomial(52, 5), Ok(2_598_960));
+        assert_eq!(binomial(3, 5), Ok(0));
+        assert!(is_prime_u64(2_147_483_647));
+        assert!(!is_prime_u64(2_147_483_645));
+        assert_eq!(pow_u128(3, 20), Ok(3_486_784_401));
+        assert_eq!(pow_u128(u128::MAX, 2), Err(MathError::Overflow));
+    }
+
 }
