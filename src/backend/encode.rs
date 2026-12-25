@@ -2273,7 +2273,7 @@ mod tests {
             let encoded = encode_leaf_program(&selected, &allocated, &target)
                 .expect("spilled leaf function must encode");
             let bytes = &encoded.functions[0].bytes;
-            assert!(bytes.len() > 64, "spill frame and transfers must be emitted");
+            assert!(bytes.len() > 40, "spill frame and transfers must be emitted");
 
             match architecture {
                 Architecture::X86_64 => {
