@@ -3614,5 +3614,4 @@ mod tests {
                 if value.lower() == f64::NEG_INFINITY && value.upper() == -f64::MAX
         ));
     }
-
 }
