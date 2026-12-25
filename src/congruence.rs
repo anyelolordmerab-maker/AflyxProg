@@ -762,7 +762,7 @@ pub fn analyze_program(
 
 #[cfg(test)]
 mod tests {
-    use super::Congruence;
+    use super::{analyze_program, Congruence};
 
     fn assert_binary_sound(
         left: Congruence,
@@ -927,12 +927,7 @@ mod tests {
             .iter()
             .find_map(|block| match &block.terminator {
                 Terminator::Branch {
-                    condition:
-                        Expr::Binary {
-                            left,
-                            operator,
-                            ..
-                        },
+                    condition: Expr::Binary { left, operator, .. },
                     then_block,
                     else_block,
                 } if operator == "=="
@@ -994,5 +989,4 @@ mod tests {
             .expect("equality branch must exist");
         assert!(analysis.in_states[impossible].is_none());
     }
-
 }
