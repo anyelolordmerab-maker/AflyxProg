@@ -613,15 +613,16 @@ Este bloque completa y conecta capacidades que ya existían parcialmente; no int
 
 ## Bloque 1.20 — Generación de VCs por rutas MIR (experimental)
 
-**Estado: prototipo implementado; el SHA inicial falló formato/Clippy en CI #520; reparación aplicada en `e8e73ff8614996eacf787a501202c52a4896e978`, validación de ese SHA pendiente.**
+**Estado: implementado y validado en GitHub Actions #532 sobre el SHA exacto `cfc95cedc439485526f8521d0dc0432e13747dbb`.**
 
 - Nuevo módulo `mir::vc` que recorre el CFG por caminos acíclicos y genera una obligación por cada combinación de retorno alcanzable y postcondición.
 - Las fórmulas conservan la condición de camino, las precondiciones y la sustitución de `resultado` por el valor SSA devuelto.
 - Las operaciones MIR se representan como términos simbólicos tipados; las llamadas permanecen como términos opacos, sin asumir sus contratos.
 - Los ciclos se informan como `LoopRequiresInvariant`; el límite de caminos se informa como incompleto. Ninguno se interpreta como probado.
-- Pruebas iniciales cubren dos retornos de un diamante CFG y el rechazo conservador de una ruta con ciclo.
+- Pruebas cubren dos retornos de un diamante CFG, sustitución de `resultado`, propagación de argumentos SSA a parámetros de bloque en un join y rechazo conservador de una ruta con ciclo.
 - Run #51711562233 (#520) sobre `1492447256e4985579b99d2fce532de78edfb258`: `cargo fmt --check` falló en tres patrones de formato y Clippy estricto detectó un import no usado. Tests, release build, CLI smoke, diff whitespace y Android ARM64/Bionic cross-check pasaron. Los tres cambios de formato y el import se corrigieron en `e8e73ff8614996eacf787a501202c52a4896e978`; no hay aún CI confirmado para ese SHA.
 - Run #51711708862 (#523) detectó que `MirContract` era necesario en los tests aunque no en la biblioteca, además de un ajuste de formato del bloque `use`. El error estaba en la compilación de tests; Android cross-check pasó. Se movió la importación al módulo `tests` y se ajustó el orden/formato en `a0c46e1af207b700d28ccd0bda7dbc0b24fe94a3`. CI de ese SHA pendiente.
 - Run #51711843235 (#527) falló solo en el orden rustfmt de dos imports del módulo de tests; Android cross-check pasó. Se reordenaron los imports en `90369566540a15d173eb74d8d452317d47f3ff2b`. Además se añadió un test de propagación SSA por argumentos de bloque en un join; ambos cambios esperan CI del SHA actual.
+- Run #51711956308 (#532) PASS completo sobre `cfc95cedc439485526f8521d0dc0432e13747dbb`: rustfmt, Clippy estricto, tests, release build, CLI smoke, diff whitespace y Android ARM64/Bionic cross-check. Este run valida el generador VC y el test de join SSA, pero no añade solver ni integración CLI.
 
 **Límites:** el generador aún no está conectado a `aflyx verify`, no simplifica ni descarga las fórmulas con SMT, no emite contraejemplos y no tiene invariantes de bucle. La generación de fórmulas no es una demostración. La integración solo se considerará validada después de CI sobre el SHA exacto y pruebas end-to-end del CLI.
