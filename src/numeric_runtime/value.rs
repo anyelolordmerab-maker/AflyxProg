@@ -3970,7 +3970,7 @@ mod tests {
             )
             .unwrap();
         assert!(matches!(
-            wide,
+            &wide,
             NumericValue::Interval64(value) if value.lower_open() && !value.upper_open()
         ));
         let back = wide
@@ -3984,7 +3984,7 @@ mod tests {
             back,
             NumericValue::Interval32(value) if value.lower_open() && !value.upper_open()
         ));
-        assert!(narrow.to_string_value().starts_with("(0, 1]"));
+        assert!(narrow.to_string_value().unwrap().starts_with("(0, 1]"));
     }
 
     #[test]
