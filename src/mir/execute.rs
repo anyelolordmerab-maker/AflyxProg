@@ -769,8 +769,19 @@ impl<'a> Interpreter<'a> {
             && let Some(numeric_operator) = NumericOperator::from_source(operator)
             && let (RuntimeValue::Numeric(left), RuntimeValue::Numeric(right)) = (&left, &right)
         {
-            let converted_left = convert_numeric(left.clone(), target)?;
-            let converted_right = convert_numeric(right.clone(), target)?;
+            let contract = numeric_contract.unwrap_or_else(|| NumericContract::checked(target));
+            let converted_left = convert_numeric_with_policy(
+                left.clone(),
+                target,
+                contract.rounding,
+                contract.overflow,
+            )?;
+            let converted_right = convert_numeric_with_policy(
+                right.clone(),
+                target,
+                contract.rounding,
+                contract.overflow,
+            )?;
             let mut status = FloatStatus::default();
             if target.is_float() {
                 for (source, converted) in [(left, &converted_left), (right, &converted_right)] {
@@ -801,7 +812,6 @@ impl<'a> Interpreter<'a> {
                     }
                 }
             }
-            let contract = numeric_contract.unwrap_or_else(|| NumericContract::checked(target));
             let (result, operation_status) =
                 converted_left.binary_with_status(&converted_right, numeric_operator, contract)?;
             status.merge(operation_status);
@@ -813,8 +823,19 @@ impl<'a> Interpreter<'a> {
             && matches!(target, NumericType::Decimal32 | NumericType::Decimal64)
             && let (RuntimeValue::Numeric(left), RuntimeValue::Numeric(right)) = (&left, &right)
         {
-            let left = convert_numeric(left.clone(), target)?;
-            let right = convert_numeric(right.clone(), target)?;
+            let contract = numeric_contract.unwrap_or_else(|| NumericContract::checked(target));
+            let left = convert_numeric_with_policy(
+                left.clone(),
+                target,
+                contract.rounding,
+                contract.overflow,
+            )?;
+            let right = convert_numeric_with_policy(
+                right.clone(),
+                target,
+                contract.rounding,
+                contract.overflow,
+            )?;
             if let (
                 NumericValue::Decimal {
                     format,
@@ -833,7 +854,6 @@ impl<'a> Interpreter<'a> {
                     DecimalFormat::Decimal32 => DecimalContext::decimal32(),
                     DecimalFormat::Decimal64 => DecimalContext::decimal64(),
                 };
-                let contract = numeric_contract.unwrap_or_else(|| NumericContract::checked(target));
                 context.rounding = decimal_rounding(contract.rounding)?;
                 let operation = if operator == "%%" {
                     NumericOperator::EuclideanRemainder
@@ -1114,6 +1134,15 @@ fn convert_numeric(
     target: NumericType,
 ) -> Result<NumericValue, NumericRuntimeError> {
     value.convert_to(target, RoundingMode::TiesToEven, OverflowMode::Checked)
+}
+
+fn convert_numeric_with_policy(
+    value: NumericValue,
+    target: NumericType,
+    rounding: RoundingMode,
+    overflow: OverflowMode,
+) -> Result<NumericValue, NumericRuntimeError> {
+    value.convert_to(target, rounding, overflow)
 }
 
 fn eval_unary(
@@ -1430,8 +1459,6 @@ fn eval_binary_value(
             let target = result_type
                 .numeric_type()
                 .ok_or(NumericRuntimeError::UnsupportedOperation)?;
-            let left = convert_numeric(left, target)?;
-            let right = convert_numeric(right, target)?;
             let contract = numeric_contract.unwrap_or_else(|| {
                 let mut contract = NumericContract::checked(target);
                 contract.overflow = OverflowMode::Checked;
@@ -1442,6 +1469,18 @@ fn eval_binary_value(
                 };
                 contract
             });
+            let left = convert_numeric_with_policy(
+                left,
+                target,
+                contract.rounding,
+                contract.overflow,
+            )?;
+            let right = convert_numeric_with_policy(
+                right,
+                target,
+                contract.rounding,
+                contract.overflow,
+            )?;
             Ok(RuntimeValue::Numeric(
                 left.binary(&right, operator, contract)?,
             ))
