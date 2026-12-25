@@ -6,7 +6,7 @@
 
 ## 1. Objetivo
 
-La gramática verificable del subconjunto actual está publicada en [`02_LANGUAGE_GRAMMAR.md`](02_LANGUAGE_GRAMMAR.md). Es deliberadamente más pequeña que la visión de Aflyx v6; no se documentan como implementadas construcciones que sólo estén reconocidas por el lexer o planeadas.
+La gramática verificable del subconjunto actual está publicada en [`02_LANGUAGE_GRAMMAR.md`](02_LANGUAGE_GRAMMAR.md). La unificación de tipos y el contrato THIR están en [`19_CANONICAL_TYPES_AND_THIR.md`](19_CANONICAL_TYPES_AND_THIR.md). Es deliberadamente más pequeña que la visión de Aflyx v6; no se documentan como implementadas construcciones que sólo estén reconocidas por el lexer o planeadas.
 
 Construir un frontend con garantías comparables en sus fundamentos a los compiladores de referencia, sin copiar ciegamente su complejidad. Cada etapa debe tener entradas/salidas explícitas, spans exactos, diagnósticos estructurados, recuperación segura, invariantes verificables, pruebas adversarias y costes medibles.
 
@@ -110,7 +110,7 @@ El compilador ya tiene `Span` byte-based y `Diagnostic { message, span }`, y `ma
 - Tests golden multilingües, tabs, combining marks, emoji, CRLF y múltiples archivos.
 - La fase de análisis debe devolver datos; CLI, IDE y JSON renderer los presentan por separado.
 
-### 3.4 Resolución y semántica — `src/symbols.rs`, `src/semantic.rs`, `src/hir.rs`
+### 3.4 Resolución y semántica — `src/symbols.rs`, `src/semantic.rs`, `src/types.rs`, `src/hir.rs`
 
 **Fortalezas observadas**
 - Resolución a `SymbolId` con referencias y declaraciones asociadas a offsets.
@@ -120,8 +120,8 @@ El compilador ya tiene `Span` byte-based y `Diagnostic { message, span }`, y `ma
 - HIR vuelve a validar símbolos, tipos, flujo, contratos y efectos; `Unknown` no es tipo válido en HIR validada.
 
 **Brechas**
-- `semantic.rs` conserva un tipo interno propio y `hir.rs` define `HirType`; esta duplicación puede divergir.
-- El resolver `symbols.rs` produce `SymbolId`, pero el checker de tipos/flujo también mantiene scopes basados en `HashMap<String, Binding>`. La semántica debe consumir identidades resueltas de forma consistente, o demostrar formalmente por qué ambas tablas no pueden divergir. La ruta de HIR ya consume `Resolution`, por lo que hay actualmente más de una representación de entorno. Debe existir una representación canónica de tipos/identidades o conversiones explícitas y exhaustivamente verificadas.
+- `src/types.rs` ahora define el tipo canónico compartido; `hir::HirType` es un re-export y `semantic.rs` consume el mismo tipo. La duplicación de enums quedó eliminada en esta rama.
+- El resolver `symbols.rs` produce `SymbolId`, y HIR lo consume; el checker de tipos/flujo todavía mantiene scopes basados en `HashMap<String, Binding>` y firmas por nombre. El siguiente bloque debe hacer que type checking consuma `Resolution` directamente y publique TypeckResults por body/ID.
 - `Unknown` es útil para recuperación, pero debe distinguirse de error, inferencia pendiente y tipo dinámico. Nunca debe atravesar una frontera validada como si fuera un tipo normal.
 - La resolución actual no equivale a un sistema completo de módulos, imports, visibilidad, namespaces, reexports, interfaces o ciclos de dependencia.
 - Faltan tipos algebraicos/compuestos, genéricos, traits/interfaces, funciones como valores, closures, referencias, lifetimes, coerciones, overload resolution y un algoritmo de inferencia especificado.
@@ -130,7 +130,7 @@ El compilador ya tiene `Span` byte-based y `Diagnostic { message, span }`, y `ma
 - Contratos deben especificar lógica, ámbito de variables, orden de evaluación, overflow de la propia expresión, llamadas permitidas, cuantificación y estados PROVEN/REFUTED/UNKNOWN.
 - Deben probarse errores en cascada, límites de complejidad y estabilidad de diagnósticos.
 
-**Dictamen:** la semántica tiene más que un checker de juguete, pero sigue siendo un sistema de tipos y lenguaje parcial. No se debe anunciar ownership, borrow checking, traits, genéricos ni módulos completos hasta que existan sus reglas y verificadores.
+**Dictamen:** la semántica tiene más que un checker de juguete; el modelo de tipos ya es único entre semántica/HIR, pero la resolución por identidad todavía no atraviesa todo el checker y el lenguaje sigue siendo parcial. No se debe anunciar ownership, borrow checking, traits, genéricos ni módulos completos hasta que existan sus reglas y verificadores.
 
 ## 4. Contrato normativo del frontend
 
