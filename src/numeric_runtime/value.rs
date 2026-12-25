@@ -181,9 +181,6 @@ impl NumericValue {
         contract
             .validate()
             .map_err(|_| NumericRuntimeError::InvalidContract)?;
-        if contract.value_type.is_complex() && contract.rounding != RoundingMode::TiesToEven {
-            return Err(NumericRuntimeError::UnsupportedOperation);
-        }
         if self.numeric_type() != contract.value_type || rhs.numeric_type() != contract.value_type {
             return Err(NumericRuntimeError::UnsupportedOperation);
         }
@@ -3029,7 +3026,7 @@ mod tests {
         complex_directed.rounding = RoundingMode::TowardNegative;
         assert_eq!(
             complex.binary(&complex, NumericOperator::Add, complex_directed),
-            Err(NumericRuntimeError::UnsupportedOperation)
+            Err(NumericRuntimeError::InvalidContract)
         );
     }
 
