@@ -1,3 +1,5 @@
+pub mod lower;
+
 //! Typed control-flow MIR with block-parameter SSA and a structural verifier.
 //!
 //! Values are immutable. Control-flow joins pass values through block parameters
