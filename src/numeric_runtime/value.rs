@@ -159,6 +159,10 @@ impl NumericValue {
                 && rhs.is_finite()
                 && !status.division_by_zero
                 && !status.invalid;
+            if status.overflow {
+                status.inexact = true;
+                status.rounded = true;
+            }
             status.subnormal = numeric_is_subnormal(&result);
             status.underflow = (numeric_is_zero(&result) || status.subnormal)
                 && status.inexact
