@@ -31,8 +31,8 @@ pub mod dataflow;
 pub mod effects;
 pub mod hir;
 pub mod interval;
-pub mod logic;
 pub mod linear_algebra;
+pub mod logic;
 pub mod math;
 pub mod symbols;
 
