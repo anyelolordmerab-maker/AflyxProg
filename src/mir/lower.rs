@@ -720,7 +720,6 @@ pub fn lower(program: &HirProgram) -> Result<MirProgram, Vec<MirLoweringError>> 
     Ok(result)
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -730,15 +729,17 @@ mod tests {
 
     fn lower_source(source: &str) -> MirProgram {
         let (program, diagnostics) = parse_program(source);
-        assert!(diagnostics.is_empty(), "parse diagnostics: {diagnostics:#?}");
+        assert!(
+            diagnostics.is_empty(),
+            "parse diagnostics: {diagnostics:#?}"
+        );
         let resolution = resolve(&program);
         assert!(
             resolution.is_valid(),
             "resolution diagnostics: {:#?}",
             resolution.diagnostics
         );
-        let hir = lower_program(&program, &resolution)
-            .expect("valid source should lower to HIR");
+        let hir = lower_program(&program, &resolution).expect("valid source should lower to HIR");
         lower(&hir).expect("valid HIR should lower to verified MIR")
     }
 
