@@ -1477,7 +1477,7 @@ CI #867 found one missing argument in the unary numeric-conversion path after ad
 
 ## 13. Cierre S1 — evidencia final (2026-12-25)
 
-<badge> S1 CERRADA </badge>
+**Estado: S1 CERRADA**
 
 **SHA validado:** `a351de9ac42d0725dc743b03888350385ebcd02f`  
 **Rama / PR:** `work/congruence-analysis` / [PR #11](https://github.com/anyelolordmerab-maker/AflyxProg/pull/11)  
