@@ -730,8 +730,12 @@ fn fits_type(
     upper: Option<i128>,
     target: (Option<i128>, Option<i128>),
 ) -> bool {
-    target.0.is_none_or(|minimum| lower.is_some_and(|value| value >= minimum))
-        && target.1.is_none_or(|maximum| upper.is_some_and(|value| value <= maximum))
+    target
+        .0
+        .is_none_or(|minimum| lower.is_some_and(|value| value >= minimum))
+        && target
+            .1
+            .is_none_or(|maximum| upper.is_some_and(|value| value <= maximum))
 }
 
 fn assign_expression(
@@ -758,8 +762,7 @@ fn assign_expression(
             return;
         }
         let (state_lower, state_upper) = state.interval_bounds(source);
-        let (declared_lower, declared_upper) =
-            ranges.get(&source).copied().unwrap_or((None, None));
+        let (declared_lower, declared_upper) = ranges.get(&source).copied().unwrap_or((None, None));
         let source_lower = intersect_lower(state_lower, declared_lower);
         let source_upper = intersect_upper(state_upper, declared_upper);
         let (Some(lower), Some(upper)) = (
