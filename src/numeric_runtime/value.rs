@@ -1352,6 +1352,35 @@ mod tests {
     }
 
     #[test]
+    fn absolute_value_obeys_each_numeric_domain() {
+        let minimum = NumericValue::integer(NumericType::I8, BigInt::from(-128)).unwrap();
+        assert_eq!(
+            minimum.abs(OverflowMode::Checked, RoundingMode::TiesToEven),
+            Err(NumericRuntimeError::Overflow)
+        );
+        assert_eq!(
+            minimum.abs(OverflowMode::Saturating, RoundingMode::TiesToEven),
+            Ok(NumericValue::Integer {
+                ty: NumericType::I8,
+                value: BigInt::from(127),
+            })
+        );
+        let rational = NumericValue::Rational(Rational::new(-3, 2).unwrap());
+        assert_eq!(
+            rational.abs(OverflowMode::Checked, RoundingMode::TiesToEven),
+            Ok(NumericValue::Rational(Rational::new(3, 2).unwrap()))
+        );
+        let complex = NumericValue::Complex128(Complex128::new(3.0, 4.0));
+        let magnitude = complex
+            .abs(OverflowMode::Checked, RoundingMode::TiesToEven)
+            .unwrap();
+        let NumericValue::Float(magnitude) = magnitude else {
+            panic!("expected real magnitude");
+        };
+        assert_eq!(magnitude.to_f64(), 5.0);
+    }
+
+    #[test]
     fn integer_range_contract_is_enforced_for_runtime_operands() {
         let mut bounded = contract(NumericType::I8);
         bounded.integer_range = Some(crate::numeric::IntegerRange {
