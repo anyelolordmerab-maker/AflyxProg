@@ -1136,7 +1136,7 @@ mod tests {
             let result = execute(
                 &program,
                 function,
-                vec![argument(1_u8), argument(value - 1)],
+                vec![argument(1_u128), argument(value - 1)],
                 ExecutionLimits::default(),
             ).unwrap();
             assert_eq!(result, argument(value));
