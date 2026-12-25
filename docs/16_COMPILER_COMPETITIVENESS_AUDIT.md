@@ -257,5 +257,6 @@ Los tracks comparten contratos de tipos, spans, efectos, source mapping y prueba
 - Run #882: FAILURE en formato, Clippy, compilación/tests y Android ARM64/Bionic.
 - Run #885 sobre SHA 6c00578bcbd88c0131cf98da6e9ae4e4c22d4d6e: Android ARM64/Bionic, compilación de test targets, tests y release pasaron; formato, Clippy, CLI smoke y diff whitespace fallaron.
 - Causas confirmadas en #885: formato pendiente en encode/program/main; lints manual_filter, identity_op, unnecessary_lazy_evaluations, clone_on_copy y chunks_exact_to_as_chunks; el ejemplo native_branch usaba retornar fuera de una función; docs/ROADMAP_MASTER.md tenía trailing whitespace/blank line final.
-- Correcciones aplicadas después de ese SHA: formato, lints, ejemplo con función explícita, actualización de estado B09 y limpieza del roadmap. El nuevo HEAD todavía requiere un run completo.
+- Run #887 sobre SHA e7ab63f3c391e2508306d667b89c01483d6e35c9: Android ARM64/Bionic, Clippy estricto, compilación de test targets, tests, release, CLI smoke y diff whitespace pasaron; sólo falló rustfmt por la forma de un arm AArch64 en encode.rs.
+- Corrección aplicada después de #887: arm AArch64 reescrito exactamente como solicita rustfmt. Hace falta un nuevo run para validar el SHA corregido.
 - Ningún run anterior se reutiliza como evidencia de éxito; sólo cuenta un run verde sobre el SHA exacto final.
