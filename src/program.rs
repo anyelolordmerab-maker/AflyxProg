@@ -1324,7 +1324,6 @@ pub fn parse_program(source: &str) -> (Program, Vec<Diagnostic>) {
     (program, diagnostics)
 }
 
-
 #[cfg(test)]
 mod layout_tests {
     use super::apply_layout;
@@ -1337,8 +1336,20 @@ mod layout_tests {
         assert!(lexical_errors.is_empty(), "{lexical_errors:#?}");
         let (tokens, layout_errors) = apply_layout(source, tokens);
         assert!(layout_errors.is_empty(), "{layout_errors:#?}");
-        assert_eq!(tokens.iter().filter(|t| matches!(t.kind, TokenKind::Indent)).count(), 1);
-        assert_eq!(tokens.iter().filter(|t| matches!(t.kind, TokenKind::Dedent)).count(), 1);
+        assert_eq!(
+            tokens
+                .iter()
+                .filter(|t| matches!(t.kind, TokenKind::Indent))
+                .count(),
+            1
+        );
+        assert_eq!(
+            tokens
+                .iter()
+                .filter(|t| matches!(t.kind, TokenKind::Dedent))
+                .count(),
+            1
+        );
     }
 
     #[test]
@@ -1348,11 +1359,22 @@ mod layout_tests {
         assert!(lexical_errors.is_empty(), "{lexical_errors:#?}");
         let (tokens, layout_errors) = apply_layout(source, tokens);
         assert!(layout_errors.is_empty(), "{layout_errors:#?}");
-        assert_eq!(tokens.iter().filter(|t| matches!(t.kind, TokenKind::Indent)).count(), 2);
-        assert_eq!(tokens.iter().filter(|t| matches!(t.kind, TokenKind::Dedent)).count(), 2);
+        assert_eq!(
+            tokens
+                .iter()
+                .filter(|t| matches!(t.kind, TokenKind::Indent))
+                .count(),
+            2
+        );
+        assert_eq!(
+            tokens
+                .iter()
+                .filter(|t| matches!(t.kind, TokenKind::Dedent))
+                .count(),
+            2
+        );
     }
 }
-
 
 #[cfg(test)]
 mod token_ownership_tests {
