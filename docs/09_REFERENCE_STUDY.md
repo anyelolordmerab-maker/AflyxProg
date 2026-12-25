@@ -169,3 +169,22 @@ Esta revisión incorpora trabajos primarios y documentación normativa. Las refe
 - **Desambiguación:** existe otro proyecto independiente llamado Blood (`jkindrix/blood`). Las referencias de Aflyx a typed effects/value semantics apuntan a `anomalyco/blood`; no mezclar sus especificaciones, repositorios ni resultados.
 
 **Decisión:** usar Rattle como estudio de arquitectura de pruebas MIR y backend formal, y Blood como estudio de efectos/ownership/concurrencia/incrementalidad. Ninguno se toma como estándar normativo de Aflyx. Las decisiones de Aflyx deben tener semántica propia, pruebas reproducibles y límites documentados.
+
+
+## Addendum de auditoría de Blood — 25-12-2026 11:27 UTC-05:00
+
+La release oficial v0.0.23 se publicó el 25-12-2026 a las 08:48:55 UTC desde el commit `f3fc22cb0beab5bef698feaf274a7d472deb61af`. La release confirma:
+
+- CLI estilizada con fallback sin color para CI/pipes/JSON.
+- Cinco pases nativos de `blood rewrite --pass`, idempotentes: namespace-semicolon, explicit-visibility, bare-match-variant, callable-type y attribute-syntax.
+- Correcciones de miscompiles de bucles, overflow checked SIMD en ARM64 con LLVM antiguo, F16 SIMD FMA en wasm32, símbolos move-twin, retornos borrow-free y promoción de views.
+- Hardening de cache (creación exclusiva y rechazo de symlinks), dependencias Git y rpaths.
+- Debugging de breakpoints VS Code, LSP Neovim y mejoras de paquetes estándar.
+- Archivos de release Linux x86_64, Linux ARM64 y macOS ARM64; Windows x86_64 sigue experimental, aunque su cold-bootstrap pasó en la validación de esa release.
+- Advertencia explícita: pre-alpha, sin compatibilidad garantizada antes de 1.0; paquetes criptográficos/TLS citados en la release no auditados.
+
+El HEAD de la rama `dev` consultado a las 11:26 UTC-05:00 era `3dd401a69019420de91e490d64d5d17b6e423f24`. Ese commit no añade una característica de lenguaje: corrige selección de suites de tests descendientes cuando cambian layouts o firmas/necesidades del runtime. Es evidencia de que Blood sigue mejorando la cobertura de CI incremental, no de que la release v0.0.23 contenga ese cambio.
+
+Fuentes primarias consultadas: [release v0.0.23](https://github.com/anomalyco/blood/releases/tag/v0.0.23), [compiler pipeline](https://github.com/anomalyco/blood/blob/dev/compiler/README.md), [language guide](https://github.com/anomalyco/blood/blob/dev/docs/guide/language.md), [ownership guide](https://github.com/anomalyco/blood/blob/dev/docs/guide/ownership.md), [dev commit 3dd401a](https://github.com/anomalyco/blood/commit/3dd401a69019420de91e490d64d5d17b6e423f24).
+
+Para Aflyx, copiar la disciplina y no el alcance de la release: cada rewrite debe ser idempotente y probado; cambios de layout/runtime deben seleccionar todas las suites consumidoras; el store incremental debe invalidar dependencias transitivas; y las correcciones de codegen deben incluir pruebas diferenciales específicas por target.
