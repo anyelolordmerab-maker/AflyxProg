@@ -451,9 +451,9 @@ fn contains_call(expression: &VcExpr) -> bool {
 }
 
 fn numeric_literal(expression: &VcExpr) -> Option<i128> {
-    match expression.kind {
-        VcExprKind::Integer(value) => Some(value),
-        VcExprKind::Natural(value) => i128::try_from(value).ok(),
+    match &expression.kind {
+        VcExprKind::Integer(value) => Some(*value),
+        VcExprKind::Natural(value) => i128::try_from(*value).ok(),
         _ => None,
     }
 }
