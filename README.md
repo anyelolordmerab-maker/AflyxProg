@@ -18,6 +18,13 @@ Aflyx es un lenguaje de programación generalista, multiparadigma, seguro por de
 
 El frontend actual incluye lexer/parser con límites de profundidad y corpus adversarial, resolución léxica de símbolos, tipos enteros/texto y retorno inferido, concatenación de texto, efectos tipados, CFG validado, inicialización definida sensible al alcance, análisis de intervalos integrado, motor SAT proposicional acotado conectado como fallback conservador a condiciones booleanas, y HIR tipada con verificador estructural, de ámbitos y propagación de efectos. El comando `aflyx check` ejecuta estas pasadas. **Todavía no existe MIR, backend C/runtime, ownership/borrowing, contratos verificables completos, SMT/aritmética relacional, cuantificadores, sistema de paquetes, concurrencia ni optimizador.** El SAT actual solo resuelve lógica proposicional y no debe confundirse con un verificador matemático completo. Consulta [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) para el estado preciso.
 
+## Matemáticas y multimedia
+
+- [Matemáticas, cálculo y verificación formal](docs/07_MATHEMATICS_AND_FORMAL_VERIFICATION.md)
+- [UI/UX, TUI, gráficos 2D/3D y multimedia](docs/08_UI_GRAPHICS_AND_MULTIMEDIA.md)
+
+Estos documentos definen objetivos y fases; no implican que las capacidades futuras estén implementadas. El estado real se mantiene en `docs/IMPLEMENTATION_STATUS.md`.
+
 ## Documentación
 
 - [Índice y reglas de contribución](docs/README.md)
