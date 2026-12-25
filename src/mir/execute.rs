@@ -1512,7 +1512,8 @@ fn complex_unary_status(
     status.subnormal = [output_re, output_im].into_iter().any(|component| {
         component.is_finite() && component != 0.0 && component.abs() < minimum_normal
     });
-    status.underflow = status.subnormal && status.inexact;
+    let output_zero = output_re == 0.0 && output_im == 0.0;
+    status.underflow = (status.subnormal || output_zero) && status.inexact;
     status
 }
 
@@ -1525,14 +1526,22 @@ fn complex_abs_status(
     let magnitude = output.to_f64();
     let input_finite = input_re.is_finite() && input_im.is_finite();
     let mut status = FloatStatus::default();
+    status.invalid = input_finite && magnitude.is_nan();
     status.overflow = input_finite && magnitude.is_infinite();
-    status.inexact = input_finite
-        && magnitude.is_finite()
-        && magnitude * magnitude != input_re * input_re + input_im * input_im;
+    let scale = input_re.abs().max(input_im.abs());
+    let exact = if scale == 0.0 {
+        magnitude == 0.0
+    } else {
+        let scaled_re = input_re / scale;
+        let scaled_im = input_im / scale;
+        let scaled_magnitude = magnitude / scale;
+        scaled_magnitude * scaled_magnitude == scaled_re * scaled_re + scaled_im * scaled_im
+    };
+    status.inexact = input_finite && magnitude.is_finite() && !exact;
     status.rounded = status.inexact;
     status.subnormal =
         magnitude.is_finite() && magnitude != 0.0 && magnitude.abs() < minimum_normal;
-    status.underflow = status.subnormal && status.inexact;
+    status.underflow = (magnitude == 0.0 || status.subnormal) && status.inexact;
     status
 }
 
