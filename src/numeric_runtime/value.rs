@@ -2513,8 +2513,8 @@ mod tests {
         ));
 
         let source = NumericValue::Complex128(Complex128::new(
-            1.0000000298023224 + 1.0e-12,
-            -1.0000000298023224 - 1.0e-12,
+            1.0000000596046448 + 1.0e-12,
+            -1.0000000596046448 - 1.0e-12,
         ));
         assert!(matches!(
             source.convert_to(
