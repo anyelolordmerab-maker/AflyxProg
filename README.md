@@ -12,7 +12,7 @@ Aflyx sigue en desarrollo y **todavía no es un lenguaje generalista funcional d
 - HIR: implementada en su base tipada; módulos y semántica avanzada incompletos.
 - MIR/SSA y verificador: experimentales; falta cerrar invariantes y validación del HEAD actual.
 - Checker: análisis de intervalos, DBM, congruencias, SAT proposicional y VCs parciales; no es SMT aritmético completo ni prueba formal end-to-end.
-- S1 numérica: el candidato integra enteros, BigInt, racionales, Decimal, IEEE, complejos, intervalos, cuantizados, contratos fuente, matriz de operadores y runtime MIR acotado; sigue ABIERTA hasta validar el SHA final en CI.
+- S1 numérica: el candidato integra enteros, BigInt, racionales, Decimal, IEEE, complejos, intervalos, cuantizados, contratos fuente, matriz de operadores y runtime MIR con límites de pasos, profundidad, bits por valor/agregados y memoria estimada; sigue ABIERTA hasta validar el SHA final en CI.
 - Intérprete MIR: experimental. No equivale a compilación nativa.
 - Backend AOT y generación de objetos ELF: no implementados de forma funcional.
 - Backend de máquina propio: objetivo obligatorio de Aflyx, todavía no implementado.
