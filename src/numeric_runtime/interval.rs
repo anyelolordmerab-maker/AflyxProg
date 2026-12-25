@@ -1171,4 +1171,132 @@ mod tests {
             Err(NumericRuntimeError::InvalidInterval)
         );
     }
+
+    #[test]
+    fn arithmetic_preserves_open_interval_boundaries_for_f64() {
+        let open = Interval64::new_with_bounds(0.0, 1.0, true, false).unwrap();
+        let zero = Interval64::point(0.0).unwrap();
+        let one = Interval64::point(1.0).unwrap();
+
+        let sum = open.checked_add(zero).unwrap();
+        assert!(sum.lower_open());
+        assert!(sum.upper_open());
+        assert!(!sum.contains_zero());
+
+        let difference = open.checked_sub(zero).unwrap();
+        assert!(difference.lower_open());
+        assert!(difference.upper_open());
+        assert!(!difference.contains_zero());
+
+        let product = open.checked_mul(one).unwrap();
+        assert!(product.lower_open());
+        assert!(product.upper_open());
+        assert!(!product.contains_zero());
+
+        let zero_product = zero.checked_mul(open).unwrap();
+        assert_eq!(zero_product.lower(), 0.0);
+        assert_eq!(zero_product.upper(), 0.0);
+        assert!(!zero_product.lower_open());
+        assert!(!zero_product.upper_open());
+
+        let negative_to_zero =
+            Interval64::new_with_bounds(-1.0, 0.0, false, true).unwrap();
+        let negative_product = negative_to_zero.checked_mul(one).unwrap();
+        assert!(negative_product.upper_open());
+        assert!(!negative_product.contains(0.0));
+
+        let quotient = one.checked_div(open).unwrap();
+        assert!(quotient.upper().is_infinite());
+        assert!(!quotient.contains_zero());
+
+        let square_root = open.checked_sqrt().unwrap();
+        assert!(square_root.lower_open());
+        assert!(square_root.upper_open());
+        assert!(!square_root.contains_zero());
+
+        let empty_square_root = negative_to_zero.checked_sqrt().unwrap();
+        assert!(empty_square_root.is_empty());
+
+        let exponential = zero.checked_exp().unwrap();
+        assert!(exponential.lower_open());
+        assert!(exponential.upper_open());
+        assert!(!exponential.contains_zero());
+
+        let logarithm = open.checked_ln().unwrap();
+        assert!(logarithm.lower_open());
+        assert!(!logarithm.upper_open());
+        assert!(logarithm.contains(0.0));
+
+        let exact_zero = one
+            .checked_add(Interval64::point(-1.0).unwrap())
+            .unwrap();
+        assert_eq!(exact_zero.lower(), 0.0);
+        assert_eq!(exact_zero.upper(), 0.0);
+        assert!(!exact_zero.lower_open());
+        assert!(!exact_zero.upper_open());
+    }
+
+    #[test]
+    fn arithmetic_preserves_open_interval_boundaries_for_f32() {
+        let open = Interval32::new_with_bounds(0.0, 1.0, true, false).unwrap();
+        let zero = Interval32::point(0.0).unwrap();
+        let one = Interval32::point(1.0).unwrap();
+
+        let sum = open.checked_add(zero).unwrap();
+        assert!(sum.lower_open());
+        assert!(sum.upper_open());
+        assert!(!sum.contains_zero());
+
+        let difference = open.checked_sub(zero).unwrap();
+        assert!(difference.lower_open());
+        assert!(difference.upper_open());
+        assert!(!difference.contains_zero());
+
+        let product = open.checked_mul(one).unwrap();
+        assert!(product.lower_open());
+        assert!(product.upper_open());
+        assert!(!product.contains_zero());
+
+        let zero_product = zero.checked_mul(open).unwrap();
+        assert_eq!(zero_product.lower(), 0.0);
+        assert_eq!(zero_product.upper(), 0.0);
+        assert!(!zero_product.lower_open());
+        assert!(!zero_product.upper_open());
+
+        let negative_to_zero =
+            Interval32::new_with_bounds(-1.0, 0.0, false, true).unwrap();
+        let negative_product = negative_to_zero.checked_mul(one).unwrap();
+        assert!(negative_product.upper_open());
+        assert!(!negative_product.contains(0.0));
+
+        let quotient = one.checked_div(open).unwrap();
+        assert!(quotient.upper().is_infinite());
+        assert!(!quotient.contains_zero());
+
+        let square_root = open.checked_sqrt().unwrap();
+        assert!(square_root.lower_open());
+        assert!(square_root.upper_open());
+        assert!(!square_root.contains_zero());
+
+        let empty_square_root = negative_to_zero.checked_sqrt().unwrap();
+        assert!(empty_square_root.is_empty());
+
+        let exponential = zero.checked_exp().unwrap();
+        assert!(exponential.lower_open());
+        assert!(exponential.upper_open());
+        assert!(!exponential.contains_zero());
+
+        let logarithm = open.checked_ln().unwrap();
+        assert!(logarithm.lower_open());
+        assert!(!logarithm.upper_open());
+        assert!(logarithm.contains(0.0));
+
+        let exact_zero = one
+            .checked_add(Interval32::point(-1.0).unwrap())
+            .unwrap();
+        assert_eq!(exact_zero.lower(), 0.0);
+        assert_eq!(exact_zero.upper(), 0.0);
+        assert!(!exact_zero.lower_open());
+        assert!(!exact_zero.upper_open());
+    }
 }
