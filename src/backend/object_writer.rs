@@ -4,10 +4,10 @@
 
 use std::collections::HashSet;
 
-use super::encode::{compile_mir_leaf, BackendCompileError, EncodedProgram};
+use super::encode::{BackendCompileError, EncodedProgram, compile_mir_leaf};
+use super::target::Architecture;
 use super::target::TargetSpec;
 use crate::mir::MirProgram;
-use super::target::Architecture;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RelocatableObject {
@@ -27,13 +27,23 @@ pub enum ObjectWriteError {
 }
 
 fn align(value: usize, alignment: usize) -> Option<usize> {
-    if alignment == 0 || !alignment.is_power_of_two() { return None; }
-    value.checked_add(alignment - 1).map(|aligned| aligned & !(alignment - 1))
+    if alignment == 0 || !alignment.is_power_of_two() {
+        return None;
+    }
+    value
+        .checked_add(alignment - 1)
+        .map(|aligned| aligned & !(alignment - 1))
 }
 
-fn push_u16(bytes: &mut Vec<u8>, value: u16) { bytes.extend_from_slice(&value.to_le_bytes()); }
-fn push_u32(bytes: &mut Vec<u8>, value: u32) { bytes.extend_from_slice(&value.to_le_bytes()); }
-fn push_u64(bytes: &mut Vec<u8>, value: u64) { bytes.extend_from_slice(&value.to_le_bytes()); }
+fn push_u16(bytes: &mut Vec<u8>, value: u16) {
+    bytes.extend_from_slice(&value.to_le_bytes());
+}
+fn push_u32(bytes: &mut Vec<u8>, value: u32) {
+    bytes.extend_from_slice(&value.to_le_bytes());
+}
+fn push_u64(bytes: &mut Vec<u8>, value: u64) {
+    bytes.extend_from_slice(&value.to_le_bytes());
+}
 
 fn put_u16(bytes: &mut [u8], offset: usize, value: u16) {
     bytes[offset..offset + 2].copy_from_slice(&value.to_le_bytes());
@@ -45,7 +55,11 @@ fn put_u64(bytes: &mut [u8], offset: usize, value: u64) {
     bytes[offset..offset + 8].copy_from_slice(&value.to_le_bytes());
 }
 
-fn append_aligned(bytes: &mut Vec<u8>, alignment: usize, fill: &[u8]) -> Result<(), ObjectWriteError> {
+fn append_aligned(
+    bytes: &mut Vec<u8>,
+    alignment: usize,
+    fill: &[u8],
+) -> Result<(), ObjectWriteError> {
     let aligned = align(bytes.len(), alignment).ok_or(ObjectWriteError::OffsetOverflow)?;
     while bytes.len() < aligned {
         let index = bytes.len() % fill.len();
@@ -89,19 +103,27 @@ fn append_section_header(bytes: &mut Vec<u8>, header: SectionHeader) {
 /// Writes one ELF64 ET_REL object containing all functions in the encoded module.
 /// Every function is a global STT_FUNC symbol aligned to 16 bytes; no relocations
 /// are needed or permitted by this first leaf-only object format.
-pub fn write_elf64_relocatable(program: &EncodedProgram) -> Result<RelocatableObject, ObjectWriteError> {
-    if program.functions.is_empty() { return Err(ObjectWriteError::NoFunctions); }
+pub fn write_elf64_relocatable(
+    program: &EncodedProgram,
+) -> Result<RelocatableObject, ObjectWriteError> {
+    if program.functions.is_empty() {
+        return Err(ObjectWriteError::NoFunctions);
+    }
     let expected_triple = match program.architecture {
         Architecture::X86_64 => "x86_64-unknown-linux-gnu",
         Architecture::Aarch64 => "aarch64-linux-android",
     };
-    if program.target_triple != expected_triple { return Err(ObjectWriteError::TargetMismatch); }
+    if program.target_triple != expected_triple {
+        return Err(ObjectWriteError::TargetMismatch);
+    }
     let mut seen_names = HashSet::new();
 
     let mut text = Vec::new();
     let mut symbol_values = Vec::with_capacity(program.functions.len());
     for function in &program.functions {
-        if function.bytes.is_empty() { return Err(ObjectWriteError::EmptyFunction(function.name.clone())); }
+        if function.bytes.is_empty() {
+            return Err(ObjectWriteError::EmptyFunction(function.name.clone()));
+        }
         if function.name.is_empty() || function.name.as_bytes().contains(&0) {
             return Err(ObjectWriteError::InvalidSymbolName(function.name.clone()));
         }
@@ -109,7 +131,9 @@ pub fn write_elf64_relocatable(program: &EncodedProgram) -> Result<RelocatableOb
             return Err(ObjectWriteError::DuplicateSymbol(function.name.clone()));
         }
         if program.architecture == Architecture::Aarch64 && function.bytes.len() & 3 != 0 {
-            return Err(ObjectWriteError::InvalidAarch64InstructionAlignment(function.name.clone()));
+            return Err(ObjectWriteError::InvalidAarch64InstructionAlignment(
+                function.name.clone(),
+            ));
         }
         let padding = match program.architecture {
             Architecture::X86_64 => &[0x90][..],
@@ -117,7 +141,8 @@ pub fn write_elf64_relocatable(program: &EncodedProgram) -> Result<RelocatableOb
         };
         append_aligned(&mut text, 16, padding)?;
         let value = u64::try_from(text.len()).map_err(|_| ObjectWriteError::OffsetOverflow)?;
-        let size = u64::try_from(function.bytes.len()).map_err(|_| ObjectWriteError::OffsetOverflow)?;
+        let size =
+            u64::try_from(function.bytes.len()).map_err(|_| ObjectWriteError::OffsetOverflow)?;
         symbol_values.push((function.name.as_str(), value, size));
         text.extend_from_slice(&function.bytes);
     }
@@ -173,34 +198,76 @@ pub fn write_elf64_relocatable(program: &EncodedProgram) -> Result<RelocatableOb
 
     // Null section.
     bytes.extend_from_slice(&[0_u8; 64]);
-    append_section_header(&mut bytes, SectionHeader {
-        name: text_name, section_type: 1, flags: 0x6,
-        offset: u64::try_from(text_offset).map_err(|_| ObjectWriteError::OffsetOverflow)?,
-        size: u64::try_from(text.len()).map_err(|_| ObjectWriteError::OffsetOverflow)?,
-        link: 0, info: 0, alignment: 16, entry_size: 0,
-    });
-    append_section_header(&mut bytes, SectionHeader {
-        name: symtab_name, section_type: 2, flags: 0,
-        offset: u64::try_from(symtab_offset).map_err(|_| ObjectWriteError::OffsetOverflow)?,
-        size: u64::try_from(symtab_size).map_err(|_| ObjectWriteError::OffsetOverflow)?,
-        link: 3, info: 2, alignment: 8, entry_size: 24,
-    });
-    append_section_header(&mut bytes, SectionHeader {
-        name: strtab_name, section_type: 3, flags: 0,
-        offset: u64::try_from(strtab_offset).map_err(|_| ObjectWriteError::OffsetOverflow)?,
-        size: u64::try_from(strtab_size).map_err(|_| ObjectWriteError::OffsetOverflow)?,
-        link: 0, info: 0, alignment: 1, entry_size: 0,
-    });
-    append_section_header(&mut bytes, SectionHeader {
-        name: shstrtab_name, section_type: 3, flags: 0,
-        offset: u64::try_from(shstrtab_offset).map_err(|_| ObjectWriteError::OffsetOverflow)?,
-        size: u64::try_from(shstrtab_size).map_err(|_| ObjectWriteError::OffsetOverflow)?,
-        link: 0, info: 0, alignment: 1, entry_size: 0,
-    });
-    append_section_header(&mut bytes, SectionHeader {
-        name: stack_note_name, section_type: 1, flags: 0,
-        offset: 0, size: 0, link: 0, info: 0, alignment: 1, entry_size: 0,
-    });
+    append_section_header(
+        &mut bytes,
+        SectionHeader {
+            name: text_name,
+            section_type: 1,
+            flags: 0x6,
+            offset: u64::try_from(text_offset).map_err(|_| ObjectWriteError::OffsetOverflow)?,
+            size: u64::try_from(text.len()).map_err(|_| ObjectWriteError::OffsetOverflow)?,
+            link: 0,
+            info: 0,
+            alignment: 16,
+            entry_size: 0,
+        },
+    );
+    append_section_header(
+        &mut bytes,
+        SectionHeader {
+            name: symtab_name,
+            section_type: 2,
+            flags: 0,
+            offset: u64::try_from(symtab_offset).map_err(|_| ObjectWriteError::OffsetOverflow)?,
+            size: u64::try_from(symtab_size).map_err(|_| ObjectWriteError::OffsetOverflow)?,
+            link: 3,
+            info: 2,
+            alignment: 8,
+            entry_size: 24,
+        },
+    );
+    append_section_header(
+        &mut bytes,
+        SectionHeader {
+            name: strtab_name,
+            section_type: 3,
+            flags: 0,
+            offset: u64::try_from(strtab_offset).map_err(|_| ObjectWriteError::OffsetOverflow)?,
+            size: u64::try_from(strtab_size).map_err(|_| ObjectWriteError::OffsetOverflow)?,
+            link: 0,
+            info: 0,
+            alignment: 1,
+            entry_size: 0,
+        },
+    );
+    append_section_header(
+        &mut bytes,
+        SectionHeader {
+            name: shstrtab_name,
+            section_type: 3,
+            flags: 0,
+            offset: u64::try_from(shstrtab_offset).map_err(|_| ObjectWriteError::OffsetOverflow)?,
+            size: u64::try_from(shstrtab_size).map_err(|_| ObjectWriteError::OffsetOverflow)?,
+            link: 0,
+            info: 0,
+            alignment: 1,
+            entry_size: 0,
+        },
+    );
+    append_section_header(
+        &mut bytes,
+        SectionHeader {
+            name: stack_note_name,
+            section_type: 1,
+            flags: 0,
+            offset: 0,
+            size: 0,
+            link: 0,
+            info: 0,
+            alignment: 1,
+            entry_size: 0,
+        },
+    );
 
     // ELF identification and header fields.
     bytes[0..4].copy_from_slice(b"\x7FELF");
@@ -209,12 +276,20 @@ pub fn write_elf64_relocatable(program: &EncodedProgram) -> Result<RelocatableOb
     bytes[6] = 1; // EV_CURRENT
     bytes[7] = 0; // ELFOSABI_NONE / System V
     put_u16(&mut bytes, 16, 1); // ET_REL
-    put_u16(&mut bytes, 18, match program.architecture {
-        Architecture::X86_64 => 62, // EM_X86_64
-        Architecture::Aarch64 => 183, // EM_AARCH64
-    });
+    put_u16(
+        &mut bytes,
+        18,
+        match program.architecture {
+            Architecture::X86_64 => 62,   // EM_X86_64
+            Architecture::Aarch64 => 183, // EM_AARCH64
+        },
+    );
     put_u32(&mut bytes, 20, 1);
-    put_u64(&mut bytes, 40, u64::try_from(section_headers_offset).map_err(|_| ObjectWriteError::OffsetOverflow)?);
+    put_u64(
+        &mut bytes,
+        40,
+        u64::try_from(section_headers_offset).map_err(|_| ObjectWriteError::OffsetOverflow)?,
+    );
     put_u16(&mut bytes, 52, 64);
     put_u16(&mut bytes, 54, 56);
     put_u16(&mut bytes, 56, 0);
@@ -222,7 +297,10 @@ pub fn write_elf64_relocatable(program: &EncodedProgram) -> Result<RelocatableOb
     put_u16(&mut bytes, 60, 6);
     put_u16(&mut bytes, 62, 4);
 
-    Ok(RelocatableObject { target_triple: program.target_triple.clone(), bytes })
+    Ok(RelocatableObject {
+        target_triple: program.target_triple.clone(),
+        bytes,
+    })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -250,26 +328,37 @@ mod tests {
             target_triple: match architecture {
                 Architecture::X86_64 => "x86_64-unknown-linux-gnu",
                 Architecture::Aarch64 => "aarch64-linux-android",
-            }.into(),
+            }
+            .into(),
             architecture,
-            functions: vec![EncodedFunction { name: "sum".into(), bytes: match architecture {
-                Architecture::X86_64 => vec![0x31, 0xC0, 0xC3],
-                Architecture::Aarch64 => vec![0x1F, 0x20, 0x03, 0xD5, 0xC0, 0x03, 0x5F, 0xD6],
-            }}],
+            functions: vec![EncodedFunction {
+                name: "sum".into(),
+                bytes: match architecture {
+                    Architecture::X86_64 => vec![0x31, 0xC0, 0xC3],
+                    Architecture::Aarch64 => vec![0x1F, 0x20, 0x03, 0xD5, 0xC0, 0x03, 0x5F, 0xD6],
+                },
+            }],
         }
     }
 
     #[test]
     fn writes_valid_elf64_relocatable_headers_for_both_architectures() {
-        for (architecture, machine) in [(Architecture::X86_64, 62_u16), (Architecture::Aarch64, 183_u16)] {
+        for (architecture, machine) in [
+            (Architecture::X86_64, 62_u16),
+            (Architecture::Aarch64, 183_u16),
+        ] {
             let object = write_elf64_relocatable(&encoded(architecture)).expect("ELF object");
             assert_eq!(&object.bytes[0..4], b"\x7FELF");
             assert_eq!(object.bytes[4], 2);
             assert_eq!(object.bytes[5], 1);
             assert_eq!(u16::from_le_bytes([object.bytes[16], object.bytes[17]]), 1);
-            assert_eq!(u16::from_le_bytes([object.bytes[18], object.bytes[19]]), machine);
+            assert_eq!(
+                u16::from_le_bytes([object.bytes[18], object.bytes[19]]),
+                machine
+            );
             assert_eq!(u16::from_le_bytes([object.bytes[60], object.bytes[61]]), 6);
-            let section_offset = u64::from_le_bytes(object.bytes[40..48].try_into().expect("e_shoff")) as usize;
+            let section_offset =
+                u64::from_le_bytes(object.bytes[40..48].try_into().expect("e_shoff")) as usize;
             assert_eq!(section_offset % 8, 0);
             assert_eq!(object.bytes.len(), section_offset + 6 * 64);
         }
@@ -277,24 +366,46 @@ mod tests {
 
     #[test]
     fn verified_mir_compiles_into_an_elf64_object() {
-        use crate::mir::{BlockId, MirBlock, MirFunction, MirInstruction, MirOperation, MirProgram, MirSignature, MirTerminator, MirType, ValueId};
+        use crate::mir::{
+            BlockId, MirBlock, MirFunction, MirInstruction, MirOperation, MirProgram, MirSignature,
+            MirTerminator, MirType, ValueId,
+        };
         use crate::numeric::{NumericContract, NumericType};
-        let ty = MirType::Integer { bits: 64, signed: true };
+        let ty = MirType::Integer {
+            bits: 64,
+            signed: true,
+        };
         let mir = MirProgram {
             functions: vec![MirFunction {
                 name: "sum".into(),
-                signature: MirSignature { parameters: Vec::new(), result: ty },
+                signature: MirSignature {
+                    parameters: Vec::new(),
+                    result: ty,
+                },
                 entry: BlockId(0),
                 blocks: vec![MirBlock {
                     id: BlockId(0),
                     parameters: Vec::new(),
                     instructions: vec![
-                        MirInstruction { result: ValueId(0), ty, operation: MirOperation::Integer(20), span: crate::Span::new(0, 2) },
-                        MirInstruction { result: ValueId(1), ty, operation: MirOperation::Integer(22), span: crate::Span::new(3, 5) },
                         MirInstruction {
-                            result: ValueId(2), ty,
+                            result: ValueId(0),
+                            ty,
+                            operation: MirOperation::Integer(20),
+                            span: crate::Span::new(0, 2),
+                        },
+                        MirInstruction {
+                            result: ValueId(1),
+                            ty,
+                            operation: MirOperation::Integer(22),
+                            span: crate::Span::new(3, 5),
+                        },
+                        MirInstruction {
+                            result: ValueId(2),
+                            ty,
                             operation: MirOperation::Binary {
-                                operator: "+".into(), left: ValueId(0), right: ValueId(1),
+                                operator: "+".into(),
+                                left: ValueId(0),
+                                right: ValueId(1),
                                 contract: Some(NumericContract::checked(NumericType::I64)),
                             },
                             span: crate::Span::new(0, 5),
@@ -305,7 +416,8 @@ mod tests {
                 contracts: Vec::new(),
             }],
         };
-        let object = compile_mir_object(&mir, &TargetSpec::linux_x86_64()).expect("ELF compilation");
+        let object =
+            compile_mir_object(&mir, &TargetSpec::linux_x86_64()).expect("ELF compilation");
         assert_eq!(&object.bytes[0..4], b"\x7FELF");
         assert_eq!(u16::from_le_bytes([object.bytes[18], object.bytes[19]]), 62);
     }
@@ -314,12 +426,17 @@ mod tests {
     fn rejects_empty_functions_and_misaligned_aarch64_code() {
         let mut program = encoded(Architecture::X86_64);
         program.functions[0].bytes.clear();
-        assert_eq!(write_elf64_relocatable(&program), Err(ObjectWriteError::EmptyFunction("sum".into())));
+        assert_eq!(
+            write_elf64_relocatable(&program),
+            Err(ObjectWriteError::EmptyFunction("sum".into()))
+        );
         let mut arm = encoded(Architecture::Aarch64);
         arm.functions[0].bytes.pop();
         assert_eq!(
             write_elf64_relocatable(&arm),
-            Err(ObjectWriteError::InvalidAarch64InstructionAlignment("sum".into()))
+            Err(ObjectWriteError::InvalidAarch64InstructionAlignment(
+                "sum".into()
+            ))
         );
     }
 
@@ -327,6 +444,9 @@ mod tests {
     fn rejects_symbol_names_that_cannot_be_encoded_safely() {
         let mut program = encoded(Architecture::X86_64);
         program.functions[0].name = "bad\0symbol".into();
-        assert!(matches!(write_elf64_relocatable(&program), Err(ObjectWriteError::InvalidSymbolName(_))));
+        assert!(matches!(
+            write_elf64_relocatable(&program),
+            Err(ObjectWriteError::InvalidSymbolName(_))
+        ));
     }
 }
