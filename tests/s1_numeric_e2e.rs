@@ -383,6 +383,8 @@ fn unary_numeric_contracts_enforce_range_precision_and_fp_traps() {
         "    retornar exp(1000.0)\n",
         "funcion complex_trap(x: Complejo128) -> Complejo128 numerico trampa_fp=verdadero:\n",
         "    retornar exp(x)\n",
+        "funcion complex_underflow(x: Complejo128) -> Complejo128 numerico trampa_fp=verdadero:\n",
+        "    retornar exp(x)\n",
         "principal:\n",
         "    let listo = 1\n",
     ));
@@ -421,6 +423,13 @@ fn unary_numeric_contracts_enforce_range_precision_and_fp_traps() {
         trapped.message.contains("floating-point exception"),
         "{trapped:?}"
     );
+
+    let tiny = RuntimeValue::Numeric(NumericValue::Complex128(Complex128::new(-1000.0, 0.0)));
+    let underflow = run_with_args(&program, "complex_underflow", vec![tiny]).unwrap_err();
+    assert!(
+        underflow.message.contains("floating-point exception"),
+        "{underflow:?}"
+    );
 }
 
 #[test]
@@ -429,6 +438,8 @@ fn quantized_unary_contracts_apply_output_scale_zero_point_and_saturation() {
         "funcion abs_reescalado(x: CuantizadoInt8) -> CuantizadoInt8 numerico escala_salida=0.25 punto_cero=10:\n",
         "    retornar abs(x)\n",
         "funcion abs_saturado(x: CuantizadoInt8) -> CuantizadoInt8 numerico escala_salida=0.01 punto_cero=0 overflow=saturating:\n",
+        "    retornar abs(x)\n",
+        "funcion abs_checked(x: CuantizadoInt8) -> CuantizadoInt8 numerico escala_salida=0.01 punto_cero=0 overflow=checked:\n",
         "    retornar abs(x)\n",
         "principal:\n",
         "    let listo = 1\n",
@@ -470,4 +481,12 @@ fn quantized_unary_contracts_apply_output_scale_zero_point_and_saturation() {
     assert_eq!(saturated.raw(), 127);
     assert_eq!(saturated.scale(), 0.01);
     assert_eq!(saturated.zero_point(), 0);
+
+    let checked = run_with_args(
+        &program,
+        "abs_checked",
+        vec![RuntimeValue::Numeric(NumericValue::Quantized(input(2.0)))],
+    )
+    .unwrap_err();
+    assert!(checked.message.contains("overflow"), "{checked:?}");
 }
