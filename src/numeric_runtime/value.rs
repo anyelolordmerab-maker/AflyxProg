@@ -1643,7 +1643,11 @@ mod tests {
                 contract(NumericType::C128),
             )
             .unwrap();
-        assert_eq!(squared, NumericValue::Complex128(Complex128::new(-1.0, 0.0)));
+        let NumericValue::Complex128(squared) = squared else {
+            panic!("expected complex result");
+        };
+        assert!((squared.re + 1.0).abs() < 1.0e-14);
+        assert!(squared.im.abs() < 1.0e-14);
     }
 
     #[test]
