@@ -30,6 +30,14 @@ fn run(program: &MirProgram, function: &str) -> aflyx::mir::execute::ExecutionRe
     .unwrap()
 }
 
+fn run_with_args(
+    program: &MirProgram,
+    function: &str,
+    arguments: Vec<RuntimeValue>,
+) -> Result<aflyx::mir::execute::ExecutionReport, aflyx::mir::execute::ExecutionError> {
+    execute_detailed(program, function, arguments, ExecutionLimits::default())
+}
+
 #[test]
 fn s1_numeric_domains_execute_from_source_through_mir() {
     let program = compile(concat!(
@@ -127,5 +135,23 @@ fn s1_numeric_domains_execute_from_source_through_mir() {
         RuntimeValue::Numeric(NumericValue::Float(value))
             if value.to_f64().abs() < 1e-12
     ));
+
+#[test]
+fn source_integer_overflow_is_checked_at_runtime_for_dynamic_operands() {
+    let program = compile(concat!(
+        "funcion sumar(a: Entero8, b: Entero8) -> Entero8:\n",
+        "    retornar a + b\n",
+        "principal:\n",
+        "    let listo = 1\n",
+    ));
+    let left = RuntimeValue::Numeric(
+        NumericValue::integer(NumericType::I8, 127).unwrap(),
+    );
+    let right = RuntimeValue::Numeric(
+        NumericValue::integer(NumericType::I8, 1).unwrap(),
+    );
+    let error = run_with_args(&program, "sumar", vec![left, right]).unwrap_err();
+    assert!(error.message.contains("overflow"), "{error:?}");
+}
 
 }
