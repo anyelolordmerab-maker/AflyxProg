@@ -185,7 +185,7 @@ impl DecimalValue {
         } else {
             (false, text)
         };
-        let (mantissa, explicit_exponent) = match unsigned.find(['e', 'E']) {
+        let (mantissa, explicit_exponent) = match unsigned.find(|ch| ch == 'e' || ch == 'E') {
             Some(index) => {
                 let exp = unsigned[index + 1..].parse::<i64>().map_err(|_| NumericRuntimeError::InvalidDecimal)?;
                 (&unsigned[..index], exp)
@@ -468,10 +468,13 @@ fn should_increment(
         DecimalRounding::TowardZero => false,
         DecimalRounding::TowardPositive => !negative,
         DecimalRounding::TowardNegative => negative,
-        DecimalRounding::TiesAway => remainder * 2_u8 >= *divisor,
+        DecimalRounding::TiesAway => (remainder * 2_u8).cmp(divisor) != Ordering::Less,
         DecimalRounding::TiesToEven => {
-            let doubled = remainder * 2_u8;
-            doubled > *divisor || (doubled == *divisor && quotient.is_odd())
+            match (remainder * 2_u8).cmp(divisor) {
+                Ordering::Greater => true,
+                Ordering::Equal => quotient.is_odd(),
+                Ordering::Less => false,
+            }
         }
     }
 }
