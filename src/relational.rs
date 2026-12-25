@@ -1199,4 +1199,36 @@ mod analysis_tests {
         assert!(analysis.in_states[impossible].is_none());
         assert!(!analysis.reachable[impossible]);
     }
+
+    #[test]
+    fn checked_self_offset_assignment_preserves_relational_proof() {
+        let (cfg, analysis) = analyze(
+            "modulo prueba\n\
+             funcion avanzar(x: Entero64) -> Entero64:\n\
+             \x20   si x < 100:\n\
+             \x20       var z: Entero64 = x\n\
+             \x20       z = z + 2\n\
+             \x20       si z <= x + 2:\n\
+             \x20           retornar 1\n\
+             \x20       retornar 0\n\
+             \x20   retornar 0\n\
+             principal:\n\
+             \x20   let resultado = avanzar(1)\n",
+            "avanzar",
+        );
+        let else_block = cfg
+            .blocks
+            .iter()
+            .find_map(|block| match &block.terminator {
+                crate::cfg::Terminator::Branch {
+                    condition: crate::parser::Expr::Binary { operator, .. },
+                    else_block,
+                    ..
+                } if operator == "<=" => Some(*else_block),
+                _ => None,
+            })
+            .expect("relational comparison branch must exist");
+        assert!(analysis.in_states[else_block].is_none());
+    }
+
 }
