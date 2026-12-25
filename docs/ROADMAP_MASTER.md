@@ -1319,3 +1319,17 @@ La dirección de Aflyx es más amplia: una representación portable propia que p
 ### 21.5 Regla de identidad de bloques
 
 B21 es el bloque de plataformas y conserva sus IDs: B21.1 Linux, B21.2 Android, B21.3 Windows, B21.4 macOS, B21.5 WASM/WASI, B21.6 iOS/plataformas adicionales y B21.7 CI matrix. Las pruebas de seguridad del traductor y loader se identifican como B24.7; no se reutiliza B21.6 para dos alcances distintos.
+
+
+### 21.6 CI #51817176112 — primera validación sobre main
+
+- Run: https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/51817176112
+- SHA validado: `9bb874c9b1204ad590b13e2873929b373ed4ca82`.
+- Resultado global: FAILED.
+- Android ARM64/Bionic target check: SUCCESS (cross-check de compilación).
+- Linux: Format FAILED por formato de `tests/semantic.rs`; Clippy y tests no compilaron por `E0599` en `src/numeric_runtime/value.rs:3175`: se invocaba `is_ok_and` sobre `Rational`, aunque `Rational::checked_sub` devuelve `Rational`, no `Result`.
+- Release build: SUCCESS.
+- CLI smoke: SUCCESS.
+- Diff check: FAILED por whitespace al final de la línea 765 y una línea vacía adicional al final de este roadmap.
+- Corrección aplicada en commit `fbe077a97c83b54536f7f492826d116a491cf87b`: comparación racional directa mediante numerador/zero, formato del test y normalización de whitespace del roadmap.
+- Esa corrección todavía requiere CI sobre el nuevo HEAD; no se marca como VALIDADA hasta que los jobs terminen verdes.
