@@ -2,8 +2,9 @@
 use std::collections::HashMap;
 
 use super::{
-    BlockId, MirBlock, MirFunction, MirInstruction, MirOperation, MirProgram, MirSignature,
-    MirTerminator, MirType, ValueId,
+    BlockId, MirBlock, MirContract, MirContractExpr, MirContractExprKind, MirContractKind,
+    MirFunction, MirInstruction, MirOperation, MirProgram, MirSignature, MirTerminator, MirType,
+    ValueId,
 };
 use crate::Span;
 use crate::hir::{HirBlock, HirExpr, HirExprKind, HirFunction, HirProgram, HirStatement, HirType};
@@ -23,6 +24,93 @@ fn lower_type(ty: HirType) -> Option<MirType> {
         HirType::Integer { bits, signed } => MirType::Integer { bits, signed },
         HirType::Text => MirType::Text,
         HirType::Unknown => return None,
+    })
+}
+
+fn lower_contract_expression(
+    expression: &HirExpr,
+    function_name: &str,
+    parameters: &HashMap<SymbolId, usize>,
+    functions: &HashMap<SymbolId, String>,
+) -> Result<MirContractExpr, MirLoweringError> {
+    let fail = |message: String| MirLoweringError {
+        function: function_name.to_owned(),
+        span: expression.span,
+        message,
+    };
+    let ty = lower_type(expression.ty)
+        .ok_or_else(|| fail("tipo de contrato no soportado por MIR".into()))?;
+    let kind = match &expression.kind {
+        HirExprKind::Integer(value) => {
+            let value = value.replace('_', "");
+            match ty {
+                MirType::Integer { signed: true, .. } => MirContractExprKind::Integer(
+                    value
+                        .parse::<i128>()
+                        .map_err(|_| fail("literal entero de contrato fuera de rango MIR".into()))?,
+                ),
+                MirType::Integer { signed: false, .. } => MirContractExprKind::Natural(
+                    value
+                        .parse::<u128>()
+                        .map_err(|_| fail("literal Natural de contrato fuera de rango MIR".into()))?,
+                ),
+                _ => return Err(fail("literal entero de contrato con tipo no entero".into())),
+            }
+        }
+        HirExprKind::Text(value) => MirContractExprKind::Text(value.clone()),
+        HirExprKind::Bool(value) => MirContractExprKind::Boolean(*value),
+        HirExprKind::Local(symbol) => MirContractExprKind::Parameter(
+            *parameters
+                .get(symbol)
+                .ok_or_else(|| fail("el contrato referencia un símbolo que no es parámetro".into()))?,
+        ),
+        HirExprKind::Result => MirContractExprKind::Result,
+        HirExprKind::Unary { operator, operand } => MirContractExprKind::Unary {
+            operator: operator.clone(),
+            operand: Box::new(lower_contract_expression(
+                operand,
+                function_name,
+                parameters,
+                functions,
+            )?),
+        },
+        HirExprKind::Binary { left, operator, right } => MirContractExprKind::Binary {
+            left: Box::new(lower_contract_expression(
+                left,
+                function_name,
+                parameters,
+                functions,
+            )?),
+            operator: operator.clone(),
+            right: Box::new(lower_contract_expression(
+                right,
+                function_name,
+                parameters,
+                functions,
+            )?),
+        },
+        HirExprKind::Call { function, arguments } => {
+            let name = functions
+                .get(function)
+                .cloned()
+                .ok_or_else(|| fail("llamada de contrato a SymbolId no resuelto".into()))?;
+            let arguments = arguments
+                .iter()
+                .map(|argument| {
+                    lower_contract_expression(argument, function_name, parameters, functions)
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            MirContractExprKind::Call {
+                function: name,
+                arguments,
+            }
+        }
+        HirExprKind::Error => return Err(fail("la HIR contiene un error en contrato".into())),
+    };
+    Ok(MirContractExpr {
+        ty,
+        kind,
+        span: expression.span,
     })
 }
 
@@ -643,11 +731,35 @@ fn lower_function(
             builder.error(function.span, "la función no termina en retorno MIR");
         }
     }
+    let parameter_indices = function
+        .parameters
+        .iter()
+        .enumerate()
+        .map(|(index, parameter)| (parameter.symbol, index))
+        .collect::<HashMap<_, _>>();
+    let mut contracts = Vec::new();
+    for (kind, clauses) in [
+        (MirContractKind::Precondition, function.preconditions.as_slice()),
+        (MirContractKind::Postcondition, function.postconditions.as_slice()),
+    ] {
+        for (clause_index, clause) in clauses.iter().enumerate() {
+            match lower_contract_expression(clause, &function.name, &parameter_indices, functions) {
+                Ok(expression) => contracts.push(MirContract {
+                    kind,
+                    clause_index,
+                    expression,
+                }),
+                Err(error) => builder.errors.push(error),
+            }
+        }
+    }
+
     let lowered = MirFunction {
         name: function.name.clone(),
         signature: MirSignature { parameters, result },
         entry,
         blocks: builder.blocks,
+        contracts,
     };
     if builder.errors.is_empty() {
         Ok(lowered)
@@ -778,6 +890,35 @@ mod tests {
                 .any(|block| block.parameters.len() >= 2),
             "branch merge must carry SSA block parameters"
         );
+        assert!(program.verify().is_ok());
+    }
+
+    #[test]
+    fn lowers_preconditions_and_postconditions_into_typed_mir_contracts() {
+        let program = lower_source(concat!(
+            "funcion incrementar(x: Entero64) -> Entero64:\n",
+            "    requiere x < 9223372036854775807\n",
+            "    garantiza resultado > x\n",
+            "    retornar x + 1\n",
+            "principal:\n",
+            "    let salida = incrementar(2)\n",
+        ));
+        let function = program
+            .functions
+            .iter()
+            .find(|function| function.name == "incrementar")
+            .expect("function must be lowered");
+        assert_eq!(function.contracts.len(), 2);
+        assert_eq!(function.contracts[0].kind, MirContractKind::Precondition);
+        assert_eq!(function.contracts[1].kind, MirContractKind::Postcondition);
+        assert!(matches!(
+            function.contracts[0].expression.kind,
+            MirContractExprKind::Binary { .. }
+        ));
+        assert!(matches!(
+            function.contracts[1].expression.kind,
+            MirContractExprKind::Binary { .. }
+        ));
         assert!(program.verify().is_ok());
     }
 
