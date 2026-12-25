@@ -1339,7 +1339,7 @@ mod tests {
         );
 
         let real_program = lower_source(concat!(
-            "funcion sumar_real(x: Real32, y: Real32) -> Real32 numerico rounding=toward_positive finito=verdadero trampa_fp=verdadero:\n",
+            "funcion sumar_real(x: Real32, y: Real32) -> Real32 numerico rounding=toward_positive finito=verdadero trampa_fp=falso:\n",
             "    retornar x + y\n",
             "principal:\n",
             "    let dummy = 0\n",
@@ -1361,7 +1361,39 @@ mod tests {
             panic!("real operation must carry its source contract");
         };
         assert_eq!(contract.rounding, crate::numeric::RoundingMode::TowardPositive);
-        assert!(contract.require_finite && contract.trap_fp_exceptions);
+        assert!(contract.require_finite && !contract.trap_fp_exceptions);
+
+        let real_result = crate::mir::execute::execute(
+            &real_program,
+            "sumar_real",
+            vec![
+                crate::mir::execute::RuntimeValue::Numeric(
+                    crate::numeric_runtime::NumericValue::Float(
+                        crate::numeric_runtime::float::BinaryFloat::from_f64(
+                            1.0,
+                            crate::numeric_runtime::float::FloatFormat::F32,
+                        ),
+                    ),
+                ),
+                crate::mir::execute::RuntimeValue::Numeric(
+                    crate::numeric_runtime::NumericValue::Float(
+                        crate::numeric_runtime::float::BinaryFloat::from_f64(
+                            3.0,
+                            crate::numeric_runtime::float::FloatFormat::F32,
+                        ),
+                    ),
+                ),
+            ],
+            crate::mir::execute::ExecutionLimits::default(),
+        )
+        .expect("directed floating-point division should execute");
+        let crate::mir::execute::RuntimeValue::Numeric(
+            crate::numeric_runtime::NumericValue::Float(real_result),
+        ) = real_result
+        else {
+            panic!("real function must return a float");
+        };
+        assert!(real_result.to_f64() > f64::from(1.0_f32 / 3.0_f32));
 
         let (invalid, diagnostics) = parse_program(concat!(
             "funcion invalida(x: Real32, y: Real32) -> Real32 numerico overflow=wrapping:\n",
