@@ -647,7 +647,7 @@ fn assume_condition(
                 let Some(symbol) = (match right.as_ref() {
                     Expr::Binary { left, .. } => variable_symbol(left, resolution),
                     _ => None,
-                } else {
+                }) else {
                     return true;
                 };
                 if integer_constant(left) != Some(0) {
