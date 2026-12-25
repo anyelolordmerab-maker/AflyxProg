@@ -185,7 +185,7 @@ impl NumericValue {
             return Err(NumericRuntimeError::UnsupportedOperation);
         }
         if let Some(range) = contract.integer_range
-            && (!integer_value_in_range(self, range) || !integer_value_in_range(rhs, range))
+            && (!integer_value_in_range(self, contract.value_type, range) || !integer_value_in_range(rhs, contract.value_type, range))
         {
             return Err(NumericRuntimeError::InvalidContract);
         }
@@ -662,7 +662,7 @@ impl NumericValue {
         }
         if let Some(range) = contract.integer_range
             && result.numeric_type() == contract.value_type
-            && !integer_value_in_range(&result, range)
+            && !integer_value_in_range(&result, contract.value_type, range)
         {
             return Err(NumericRuntimeError::InvalidContract);
         }
@@ -1241,18 +1241,6 @@ impl NumericValue {
                 QuantizedDType::QUInt8 => NumericType::QUInt8,
             },
         }
-    }
-}
-
-fn integer_value_in_range(
-    value: &NumericValue,
-    range: crate::numeric::IntegerRange,
-) -> bool {
-    match value {
-        NumericValue::Integer { value, .. } => {
-            *value >= BigInt::from(range.minimum) && *value <= BigInt::from(range.maximum)
-        }
-        _ => false,
     }
 }
 
