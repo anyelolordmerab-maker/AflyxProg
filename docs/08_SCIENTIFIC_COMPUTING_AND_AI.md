@@ -102,6 +102,12 @@ El backend host de Termux/Android debe seguir funcionando sin CUDA ni GPU dedica
 
 ## 6. Primitivas ya añadidas en el compilador
 
+### Autodiferenciación reverse-mode — módulo autodiff
+- Tape escalar de operaciones diferenciables con acumulación de gradientes sobre DAGs.
+- Suma, resta, producto, división, negación, exp, ln, tanh, ReLU y potencia real para bases positivas.
+- Comprobación de dominio, finitud y pertenencia de handles a su tape.
+- Aún no es autodiferenciación tensorial ni backpropagation de redes; faltan vector-Jacobian products sobre tensores, checkpointing y reglas GPU.
+
 ### Optimización y entrenamiento — módulo optimization
 - Pérdida MSE, entropía cruzada binaria desde logits, softmax y entropía cruzada categórica.
 - Gradientes analíticos de las pérdidas y clipping por norma global.

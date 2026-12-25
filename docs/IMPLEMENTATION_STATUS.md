@@ -704,3 +704,14 @@ Este bloque completa y conecta capacidades que ya existían parcialmente; no int
 - Clipping por norma global con cálculo estable mediante `hypot`.
 - SGD con momentum y Adam para parámetros F64; validación de dimensiones, hiperparámetros y finitud antes de confirmar cada actualización.
 - No hay todavía backpropagation de redes, grafo de cómputo, batching, data loaders, schedulers ni entrenamiento end-to-end.
+
+
+## Bloque 1.28 — Autodiferenciación reverse-mode escalar
+
+**Estado: implementado; pendiente de CI.**
+
+- Tape de cómputo escalar y nodos con referencias a operandos previos.
+- Backward pass acumulando gradientes sobre DAGs con subexpresiones compartidas.
+- Operaciones: suma, resta, producto, división, negación, exp, ln, tanh, ReLU y potencia real para bases positivas.
+- Handles ligados al tape de origen; errores explícitos de dominio, valores no finitos y handles ajenos.
+- No es todavía reverse-mode tensorial ni entrenamiento de redes neuronales end-to-end.

@@ -22,6 +22,7 @@ pub struct Diagnostic {
 }
 pub mod program;
 
+pub mod autodiff;
 pub mod cfg;
 pub mod contracts;
 pub mod semantic;
