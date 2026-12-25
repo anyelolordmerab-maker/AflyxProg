@@ -607,7 +607,18 @@ impl<'a> Interpreter<'a> {
                 DecimalValue::from_ratio(exact.numerator(), exact.denominator(), context)?;
             self.record_decimal_status(converted.status);
         }
-        eval_unary(operand, operator, result_type)
+        let result = eval_unary(operand.clone(), operator, result_type)?;
+        if matches!(
+            operator,
+            "exp" | "ln" | "sqrt" | "sin" | "cos" | "tan" | "sinh" | "cosh" | "tanh"
+        ) && let (
+            RuntimeValue::Numeric(NumericValue::Float(input)),
+            RuntimeValue::Numeric(NumericValue::Float(output)),
+        ) = (&operand, &result)
+        {
+            self.record_float_status(float_unary_status(*input, *output, operator));
+        }
+        Ok(result)
     }
 
     fn check_numeric_growth_budget(
@@ -1104,6 +1115,66 @@ fn eval_unary(
         }
         _ => Err(NumericRuntimeError::UnsupportedOperation),
     }
+}
+
+fn float_unary_status(
+    input: crate::numeric_runtime::float::BinaryFloat,
+    output: crate::numeric_runtime::float::BinaryFloat,
+    operator: &str,
+) -> FloatStatus {
+    let input_value = input.to_f64();
+    let output_value = output.to_f64();
+    let mut status = FloatStatus::default();
+    status.invalid = output_value.is_nan() && !input_value.is_nan();
+    status.division_by_zero = operator == "ln" && input_value == 0.0;
+    status.overflow = output_value.is_infinite()
+        && input_value.is_finite()
+        && !status.division_by_zero
+        && !status.invalid;
+
+    let exact = match operator {
+        "exp" => input_value == 0.0,
+        "ln" => input_value == 1.0,
+        "sin" | "tan" | "sinh" | "tanh" => input_value == 0.0,
+        "cos" | "cosh" => input_value == 0.0,
+        "sqrt" => {
+            if input_value < 0.0 || !input_value.is_finite() {
+                false
+            } else {
+                let input_exact = NumericValue::Float(input).convert_to(
+                    NumericType::Rational,
+                    RoundingMode::TiesToEven,
+                    OverflowMode::Checked,
+                );
+                let output_exact = NumericValue::Float(output).convert_to(
+                    NumericType::Rational,
+                    RoundingMode::TiesToEven,
+                    OverflowMode::Checked,
+                );
+                matches!(
+                    (input_exact, output_exact),
+                    (
+                        Ok(NumericValue::Rational(input)),
+                        Ok(NumericValue::Rational(output))
+                    ) if output.checked_mul(&output) == input
+                )
+            }
+        }
+        _ => false,
+    };
+    status.inexact = !exact && !status.invalid && !status.division_by_zero;
+    status.rounded = status.inexact;
+    let min_normal = match output.format() {
+        crate::numeric_runtime::float::FloatFormat::F16 => 2.0_f64.powi(-14),
+        crate::numeric_runtime::float::FloatFormat::BF16
+        | crate::numeric_runtime::float::FloatFormat::F32 => 2.0_f64.powi(-126),
+        crate::numeric_runtime::float::FloatFormat::F64 => 2.0_f64.powi(-1022),
+    };
+    status.subnormal =
+        output_value != 0.0 && output_value.abs() < min_normal && output_value.is_finite();
+    status.underflow =
+        (output_value == 0.0 || status.subnormal) && status.inexact && !status.invalid;
+    status
 }
 
 fn numeric_transcendental(
