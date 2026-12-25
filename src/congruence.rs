@@ -460,46 +460,37 @@ fn prove_equality(
     environment: &CongruenceEnvironment,
 ) -> Option<bool> {
     if let Some(divisor) = modulo_divisor(left) {
-        let actual = variable_symbol(
-            match left {
-                crate::parser::Expr::Binary { left, .. } => left,
-                _ => unreachable!(),
-            },
-            resolution,
-        )?;
-        let _ = symbol;
+        let crate::parser::Expr::Binary { left, .. } = left else {
+            return None;
+        };
+        let symbol = variable_symbol(left, resolution)?;
         if integer_constant(right)? != 0 {
             return None;
         }
         return environment
-            .get(&actual)
+            .get(&symbol)
             .copied()
             .unwrap_or_else(Congruence::top)
             .is_multiple_of(divisor);
     }
     if let Some(divisor) = modulo_divisor(right) {
-        let actual = variable_symbol(
-            match right {
-                crate::parser::Expr::Binary { left, .. } => left,
-                _ => unreachable!(),
-            },
-            resolution,
-        )?;
-        let _ = symbol;
+        let crate::parser::Expr::Binary { left, .. } = right else {
+            return None;
+        };
+        let symbol = variable_symbol(left, resolution)?;
         if integer_constant(left)? != 0 {
             return None;
         }
         return environment
-            .get(&actual)
+            .get(&symbol)
             .copied()
             .unwrap_or_else(Congruence::top)
             .is_multiple_of(divisor);
     }
 
-    if let (Some(symbol), Some(constant)) = (
-        variable_symbol(left, resolution),
-        integer_constant(right),
-    ) {
+    if let (Some(symbol), Some(constant)) =
+        (variable_symbol(left, resolution), integer_constant(right))
+    {
         let value = environment
             .get(&symbol)
             .copied()
@@ -509,10 +500,9 @@ fn prove_equality(
         }
         return (!value.contains(constant)).then_some(false);
     }
-    if let (Some(constant), Some(symbol)) = (
-        integer_constant(left),
-        variable_symbol(right, resolution),
-    ) {
+    if let (Some(constant), Some(symbol)) =
+        (integer_constant(left), variable_symbol(right, resolution))
+    {
         let value = environment
             .get(&symbol)
             .copied()
@@ -531,7 +521,6 @@ fn prove_equality(
         None
     }
 }
-
 
 pub fn prove_condition(
     expression: &crate::parser::Expr,
@@ -623,76 +612,99 @@ fn assume_condition(
             ..
         } if operator == "==" || operator == "!=" => {
             let equality_truth = if operator == "==" { truth } else { !truth };
-            if let Some((symbol, constant)) = variable_symbol(left, resolution)
-                .zip(integer_constant(right))
-            {
-                if equality_truth {
-                    let current = environment
-                        .get(&symbol)
-                        .copied()
-                        .unwrap_or_else(Congruence::top);
-                    let Some(refined) = current.meet(Congruence::constant(constant)) else {
-                        return false;
-                    };
-                    environment.insert(symbol, refined);
-                } else if {
-                    let current = environment
-                        .get(&symbol)
-                        .copied()
-                        .unwrap_or_else(Congruence::top);
-                    current.is_constant() && current.residue() == constant
-                } {
-                    return false;
-                }
-                return true;
-            }
-            if let Some((symbol, constant)) = integer_constant(left)
-                .zip(variable_symbol(right, resolution))
-            {
-                if equality_truth {
-                    let current = environment
-                        .get(&symbol)
-                        .copied()
-                        .unwrap_or_else(Congruence::top);
-                    let Some(refined) = current.meet(Congruence::constant(constant)) else {
-                        return false;
-                    };
-                    environment.insert(symbol, refined);
-                } else if environment
-                    .get(&symbol)
-                    .copied()
-                    .unwrap_or_else(Congruence::top)
-                    .is_constant_and_equal(constant)
-                {
-                    return false;
-                }
-                return true;
-            }
-            if let Some((symbol, divisor)) = modulo_divisor(left) {
-                let actual = match left.as_ref() {
+            if let Some(divisor) = modulo_divisor(left) {
+                let Some(symbol) = match left.as_ref() {
                     Expr::Binary { left, .. } => variable_symbol(left, resolution),
                     _ => None,
+                } else {
+                    return true;
                 };
-                if let Some(actual) = actual {
-                    if integer_constant(right) != Some(0) {
-                        return true;
-                    }
-                    let current = environment
-                        .get(&actual)
-                        .copied()
-                        .unwrap_or_else(Congruence::top);
-                    let constraint = Congruence::new(0, divisor);
-                    if equality_truth {
-                        let Some(refined) = current.meet(constraint) else {
-                            return false;
-                        };
-                        environment.insert(actual, refined);
-                    } else if current.is_multiple_of(divisor) == Some(true) {
-                        return false;
-                    }
+                if integer_constant(right) != Some(0) {
                     return true;
                 }
+                let current = environment
+                    .get(&symbol)
+                    .copied()
+                    .unwrap_or_else(Congruence::top);
+                if equality_truth {
+                    let Some(refined) = current.meet(Congruence::new(0, divisor)) else {
+                        return false;
+                    };
+                    environment.insert(symbol, refined);
+                } else if current.is_multiple_of(divisor) == Some(true) {
+                    return false;
                 }
+                return true;
+            }
+            if let Some(divisor) = modulo_divisor(right) {
+                let Some(symbol) = match right.as_ref() {
+                    Expr::Binary { left, .. } => variable_symbol(left, resolution),
+                    _ => None,
+                } else {
+                    return true;
+                };
+                if integer_constant(left) != Some(0) {
+                    return true;
+                }
+                let current = environment
+                    .get(&symbol)
+                    .copied()
+                    .unwrap_or_else(Congruence::top);
+                if equality_truth {
+                    let Some(refined) = current.meet(Congruence::new(0, divisor)) else {
+                        return false;
+                    };
+                    environment.insert(symbol, refined);
+                } else if current.is_multiple_of(divisor) == Some(true) {
+                    return false;
+                }
+                return true;
+            }
+            if let Some((symbol, constant)) =
+                variable_symbol(left, resolution).zip(integer_constant(right))
+            {
+                if equality_truth {
+                    let current = environment
+                        .get(&symbol)
+                        .copied()
+                        .unwrap_or_else(Congruence::top);
+                    let Some(refined) = current.meet(Congruence::constant(constant)) else {
+                        return false;
+                    };
+                    environment.insert(symbol, refined);
+                } else {
+                    let current = environment
+                        .get(&symbol)
+                        .copied()
+                        .unwrap_or_else(Congruence::top);
+                    if current.is_constant() && current.residue() == constant {
+                        return false;
+                    }
+                }
+                return true;
+            }
+            if let Some((constant, symbol)) =
+                integer_constant(left).zip(variable_symbol(right, resolution))
+            {
+                if equality_truth {
+                    let current = environment
+                        .get(&symbol)
+                        .copied()
+                        .unwrap_or_else(Congruence::top);
+                    let Some(refined) = current.meet(Congruence::constant(constant)) else {
+                        return false;
+                    };
+                    environment.insert(symbol, refined);
+                } else {
+                    let current = environment
+                        .get(&symbol)
+                        .copied()
+                        .unwrap_or_else(Congruence::top);
+                    if current.is_constant() && current.residue() == constant {
+                        return false;
+                    }
+                }
+            }
             true
         }
         _ => true,
