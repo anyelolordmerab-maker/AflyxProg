@@ -1,25 +1,53 @@
 # Aflyx — Estado de implementación
 
-Un descriptor de tipo no implica runtime ni disponibilidad en programas fuente.
+Un descriptor de tipo, una operación MIR o una prueba aislada no implican que exista una capacidad ejecutable de extremo a extremo.
 
-| Área | Estado | Evidencia / límite |
+## S1 — fundamentos numéricos y contratos
+
+**Estado: EN CURSO — no declarar cerrada hasta cumplir todos los criterios de aceptación de esta sección.**
+
+S1 incluye el modelo numérico completo desde los literales y tipos fuente hasta la ejecución y verificación de operaciones numéricas. No se limita a semantic/HIR/MIR.
+
+| Área | Estado observado en HEAD | Criterio obligatorio para cerrar S1 |
 |---|---|---|
-| Modelo numérico común | Implementado (catálogo y contratos) | src/numeric.rs; pruebas de dominios, promociones, conversiones y contratos |
-| Literales enteros radix/separadores | Implementado | numeric::parse_integer_literal compartido por semantic y HIR |
-| Enteros fijos en frontend | Implementado | Entero8/16/32/64/128 y Natural conectados a Semantic/HIR/MIR |
-| BigInt | Experimental | EnteroArbitrario en firmas y HIR/MIR; literales arbitrarios con contexto explícito y +, -, *, / tipados/bajados; runtime pendiente |
-| Racionales | Experimental | Racional(numerador, denominador) exacto tipado/bajado; +, -, *, / tipados; math::Rational exacto en Rust; runtime pendiente |
-| Decimales | Experimental (frontend/HIR/MIR) | Decimal32/64 con sufijos d32/d64, casts explícitos y literales preservados en MIR; runtime, rango decimal y ejecución pendientes |
-| IEEE-754 fuente | Experimental | Real32/Real64 admiten literales decimales/científicos; +, -, *, /, comparaciones y casts tipados; Real16/BFloat16 y runtime pendientes |
-| Complejos | Experimental (frontend/HIR/MIR) | Complejo64/128 con constructor de dos componentes tipados; runtime y kernels aritméticos pendientes |
-| Intervalos | Experimental (frontend/HIR/MIR) | Intervalo32/64 con constructor de extremos y orden estático de constantes; runtime y redondeo dirigido pendiente |
-| Cuantizados | Experimental (frontend/HIR/MIR) | Constructores CuantizadoInt4/Int8/Natural8 con raw, scale y zero-point constantes y rango comprobado; aritmética y kernels pendientes |
-| Promoción científica | Implementado | science::NumericType delega en catálogo común; mezclas inseguras rechazan |
-| Contratos de precisión/overflow | Parcial | NumericContract incluye rango, acumulación, redondeo, división, finitud y cotas racionales; requiere/garantiza aceptan finito y abs; la prueba formal sigue limitada al VC experimental |
-| Checker de tipos numéricos | Parcial | Propaga promociones seguras en semantic/HIR/MIR; admite casts Tipo(valor) clasificados; rechaza conversiones no soportadas y aritmética cuantizada |
-| Checker de contratos numéricos | Parcial | Cláusulas fuente se bajan a contratos MIR; VCs acíclicas conservadoras, sin SMT aritmético general ni invariantes de bucle |
-| Pruebas diferenciales/property-based | Parcial | Promoción entera exhaustiva, racionales contra referencia, IEEE-754, sufijos decimales, constructores complejos/intervalares/cuantizados y contratos fuente; runtime diferencial de estos últimos pendiente |
-| Runtime numérico | Pendiente | No hay lowering de estos dominios a runtime/backend |
-| Android Termux/Bionic nativo | Pendiente de validación | CI cross-check no equivale a ejecución nativa dentro de Termux |
+| Catálogo numérico y contratos | Parcialmente implementado en `src/numeric.rs` | Un único catálogo normativo compartido por lexer/parser, semantic, HIR, MIR, runtime y backend; políticas consumidas realmente por las operaciones |
+| Enteros fijos | Frontend/HIR/MIR | Aritmética ejecutable para I/U8/16/32/64/128, overflow checked/wrapping/saturating/trap explícito, división y shifts definidos, conversiones y límites |
+| BigInt | Literales y lowering experimental | Implementación arbitraria ejecutable, parseo radix/decimal, operaciones, división, resto, comparación, bitwise, conversiones, límites de recursos y pruebas diferenciales |
+| Racionales | Tipado/lowering; `math::Rational` está limitado a i128/u128 | Numerador/denominador arbitrarios, normalización, operaciones exactas, comparación, división por cero y conversiones redondeadas explícitas |
+| Decimal32/64 | Sufijos y lowering; runtime pendiente | Semántica decimal conforme a IEEE 754/general decimal arithmetic: precisión y exponentes del formato, contexto, modos de redondeo, valores especiales, señales/trampas, conversiones exactas y pruebas de conformidad |
+| IEEE-754 F16/BF16/F32/F64 | F32/F64 parcialmente tipados; runtime parcial | Operaciones, conversiones, NaN, infinitos, signed zero, subnormales, overflow/underflow, excepciones y reglas de optimización definidas; F16/BF16 incluidos |
+| Complejos C64/C128 | Constructores tipados | Suma, resta, multiplicación, división estable, comparación de igualdad, funciones elementales base, casos especiales y conversiones |
+| Intervalos | Constructores y chequeo estático limitado | Operaciones con redondeo dirigido hacia fuera, división si el divisor excluye cero, conjuntos/intervalos vacíos, decoraciones/estado, funciones elementales soportadas y garantías de inclusión |
+| Cuantizados QInt4/QInt8/QUInt8 | Constructores con parámetros constantes | Representación ejecutable con escala/zero-point, cuantizar/decuantizar, saturación, operaciones, acumulación ampliada, overflow y kernels de referencia CPU |
+| Promociones y conversiones | Catálogo y clasificación parcial | Cada conversión debe ejecutarse; distinguir exacta, checked, redondeada, con pérdida potencial e imposible; nunca truncar silenciosamente |
+| Precisión y error | Descriptores de contrato | Precisión de almacenamiento/acumulación/salida, tolerancias absolutas/relativas, propagación y distinción entre estimación y cota certificada |
+| Contratos numéricos | Metadatos HIR/MIR y VCs conservadoras | Overflow, finitud, división por cero, rango, precisión y cotas deben generar checks/obligaciones correctas; ninguna política declarada puede ser ignorada |
+| Checker | SAT proposicional y análisis abstractos parciales | Teorías aritméticas conectadas de forma sound; SAT/UNSAT/UNKNOWN con límites explícitos; UNKNOWN no autoriza optimizaciones; bucles con invariantes/obligaciones o rechazo conservador |
+| Runtime/MIR | No existe runtime numérico integrado | Ejecutar programas MIR con operaciones numéricas y llamadas/flujo soportados; errores deterministas, spans y límites de recursos |
+| Backend | Backend de producción aún no existe | La semántica numérica debe preservarse en el camino de ejecución disponible y quedar preparada para backend portable; no asumir comportamiento indefinido de C |
+| Android | Cross-check de compilación Bionic | Compilar y ejecutar pruebas numéricas nativas en Termux Android ARM64/Bionic, sin proot/glibc |
+| Pruebas | Unitarias y algunas diferenciales del frontend | Unitarias, property-based, fuzz/adversariales, diferenciales contra referencias independientes, límites, regresiones, reproducibilidad y benchmarks |
+| Documentación | Hay ADRs y estado disperso | Especificación normativa de cada tipo/operador, ejemplos ejecutables, errores, garantías, límites y matriz de soporte actualizada |
 
-Validación: pendiente del CI único sobre el SHA final de PR #11. No marcar como Validado hasta que ese run pase.
+### Reglas de cierre
+
+1. Todo tipo numérico anunciado como disponible debe tener representación, operaciones, conversiones y comportamiento de error ejecutables. Si una capacidad no está lista, no se presenta como implementada ni se considera S1 cerrada.
+2. No se exige reimplementar algoritmos científicos avanzados ni un CAS/solver universal dentro del núcleo. Sí se exige que todos los dominios numéricos incluidos en S1 tengan runtime funcional y semántica completa.
+3. Los solvers avanzados pueden ser proveedores opcionales, pero las teorías soportadas, el resultado UNKNOWN y la soundness del checker deben estar definidos.
+4. Los intervalos solo se llaman certificados cuando se demuestra redondeo dirigido y contención; una operación con `f64` ordinario no basta.
+5. Decimal32/64 no son alias de binarios ni de un decimal arbitrario sin límites de formato.
+6. Las operaciones cuantizadas deben aplicar escala, zero-point, rango, saturación y acumulación, no limitarse a transportar metadatos.
+7. No se aceptan operaciones numéricas declaradas en el catálogo que el runtime no pueda ejecutar.
+8. S1 requiere pruebas de integración fuente → AST → semantic → HIR → MIR → runtime, además de pruebas directas de cada dominio.
+9. La validación CI final debe corresponder al SHA definitivo; Android cross-compilation no sustituye pruebas nativas en Termux.
+
+## Estado histórico de S1 (no equivale a cierre)
+
+- Catálogo compartido, reglas de promoción y contratos declarativos: implementados parcialmente.
+- Literales y constructores de BigInt, racionales, decimales, complejos, intervalos y cuantizados: integrados parcialmente a semantic/HIR/MIR.
+- El runtime de esos dominios, las operaciones cuantizadas, el SMT aritmético general, los invariantes de bucle y la ejecución nativa Termux no estaban implementados en el HEAD auditado.
+- El run CI #667 valida el SHA `a941f79f3c31ebc0b715fb3493a77b6d8ce63a31` para las comprobaciones existentes; no demuestra capacidades que aún no existen.
+
+## Otras áreas
+
+Los módulos científicos, simbólicos, unidades, autodiferenciación, estadísticas y formas tensoriales tienen estados propios y no se consideran runtime completo por existir como módulos. Su integración científica más amplia permanece separada de S1, salvo que una funcionalidad sea necesaria para completar un dominio numérico incluido arriba.
