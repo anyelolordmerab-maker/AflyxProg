@@ -3086,7 +3086,7 @@ impl HirLowerer<'_> {
                     span: effect.span,
                 })
                 .collect(),
-            numeric_policy: function.numeric_policy,
+            numeric_policy: *function.numeric_policy,
             preconditions,
             postconditions,
             body,
