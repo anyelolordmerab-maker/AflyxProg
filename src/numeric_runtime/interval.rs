@@ -1,0 +1,236 @@
+//! Outward-rounded interval arithmetic. Endpoints enclose every exact result.
+use super::NumericRuntimeError;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Interval32 {
+    pub lower: f32,
+    pub upper: f32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Interval64 {
+    pub lower: f64,
+    pub upper: f64,
+}
+
+fn next_up_f64(value: f64) -> f64 {
+    if value.is_nan() || value == f64::INFINITY {
+        return value;
+    }
+    if value == 0.0 {
+        return f64::from_bits(1);
+    }
+    let bits = value.to_bits();
+    f64::from_bits(if value > 0.0 { bits + 1 } else { bits - 1 })
+}
+
+fn next_down_f64(value: f64) -> f64 {
+    if value.is_nan() || value == f64::NEG_INFINITY {
+        return value;
+    }
+    if value == 0.0 {
+        return -f64::from_bits(1);
+    }
+    let bits = value.to_bits();
+    f64::from_bits(if value > 0.0 { bits - 1 } else { bits + 1 })
+}
+
+fn next_up_f32(value: f32) -> f32 {
+    if value.is_nan() || value == f32::INFINITY {
+        return value;
+    }
+    if value == 0.0 {
+        return f32::from_bits(1);
+    }
+    let bits = value.to_bits();
+    f32::from_bits(if value > 0.0 { bits + 1 } else { bits - 1 })
+}
+
+fn next_down_f32(value: f32) -> f32 {
+    if value.is_nan() || value == f32::NEG_INFINITY {
+        return value;
+    }
+    if value == 0.0 {
+        return -f32::from_bits(1);
+    }
+    let bits = value.to_bits();
+    f32::from_bits(if value > 0.0 { bits - 1 } else { bits + 1 })
+}
+
+impl Interval64 {
+    pub fn new(lower: f64, upper: f64) -> Result<Self, NumericRuntimeError> {
+        if lower.is_nan() || upper.is_nan() || lower > upper {
+            return Err(NumericRuntimeError::InvalidInterval);
+        }
+        Ok(Self { lower, upper })
+    }
+
+    pub fn point(value: f64) -> Result<Self, NumericRuntimeError> {
+        Self::new(value, value)
+    }
+
+    pub fn contains(self, value: f64) -> bool {
+        self.lower <= value && value <= self.upper
+    }
+
+    pub fn contains_zero(self) -> bool {
+        self.contains(0.0)
+    }
+
+    pub fn width(self) -> f64 {
+        self.upper - self.lower
+    }
+
+    pub fn add(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
+        Self::new(
+            next_down_f64(self.lower + rhs.lower),
+            next_up_f64(self.upper + rhs.upper),
+        )
+    }
+
+    pub fn sub(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
+        Self::new(
+            next_down_f64(self.lower - rhs.upper),
+            next_up_f64(self.upper - rhs.lower),
+        )
+    }
+
+    pub fn mul(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
+        let products = [
+            self.lower * rhs.lower,
+            self.lower * rhs.upper,
+            self.upper * rhs.lower,
+            self.upper * rhs.upper,
+        ];
+        if products.iter().any(|value| value.is_nan()) {
+            return Err(NumericRuntimeError::InvalidInterval);
+        }
+        let lower = products.iter().copied().fold(f64::INFINITY, f64::min);
+        let upper = products
+            .iter()
+            .copied()
+            .fold(f64::NEG_INFINITY, f64::max);
+        Self::new(next_down_f64(lower), next_up_f64(upper))
+    }
+
+    pub fn div(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
+        if rhs.contains_zero() {
+            return Err(NumericRuntimeError::IntervalContainsZero);
+        }
+        let reciprocal = Self::new(
+            next_down_f64(1.0 / rhs.upper),
+            next_up_f64(1.0 / rhs.lower),
+        )?;
+        self.mul(reciprocal)
+    }
+
+    pub fn intersect(self, rhs: Self) -> Option<Self> {
+        let lower = self.lower.max(rhs.lower);
+        let upper = self.upper.min(rhs.upper);
+        (lower <= upper).then_some(Self { lower, upper })
+    }
+
+    pub fn hull(self, rhs: Self) -> Self {
+        Self {
+            lower: self.lower.min(rhs.lower),
+            upper: self.upper.max(rhs.upper),
+        }
+    }
+}
+
+impl Interval32 {
+    pub fn new(lower: f32, upper: f32) -> Result<Self, NumericRuntimeError> {
+        if lower.is_nan() || upper.is_nan() || lower > upper {
+            return Err(NumericRuntimeError::InvalidInterval);
+        }
+        Ok(Self { lower, upper })
+    }
+
+    pub fn point(value: f32) -> Result<Self, NumericRuntimeError> {
+        Self::new(value, value)
+    }
+
+    pub fn contains_zero(self) -> bool {
+        self.lower <= 0.0 && self.upper >= 0.0
+    }
+
+    pub fn add(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
+        Self::new(
+            next_down_f32((f64::from(self.lower) + f64::from(rhs.lower)) as f32),
+            next_up_f32((f64::from(self.upper) + f64::from(rhs.upper)) as f32),
+        )
+    }
+
+    pub fn sub(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
+        Self::new(
+            next_down_f32((f64::from(self.lower) - f64::from(rhs.upper)) as f32),
+            next_up_f32((f64::from(self.upper) - f64::from(rhs.lower)) as f32),
+        )
+    }
+
+    pub fn mul(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
+        let products = [
+            f64::from(self.lower) * f64::from(rhs.lower),
+            f64::from(self.lower) * f64::from(rhs.upper),
+            f64::from(self.upper) * f64::from(rhs.lower),
+            f64::from(self.upper) * f64::from(rhs.upper),
+        ];
+        if products.iter().any(|value| value.is_nan()) {
+            return Err(NumericRuntimeError::InvalidInterval);
+        }
+        let lower = products.iter().copied().fold(f64::INFINITY, f64::min) as f32;
+        let upper = products
+            .iter()
+            .copied()
+            .fold(f64::NEG_INFINITY, f64::max) as f32;
+        Self::new(next_down_f32(lower), next_up_f32(upper))
+    }
+
+    pub fn div(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
+        if rhs.contains_zero() {
+            return Err(NumericRuntimeError::IntervalContainsZero);
+        }
+        let reciprocal = Self::new(
+            next_down_f32((1.0_f64 / f64::from(rhs.upper)) as f32),
+            next_up_f32((1.0_f64 / f64::from(rhs.lower)) as f32),
+        )?;
+        self.mul(reciprocal)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn interval_operations_enclose_point_results() {
+        let a = Interval64::new(0.1, 0.2).unwrap();
+        let b = Interval64::new(0.3, 0.4).unwrap();
+        let sum = a.add(b).unwrap();
+        assert!(sum.contains(0.1_f64 + 0.3_f64));
+        let product = a.mul(b).unwrap();
+        assert!(product.contains(0.1_f64 * 0.3_f64));
+        assert!(product.contains(0.2_f64 * 0.4_f64));
+    }
+
+    #[test]
+    fn interval_division_rejects_zero_in_denominator() {
+        let a = Interval64::new(1.0, 2.0).unwrap();
+        let b = Interval64::new(-1.0, 1.0).unwrap();
+        assert_eq!(a.div(b), Err(NumericRuntimeError::IntervalContainsZero));
+    }
+
+    #[test]
+    fn interval_intersection_and_hull_are_well_defined() {
+        let a = Interval64::new(-1.0, 2.0).unwrap();
+        let b = Interval64::new(1.0, 3.0).unwrap();
+        assert_eq!(a.intersect(b), Some(Interval64 { lower: 1.0, upper: 2.0 }));
+        assert_eq!(a.hull(b), Interval64 { lower: -1.0, upper: 3.0 });
+    }
+
+    #[test]
+    fn invalid_and_nan_intervals_are_rejected() {
+        assert_eq!(Interval32::new(2.0, 1.0), Err(NumericRuntimeError::InvalidInterval));
+        assert_eq!(Interval64::point(f64::NAN), Err(NumericRuntimeError::InvalidInterval));
+    }
+}
