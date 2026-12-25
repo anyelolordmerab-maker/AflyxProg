@@ -606,14 +606,20 @@ fn verify_contract_expression(
             if expression.ty != MirType::Numeric(crate::numeric::NumericType::F32)
                 || !f32::from_bits(*bits).is_finite()
             {
-                report(errors, "literal Real32 no finito o con tipo inválido".into());
+                report(
+                    errors,
+                    "literal Real32 no finito o con tipo inválido".into(),
+                );
             }
         }
         MirContractExprKind::Float64(bits) => {
             if expression.ty != MirType::Numeric(crate::numeric::NumericType::F64)
                 || !f64::from_bits(*bits).is_finite()
             {
-                report(errors, "literal Real64 no finito o con tipo inválido".into());
+                report(
+                    errors,
+                    "literal Real64 no finito o con tipo inválido".into(),
+                );
             }
         }
         MirContractExprKind::Boolean(_) => {
@@ -698,8 +704,7 @@ fn verify_contract_expression(
                 "rational" => {
                     left.ty.is_integer()
                         && right.ty.is_integer()
-                        && expression.ty
-                            == MirType::Numeric(crate::numeric::NumericType::Rational)
+                        && expression.ty == MirType::Numeric(crate::numeric::NumericType::Rational)
                 }
                 "complex" => match expression.ty.numeric_type() {
                     Some(crate::numeric::NumericType::C64) => {
