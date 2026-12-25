@@ -2770,4 +2770,53 @@ mod tests {
         }
     }
 
+    #[test]
+    fn exhaustive_i8_addition_obeys_checked_wrapping_and_saturating_policies() {
+        for left_raw in -128_i16..=127 {
+            for right_raw in -128_i16..=127 {
+                let left =
+                    NumericValue::integer(NumericType::I8, BigInt::from(left_raw)).unwrap();
+                let right =
+                    NumericValue::integer(NumericType::I8, BigInt::from(right_raw)).unwrap();
+                let mathematical = left_raw + right_raw;
+                let checked = left.binary(&right, NumericOperator::Add, contract(NumericType::I8));
+                if (-128..=127).contains(&mathematical) {
+                    assert_eq!(
+                        checked,
+                        Ok(NumericValue::integer(
+                            NumericType::I8,
+                            BigInt::from(mathematical),
+                        )
+                        .unwrap())
+                    );
+                } else {
+                    assert_eq!(checked, Err(NumericRuntimeError::Overflow));
+                }
+
+                let mut wrapping = contract(NumericType::I8);
+                wrapping.overflow = OverflowMode::Wrapping;
+                let wrapped = (mathematical + 128).rem_euclid(256) - 128;
+                assert_eq!(
+                    left.binary(&right, NumericOperator::Add, wrapping),
+                    Ok(NumericValue::integer(
+                        NumericType::I8,
+                        BigInt::from(wrapped),
+                    )
+                    .unwrap())
+                );
+
+                let mut saturating = contract(NumericType::I8);
+                saturating.overflow = OverflowMode::Saturating;
+                assert_eq!(
+                    left.binary(&right, NumericOperator::Add, saturating),
+                    Ok(NumericValue::integer(
+                        NumericType::I8,
+                        BigInt::from(mathematical.clamp(-128, 127)),
+                    )
+                    .unwrap())
+                );
+            }
+        }
+    }
+
 }
