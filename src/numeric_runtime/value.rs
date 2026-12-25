@@ -3190,4 +3190,32 @@ mod tests {
         );
     }
 
+    #[test]
+    fn ieee_division_by_zero_flags_cover_floor_division_and_zero_power() {
+        let zero = NumericValue::Float(BinaryFloat::from_f64(
+            0.0,
+            super::float::FloatFormat::F64,
+        ));
+        let one = NumericValue::Float(BinaryFloat::from_f64(
+            1.0,
+            super::float::FloatFormat::F64,
+        ));
+        let negative_one = NumericValue::Float(BinaryFloat::from_f64(
+            -1.0,
+            super::float::FloatFormat::F64,
+        ));
+
+        let (_, power_status) = zero
+            .binary_with_status(&negative_one, NumericOperator::Power, contract(NumericType::F64))
+            .unwrap();
+        assert!(power_status.division_by_zero);
+        assert!(!power_status.overflow);
+
+        let (_, floor_status) = one
+            .binary_with_status(&zero, NumericOperator::FloorDivide, contract(NumericType::F64))
+            .unwrap();
+        assert!(floor_status.division_by_zero);
+        assert!(!floor_status.overflow);
+    }
+
 }
