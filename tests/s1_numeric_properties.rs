@@ -1,5 +1,7 @@
 use aflyx::mir;
-use aflyx::numeric::{NumericContract, NumericType, OverflowMode, parse_float_literal, parse_integer_literal};
+use aflyx::numeric::{
+    NumericContract, NumericType, OverflowMode, parse_float_literal, parse_integer_literal,
+};
 use aflyx::numeric_runtime::{NumericOperator, NumericRuntimeError, NumericValue};
 use aflyx::program::parse_program;
 use num_bigint::BigInt;

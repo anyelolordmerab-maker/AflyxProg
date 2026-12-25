@@ -13,7 +13,7 @@ permissions:
 
 concurrency:
   group: aflyx-ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: false
+  queue: max
 
 env:
   CARGO_TERM_COLOR: always
@@ -52,7 +52,7 @@ jobs:
         run: cargo fmt --all -- --check
 
       - name: Clippy (warnings are errors)
-        if: always() && steps.toolchain.outcome == 'success'
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
         run: cargo clippy --all-targets --locked --keep-going -- -D warnings
 
       - name: Tests (collect all failures)
@@ -66,7 +66,7 @@ jobs:
 
       - name: CLI smoke tests
         id: smoke
-        if: always() && steps.build.outcome == 'success'
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           test -x target/release/aflyx
           ./target/release/aflyx --version
@@ -74,7 +74,7 @@ jobs:
           sha256sum target/release/aflyx
 
       - name: Upload Linux executable
-        if: steps.build.outcome == 'success' && steps.smoke.outcome == 'success'
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.smoke.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
           name: aflyx-linux-x86_64
@@ -82,7 +82,7 @@ jobs:
           if-no-files-found: error
 
       - name: Diff whitespace
-        if: always()
+        if: ${{ !cancelled() }}
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
