@@ -327,18 +327,40 @@ impl NumericValue {
                     _ => return Err(NumericRuntimeError::UnsupportedOperation),
                 })
             }
-            (Self::Interval32(left), Self::Interval32(right)) =>
-            {
-                Self::Interval32(match operator {
-                    NumericOperator::Add => left.checked_add(*right)?,
-                    NumericOperator::Subtract => left.checked_sub(*right)?,
-                    NumericOperator::Multiply => left.checked_mul(*right)?,
-                    NumericOperator::Divide => left.checked_div(*right)?,
+            (Self::Interval32(left), Self::Interval32(right)) => {
+                let left_accumulated = Self::Interval32(*left).convert_to(
+                    contract.accumulation_type,
+                    contract.rounding,
+                    contract.overflow,
+                )?;
+                let right_accumulated = Self::Interval32(*right).convert_to(
+                    contract.accumulation_type,
+                    contract.rounding,
+                    contract.overflow,
+                )?;
+                match (&left_accumulated, &right_accumulated) {
+                    (Self::Interval32(left), Self::Interval32(right)) => {
+                        Self::Interval32(match operator {
+                            NumericOperator::Add => left.checked_add(*right)?,
+                            NumericOperator::Subtract => left.checked_sub(*right)?,
+                            NumericOperator::Multiply => left.checked_mul(*right)?,
+                            NumericOperator::Divide => left.checked_div(*right)?,
+                            _ => return Err(NumericRuntimeError::UnsupportedOperation),
+                        })
+                    }
+                    (Self::Interval64(left), Self::Interval64(right)) => {
+                        Self::Interval64(match operator {
+                            NumericOperator::Add => left.checked_add(*right)?,
+                            NumericOperator::Subtract => left.checked_sub(*right)?,
+                            NumericOperator::Multiply => left.checked_mul(*right)?,
+                            NumericOperator::Divide => left.checked_div(*right)?,
+                            _ => return Err(NumericRuntimeError::UnsupportedOperation),
+                        })
+                    }
                     _ => return Err(NumericRuntimeError::UnsupportedOperation),
-                })
+                }
             }
-            (Self::Interval64(left), Self::Interval64(right)) =>
-            {
+            (Self::Interval64(left), Self::Interval64(right)) => {
                 Self::Interval64(match operator {
                     NumericOperator::Add => left.checked_add(*right)?,
                     NumericOperator::Subtract => left.checked_sub(*right)?,
