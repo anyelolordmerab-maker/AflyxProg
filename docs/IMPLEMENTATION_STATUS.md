@@ -401,3 +401,17 @@ Este bloque completa y conecta capacidades que ya existían parcialmente; no int
 **Validación #368:** 254 pruebas Rust superadas; formato, Clippy con `-D warnings`, build release, smoke CLI, artefacto Linux, `git diff --check` y compilación cruzada Android ARM64/Bionic correctos. La validación Android es cross-check, no ejecución nativa en Termux.
 
 **Límite:** es un dominio independiente con tests unitarios; aún no forma un producto reducido con intervalos, no refina ramas del CFG y no demuestra contratos. No está integrado en `aflyx check`.
+
+
+## Bloque 1.9 — Lógica proposicional y motor SAT acotado
+
+**Implementado; validación CI del SHA final pendiente.**
+
+- Añade src/logic.rs con fórmulas booleanas: constantes, variables, negación, conjunción, disyunción, implicación y equivalencia.
+- Traduce fórmulas a CNF mediante variables auxiliares de Tseitin.
+- Resuelve SAT con propagación unitaria y búsqueda DPLL determinista.
+- Devuelve Sat(model), Unsat o Unknown al agotar el presupuesto.
+- Unknown nunca debe interpretarse como demostración.
+- Incluye pruebas para modelos, contradicciones, implicación, equivalencia, constantes, conectivos vacíos y límites de búsqueda.
+
+**Límite:** este motor solo razona sobre proposiciones booleanas. Todavía no traduce expresiones Aflyx, aritmética de enteros, contratos ni CFG a fórmulas. No es SMT ni un verificador formal integrado.
