@@ -44,30 +44,26 @@ fn lower_contract_expression(
         HirExprKind::Integer(value) => {
             let value = value.replace('_', "");
             match ty {
-                MirType::Integer { signed: true, .. } => MirContractExprKind::Integer(
-                    value
-                        .parse::<i128>()
-                        .map_err(|_| fail("literal entero de contrato fuera de rango MIR".into()))?,
-                ),
-                MirType::Integer { signed: false, .. } => MirContractExprKind::Natural(
-                    value
-                        .parse::<u128>()
-                        .map_err(|_| {
-                            fail("literal Natural de contrato fuera de rango MIR".into())
-                        })?,
-                ),
+                MirType::Integer { signed: true, .. } => {
+                    MirContractExprKind::Integer(value.parse::<i128>().map_err(|_| {
+                        fail("literal entero de contrato fuera de rango MIR".into())
+                    })?)
+                }
+                MirType::Integer { signed: false, .. } => {
+                    MirContractExprKind::Natural(value.parse::<u128>().map_err(|_| {
+                        fail("literal Natural de contrato fuera de rango MIR".into())
+                    })?)
+                }
                 _ => return Err(fail("literal entero de contrato con tipo no entero".into())),
             }
         }
         HirExprKind::Text(value) => MirContractExprKind::Text(value.clone()),
         HirExprKind::Bool(value) => MirContractExprKind::Boolean(*value),
-        HirExprKind::Local(symbol) => MirContractExprKind::Parameter(
-            *parameters
-                .get(symbol)
-                .ok_or_else(|| {
-                    fail("el contrato referencia un símbolo que no es parámetro".into())
-                })?,
-        ),
+        HirExprKind::Local(symbol) => {
+            MirContractExprKind::Parameter(*parameters.get(symbol).ok_or_else(|| {
+                fail("el contrato referencia un símbolo que no es parámetro".into())
+            })?)
+        }
         HirExprKind::Result => MirContractExprKind::Result,
         HirExprKind::Unary { operator, operand } => MirContractExprKind::Unary {
             operator: operator.clone(),
@@ -78,7 +74,11 @@ fn lower_contract_expression(
                 functions,
             )?),
         },
-        HirExprKind::Binary { left, operator, right } => MirContractExprKind::Binary {
+        HirExprKind::Binary {
+            left,
+            operator,
+            right,
+        } => MirContractExprKind::Binary {
             left: Box::new(lower_contract_expression(
                 left,
                 function_name,
@@ -93,7 +93,10 @@ fn lower_contract_expression(
                 functions,
             )?),
         },
-        HirExprKind::Call { function, arguments } => {
+        HirExprKind::Call {
+            function,
+            arguments,
+        } => {
             let name = functions
                 .get(function)
                 .cloned()
@@ -743,8 +746,14 @@ fn lower_function(
         .collect::<HashMap<_, _>>();
     let mut contracts = Vec::new();
     for (kind, clauses) in [
-        (MirContractKind::Precondition, function.preconditions.as_slice()),
-        (MirContractKind::Postcondition, function.postconditions.as_slice()),
+        (
+            MirContractKind::Precondition,
+            function.preconditions.as_slice(),
+        ),
+        (
+            MirContractKind::Postcondition,
+            function.postconditions.as_slice(),
+        ),
     ] {
         for (clause_index, clause) in clauses.iter().enumerate() {
             match lower_contract_expression(clause, &function.name, &parameter_indices, functions) {
