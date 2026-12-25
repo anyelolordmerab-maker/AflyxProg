@@ -575,5 +575,4 @@ mod tests {
         assert_eq!(away.value.raw(), 3);
         assert_eq!(toward_zero.value.raw(), -2);
     }
-
 }
