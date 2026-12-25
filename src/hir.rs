@@ -2920,6 +2920,143 @@ impl HirLowerer<'_> {
 }
 
 /// Lower a parsed program after lexical resolution. Unknown types remain explicit.
+pub fn lower_program_with_semantic_model(
+    program: &Program,
+    semantic: &crate::semantic::SemanticModel,
+) -> Result<HirProgram, Vec<Diagnostic>> {
+    let hir = lower_program(program, &semantic.resolution)?;
+    let mut diagnostics = Vec::new();
+
+    for function in &hir.functions {
+        let Some(signature) = semantic.function_signature(function.symbol) else {
+            diagnostics.push(Diagnostic {
+                message: format!(
+                    "SemanticModel no contiene la firma del símbolo {:?}",
+                    function.symbol
+                ),
+                span: function.span,
+            });
+            continue;
+        };
+
+        if signature.parameters.len() != function.parameters.len() {
+            diagnostics.push(Diagnostic {
+                message: format!(
+                    "La firma semántica y HIR discrepan en el número de parámetros de {}",
+                    function.name
+                ),
+                span: function.span,
+            });
+        }
+        for (parameter, expected) in function.parameters.iter().zip(&signature.parameters) {
+            verify_symbol_type(
+                semantic,
+                parameter.symbol,
+                parameter.ty,
+                parameter.span,
+                &mut diagnostics,
+            );
+            if parameter.ty != *expected {
+                diagnostics.push(Diagnostic {
+                    message: format!(
+                        "Tipo de parámetro inconsistente para {}: semantic {}, HIR {}",
+                        parameter.name,
+                        expected.name(),
+                        parameter.ty.name()
+                    ),
+                    span: parameter.span,
+                });
+            }
+        }
+        if signature.return_type != function.return_type {
+            diagnostics.push(Diagnostic {
+                message: format!(
+                    "Tipo de retorno inconsistente para {}: semantic {:?}, HIR {:?}",
+                    function.name, signature.return_type, function.return_type
+                ),
+                span: function.span,
+            });
+        }
+        verify_semantic_block_types(semantic, &function.body, &mut diagnostics);
+    }
+
+    if let Some(principal) = &hir.principal {
+        verify_semantic_block_types(semantic, principal, &mut diagnostics);
+    }
+
+    if diagnostics.is_empty() {
+        Ok(hir)
+    } else {
+        Err(diagnostics)
+    }
+}
+
+fn verify_semantic_block_types(
+    semantic: &crate::semantic::SemanticModel,
+    block: &HirBlock,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    for statement in &block.statements {
+        match statement {
+            HirStatement::Let {
+                symbol, ty, span, ..
+            }
+            | HirStatement::Declare { symbol, ty, span } => {
+                verify_symbol_type(semantic, *symbol, *ty, *span, diagnostics);
+            }
+            HirStatement::If {
+                then_branch,
+                else_if_branches,
+                else_branch,
+                ..
+            } => {
+                verify_semantic_block_types(semantic, then_branch, diagnostics);
+                for (_, branch) in else_if_branches {
+                    verify_semantic_block_types(semantic, branch, diagnostics);
+                }
+                if let Some(branch) = else_branch {
+                    verify_semantic_block_types(semantic, branch, diagnostics);
+                }
+            }
+            HirStatement::While { body, .. } => {
+                verify_semantic_block_types(semantic, body, diagnostics);
+            }
+            HirStatement::Assign { .. }
+            | HirStatement::Return { .. }
+            | HirStatement::Break { .. }
+            | HirStatement::Continue { .. } => {}
+        }
+    }
+}
+
+fn verify_symbol_type(
+    semantic: &crate::semantic::SemanticModel,
+    symbol: SymbolId,
+    hir_type: HirType,
+    span: Span,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    match semantic.type_of_symbol(symbol) {
+        Some(semantic_type) if semantic_type == hir_type => {}
+        Some(semantic_type) => diagnostics.push(Diagnostic {
+            message: format!(
+                "Tipo inconsistente para símbolo {:?}: semantic {}, HIR {}",
+                symbol,
+                semantic_type.name(),
+                hir_type.name()
+            ),
+            span,
+        }),
+        None => diagnostics.push(Diagnostic {
+            message: format!(
+                "SemanticModel no contiene el tipo del símbolo {:?}",
+                symbol
+            ),
+            span,
+        }),
+    }
+}
+
 pub fn lower_program(
     program: &Program,
     resolution: &Resolution,
