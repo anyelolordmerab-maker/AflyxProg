@@ -610,3 +610,15 @@ Este bloque completa y conecta capacidades que ya existían parcialmente; no int
 **Validación #511:** Linux x86_64 pasó rustfmt, Clippy estricto, tests, release build, CLI smoke y diff whitespace; Android ARM64/Bionic cross-check también pasó. Esto no demuestra ejecución nativa dentro de Termux.
 
 **Límites:** las cláusulas son metadatos tipados separados de las instrucciones SSA ejecutables. Todavía no se insertan checks en cada retorno ni se generan VCs por ruta; el verificador de contratos conserva su alcance conservador de retornos directos y argumentos concretos. No hay todavía pruebas generales de cuerpos con ramas/bucles, contraejemplos, certificados ni fallback runtime. Este bloque no implementa backend ni ejecución.
+
+## Bloque 1.20 — Generación de VCs por rutas MIR (experimental)
+
+**Estado: prototipo implementado; CI y descarga lógica pendientes.**
+
+- Nuevo módulo `mir::vc` que recorre el CFG por caminos acíclicos y genera una obligación por cada combinación de retorno alcanzable y postcondición.
+- Las fórmulas conservan la condición de camino, las precondiciones y la sustitución de `resultado` por el valor SSA devuelto.
+- Las operaciones MIR se representan como términos simbólicos tipados; las llamadas permanecen como términos opacos, sin asumir sus contratos.
+- Los ciclos se informan como `LoopRequiresInvariant`; el límite de caminos se informa como incompleto. Ninguno se interpreta como probado.
+- Pruebas iniciales cubren dos retornos de un diamante CFG y el rechazo conservador de una ruta con ciclo.
+
+**Límites:** el generador aún no está conectado a `aflyx verify`, no simplifica ni descarga las fórmulas con SMT, no emite contraejemplos y no tiene invariantes de bucle. La generación de fórmulas no es una demostración. La integración solo se considerará validada después de CI sobre el SHA exacto y pruebas end-to-end del CLI.
