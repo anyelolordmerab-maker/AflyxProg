@@ -463,8 +463,8 @@ impl NumericValue {
             Self::Float(value) => Self::Float(BinaryFloat::from_f64(-value.to_f64(), value.format())),
             Self::Complex64(value) => Self::Complex64(Complex64::new(-value.re, -value.im)),
             Self::Complex128(value) => Self::Complex128(Complex128::new(-value.re, -value.im)),
-            Self::Interval32(value) => Self::Interval32(Interval32::new(-value.upper, -value.lower)?),
-            Self::Interval64(value) => Self::Interval64(Interval64::new(-value.upper, -value.lower)?),
+            Self::Interval32(value) => Self::Interval32(Interval32::new(-value.upper(), -value.lower())?),
+            Self::Interval64(value) => Self::Interval64(Interval64::new(-value.upper(), -value.lower())?),
             Self::Quantized(_) => return Err(NumericRuntimeError::UnsupportedOperation),
         })
     }
@@ -632,12 +632,12 @@ impl NumericValue {
         if target.is_interval() {
             let (lower, upper) = match self {
                 Self::Interval32(value) if target == NumericType::Interval64 => {
-                    (f64::from(value.lower), f64::from(value.upper))
+                    (f64::from(value.lower()), f64::from(value.upper()))
                 }
                 Self::Interval64(value) if target == NumericType::Interval32 => {
-                    let lower = Interval32::enclosing(value.lower)?;
-                    let upper = Interval32::enclosing(value.upper)?;
-                    (f64::from(lower.lower), f64::from(upper.upper))
+                    let lower = Interval32::enclosing(value.lower())?;
+                    let upper = Interval32::enclosing(value.upper())?;
+                    (f64::from(lower.lower()), f64::from(upper.upper()))
                 }
                 _ => {
                     let value = approximate()?;
@@ -755,8 +755,8 @@ impl NumericValue {
             Self::Float(value) => value.is_finite(),
             Self::Complex64(value) => value.re.is_finite() && value.im.is_finite(),
             Self::Complex128(value) => value.re.is_finite() && value.im.is_finite(),
-            Self::Interval32(value) => value.lower.is_finite() && value.upper.is_finite(),
-            Self::Interval64(value) => value.lower.is_finite() && value.upper.is_finite(),
+            Self::Interval32(value) => value.lower().is_finite() && value.upper().is_finite(),
+            Self::Interval64(value) => value.lower().is_finite() && value.upper().is_finite(),
             Self::Quantized(_) | Self::Integer { .. } | Self::BigInt(_) | Self::Rational(_) => true,
         }
     }
