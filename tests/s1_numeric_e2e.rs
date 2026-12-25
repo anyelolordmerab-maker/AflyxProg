@@ -49,6 +49,12 @@ fn s1_numeric_domains_execute_from_source_through_mir() {
         "    retornar Intervalo64(-1.0, 2.0)\n",
         "funcion cuantizado() -> CuantizadoInt8:\n",
         "    retornar CuantizadoInt8(12, 0.5, 0)\n",
+        "funcion raiz_intervalo() -> Intervalo64:\n",
+        "    retornar sqrt(Intervalo64(1.0, 4.0))\n",
+        "funcion abs_complejo() -> Real64:\n",
+        "    retornar abs(Complejo128(3.0, 4.0))\n",
+        "funcion seno_real() -> Real64:\n",
+        "    retornar sin(Real64(0.0))\n",
         "principal:\n",
         "    let listo = 1\n",
     ));
@@ -99,6 +105,27 @@ fn s1_numeric_domains_execute_from_source_through_mir() {
         quantized.value,
         RuntimeValue::Numeric(NumericValue::Quantized(value))
             if value.dtype() == QuantizedDType::QInt8 && value.raw() == 12
+    ));
+
+    let interval_sqrt = run(&program, "raiz_intervalo");
+    assert!(matches!(
+        interval_sqrt.value,
+        RuntimeValue::Numeric(NumericValue::Interval64(value))
+            if value.contains(1.0) && value.contains(2.0)
+    ));
+
+    let complex_abs = run(&program, "abs_complejo");
+    assert!(matches!(
+        complex_abs.value,
+        RuntimeValue::Numeric(NumericValue::Float(value))
+            if (value.to_f64() - 5.0).abs() < 1e-12
+    ));
+
+    let sine = run(&program, "seno_real");
+    assert!(matches!(
+        sine.value,
+        RuntimeValue::Numeric(NumericValue::Float(value))
+            if value.to_f64().abs() < 1e-12
     ));
 
 }
