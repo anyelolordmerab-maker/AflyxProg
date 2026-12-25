@@ -1702,6 +1702,25 @@ mod tests {
     }
 
     #[test]
+    fn rational_floor_and_remainder_operations_are_exact() {
+        let left = NumericValue::Rational(Rational::new(-7, 2).unwrap());
+        let right = NumericValue::Rational(Rational::new(2, 3).unwrap());
+        let numeric = contract(NumericType::Rational);
+        assert_eq!(
+            left.binary(&right, NumericOperator::FloorDivide, numeric),
+            Ok(NumericValue::Rational(Rational::integer(-6)))
+        );
+        assert_eq!(
+            left.binary(&right, NumericOperator::Remainder, numeric),
+            Ok(NumericValue::Rational(Rational::new(-1, 6).unwrap()))
+        );
+        assert_eq!(
+            left.binary(&right, NumericOperator::EuclideanRemainder, numeric),
+            Ok(NumericValue::Rational(Rational::new(1, 2).unwrap()))
+        );
+    }
+
+    #[test]
     fn rational_power_is_available_through_numeric_dispatch() {
         let base = NumericValue::Rational(Rational::new(2, 3).unwrap());
         let exponent = NumericValue::Rational(Rational::integer(-2));
