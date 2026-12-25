@@ -73,7 +73,7 @@ Representar declaraciones, módulos, símbolos resueltos, tipos, efectos, contra
 - Los IDs no dependen de direcciones de memoria ni orden no determinista.
 
 ### Evolución requerida
-- Modelo de tipos canónico compartido en `src/types.rs` por semántica y HIR; extender TypeckResults y MIR sin redefinir identidad source-level.
+- Modelo de tipos canónico compartido en `src/types.rs`; `SemanticModel` publica firmas y tipos de declaraciones por SymbolId. Extender TypeckResults a expresiones/bodies y MIR sin redefinir identidad source-level.
 - Tipos compuestos/nominales, ADTs, structs/enums, genéricos, interfaces/traits, funciones, closures y referencias conforme se definan sus reglas.
 - Sistema de módulos, imports, visibilidad, interfaces y resolución de ciclos.
 - Contextos de inferencia/coerción explícitos, con error type distinto de tipo desconocido.
