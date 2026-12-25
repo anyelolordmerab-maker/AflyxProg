@@ -1789,7 +1789,7 @@ mod tests {
 
     #[test]
     fn exact_rational_to_integer_conversions_obey_each_rounding_mode() {
-        use crate::numeric_runtime::Rational;
+        use crate::numeric_runtime::{Rational, float::FloatFormat};
 
         let convert = |numerator: i64, denominator: i64, rounding| {
             NumericValue::Rational(Rational::new(numerator, denominator).unwrap())
