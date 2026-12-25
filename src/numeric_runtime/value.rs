@@ -1104,6 +1104,31 @@ mod tests {
     }
 
     #[test]
+    fn integer_operands_divide_in_the_declared_exact_or_decimal_domain() {
+        let one = NumericValue::integer(NumericType::I8, BigInt::from(1)).unwrap();
+        let two = NumericValue::integer(NumericType::I8, BigInt::from(2)).unwrap();
+
+        let mut rational = contract(NumericType::I8);
+        rational.accumulation_type = NumericType::Rational;
+        rational.result_type = NumericType::Rational;
+        rational.division = crate::numeric::DivisionMode::Exact;
+        assert_eq!(
+            one.binary(&two, NumericOperator::Divide, rational),
+            Ok(NumericValue::Rational(Rational::new(1, 2).unwrap()))
+        );
+
+        let mut decimal = contract(NumericType::I8);
+        decimal.accumulation_type = NumericType::Decimal32;
+        decimal.result_type = NumericType::Decimal32;
+        decimal.division = crate::numeric::DivisionMode::Rounded;
+        let result = one.binary(&two, NumericOperator::Divide, decimal).unwrap();
+        let NumericValue::Decimal { value, .. } = result else {
+            panic!("expected decimal result");
+        };
+        assert_eq!(value.to_string(), "0.5000000");
+    }
+
+    #[test]
     fn runtime_enforces_finiteness_and_contract_type() {
         let infinity = NumericValue::Float(BinaryFloat::from_f64(
             f64::INFINITY,
