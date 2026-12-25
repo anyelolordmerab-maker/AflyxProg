@@ -28,7 +28,7 @@ Perfiles previstos (a definir con métricas, no nombres vacíos):
 
 Los perfiles no pueden cambiar el resultado semántico de un programa; solo disponibilidad y rendimiento.
 
-S1 cubre el catálogo numérico, contratos, constructores fuente, lowering HIR/MIR y ejecución verificable de los dominios admitidos. La rama de trabajo ya incorpora un intérprete MIR acotado y `aflyx run`, además de límites de pasos/profundidad/tamaño numérico, reporte de flags decimales y un dominio de congruencias conectado a VCs; el prototipo sigue EN VALIDACIÓN hasta que compile y pasen sus pruebas end-to-end. Kernels científicos/GPU y backend nativo de producción siguen fuera del alcance de S1.
+S1 cubre el catálogo numérico, contratos, constructores fuente, lowering HIR/MIR y ejecución verificable de los dominios admitidos. La rama de trabajo ya incorpora un intérprete MIR acotado y `aflyx run`, además de límites de pasos/profundidad/tamaño numérico, reporte de flags IEEE-754 y decimales y un dominio de congruencias conectado a VCs; el prototipo sigue EN VALIDACIÓN hasta que compile y pasen sus pruebas end-to-end. Kernels científicos/GPU y backend nativo de producción siguen fuera del alcance de S1.
 
 ## 3. Mapa de cobertura
 

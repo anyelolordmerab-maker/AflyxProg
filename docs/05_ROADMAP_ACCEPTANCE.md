@@ -111,7 +111,7 @@ Esta extensión es vinculante para el diseño y los contratos del lenguaje. No d
 - [ ] Completar representación runtime y operaciones de todos los dominios; no aceptar tipos catalogados sin operaciones ejecutables.
 - [ ] Completar conversiones reales y checked, incluidas reglas de precisión, redondeo, overflow, NaN, infinitos, subnormales y errores.
 - [ ] Validar y completar el intérprete MIR acotado añadido en `src/mir/execute.rs`: valores numéricos, control de flujo SSA, llamadas, contratos y propagación determinista de errores. El prototipo y el CLI `run` ya están en la rama; aún no están validados por build/tests.
-- [ ] Aplicar NumericContract en cada operación: rango, overflow, división, finitud, redondeo, precisión, tolerancias y cotas de error.
+- [ ] Validar NumericContract en cada operación y conversión: rango, overflow, división, finitud, traps/flags IEEE y decimal, redondeo, precisión, tolerancias y cotas de error.
 - [ ] Validar y ampliar las teorías aritméticas conectadas al checker: SAT proposicional, DBM y congruencias/residuos; mantener SAT/UNSAT/UNKNOWN sound y sin optimizaciones basadas en UNKNOWN.
 - [ ] Validar intervalos vacíos/decorados, redondeo dirigido hacia fuera e inclusión garantizada; mantener funciones exp/ln/sin/cos conservadoras hasta disponer de cotas estrechas certificadas.
 - [ ] Completar cuantización con escala, zero-point, saturación, acumulación ampliada y kernels CPU de referencia.
