@@ -136,9 +136,9 @@ Límites: la HIR todavía conserva expresiones estructuradas; no es MIR, no intr
 - **MIR/SSA:** implementadas en `src/mir.rs` y `src/mir/lower.rs`. `aflyx check` baja HIR validada a MIR tipada y ejecuta el verificador antes de aceptar el programa. Incluye CFG explícito, parámetros de bloque SSA, merges de ramas y backedges de bucles. No es backend ejecutable ni prueba de corrección del compilador.
 - **DBM:** dominio relacional y análisis sobre CFG; integra refinamientos con intervalos para diferencias `x - y <= c`. Conservador ante overflow y widening.
 - **SAT:** solver proposicional Tseitin/DPLL integrado como fallback conservador para condiciones booleanas puras. `UNKNOWN` no prueba una propiedad.
-- **Congruencias:** dominio abstracto de residuos/divisibilidad y análisis por CFG. Sus estados y pruebas de condiciones participan ahora en el análisis combinado de factibilidad de ramas con intervalos y DBM; las constantes demostradas también refinan intervalos.
-- **Límite:** no existe todavía un producto reducido completo y simétrico de intervalos+DBM+congruencias. No hay SMT aritmético, contratos demostrados, VCs completas, certificados ni kernel de confianza.
-- **Validación:** run #51699863996 PASS en Linux x86_64 y Android ARM64/Bionic sobre el SHA exacto `aabb229570015ddb00237acce58e9c70bb3c66aa`. Linux pasó rustfmt, Clippy estricto, tests, release build, CLI smoke, artefacto y diff whitespace. Android pasó el cross-check ARM64/Bionic; no demuestra ejecución nativa Termux.
+- **Congruencias:** dominio abstracto de residuos/divisibilidad y análisis por CFG. Sus estados y pruebas de condiciones participan en el análisis combinado con intervalos y DBM; las constantes demostradas refinan intervalos.
+- **Producto reducido parcial DBM+congruencias:** reducción iterativa por igualdades, constantes y propagación de residuos en ambos sentidos; si la intersección resulta incompatible, se descartan esos estados relacionales y se conserva el análisis de intervalos. No hay aún reducción completa con intervalos ni dominios de mayor precisión.
+- **Validación:** run #51700987676 PASS en Linux x86_64 y Android ARM64/Bionic sobre el SHA exacto `f368b3055e92ec719882acd83e485aa9d2bd27ae`. Incluye el producto reducido parcial, los tests de contratos y las regresiones de ramas. Android pasó cross-check ARM64/Bionic; no demuestra ejecución nativa Termux.
 
 ## Safety and guarantees
 
@@ -559,3 +559,10 @@ Este bloque completa y conecta capacidades que ya existían parcialmente; no int
 **Validación #465:** 97 pruebas unitarias, suites de integración, rustfmt, Clippy estricto, build release, smoke CLI, artefacto Linux, diff whitespace y Android ARM64/Bionic cross-check correctos.
 
 **Límites:** la reducción cubre igualdades y constantes; no transforma restricciones DBM no igualitarias en congruencias ni implementa octágonos/poliedros. Los análisis de cada dominio aún se ejecutan por separado y se reducen localmente en el análisis de intervalos.
+
+## Validación de contratos (etapa 1)
+
+- Parser: `requiere` y `garantiza` al inicio del cuerpo; cláusulas múltiples conjuntivas.
+- Semántica: exige tipo Booleano; `resultado` usa el tipo de retorno dentro de `garantiza`.
+- Aún no se exige su presencia en funciones heredadas; no se bajan a HIR/MIR y no se generan ni prueban VCs.
+- Por tanto, el checker no afirma que un contrato aceptado sea verdadero ni que el cuerpo lo satisfaga.

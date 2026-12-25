@@ -74,9 +74,9 @@ Un run anterior nunca valida un commit posterior.
 | CFG/dataflow | CFG, dominadores, liveness, reaching definitions, inicialización definida y aristas factibles | No equivale a ownership ni prueba formal |
 | HIR | Lowering tipado y verificador estructural/semántico | Módulos ejecutables y tipos avanzados pendientes |
 | MIR/SSA | MIR tipada, lowering HIR→MIR, CFG explícito, parámetros de bloque SSA y verificador invocado por CLI | No genera código ejecutable; faltan memoria, ownership, efectos en MIR y spans completos |
-| Checker matemático | Intervalos + DBM + congruencias sobre CFG; SAT proposicional como fallback; sintaxis y tipado Booleano de `requiere`/`garantiza` | Contratos aún no se bajan ni prueban; no hay VCs, certificados, SMT aritmético ni kernel |
+| Checker matemático | Intervalos + DBM + congruencias sobre CFG; reducción parcial DBM↔congruencias por igualdades/constantes; SAT proposicional como fallback; contratos parseados y tipados | Contratos aún no se bajan ni prueban; no hay VCs, certificados, SMT aritmético ni kernel; reducción no cubre todos los dominios |
 | CLI/CI | `aflyx check` ejecuta semántica, HIR, MIR y CFG; Linux y Android ARM64/Bionic cross-check | Cross-check Android no demuestra ejecución nativa Termux |
 
-**Validación vigente:** GitHub Actions #51699863996 pasó Linux x86_64 y Android ARM64/Bionic sobre `aabb229570015ddb00237acce58e9c70bb3c66aa` (incluye la integración de congruencias con CFG). Android sigue siendo cross-check de compilación, no ejecución nativa Termux.
+**Validación vigente:** GitHub Actions #51700987676 pasó Linux x86_64 y Android ARM64/Bionic sobre `f368b3055e92ec719882acd83e485aa9d2bd27ae` (incluye contratos parseados/tipados y reducción DBM↔congruencias). Android sigue siendo cross-check de compilación, no ejecución nativa Termux.
 
 Un gate solo cambia a **Validado** cuando CI pasa sobre el SHA exacto. MIR/SSA ya está implementada y conectada al CLI; su validación debe seguir ligada al SHA. Siguen pendientes contratos verificables completos, ownership/borrowing/lifetimes, backend/runtime C, módulos/paquetes ejecutables, concurrencia, optimizador, UI-IR/IDE y auto-hospedaje. El estudio bibliográfico por bloque está en [docs/09_REFERENCE_STUDY.md](09_REFERENCE_STUDY.md).

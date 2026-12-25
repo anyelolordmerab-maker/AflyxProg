@@ -16,7 +16,7 @@ Aflyx es un lenguaje de programación generalista, multiparadigma, seguro por de
 
 ## Estado
 
-El frontend actual incluye lexer/parser con spans, recuperación, CFG/dataflow, HIR, MIR/SSA verificada y análisis combinado de intervalos, DBM y congruencias; SAT proposicional es fallback conservador. Las cláusulas `requiere`/`garantiza` se parsean y tipan como Booleano, incluyendo `resultado` en postcondiciones, pero todavía no se bajan a MIR ni generan VCs ni pruebas. **Siguen pendientes** ownership/borrowing/lifetimes, backend C/runtime, paquetes/stdlib, concurrencia, optimizador, UI-IR/IDE y auto-hospedaje. Android CI es cross-check Bionic, no ejecución nativa Termux. Consulta [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) y [docs/09_REFERENCE_STUDY.md](docs/09_REFERENCE_STUDY.md).
+El frontend actual incluye lexer/parser con spans y recuperación, CFG/dataflow, HIR, MIR/SSA verificada y checker matemático con intervalos, DBM y congruencias; DBM+congruencias ya tiene reducción parcial por igualdades y constantes. SAT proposicional es fallback conservador. `requiere`/`garantiza` se parsean y tipan como Booleano, incluyendo `resultado` en postcondiciones, pero todavía no se bajan a MIR ni generan VCs ni pruebas. **Siguen pendientes** ownership/borrowing/lifetimes, backend C/runtime, paquetes/stdlib, concurrencia, optimizador, UI-IR/IDE y auto-hospedaje. Android CI es cross-check Bionic, no ejecución nativa Termux. Consulta [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) y [docs/09_REFERENCE_STUDY.md](docs/09_REFERENCE_STUDY.md).
 
 ## Matemáticas y multimedia
 
