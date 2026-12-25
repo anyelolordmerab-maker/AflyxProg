@@ -1,8 +1,8 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::parser::Expr;
-use crate::types::Type;
 use crate::program::{Block, Function, Item, Program, Statement};
+use crate::types::Type;
 use crate::{Diagnostic, Span};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
