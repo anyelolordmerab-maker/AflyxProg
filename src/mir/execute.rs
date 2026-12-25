@@ -9,9 +9,10 @@ use num_bigint::BigInt;
 use num_traits::ToPrimitive;
 
 use super::{
-    BlockId, MirContractExpr, MirContractExprKind, MirContractKind, MirFunction,
-    MirOperation, MirProgram, MirTerminator, MirType, ValueId,
+    BlockId, MirContractExpr, MirContractExprKind, MirContractKind, MirFunction, MirOperation,
+    MirProgram, MirTerminator, MirType, ValueId,
 };
+use crate::Span;
 use crate::numeric::{NumericContract, NumericType, OverflowMode, RoundingMode};
 use crate::numeric_runtime::{
     BigInteger, FloatStatus, NumericOperator, NumericRuntimeError, NumericValue,
@@ -21,7 +22,6 @@ use crate::numeric_runtime::{
     interval::Interval64,
     quantized::{Quantized, QuantizedDType},
 };
-use crate::Span;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum RuntimeValue {
@@ -98,12 +98,7 @@ impl<'a> Interpreter<'a> {
         }
     }
 
-    fn tick(
-        &mut self,
-        function: &str,
-        block: BlockId,
-        span: Span,
-    ) -> Result<(), ExecutionError> {
+    fn tick(&mut self, function: &str, block: BlockId, span: Span) -> Result<(), ExecutionError> {
         if self.remaining_steps == 0 {
             return Err(Self::error(
                 function,
@@ -136,9 +131,7 @@ impl<'a> Interpreter<'a> {
             .iter()
             .find(|candidate| candidate.name == name)
             .cloned()
-            .ok_or_else(|| {
-                Self::error(name, None, Span::new(0, 0), "MIR function not found")
-            })?;
+            .ok_or_else(|| Self::error(name, None, Span::new(0, 0), "MIR function not found"))?;
 
         if arguments.len() != function.signature.parameters.len() {
             return Err(Self::error(
@@ -174,13 +167,8 @@ impl<'a> Interpreter<'a> {
             .iter()
             .filter(|contract| contract.kind == MirContractKind::Precondition)
         {
-            let passed = self.eval_contract(
-                &function,
-                &contract.expression,
-                &arguments,
-                None,
-                depth,
-            )?;
+            let passed =
+                self.eval_contract(&function, &contract.expression, &arguments, None, depth)?;
             if !matches!(passed, RuntimeValue::Boolean(true)) {
                 return Err(Self::error(
                     name,
@@ -279,7 +267,10 @@ impl<'a> Interpreter<'a> {
                 .map_or(Span::new(0, 0), |instruction| instruction.span);
             self.tick(name, block_id, terminator_span)?;
             match block.terminator {
-                MirTerminator::Jump { target, arguments: ids } => {
+                MirTerminator::Jump {
+                    target,
+                    arguments: ids,
+                } => {
                     incoming = lookup_values(&values, &ids).map_err(|message| {
                         Self::error(name, Some(block_id), terminator_span, message)
                     })?;
@@ -401,13 +392,17 @@ impl<'a> Interpreter<'a> {
     ) -> Result<RuntimeValue, ExecutionError> {
         let name = &function.name;
         let numeric_type = result_type.numeric_type();
-        let numeric_error = |error: NumericRuntimeError| {
-            Self::error(name, Some(block), span, error.to_string())
-        };
+        let numeric_error =
+            |error: NumericRuntimeError| Self::error(name, Some(block), span, error.to_string());
         match operation {
             MirOperation::Integer(value) => {
                 let ty = numeric_type.ok_or_else(|| {
-                    Self::error(name, Some(block), span, "integer literal has non-numeric type")
+                    Self::error(
+                        name,
+                        Some(block),
+                        span,
+                        "integer literal has non-numeric type",
+                    )
                 })?;
                 Ok(RuntimeValue::Numeric(
                     NumericValue::integer(ty, BigInt::from(*value)).map_err(numeric_error)?,
@@ -415,7 +410,12 @@ impl<'a> Interpreter<'a> {
             }
             MirOperation::Natural(value) => {
                 let ty = numeric_type.ok_or_else(|| {
-                    Self::error(name, Some(block), span, "Natural literal has non-numeric type")
+                    Self::error(
+                        name,
+                        Some(block),
+                        span,
+                        "Natural literal has non-numeric type",
+                    )
                 })?;
                 Ok(RuntimeValue::Numeric(
                     NumericValue::integer(ty, BigInt::from(*value)).map_err(numeric_error)?,
@@ -433,7 +433,7 @@ impl<'a> Interpreter<'a> {
                 Ok(RuntimeValue::Numeric(NumericValue::BigInt(
                     parse_big_integer_literal(value).map_err(numeric_error)?,
                 )))
-            },
+            }
             MirOperation::Decimal { ty, value } => {
                 if big_integer_literal_bit_bound(value) > self.limits.max_numeric_bits {
                     return Err(Self::error(
@@ -476,11 +476,12 @@ impl<'a> Interpreter<'a> {
                     .ok_or_else(|| {
                         Self::error(name, Some(block), span, "quantized scale is not numeric")
                     })?;
-                let zero_point = numeric_i64(&Self::lookup(values, *zero_point, name, block, span)?)
-                    .and_then(|value| i16::try_from(value).ok())
-                    .ok_or_else(|| {
-                        Self::error(name, Some(block), span, "quantized zero-point is not i16")
-                    })?;
+                let zero_point =
+                    numeric_i64(&Self::lookup(values, *zero_point, name, block, span)?)
+                        .and_then(|value| i16::try_from(value).ok())
+                        .ok_or_else(|| {
+                            Self::error(name, Some(block), span, "quantized zero-point is not i16")
+                        })?;
                 let value = Quantized::new(dtype, raw, scale, zero_point).map_err(numeric_error)?;
                 Ok(RuntimeValue::Numeric(NumericValue::Quantized(value)))
             }
@@ -495,7 +496,8 @@ impl<'a> Interpreter<'a> {
             MirOperation::Copy(id) => Self::lookup(values, *id, name, block, span),
             MirOperation::Unary { operator, operand } => {
                 let operand = Self::lookup(values, *operand, name, block, span)?;
-                self.eval_unary_with_status(operand, operator, result_type).map_err(numeric_error)
+                self.eval_unary_with_status(operand, operator, result_type)
+                    .map_err(numeric_error)
             }
             MirOperation::Binary {
                 operator,
@@ -504,15 +506,15 @@ impl<'a> Interpreter<'a> {
             } => {
                 let left = Self::lookup(values, *left, name, block, span)?;
                 let right = Self::lookup(values, *right, name, block, span)?;
-                self.eval_binary(left, right, operator, result_type).map_err(numeric_error)
+                self.eval_binary(left, right, operator, result_type)
+                    .map_err(numeric_error)
             }
             MirOperation::Call {
                 function: callee,
                 arguments,
             } => {
-                let arguments = lookup_values(values, arguments).map_err(|message| {
-                    Self::error(name, Some(block), span, message)
-                })?;
+                let arguments = lookup_values(values, arguments)
+                    .map_err(|message| Self::error(name, Some(block), span, message))?;
                 self.execute_function(callee, arguments, depth + 1)
             }
         }
@@ -570,10 +572,8 @@ impl<'a> Interpreter<'a> {
                     | crate::numeric_runtime::float::FloatFormat::F32 => 2.0_f64.powi(-126),
                     crate::numeric_runtime::float::FloatFormat::F64 => 2.0_f64.powi(-1022),
                 };
-                status.subnormal = value.to_f64() != 0.0
-                    && value.to_f64().abs() < min_normal;
-                status.underflow = (value.to_f64() == 0.0 || status.subnormal)
-                    && status.inexact;
+                status.subnormal = value.to_f64() != 0.0 && value.to_f64().abs() < min_normal;
+                status.underflow = (value.to_f64() == 0.0 || status.subnormal) && status.inexact;
             }
             self.record_float_status(status);
         }
@@ -595,11 +595,8 @@ impl<'a> Interpreter<'a> {
                 DecimalFormat::Decimal32 => DecimalContext::decimal32(),
                 DecimalFormat::Decimal64 => DecimalContext::decimal64(),
             };
-            let converted = DecimalValue::from_ratio(
-                exact.numerator(),
-                exact.denominator(),
-                context,
-            )?;
+            let converted =
+                DecimalValue::from_ratio(exact.numerator(), exact.denominator(), context)?;
             self.record_decimal_status(converted.status);
         }
         eval_unary(operand, operator, result_type)
@@ -630,8 +627,14 @@ impl<'a> Interpreter<'a> {
             let left = convert_numeric(left.clone(), target)?;
             let right = convert_numeric(right.clone(), target)?;
             if let (
-                NumericValue::Decimal { format, value: decimal_left },
-                NumericValue::Decimal { format: rhs_format, value: decimal_right },
+                NumericValue::Decimal {
+                    format,
+                    value: decimal_left,
+                },
+                NumericValue::Decimal {
+                    format: rhs_format,
+                    value: decimal_right,
+                },
             ) = (&left, &right)
             {
                 if format != rhs_format {
@@ -650,11 +653,19 @@ impl<'a> Interpreter<'a> {
                 };
                 let status_result = match operation {
                     NumericOperator::Add => decimal_left.checked_add(decimal_right, context)?,
-                    NumericOperator::Subtract => decimal_left.checked_sub(decimal_right, context)?,
-                    NumericOperator::Multiply => decimal_left.checked_mul(decimal_right, context)?,
+                    NumericOperator::Subtract => {
+                        decimal_left.checked_sub(decimal_right, context)?
+                    }
+                    NumericOperator::Multiply => {
+                        decimal_left.checked_mul(decimal_right, context)?
+                    }
                     NumericOperator::Divide => decimal_left.checked_div(decimal_right, context)?,
-                    NumericOperator::FloorDivide => decimal_left.checked_floor_div(decimal_right, context)?,
-                    NumericOperator::Remainder => decimal_left.checked_rem(decimal_right, context)?,
+                    NumericOperator::FloorDivide => {
+                        decimal_left.checked_floor_div(decimal_right, context)?
+                    }
+                    NumericOperator::Remainder => {
+                        decimal_left.checked_rem(decimal_right, context)?
+                    }
                     NumericOperator::EuclideanRemainder => {
                         decimal_left.checked_euclidean_rem(decimal_right, context)?
                     }
@@ -665,7 +676,9 @@ impl<'a> Interpreter<'a> {
                 };
                 self.record_decimal_status(status_result.status);
                 let contract = NumericContract::checked(target);
-                return Ok(RuntimeValue::Numeric(left.binary(&right, operation, contract)?));
+                return Ok(RuntimeValue::Numeric(
+                    left.binary(&right, operation, contract)?,
+                ));
             }
         }
         eval_binary_value(left, right, operator, result_type)
@@ -682,9 +695,8 @@ impl<'a> Interpreter<'a> {
         let name = &function.name;
         let span = expression.span;
         self.tick(name, function.entry, span)?;
-        let numeric_error = |error: NumericRuntimeError| {
-            Self::error(name, None, span, error.to_string())
-        };
+        let numeric_error =
+            |error: NumericRuntimeError| Self::error(name, None, span, error.to_string());
         let evaluated = match &expression.kind {
             MirContractExprKind::Integer(value) => {
                 let ty = expression.ty.numeric_type().ok_or_else(|| {
@@ -711,10 +723,10 @@ impl<'a> Interpreter<'a> {
                         "BigInt contract literal exceeds configured bit budget",
                     ));
                 }
-                Ok(RuntimeValue::Numeric(
-                    NumericValue::BigInt(parse_big_integer_literal(value).map_err(numeric_error)?),
-                ))
-            },
+                Ok(RuntimeValue::Numeric(NumericValue::BigInt(
+                    parse_big_integer_literal(value).map_err(numeric_error)?,
+                )))
+            }
             MirContractExprKind::Decimal { ty, value } => {
                 if (value.len() as u64).saturating_mul(4) > self.limits.max_numeric_bits {
                     return Err(Self::error(
@@ -738,32 +750,46 @@ impl<'a> Interpreter<'a> {
                     value: parsed.value,
                 }))
             }
-            MirContractExprKind::Float32(bits) => Ok(RuntimeValue::Numeric(
-                NumericValue::Float(BinaryFloat::F32(*bits)),
-            )),
-            MirContractExprKind::Float64(bits) => Ok(RuntimeValue::Numeric(
-                NumericValue::Float(BinaryFloat::F64(*bits)),
-            )),
+            MirContractExprKind::Float32(bits) => Ok(RuntimeValue::Numeric(NumericValue::Float(
+                BinaryFloat::F32(*bits),
+            ))),
+            MirContractExprKind::Float64(bits) => Ok(RuntimeValue::Numeric(NumericValue::Float(
+                BinaryFloat::F64(*bits),
+            ))),
             MirContractExprKind::Boolean(value) => Ok(RuntimeValue::Boolean(*value)),
             MirContractExprKind::Text(value) => Ok(RuntimeValue::Text(value.clone())),
-            MirContractExprKind::Parameter(index) => arguments.get(*index).cloned().ok_or_else(|| {
-                Self::error(name, None, span, "contract parameter index out of bounds")
-            }),
+            MirContractExprKind::Parameter(index) => {
+                arguments.get(*index).cloned().ok_or_else(|| {
+                    Self::error(name, None, span, "contract parameter index out of bounds")
+                })
+            }
             MirContractExprKind::Result => result.cloned().ok_or_else(|| {
                 Self::error(name, None, span, "result is unavailable in this contract")
             }),
             MirContractExprKind::Unary { operator, operand } => {
                 let operand = self.eval_contract(function, operand, arguments, result, depth)?;
-                self.eval_unary_with_status(operand, operator, expression.ty).map_err(numeric_error)
+                self.eval_unary_with_status(operand, operator, expression.ty)
+                    .map_err(numeric_error)
             }
-            MirContractExprKind::Binary { left, operator, right } => {
+            MirContractExprKind::Binary {
+                left,
+                operator,
+                right,
+            } => {
                 let left = self.eval_contract(function, left, arguments, result, depth)?;
                 let right = self.eval_contract(function, right, arguments, result, depth)?;
-                self.eval_binary(left, right, operator, expression.ty).map_err(numeric_error)
+                self.eval_binary(left, right, operator, expression.ty)
+                    .map_err(numeric_error)
             }
-            MirContractExprKind::Call { function: callee, arguments: call_args } => {
-                let call_args = call_args.iter()
-                    .map(|argument| self.eval_contract(function, argument, arguments, result, depth))
+            MirContractExprKind::Call {
+                function: callee,
+                arguments: call_args,
+            } => {
+                let call_args = call_args
+                    .iter()
+                    .map(|argument| {
+                        self.eval_contract(function, argument, arguments, result, depth)
+                    })
                     .collect::<Result<Vec<_>, _>>()?;
                 self.execute_function(callee, call_args, depth + 1)
             }
@@ -797,11 +823,20 @@ fn lookup_values(
 }
 
 fn big_integer_literal_parts(value: &str) -> (u32, &str) {
-    if let Some(digits) = value.strip_prefix("0x").or_else(|| value.strip_prefix("0X")) {
+    if let Some(digits) = value
+        .strip_prefix("0x")
+        .or_else(|| value.strip_prefix("0X"))
+    {
         (16, digits)
-    } else if let Some(digits) = value.strip_prefix("0b").or_else(|| value.strip_prefix("0B")) {
+    } else if let Some(digits) = value
+        .strip_prefix("0b")
+        .or_else(|| value.strip_prefix("0B"))
+    {
         (2, digits)
-    } else if let Some(digits) = value.strip_prefix("0o").or_else(|| value.strip_prefix("0O")) {
+    } else if let Some(digits) = value
+        .strip_prefix("0o")
+        .or_else(|| value.strip_prefix("0O"))
+    {
         (8, digits)
     } else {
         (10, value)
@@ -816,8 +851,7 @@ fn big_integer_literal_bit_bound(value: &str) -> u64 {
         16 => 4,
         _ => 4,
     };
-    (digits.bytes().filter(|byte| *byte != b'_').count() as u64)
-        .saturating_mul(bits_per_digit)
+    (digits.bytes().filter(|byte| *byte != b'_').count() as u64).saturating_mul(bits_per_digit)
 }
 
 fn parse_big_integer_literal(value: &str) -> Result<BigInteger, NumericRuntimeError> {
@@ -856,11 +890,13 @@ fn numeric_i64(value: &RuntimeValue) -> Option<i64> {
     let RuntimeValue::Numeric(value) = value else {
         return None;
     };
-    let converted = value.convert_to(
-        NumericType::I64,
-        RoundingMode::TiesToEven,
-        OverflowMode::Checked,
-    ).ok()?;
+    let converted = value
+        .convert_to(
+            NumericType::I64,
+            RoundingMode::TiesToEven,
+            OverflowMode::Checked,
+        )
+        .ok()?;
     match converted {
         NumericValue::Integer { value, .. } => value.to_i64(),
         _ => None,
@@ -871,11 +907,13 @@ fn numeric_f64(value: &RuntimeValue) -> Option<f64> {
     let RuntimeValue::Numeric(value) = value else {
         return None;
     };
-    let converted = value.convert_to(
-        NumericType::F64,
-        RoundingMode::TiesToEven,
-        OverflowMode::Checked,
-    ).ok()?;
+    let converted = value
+        .convert_to(
+            NumericType::F64,
+            RoundingMode::TiesToEven,
+            OverflowMode::Checked,
+        )
+        .ok()?;
     match converted {
         NumericValue::Float(value) => Some(value.to_f64()),
         _ => None,
@@ -905,26 +943,30 @@ fn eval_unary(
         },
         "-" => {
             let value = numeric_value(operand)?;
-            let overflow = result_type.numeric_contract()
+            let overflow = result_type
+                .numeric_contract()
                 .map_or(OverflowMode::Checked, |contract| contract.overflow);
             Ok(RuntimeValue::Numeric(value.negate(overflow)?))
         }
         "abs" => {
             let value = numeric_value(operand)?;
-            Ok(RuntimeValue::Numeric(value.abs(
-                OverflowMode::Checked,
-                RoundingMode::TiesToEven,
-            )?))
+            Ok(RuntimeValue::Numeric(
+                value.abs(OverflowMode::Checked, RoundingMode::TiesToEven)?,
+            ))
         }
-        "conjugado" | "conj" | "exp" | "ln" | "sqrt" | "sin" | "cos" | "tan" | "sinh" | "cosh" | "tanh" => {
-            Ok(RuntimeValue::Numeric(numeric_transcendental(
-                numeric_value(operand)?,
-                operator,
-            )?))
-        }
+        "conjugado" | "conj" | "exp" | "ln" | "sqrt" | "sin" | "cos" | "tan" | "sinh" | "cosh"
+        | "tanh" => Ok(RuntimeValue::Numeric(numeric_transcendental(
+            numeric_value(operand)?,
+            operator,
+        )?)),
         "cast" => {
-            let target = result_type.numeric_type().ok_or(NumericRuntimeError::UnsupportedOperation)?;
-            Ok(RuntimeValue::Numeric(convert_numeric(numeric_value(operand)?, target)?))
+            let target = result_type
+                .numeric_type()
+                .ok_or(NumericRuntimeError::UnsupportedOperation)?;
+            Ok(RuntimeValue::Numeric(convert_numeric(
+                numeric_value(operand)?,
+                target,
+            )?))
         }
         _ => Err(NumericRuntimeError::UnsupportedOperation),
     }
@@ -950,7 +992,10 @@ fn numeric_transcendental(
                 "tanh" => real.tanh(),
                 _ => return Err(NumericRuntimeError::UnsupportedOperation),
             };
-            Ok(NumericValue::Float(BinaryFloat::from_f64(result, value.format())))
+            Ok(NumericValue::Float(BinaryFloat::from_f64(
+                result,
+                value.format(),
+            )))
         }
         NumericValue::Complex64(value) => {
             let result = match operator {
@@ -997,7 +1042,11 @@ fn eval_binary_value(
     match operator {
         "y" | "o" => match (left, right) {
             (RuntimeValue::Boolean(a), RuntimeValue::Boolean(b)) => {
-                Ok(RuntimeValue::Boolean(if operator == "y" { a && b } else { a || b }))
+                Ok(RuntimeValue::Boolean(if operator == "y" {
+                    a && b
+                } else {
+                    a || b
+                }))
             }
             _ => Err(NumericRuntimeError::UnsupportedOperation),
         },
@@ -1007,19 +1056,27 @@ fn eval_binary_value(
                 (RuntimeValue::Boolean(a), RuntimeValue::Boolean(b)) => a == b,
                 (RuntimeValue::Text(a), RuntimeValue::Text(b)) => a == b,
                 (RuntimeValue::Numeric(a), RuntimeValue::Numeric(b)) => {
-                    let target = a.numeric_type().promote(b.numeric_type())
+                    let target = a
+                        .numeric_type()
+                        .promote(b.numeric_type())
                         .map_err(|_| NumericRuntimeError::UnsupportedOperation)?;
                     convert_numeric(a.clone(), target)? == convert_numeric(b.clone(), target)?
                 }
                 _ => return Err(NumericRuntimeError::UnsupportedOperation),
             };
-            Ok(RuntimeValue::Boolean(if operator == "==" { equal } else { !equal }))
+            Ok(RuntimeValue::Boolean(if operator == "==" {
+                equal
+            } else {
+                !equal
+            }))
         }
         "<" | "<=" | ">" | ">=" => {
             let (RuntimeValue::Numeric(left), RuntimeValue::Numeric(right)) = (left, right) else {
                 return Err(NumericRuntimeError::UnsupportedOperation);
             };
-            let target = left.numeric_type().promote(right.numeric_type())
+            let target = left
+                .numeric_type()
+                .promote(right.numeric_type())
                 .map_err(|_| NumericRuntimeError::UnsupportedOperation)?;
             let left = convert_numeric(left, target)?;
             let right = convert_numeric(right, target)?;
@@ -1043,10 +1100,8 @@ fn eval_binary_value(
             let (NumericValue::BigInt(left), NumericValue::BigInt(right)) = (left, right) else {
                 return Err(NumericRuntimeError::UnsupportedOperation);
             };
-            let rational = crate::numeric_runtime::Rational::new(
-                left.into_inner(),
-                right.into_inner(),
-            )?;
+            let rational =
+                crate::numeric_runtime::Rational::new(left.into_inner(), right.into_inner())?;
             Ok(RuntimeValue::Numeric(NumericValue::Rational(rational)))
         }
         "interval" => {
@@ -1061,12 +1116,11 @@ fn eval_binary_value(
                         upper as f32,
                     )?),
                 )),
-                Some(NumericType::Interval64) => Ok(RuntimeValue::Numeric(
-                    NumericValue::Interval64(crate::numeric_runtime::interval::Interval64::new(
-                        lower,
-                        upper,
-                    )?),
-                )),
+                Some(NumericType::Interval64) => {
+                    Ok(RuntimeValue::Numeric(NumericValue::Interval64(
+                        crate::numeric_runtime::interval::Interval64::new(lower, upper)?,
+                    )))
+                }
                 _ => Err(NumericRuntimeError::UnsupportedOperation),
             }
         }
@@ -1098,13 +1152,21 @@ fn eval_binary_value(
                 }
                 _ => return Err(NumericRuntimeError::UnsupportedOperation),
             };
-            let target = result_type.numeric_type().ok_or(NumericRuntimeError::UnsupportedOperation)?;
+            let target = result_type
+                .numeric_type()
+                .ok_or(NumericRuntimeError::UnsupportedOperation)?;
             let left = convert_numeric(left, target)?;
             let right = convert_numeric(right, target)?;
             let mut contract = NumericContract::checked(target);
             contract.overflow = OverflowMode::Checked;
-            contract.rounding = if target.is_interval() { RoundingMode::Outward } else { RoundingMode::TiesToEven };
-            Ok(RuntimeValue::Numeric(left.binary(&right, operator, contract)?))
+            contract.rounding = if target.is_interval() {
+                RoundingMode::Outward
+            } else {
+                RoundingMode::TiesToEven
+            };
+            Ok(RuntimeValue::Numeric(
+                left.binary(&right, operator, contract)?,
+            ))
         }
     }
 }
@@ -1180,21 +1242,45 @@ mod tests {
                 name: "sumar".into(),
                 signature: super::super::MirSignature {
                     parameters: vec![
-                        MirType::Integer { bits: 64, signed: true },
-                        MirType::Integer { bits: 64, signed: true },
+                        MirType::Integer {
+                            bits: 64,
+                            signed: true,
+                        },
+                        MirType::Integer {
+                            bits: 64,
+                            signed: true,
+                        },
                     ],
-                    result: MirType::Integer { bits: 64, signed: true },
+                    result: MirType::Integer {
+                        bits: 64,
+                        signed: true,
+                    },
                 },
                 entry: BlockId(0),
                 blocks: vec![super::super::MirBlock {
                     id: BlockId(0),
                     parameters: vec![
-                        (ValueId(0), MirType::Integer { bits: 64, signed: true }),
-                        (ValueId(1), MirType::Integer { bits: 64, signed: true }),
+                        (
+                            ValueId(0),
+                            MirType::Integer {
+                                bits: 64,
+                                signed: true,
+                            },
+                        ),
+                        (
+                            ValueId(1),
+                            MirType::Integer {
+                                bits: 64,
+                                signed: true,
+                            },
+                        ),
                     ],
                     instructions: vec![super::super::MirInstruction {
                         result: ValueId(2),
-                        ty: MirType::Integer { bits: 64, signed: true },
+                        ty: MirType::Integer {
+                            bits: 64,
+                            signed: true,
+                        },
                         operation: MirOperation::Binary {
                             operator: "+".into(),
                             left: ValueId(0),
@@ -1210,9 +1296,7 @@ mod tests {
     }
 
     fn i64_value(value: i64) -> RuntimeValue {
-        RuntimeValue::Numeric(
-            NumericValue::integer(NumericType::I64, BigInt::from(value)).unwrap(),
-        )
+        RuntimeValue::Numeric(NumericValue::integer(NumericType::I64, BigInt::from(value)).unwrap())
     }
 
     #[test]
@@ -1222,7 +1306,8 @@ mod tests {
             "sumar",
             vec![i64_value(20), i64_value(22)],
             ExecutionLimits::default(),
-        ).unwrap();
+        )
+        .unwrap();
         assert_eq!(result, i64_value(42));
     }
 
@@ -1241,7 +1326,11 @@ mod tests {
         let (program, diagnostics) = crate::program::parse_program(source);
         assert!(diagnostics.is_empty(), "parse: {diagnostics:#?}");
         let resolution = crate::symbols::resolve(&program);
-        assert!(resolution.is_valid(), "resolve: {:#?}", resolution.diagnostics);
+        assert!(
+            resolution.is_valid(),
+            "resolve: {:#?}",
+            resolution.diagnostics
+        );
         let hir = crate::hir::lower_program(&program, &resolution).expect("HIR lowering");
         crate::mir::lower::lower(&hir).expect("MIR lowering")
     }
@@ -1292,13 +1381,24 @@ mod tests {
             "    let q = cuantizado()\n",
             "    let qs = sumar_cuantizados()\n",
         ));
-        let complex = execute(&program, "complejo", Vec::new(), ExecutionLimits::default()).unwrap();
-        assert!(matches!(complex, RuntimeValue::Numeric(NumericValue::Complex128(value))
-            if value.re == 1.0 && value.im == -2.0));
+        let complex =
+            execute(&program, "complejo", Vec::new(), ExecutionLimits::default()).unwrap();
+        assert!(
+            matches!(complex, RuntimeValue::Numeric(NumericValue::Complex128(value))
+            if value.re == 1.0 && value.im == -2.0)
+        );
 
-        let interval = execute(&program, "intervalo", Vec::new(), ExecutionLimits::default()).unwrap();
-        assert!(matches!(interval, RuntimeValue::Numeric(NumericValue::Interval64(value))
-            if value.lower() <= -1.0 && value.upper() >= 2.0));
+        let interval = execute(
+            &program,
+            "intervalo",
+            Vec::new(),
+            ExecutionLimits::default(),
+        )
+        .unwrap();
+        assert!(
+            matches!(interval, RuntimeValue::Numeric(NumericValue::Interval64(value))
+            if value.lower() <= -1.0 && value.upper() >= 2.0)
+        );
 
         let rational = execute(&program, "mitad", Vec::new(), ExecutionLimits::default()).unwrap();
         assert_eq!(
@@ -1308,70 +1408,114 @@ mod tests {
             )),
         );
 
-        let f16 = execute(
+        let f16 = execute(&program, "f16", Vec::new(), ExecutionLimits::default()).unwrap();
+        assert!(
+            matches!(f16, RuntimeValue::Numeric(NumericValue::Float(value))
+            if value.format() == FloatFormat::F16 && value.to_f64() == 1.5)
+        );
+
+        let bf16 = execute(&program, "bf16", Vec::new(), ExecutionLimits::default()).unwrap();
+        assert!(
+            matches!(bf16, RuntimeValue::Numeric(NumericValue::Float(value))
+            if value.format() == FloatFormat::BF16 && value.to_f64() == 2.5)
+        );
+
+        let decimal32 = execute(
             &program,
-            "f16",
+            "decimal32",
             Vec::new(),
             ExecutionLimits::default(),
-        ).unwrap();
-        assert!(matches!(f16, RuntimeValue::Numeric(NumericValue::Float(value))
-            if value.format() == FloatFormat::F16 && value.to_f64() == 1.5));
-
-        let bf16 = execute(
+        )
+        .unwrap();
+        assert!(matches!(
+            decimal32,
+            RuntimeValue::Numeric(NumericValue::Decimal {
+                format: DecimalFormat::Decimal32,
+                ..
+            })
+        ));
+        let decimal64 = execute(
             &program,
-            "bf16",
+            "decimal64",
             Vec::new(),
             ExecutionLimits::default(),
-        ).unwrap();
-        assert!(matches!(bf16, RuntimeValue::Numeric(NumericValue::Float(value))
-            if value.format() == FloatFormat::BF16 && value.to_f64() == 2.5));
+        )
+        .unwrap();
+        assert!(matches!(
+            decimal64,
+            RuntimeValue::Numeric(NumericValue::Decimal {
+                format: DecimalFormat::Decimal64,
+                ..
+            })
+        ));
 
-        let decimal32 = execute(&program, "decimal32", Vec::new(), ExecutionLimits::default()).unwrap();
-        assert!(matches!(decimal32, RuntimeValue::Numeric(NumericValue::Decimal {
-            format: DecimalFormat::Decimal32,
-            ..
-        })));
-        let decimal64 = execute(&program, "decimal64", Vec::new(), ExecutionLimits::default()).unwrap();
-        assert!(matches!(decimal64, RuntimeValue::Numeric(NumericValue::Decimal {
-            format: DecimalFormat::Decimal64,
-            ..
-        })));
+        let complex64 = execute(
+            &program,
+            "complejo64",
+            Vec::new(),
+            ExecutionLimits::default(),
+        )
+        .unwrap();
+        assert!(
+            matches!(complex64, RuntimeValue::Numeric(NumericValue::Complex64(value))
+            if value.re == 1.0 && value.im == 2.0)
+        );
 
-        let complex64 = execute(&program, "complejo64", Vec::new(), ExecutionLimits::default()).unwrap();
-        assert!(matches!(complex64, RuntimeValue::Numeric(NumericValue::Complex64(value))
-            if value.re == 1.0 && value.im == 2.0));
-
-        let interval32 = execute(&program, "intervalo32", Vec::new(), ExecutionLimits::default()).unwrap();
-        assert!(matches!(interval32, RuntimeValue::Numeric(NumericValue::Interval32(value))
-            if value.lower() <= -1.0 && value.upper() >= 2.0));
+        let interval32 = execute(
+            &program,
+            "intervalo32",
+            Vec::new(),
+            ExecutionLimits::default(),
+        )
+        .unwrap();
+        assert!(
+            matches!(interval32, RuntimeValue::Numeric(NumericValue::Interval32(value))
+            if value.lower() <= -1.0 && value.upper() >= 2.0)
+        );
 
         let int4 = execute(&program, "int4", Vec::new(), ExecutionLimits::default()).unwrap();
-        assert!(matches!(int4, RuntimeValue::Numeric(NumericValue::Quantized(value))
-            if value.dequantize() == -0.875));
+        assert!(
+            matches!(int4, RuntimeValue::Numeric(NumericValue::Quantized(value))
+            if value.dequantize() == -0.875)
+        );
         let uint8 = execute(&program, "uint8", Vec::new(), ExecutionLimits::default()).unwrap();
-        assert!(matches!(uint8, RuntimeValue::Numeric(NumericValue::Quantized(value))
-            if value.dequantize() == 31.75));
+        assert!(
+            matches!(uint8, RuntimeValue::Numeric(NumericValue::Quantized(value))
+            if value.dequantize() == 31.75)
+        );
 
         let quantized = execute(
             &program,
             "cuantizado",
             Vec::new(),
             ExecutionLimits::default(),
-        ).unwrap();
-        assert!(matches!(quantized, RuntimeValue::Numeric(NumericValue::Quantized(value))
-            if value.dequantize() == 1.0));
+        )
+        .unwrap();
+        assert!(
+            matches!(quantized, RuntimeValue::Numeric(NumericValue::Quantized(value))
+            if value.dequantize() == 1.0)
+        );
 
         let quantized_sum = execute(
             &program,
             "sumar_cuantizados",
             Vec::new(),
             ExecutionLimits::default(),
-        ).unwrap();
-        assert!(matches!(quantized_sum, RuntimeValue::Numeric(NumericValue::Quantized(value))
-            if value.dequantize() == 2.0));
+        )
+        .unwrap();
+        assert!(
+            matches!(quantized_sum, RuntimeValue::Numeric(NumericValue::Quantized(value))
+            if value.dequantize() == 2.0)
+        );
 
         assert_eq!(
-            execute(&program, "__aflyx_principal", Vec::new(), ExecutionLimits::default()).unwrap(),
+            execute(
+                &program,
+                "__aflyx_principal",
+                Vec::new(),
+                ExecutionLimits::default()
+            )
+            .unwrap(),
             RuntimeValue::Unit,
         );
     }
@@ -1390,19 +1534,13 @@ mod tests {
             "    let b = binario()\n",
             "    let o = octal()\n",
         ));
-        for (function, expected) in [
-            ("hexadecimal", "255"),
-            ("binario", "10"),
-            ("octal", "493"),
-        ] {
-            let result = execute(
-                &program,
-                function,
-                Vec::new(),
-                ExecutionLimits::default(),
-            ).unwrap();
-            assert!(matches!(result, RuntimeValue::Numeric(NumericValue::BigInt(ref value))
-                if value.to_string_radix(10).unwrap() == expected));
+        for (function, expected) in [("hexadecimal", "255"), ("binario", "10"), ("octal", "493")] {
+            let result =
+                execute(&program, function, Vec::new(), ExecutionLimits::default()).unwrap();
+            assert!(
+                matches!(result, RuntimeValue::Numeric(NumericValue::BigInt(ref value))
+                if value.to_string_radix(10).unwrap() == expected)
+            );
         }
     }
 
@@ -1421,14 +1559,16 @@ mod tests {
             "sumar",
             vec![i64_value(20), i64_value(22)],
             ExecutionLimits::default(),
-        ).unwrap();
+        )
+        .unwrap();
         assert_eq!(result, i64_value(42));
         let principal = execute(
             &program,
             "__aflyx_principal",
             Vec::new(),
             ExecutionLimits::default(),
-        ).unwrap();
+        )
+        .unwrap();
         assert_eq!(principal, RuntimeValue::Unit);
         let rejected = execute(
             &program,
@@ -1460,14 +1600,16 @@ mod tests {
             "maximo",
             vec![i64_value(9), i64_value(4)],
             ExecutionLimits::default(),
-        ).unwrap();
+        )
+        .unwrap();
         assert_eq!(max, i64_value(9));
         let count = execute(
             &program,
             "contar",
             vec![i64_value(5)],
             ExecutionLimits::default(),
-        ).unwrap();
+        )
+        .unwrap();
         assert_eq!(count, i64_value(5));
     }
 
@@ -1512,7 +1654,9 @@ mod tests {
             "operar",
             vec![RuntimeValue::Numeric(left), RuntimeValue::Numeric(right)],
             ExecutionLimits::default(),
-        ).expect("numeric MIR execution") {
+        )
+        .expect("numeric MIR execution")
+        {
             RuntimeValue::Numeric(value) => value,
             other => panic!("expected numeric result, got {other:?}"),
         }
@@ -1529,7 +1673,8 @@ mod tests {
             quantized::{Quantized, QuantizedDType},
         };
 
-        let bigint_a = NumericValue::BigInt(BigInteger::parse("100000000000000000000", 10).unwrap());
+        let bigint_a =
+            NumericValue::BigInt(BigInteger::parse("100000000000000000000", 10).unwrap());
         let bigint_b = NumericValue::BigInt(BigInteger::parse("7", 10).unwrap());
         let bigint = run_numeric_binary(NumericType::BigInt, "+", bigint_a, bigint_b);
         assert!(matches!(bigint, NumericValue::BigInt(ref value)
@@ -1538,7 +1683,10 @@ mod tests {
         let rational_a = NumericValue::Rational(Rational::new(1, 3).unwrap());
         let rational_b = NumericValue::Rational(Rational::new(1, 6).unwrap());
         let rational = run_numeric_binary(NumericType::Rational, "+", rational_a, rational_b);
-        assert_eq!(rational, NumericValue::Rational(Rational::new(1, 2).unwrap()));
+        assert_eq!(
+            rational,
+            NumericValue::Rational(Rational::new(1, 2).unwrap())
+        );
 
         let decimal_context = DecimalContext::decimal32();
         let decimal_a = DecimalValue::parse("1.2", decimal_context).unwrap().value;
@@ -1546,14 +1694,23 @@ mod tests {
         let decimal = run_numeric_binary(
             NumericType::Decimal32,
             "+",
-            NumericValue::Decimal { format: DecimalFormat::Decimal32, value: decimal_a },
-            NumericValue::Decimal { format: DecimalFormat::Decimal32, value: decimal_b },
+            NumericValue::Decimal {
+                format: DecimalFormat::Decimal32,
+                value: decimal_a,
+            },
+            NumericValue::Decimal {
+                format: DecimalFormat::Decimal32,
+                value: decimal_b,
+            },
         );
         let decimal_expected = DecimalValue::parse("3.5", decimal_context).unwrap().value;
-        assert_eq!(decimal, NumericValue::Decimal {
-            format: DecimalFormat::Decimal32,
-            value: decimal_expected,
-        });
+        assert_eq!(
+            decimal,
+            NumericValue::Decimal {
+                format: DecimalFormat::Decimal32,
+                value: decimal_expected,
+            }
+        );
 
         for (ty, format) in [
             (NumericType::F16, FloatFormat::F16),
@@ -1603,7 +1760,11 @@ mod tests {
         assert!(matches!(interval64, NumericValue::Interval64(value)
             if value.lower() <= 4.0 && value.upper() >= 6.0));
 
-        for dtype in [QuantizedDType::QInt4, QuantizedDType::QInt8, QuantizedDType::QUInt8] {
+        for dtype in [
+            QuantizedDType::QInt4,
+            QuantizedDType::QInt8,
+            QuantizedDType::QUInt8,
+        ] {
             let ty = match dtype {
                 QuantizedDType::QInt4 => NumericType::QInt4,
                 QuantizedDType::QInt8 => NumericType::QInt8,
@@ -1651,16 +1812,15 @@ mod tests {
             ("sumar128", NumericType::U128, 19_u128),
         ] {
             let argument = |value| {
-                RuntimeValue::Numeric(
-                    NumericValue::integer(ty, BigInt::from(value)).unwrap(),
-                )
+                RuntimeValue::Numeric(NumericValue::integer(ty, BigInt::from(value)).unwrap())
             };
             let result = execute(
                 &program,
                 function,
                 vec![argument(1_u128), argument(value - 1)],
                 ExecutionLimits::default(),
-            ).unwrap();
+            )
+            .unwrap();
             assert_eq!(result, argument(value));
         }
     }
@@ -1669,9 +1829,8 @@ mod tests {
     fn quantized_saturation_is_an_overflow_under_checked_contracts() {
         use crate::numeric_runtime::quantized::{Quantized, QuantizedDType};
 
-        let left = NumericValue::Quantized(
-            Quantized::new(QuantizedDType::QInt4, 7, 1.0, 0).unwrap(),
-        );
+        let left =
+            NumericValue::Quantized(Quantized::new(QuantizedDType::QInt4, 7, 1.0, 0).unwrap());
         let right = left.clone();
         let program = numeric_binary_program(NumericType::QInt4, "+");
         let result = execute(
@@ -1693,9 +1852,12 @@ mod tests {
             )),
             "-",
             MirType::Numeric(NumericType::QInt8),
-        ).unwrap();
-        assert!(matches!(result, RuntimeValue::Numeric(NumericValue::Quantized(value))
-            if value.dequantize() == -1.0));
+        )
+        .unwrap();
+        assert!(
+            matches!(result, RuntimeValue::Numeric(NumericValue::Quantized(value))
+            if value.dequantize() == -1.0)
+        );
 
         let unsigned = eval_unary(
             RuntimeValue::Numeric(NumericValue::Quantized(
@@ -1717,48 +1879,60 @@ mod tests {
             quantized::{Quantized, QuantizedDType},
         };
 
-        let quantized = NumericValue::Quantized(
-            Quantized::new(QuantizedDType::QInt8, 3, 0.5, 0).unwrap(),
-        );
-        let as_float = quantized.convert_to(
-            NumericType::F64,
-            RoundingMode::TiesToEven,
-            OverflowMode::Checked,
-        ).unwrap();
+        let quantized =
+            NumericValue::Quantized(Quantized::new(QuantizedDType::QInt8, 3, 0.5, 0).unwrap());
+        let as_float = quantized
+            .convert_to(
+                NumericType::F64,
+                RoundingMode::TiesToEven,
+                OverflowMode::Checked,
+            )
+            .unwrap();
         assert!(matches!(as_float, NumericValue::Float(value) if value.to_f64() == 1.5));
 
-        let as_rational = quantized.convert_to(
-            NumericType::Rational,
-            RoundingMode::TiesToEven,
-            OverflowMode::Checked,
-        ).unwrap();
-        assert_eq!(as_rational, NumericValue::Rational(Rational::new(3, 2).unwrap()));
+        let as_rational = quantized
+            .convert_to(
+                NumericType::Rational,
+                RoundingMode::TiesToEven,
+                OverflowMode::Checked,
+            )
+            .unwrap();
+        assert_eq!(
+            as_rational,
+            NumericValue::Rational(Rational::new(3, 2).unwrap())
+        );
 
-        let as_decimal = quantized.convert_to(
-            NumericType::Decimal32,
-            RoundingMode::TiesToEven,
-            OverflowMode::Checked,
-        ).unwrap();
-        let decimal = DecimalValue::parse("1.5", DecimalContext::decimal32()).unwrap().value;
-        assert_eq!(as_decimal, NumericValue::Decimal {
-            format: DecimalFormat::Decimal32,
-            value: decimal,
-        });
+        let as_decimal = quantized
+            .convert_to(
+                NumericType::Decimal32,
+                RoundingMode::TiesToEven,
+                OverflowMode::Checked,
+            )
+            .unwrap();
+        let decimal = DecimalValue::parse("1.5", DecimalContext::decimal32())
+            .unwrap()
+            .value;
+        assert_eq!(
+            as_decimal,
+            NumericValue::Decimal {
+                format: DecimalFormat::Decimal32,
+                value: decimal,
+            }
+        );
 
-        let as_interval = quantized.convert_to(
-            NumericType::Interval64,
-            RoundingMode::Outward,
-            OverflowMode::Checked,
-        ).unwrap();
+        let as_interval = quantized
+            .convert_to(
+                NumericType::Interval64,
+                RoundingMode::Outward,
+                OverflowMode::Checked,
+            )
+            .unwrap();
         assert!(matches!(as_interval, NumericValue::Interval64(value) if value.contains(1.5)));
 
         let source = NumericValue::Float(BinaryFloat::from_f64(100.0, FloatFormat::F64));
-        let saturated = source.quantize_to(
-            NumericType::QInt4,
-            1.0,
-            0,
-            RoundingMode::TiesToEven,
-        ).unwrap();
+        let saturated = source
+            .quantize_to(NumericType::QInt4, 1.0, 0, RoundingMode::TiesToEven)
+            .unwrap();
         assert!(saturated.saturated);
         assert_eq!(saturated.value.raw(), 7);
 
@@ -1795,7 +1969,8 @@ mod tests {
             RuntimeValue::Numeric(NumericValue::Complex64(Complex64::new(1.0, 2.0))),
             "conjugado",
             MirType::Numeric(NumericType::C64),
-        ).unwrap();
+        )
+        .unwrap();
         assert_eq!(
             conjugate,
             RuntimeValue::Numeric(NumericValue::Complex64(Complex64::new(1.0, -2.0))),
@@ -1805,10 +1980,13 @@ mod tests {
             RuntimeValue::Numeric(NumericValue::Complex128(Complex128::new(0.0, 1.0))),
             "sqrt",
             MirType::Numeric(NumericType::C128),
-        ).unwrap();
-        assert!(matches!(square_root, RuntimeValue::Numeric(NumericValue::Complex128(value))
+        )
+        .unwrap();
+        assert!(
+            matches!(square_root, RuntimeValue::Numeric(NumericValue::Complex128(value))
             if (value.re - std::f64::consts::FRAC_1_SQRT_2).abs() < 1e-12
-                && (value.im - std::f64::consts::FRAC_1_SQRT_2).abs() < 1e-12));
+                && (value.im - std::f64::consts::FRAC_1_SQRT_2).abs() < 1e-12)
+        );
 
         let real_sqrt = eval_unary(
             RuntimeValue::Numeric(NumericValue::Float(BinaryFloat::from_f64(
@@ -1817,9 +1995,12 @@ mod tests {
             ))),
             "sqrt",
             MirType::Numeric(NumericType::F64),
-        ).unwrap();
-        assert!(matches!(real_sqrt, RuntimeValue::Numeric(NumericValue::Float(value))
-            if value.to_f64() == 3.0));
+        )
+        .unwrap();
+        assert!(
+            matches!(real_sqrt, RuntimeValue::Numeric(NumericValue::Float(value))
+            if value.to_f64() == 3.0)
+        );
     }
 
     #[test]
@@ -1835,7 +2016,8 @@ mod tests {
             "decimalizar",
             Vec::new(),
             ExecutionLimits::default(),
-        ).unwrap();
+        )
+        .unwrap();
         assert!(report.decimal_status.inexact);
         assert!(report.decimal_status.rounded);
     }
@@ -1848,12 +2030,8 @@ mod tests {
             "principal:\n",
             "    let valor = reducir()\n",
         ));
-        let report = execute_detailed(
-            &program,
-            "reducir",
-            Vec::new(),
-            ExecutionLimits::default(),
-        ).unwrap();
+        let report =
+            execute_detailed(&program, "reducir", Vec::new(), ExecutionLimits::default()).unwrap();
         assert!(report.float_status.inexact);
         assert!(report.float_status.rounded);
     }
@@ -1880,40 +2058,42 @@ mod tests {
         let (_, invalid) = divide(0.0, 0.0);
         assert!(invalid.invalid);
 
-        let (overflow_value, overflow) = NumericValue::Float(BinaryFloat::from_f64(
-            f64::from(f32::MAX),
-            FloatFormat::F32,
-        )).binary_with_status(
-            &NumericValue::Float(BinaryFloat::from_f64(2.0, FloatFormat::F32)),
-            NumericOperator::Multiply,
-            NumericContract::checked(NumericType::F32),
-        ).unwrap();
+        let (overflow_value, overflow) =
+            NumericValue::Float(BinaryFloat::from_f64(f64::from(f32::MAX), FloatFormat::F32))
+                .binary_with_status(
+                    &NumericValue::Float(BinaryFloat::from_f64(2.0, FloatFormat::F32)),
+                    NumericOperator::Multiply,
+                    NumericContract::checked(NumericType::F32),
+                )
+                .unwrap();
         assert!(overflow.overflow);
-        assert!(matches!(overflow_value, NumericValue::Float(value) if value.to_f64().is_infinite()));
+        assert!(
+            matches!(overflow_value, NumericValue::Float(value) if value.to_f64().is_infinite())
+        );
 
         let min_subnormal = f64::from(f32::from_bits(1));
-        let (_, underflow) = NumericValue::Float(BinaryFloat::from_f64(
-            min_subnormal,
-            FloatFormat::F32,
-        )).binary_with_status(
-            &NumericValue::Float(BinaryFloat::from_f64(0.5, FloatFormat::F32)),
-            NumericOperator::Multiply,
-            NumericContract::checked(NumericType::F32),
-        ).unwrap();
+        let (_, underflow) =
+            NumericValue::Float(BinaryFloat::from_f64(min_subnormal, FloatFormat::F32))
+                .binary_with_status(
+                    &NumericValue::Float(BinaryFloat::from_f64(0.5, FloatFormat::F32)),
+                    NumericOperator::Multiply,
+                    NumericContract::checked(NumericType::F32),
+                )
+                .unwrap();
         assert!(underflow.underflow && underflow.inexact);
 
-        let (_, exact_subnormal) = NumericValue::Float(BinaryFloat::from_f64(
-            min_subnormal,
-            FloatFormat::F32,
-        )).binary_with_status(
-            &NumericValue::Float(BinaryFloat::from_f64(1.0, FloatFormat::F32)),
-            NumericOperator::Multiply,
-            {
-                let mut contract = NumericContract::checked(NumericType::F32);
-                contract.trap_fp_exceptions = true;
-                contract
-            },
-        ).unwrap();
+        let (_, exact_subnormal) =
+            NumericValue::Float(BinaryFloat::from_f64(min_subnormal, FloatFormat::F32))
+                .binary_with_status(
+                    &NumericValue::Float(BinaryFloat::from_f64(1.0, FloatFormat::F32)),
+                    NumericOperator::Multiply,
+                    {
+                        let mut contract = NumericContract::checked(NumericType::F32);
+                        contract.trap_fp_exceptions = true;
+                        contract
+                    },
+                )
+                .unwrap();
         assert!(exact_subnormal.subnormal);
         assert!(!exact_subnormal.any());
     }
@@ -1940,10 +2120,14 @@ mod tests {
                 }),
             ],
             ExecutionLimits::default(),
-        ).unwrap();
+        )
+        .unwrap();
         assert!(report.decimal_status.inexact);
         assert!(report.decimal_status.rounded);
-        assert!(matches!(report.value, RuntimeValue::Numeric(NumericValue::Decimal { .. })));
+        assert!(matches!(
+            report.value,
+            RuntimeValue::Numeric(NumericValue::Decimal { .. })
+        ));
     }
 
     #[test]
@@ -1955,9 +2139,7 @@ mod tests {
                 .convert_to(NumericType::I32, rounding, OverflowMode::Checked)
                 .unwrap()
         };
-        let integer = |value| {
-            NumericValue::integer(NumericType::I32, BigInt::from(value)).unwrap()
-        };
+        let integer = |value| NumericValue::integer(NumericType::I32, BigInt::from(value)).unwrap();
 
         assert_eq!(convert(5, 2, RoundingMode::TiesToEven), integer(2));
         assert_eq!(convert(7, 2, RoundingMode::TiesToEven), integer(4));
@@ -1966,16 +2148,24 @@ mod tests {
         assert_eq!(convert(3, 2, RoundingMode::TowardZero), integer(1));
         assert_eq!(convert(3, 2, RoundingMode::TowardPositive), integer(2));
         assert_eq!(convert(-3, 2, RoundingMode::TowardNegative), integer(-2));
-        assert!(NumericValue::Rational(Rational::new(i128::MAX, 1).unwrap())
-            .convert_to(NumericType::I8, RoundingMode::TiesToEven, OverflowMode::Checked)
-            .is_err());
+        assert!(
+            NumericValue::Rational(Rational::new(i128::MAX, 1).unwrap())
+                .convert_to(
+                    NumericType::I8,
+                    RoundingMode::TiesToEven,
+                    OverflowMode::Checked
+                )
+                .is_err()
+        );
 
         let binary_float = NumericValue::Float(BinaryFloat::from_f64(0.1, FloatFormat::F64));
-        let exact_rational = binary_float.convert_to(
-            NumericType::Rational,
-            RoundingMode::TiesToEven,
-            OverflowMode::Checked,
-        ).unwrap();
+        let exact_rational = binary_float
+            .convert_to(
+                NumericType::Rational,
+                RoundingMode::TiesToEven,
+                OverflowMode::Checked,
+            )
+            .unwrap();
         assert_eq!(
             exact_rational,
             NumericValue::Rational(
@@ -1983,15 +2173,19 @@ mod tests {
             ),
         );
 
-        let decimal = DecimalValue::parse("2.5", DecimalContext::decimal32()).unwrap().value;
+        let decimal = DecimalValue::parse("2.5", DecimalContext::decimal32())
+            .unwrap()
+            .value;
         let rounded_decimal = NumericValue::Decimal {
             format: DecimalFormat::Decimal32,
             value: decimal,
-        }.convert_to(
+        }
+        .convert_to(
             NumericType::I32,
             RoundingMode::TiesToEven,
             OverflowMode::Checked,
-        ).unwrap();
+        )
+        .unwrap();
         assert_eq!(rounded_decimal, integer(2));
     }
 
@@ -2068,8 +2262,20 @@ mod tests {
         program.functions[0].blocks.push(super::super::MirBlock {
             id: BlockId(1),
             parameters: vec![
-                (ValueId(3), MirType::Integer { bits: 64, signed: true }),
-                (ValueId(4), MirType::Integer { bits: 64, signed: true }),
+                (
+                    ValueId(3),
+                    MirType::Integer {
+                        bits: 64,
+                        signed: true,
+                    },
+                ),
+                (
+                    ValueId(4),
+                    MirType::Integer {
+                        bits: 64,
+                        signed: true,
+                    },
+                ),
             ],
             instructions: Vec::new(),
             terminator: MirTerminator::Jump {
@@ -2081,7 +2287,11 @@ mod tests {
             &program,
             "sumar",
             vec![i64_value(20), i64_value(22)],
-            ExecutionLimits { max_steps: 3, max_call_depth: 8, max_numeric_bits: 1024 },
+            ExecutionLimits {
+                max_steps: 3,
+                max_call_depth: 8,
+                max_numeric_bits: 1024,
+            },
         );
         assert!(result.unwrap_err().message.contains("budget"));
     }
