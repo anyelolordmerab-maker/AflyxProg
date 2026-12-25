@@ -566,7 +566,7 @@ impl<'a> Interpreter<'a> {
                 RoundingMode::TiesToEven,
                 OverflowMode::Checked,
             )?;
-            let contract = numeric_contract.unwrap_or_else(|| NumericContract::checked(target));
+            let contract = numeric_contract.ok_or(NumericRuntimeError::InvalidContract)?;
             let converted = convert_numeric_with_policy(
                 source.clone(),
                 target,
@@ -622,7 +622,7 @@ impl<'a> Interpreter<'a> {
                 DecimalFormat::Decimal32 => DecimalContext::decimal32(),
                 DecimalFormat::Decimal64 => DecimalContext::decimal64(),
             };
-            let contract = numeric_contract.unwrap_or_else(|| NumericContract::checked(target));
+            let contract = numeric_contract.ok_or(NumericRuntimeError::InvalidContract)?;
             context.rounding = decimal_rounding(contract.rounding)?;
             context.precision = contract.decimal_precision.unwrap_or(context.precision);
             if contract.trap_fp_exceptions {
@@ -920,7 +920,7 @@ impl<'a> Interpreter<'a> {
             && let Some(numeric_operator) = NumericOperator::from_source(operator)
             && let (RuntimeValue::Numeric(left), RuntimeValue::Numeric(right)) = (&left, &right)
         {
-            let contract = numeric_contract.unwrap_or_else(|| NumericContract::checked(target));
+            let contract = numeric_contract.ok_or(NumericRuntimeError::InvalidContract)?;
             let converted_left = convert_numeric_with_policy(
                 left.clone(),
                 target,
@@ -978,7 +978,7 @@ impl<'a> Interpreter<'a> {
             && matches!(target, NumericType::Decimal32 | NumericType::Decimal64)
             && let (RuntimeValue::Numeric(left), RuntimeValue::Numeric(right)) = (&left, &right)
         {
-            let contract = numeric_contract.unwrap_or_else(|| NumericContract::checked(target));
+            let contract = numeric_contract.ok_or(NumericRuntimeError::InvalidContract)?;
             let left = convert_numeric_with_policy(
                 left.clone(),
                 target,
@@ -1350,7 +1350,8 @@ fn eval_unary(
     operator: &str,
     result_type: MirType,
 ) -> Result<RuntimeValue, NumericRuntimeError> {
-    eval_unary_with_contract(operand, operator, result_type, None)
+    let contract = result_type.numeric_type().map(NumericContract::checked);
+    eval_unary_with_contract(operand, operator, result_type, contract)
 }
 
 fn eval_unary_with_contract(
@@ -1370,16 +1371,13 @@ fn eval_unary_with_contract(
         },
         "-" => {
             let value = numeric_value(operand)?;
-            let overflow = numeric_contract
-                .or_else(|| result_type.numeric_contract())
-                .map_or(OverflowMode::Checked, |contract| contract.overflow);
+            let contract = numeric_contract.ok_or(NumericRuntimeError::InvalidContract)?;
+            let overflow = contract.overflow;
             Ok(RuntimeValue::Numeric(value.negate(overflow)?))
         }
         "abs" => {
             let value = numeric_value(operand)?;
-            let contract = numeric_contract
-                .or_else(|| result_type.numeric_contract())
-                .unwrap_or_else(|| NumericContract::checked(value.numeric_type()));
+            let contract = numeric_contract.ok_or(NumericRuntimeError::InvalidContract)?;
             Ok(RuntimeValue::Numeric(
                 value.abs(contract.overflow, contract.rounding)?,
             ))
@@ -1387,8 +1385,7 @@ fn eval_unary_with_contract(
         "conjugado" | "conj" | "exp" | "ln" | "sqrt" | "sin" | "cos" | "tan" | "sinh" | "cosh"
         | "tanh" => {
             let value = numeric_value(operand)?;
-            let contract =
-                numeric_contract.unwrap_or_else(|| NumericContract::checked(value.numeric_type()));
+            let contract = numeric_contract.ok_or(NumericRuntimeError::InvalidContract)?;
             if matches!(value, NumericValue::Float(_))
                 && contract.rounding != RoundingMode::TiesToEven
             {
@@ -1402,7 +1399,7 @@ fn eval_unary_with_contract(
             let target = result_type
                 .numeric_type()
                 .ok_or(NumericRuntimeError::UnsupportedOperation)?;
-            let contract = numeric_contract.unwrap_or_else(|| NumericContract::checked(target));
+            let contract = numeric_contract.ok_or(NumericRuntimeError::InvalidContract)?;
             Ok(RuntimeValue::Numeric(convert_numeric_with_policy(
                 numeric_value(operand)?,
                 target,
@@ -1758,16 +1755,7 @@ fn eval_binary_value(
             let target = result_type
                 .numeric_type()
                 .ok_or(NumericRuntimeError::UnsupportedOperation)?;
-            let contract = numeric_contract.unwrap_or_else(|| {
-                let mut contract = NumericContract::checked(target);
-                contract.overflow = OverflowMode::Checked;
-                contract.rounding = if target.is_interval() {
-                    RoundingMode::Outward
-                } else {
-                    RoundingMode::TiesToEven
-                };
-                contract
-            });
+            let contract = numeric_contract.ok_or(NumericRuntimeError::InvalidContract)?;
             let left = convert_numeric_with_policy(
                 left,
                 target,
