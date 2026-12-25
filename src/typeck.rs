@@ -85,7 +85,7 @@ impl TypeckResults {
             }
 
             let mut body = BodyTypeckResults::default();
-            results.verify_function_signature(function, semantic, &mut diagnostics);
+            Self::verify_function_signature(function, semantic, &mut diagnostics);
             for contract in function
                 .preconditions
                 .iter()
@@ -127,7 +127,6 @@ impl TypeckResults {
     }
 
     fn verify_function_signature(
-        &self,
         function: &HirFunction,
         semantic: &SemanticModel,
         diagnostics: &mut Vec<Diagnostic>,
