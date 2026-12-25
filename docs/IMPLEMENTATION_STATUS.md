@@ -123,12 +123,23 @@ Límites: la HIR todavía conserva expresiones estructuradas; no es MIR, no intr
 - Complete module loading and import resolution.
 - Rich type system, generics, structs, enums and traits.
 - Ownership, borrowing and lifetime analysis.
-- MIR, SSA/value numbering and typed MIR verifier.
+
 - Code generation and executable backend.
 - Runtime, standard library and package manager.
 - UI-IR, UI runtime and platform renderers.
 - IDE, debugger and complete developer tooling.
 - Formal verification of compiler correctness.
+
+
+## Estado vigente de MIR y análisis matemático (snapshot de `work/congruence-analysis`)
+
+- **MIR/SSA:** implementadas en `src/mir.rs` y `src/mir/lower.rs`. `aflyx check` baja HIR validada a MIR tipada y ejecuta el verificador antes de aceptar el programa. Incluye CFG explícito, parámetros de bloque SSA, merges de ramas y backedges de bucles. No es backend ejecutable ni prueba de corrección del compilador.
+- **DBM:** dominio relacional y análisis sobre CFG; integra refinamientos con intervalos para diferencias `x - y <= c`. Conservador ante overflow y widening.
+- **SAT:** solver proposicional Tseitin/DPLL integrado como fallback conservador para condiciones booleanas puras. `UNKNOWN` no prueba una propiedad.
+- **Congruencias:** dominio abstracto de residuos/divisibilidad y análisis por CFG en `src/congruence.rs`; no está aún integrado como producto reducido con DBM e intervalos ni es una pasada de contratos.
+- **Validación del snapshot:** el commit `e64fcc3f7055c963c0ef6e46230ce3a4d80e8f13` corrige el único diff de rustfmt observado en el run previo. Su CI está en curso; los runs #425/#406 validan commits anteriores, no este HEAD.
+
+Estos subsistemas no equivalen a SMT, VCs completas, contratos `requiere`/`garantiza`, certificados ni kernel de confianza.
 
 ## Safety and guarantees
 
