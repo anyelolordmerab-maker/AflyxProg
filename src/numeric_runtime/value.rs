@@ -2491,6 +2491,44 @@ mod tests {
     }
 
     #[test]
+    fn rational_to_complex_conversion_uses_exact_component_rounding() {
+        let rational = NumericValue::Rational(Rational::new(1, 10).unwrap());
+        assert!(matches!(
+            rational.convert_to(
+                NumericType::C64,
+                RoundingMode::TiesToEven,
+                OverflowMode::Checked,
+            ).unwrap(),
+            NumericValue::Complex64(value)
+                if value.re.to_bits() == 0.1_f32.to_bits() && value.im == 0.0
+        ));
+        assert!(matches!(
+            rational.convert_to(
+                NumericType::C128,
+                RoundingMode::TiesToEven,
+                OverflowMode::Checked,
+            ).unwrap(),
+            NumericValue::Complex128(value)
+                if value.re.to_bits() == 0.1_f64.to_bits() && value.im == 0.0
+        ));
+
+        let source = NumericValue::Complex128(Complex128::new(
+            1.00048828125 + 1.0e-10,
+            -1.00390625 - 1.0e-9,
+        ));
+        assert!(matches!(
+            source.convert_to(
+                NumericType::C64,
+                RoundingMode::TiesToEven,
+                OverflowMode::Checked,
+            ).unwrap(),
+            NumericValue::Complex64(value)
+                if value.re.to_bits() == 1.0009765625_f32.to_bits()
+                    && value.im.to_bits() == (-1.0078125_f32).to_bits()
+        ));
+    }
+
+    #[test]
     fn quantized_saturation_is_an_explicit_contract_policy() {
         use crate::numeric::ContractError;
 
