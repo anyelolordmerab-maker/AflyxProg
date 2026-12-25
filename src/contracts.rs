@@ -612,26 +612,30 @@ impl HirDifferenceForm {
     }
 
     fn add(self, rhs: Self) -> Option<Self> {
-        let positive = match (self.positive, rhs.positive) {
-            (Some(_), Some(_)) => return None,
-            (Some(value), None) | (None, Some(value)) => Some(value),
-            (None, None) => None,
-        };
-        let negative = match (self.negative, rhs.negative) {
-            (Some(_), Some(_)) => return None,
-            (Some(value), None) | (None, Some(value)) => Some(value),
-            (None, None) => None,
-        };
-        let mut result = Self {
-            positive,
-            negative,
-            constant: self.constant.checked_add(rhs.constant)?,
-        };
-        if result.positive.is_some() && result.positive == result.negative {
-            result.positive = None;
-            result.negative = None;
+        let mut positives = Vec::new();
+        let mut negatives = Vec::new();
+        positives.extend(self.positive);
+        positives.extend(rhs.positive);
+        negatives.extend(self.negative);
+        negatives.extend(rhs.negative);
+
+        let mut index = 0;
+        while index < positives.len() {
+            if let Some(found) = negatives.iter().position(|value| *value == positives[index]) {
+                positives.remove(index);
+                negatives.remove(found);
+            } else {
+                index += 1;
+            }
         }
-        Some(result)
+        if positives.len() > 1 || negatives.len() > 1 {
+            return None;
+        }
+        Some(Self {
+            positive: positives.first().copied(),
+            negative: negatives.first().copied(),
+            constant: self.constant.checked_add(rhs.constant)?,
+        })
     }
 
     fn negate(self) -> Option<Self> {
