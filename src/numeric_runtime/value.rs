@@ -2682,10 +2682,10 @@ mod tests {
             },
             NumericType::F16 | NumericType::BF16 | NumericType::F32 | NumericType::F64 => {
                 let format = match ty {
-                    NumericType::F16 => FloatFormat::F16,
-                    NumericType::BF16 => FloatFormat::BF16,
-                    NumericType::F32 => FloatFormat::F32,
-                    NumericType::F64 => FloatFormat::F64,
+                    NumericType::F16 => super::float::FloatFormat::F16,
+                    NumericType::BF16 => super::float::FloatFormat::BF16,
+                    NumericType::F32 => super::float::FloatFormat::F32,
+                    NumericType::F64 => super::float::FloatFormat::F64,
                     _ => unreachable!(),
                 };
                 NumericValue::Float(BinaryFloat::from_f64(1.5, format))
