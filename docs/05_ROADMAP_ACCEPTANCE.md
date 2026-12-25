@@ -73,7 +73,7 @@ Un run anterior nunca valida un commit posterior.
 | Semántica y símbolos | SymbolId, scopes, enteros/unidad/texto, inferencia de retorno, efectos y errores; contratos parseados, tipados y preservados en HIR | Sin obligatoriedad contractual, genéricos, structs/enums/traits completos ni decimales |
 | CFG/dataflow | CFG, dominadores, liveness, reaching definitions, inicialización definida y aristas factibles | No equivale a ownership ni prueba formal |
 | HIR | Lowering tipado y verificador estructural/semántico | Módulos ejecutables y tipos avanzados pendientes |
-| MIR/SSA | MIR tipada, lowering HIR→MIR, CFG explícito, parámetros de bloque SSA y verificador invocado por CLI | No genera código ejecutable; faltan memoria, ownership, efectos en MIR y spans completos |
+| MIR/SSA | MIR tipada, lowering HIR→MIR, CFG explícito, parámetros de bloque SSA, verificador y un intérprete MIR invocado por `aflyx run` | No genera código máquina/nativo; faltan memoria, ownership, efectos en MIR y spans completos; intérprete pendiente de validación en el HEAD actual |
 | Checker matemático | Intervalos + DBM + congruencias sobre CFG; SAT proposicional; contratos tipados MIR; generador experimental de VCs por rutas acíclicas | Sin descarga SMT, invariantes de bucle, contraejemplos generales, certificados ni kernel; generación MIR aún no integrada al CLI |
 | CLI/CI | `aflyx check` ejecuta semántica, HIR, MIR y CFG; Linux y Android ARM64/Bionic cross-check | Cross-check Android no demuestra ejecución nativa Termux |
 
