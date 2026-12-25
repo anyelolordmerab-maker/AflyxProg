@@ -585,13 +585,6 @@ impl NumericValue {
     }
 }
 
-fn decimal_numeric_type(format: DecimalFormat) -> NumericType {
-    match format {
-        DecimalFormat::Decimal32 => NumericType::Decimal32,
-        DecimalFormat::Decimal64 => NumericType::Decimal64,
-    }
-}
-
 fn decimal_context(
     format: DecimalFormat,
     rounding: RoundingMode,
