@@ -33,7 +33,7 @@ function_decl    = "funcion", IDENT, "(", [ parameters ], ")",
                    { effect_clause | numeric_clause }, ":",
                    NEWLINE, INDENT, { function_body_line }, DEDENT ;
 
-parameters       = parameter, { ",", parameter } ;
+parameters       = parameter, { ",", parameter }, [ "," ] ;
 parameter        = IDENT, ":", type_name ;
 type_name        = IDENT ;
 
@@ -90,7 +90,7 @@ expression       = prefix_expr, { call_suffix | binary_suffix } ;
 prefix_expr      = NUMBER | STRING | "verdadero" | "falso" | IDENT
                  | ("-" | "!" | "no"), expression_at_unary_precedence
                  | "(", expression, ")" ;
-call_suffix      = "(", [ expression, { ",", expression } ], ")" ;
+call_suffix      = "(", [ expression, { ",", expression }, [ "," ] ], ")" ;
 binary_suffix    = binary_operator, expression ;
 ```
 
