@@ -1076,6 +1076,13 @@ mod tests {
             ExecutionLimits::default(),
         ).unwrap();
         assert_eq!(result, i64_value(42));
+        let principal = execute(
+            &program,
+            "__aflyx_principal",
+            Vec::new(),
+            ExecutionLimits::default(),
+        ).unwrap();
+        assert_eq!(principal, RuntimeValue::Unit);
         let rejected = execute(
             &program,
             "sumar",
