@@ -934,8 +934,7 @@ fn analyze_cfg(
         {
             refine_environment_with_dbm(&mut output, relational_input);
         }
-        if let Some(congruence_input) =
-            congruence.in_states.get(block_id).and_then(Option::as_ref)
+        if let Some(congruence_input) = congruence.in_states.get(block_id).and_then(Option::as_ref)
         {
             refine_environment_with_congruence(&mut output, congruence_input);
         }
@@ -1003,10 +1002,7 @@ fn analyze_cfg(
                             .get(*then_block)
                             .and_then(Option::as_ref)
                         {
-                            refine_environment_with_congruence(
-                                &mut then_state,
-                                congruence_then,
-                            );
+                            refine_environment_with_congruence(&mut then_state, congruence_then);
                         }
                     }
                     propagate_state(
@@ -1041,10 +1037,7 @@ fn analyze_cfg(
                             .get(*else_block)
                             .and_then(Option::as_ref)
                         {
-                            refine_environment_with_congruence(
-                                &mut else_state,
-                                congruence_else,
-                            );
+                            refine_environment_with_congruence(&mut else_state, congruence_else);
                         }
                     }
                     propagate_state(
@@ -1815,5 +1808,4 @@ mod tests {
             .expect("modulo comparison branch must exist");
         assert!(!analysis.reachable[else_block]);
     }
-
 }
