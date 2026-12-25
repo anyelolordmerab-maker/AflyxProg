@@ -676,4 +676,48 @@ mod tests {
             ]
         );
     }
+
+    #[test]
+    fn recognizes_radix_decimal_exponent_and_floor_division_literals() {
+        assert_eq!(
+            kinds("0xff 0b1010 0o755 1_000 3.125 6.02e23 7E-2 9 // 2"),
+            vec![
+                TokenKind::Number("0xff".into()),
+                TokenKind::Number("0b1010".into()),
+                TokenKind::Number("0o755".into()),
+                TokenKind::Number("1_000".into()),
+                TokenKind::Number("3.125".into()),
+                TokenKind::Number("6.02e23".into()),
+                TokenKind::Number("7E-2".into()),
+                TokenKind::Number("9".into()),
+                TokenKind::FloorDivide,
+                TokenKind::Number("2".into()),
+                TokenKind::Eof,
+            ]
+        );
+    }
+
+    #[test]
+    fn recognizes_calculus_linear_algebra_and_number_sets() {
+        assert_eq!(
+            kinds("∑ ∏ ∫ ∂ ∇ √ ∞ ≈ ≡ ∝ ⊗ ⊕ · ℝ ℤ ℕ ℚ ℂ ℙ ± ∓ ∣ ∠"),
+            vec![
+                TokenKind::Summation, TokenKind::Product, TokenKind::Integral,
+                TokenKind::Partial, TokenKind::Nabla, TokenKind::SquareRoot,
+                TokenKind::Infinity, TokenKind::ApproxEqual, TokenKind::Equivalent,
+                TokenKind::Proportional, TokenKind::TensorProduct, TokenKind::DirectSum,
+                TokenKind::InnerProduct, TokenKind::RealNumbers, TokenKind::IntegerNumbers,
+                TokenKind::NaturalNumbers, TokenKind::RationalNumbers, TokenKind::ComplexNumbers,
+                TokenKind::PrimeNumbers, TokenKind::PlusMinus, TokenKind::MinusPlus,
+                TokenKind::Divides, TokenKind::Angle, TokenKind::Eof,
+            ]
+        );
+    }
+
+    #[test]
+    fn malformed_radix_and_exponent_literals_report_diagnostics_without_panicking() {
+        let (_, diagnostics) = Lexer::new("0x 1e+").tokenize();
+        assert_eq!(diagnostics.len(), 2);
+    }
+
 }
