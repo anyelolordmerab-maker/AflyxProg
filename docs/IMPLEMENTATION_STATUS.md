@@ -544,3 +544,18 @@ Este bloque completa y conecta capacidades que ya existían parcialmente; no int
 - **Implementado:** diagnóstico si una cláusula aparece después de comenzar el cuerpo.
 - **Pendiente:** presencia obligatoria en todas las funciones (migración de código heredado), lowering a HIR/MIR, semántica de estado anterior, VCs, prueba de pre/postcondiciones, contraejemplos y fallback dinámico.
 - **Garantía actual:** aceptar y tipar una cláusula no significa que el contrato esté probado ni que el compilador garantice su cumplimiento.
+
+
+## Bloque 1.16 — Reducción simétrica DBM–congruencias
+
+**Implementado y validado en GitHub Actions #465 sobre el SHA exacto `f368b3055e92ec719882acd83e485aa9d2bd27ae`.**
+
+- Reduce DBM y congruencias hasta punto fijo en los estados de entrada/salida de bloques y antes de refinar aristas.
+- Una igualdad DBM `x - y = c` transmite la clase de residuos de `y` a `x` y viceversa mediante suma/resta abstracta y CRT.
+- Los valores constantes del DBM estrechan congruencias; las congruencias constantes añaden igualdades al DBM.
+- Si la intersección de ambos dominios es incompatible, se desactivan ambos refinamientos y se conserva el análisis de intervalos, evitando conclusiones basadas en un producto inconsistente.
+- Pruebas nuevas: propagación de paridad a través de una igualdad, detección de producto incompatible y descarte de una rama de paridad que requiere combinar DBM con congruencias.
+
+**Validación #465:** 97 pruebas unitarias, suites de integración, rustfmt, Clippy estricto, build release, smoke CLI, artefacto Linux, diff whitespace y Android ARM64/Bionic cross-check correctos.
+
+**Límites:** la reducción cubre igualdades y constantes; no transforma restricciones DBM no igualitarias en congruencias ni implementa octágonos/poliedros. Los análisis de cada dominio aún se ejecutan por separado y se reducen localmente en el análisis de intervalos.
