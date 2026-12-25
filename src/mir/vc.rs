@@ -9,8 +9,8 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use super::{
-    BlockId, MirContractExpr, MirContractExprKind, MirContractKind, MirFunction,
-    MirOperation, MirProgram, MirTerminator, MirType, MirValidationError, ValueId,
+    BlockId, MirContractExpr, MirContractExprKind, MirContractKind, MirFunction, MirOperation,
+    MirProgram, MirTerminator, MirType, MirValidationError, ValueId,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -428,6 +428,7 @@ pub fn generate(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::mir::MirContract;
     use crate::Span;
 
     fn int_type() -> MirType {
