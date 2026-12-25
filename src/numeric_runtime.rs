@@ -8,6 +8,12 @@ use num_traits::{One, Signed, Zero};
 use std::cmp::Ordering;
 use std::str::FromStr;
 
+pub mod complex;
+pub mod decimal;
+pub mod float;
+pub mod interval;
+pub mod quantized;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NumericRuntimeError {
     DivisionByZero,
