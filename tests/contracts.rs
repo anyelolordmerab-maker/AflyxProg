@@ -132,11 +132,11 @@ fn affine_return_without_overflow_precondition_remains_unknown() {
 #[test]
 fn relational_contracts_prove_difference_constraints_and_safe_returns() {
     let hir = lower(concat!(
-        "funcion diferencia(x: Entero64, y: Entero64) -> Entero64:\n",
-        "    requiere x >= y\n",
-        "    requiere x - y <= 9223372036854775807\n",
+        "funcion diferencia(x: Entero64, z: Entero64) -> Entero64:\n",
+        "    requiere x >= z\n",
+        "    requiere x - z <= 9223372036854775807\n",
         "    garantiza resultado >= 0\n",
-        "    retornar x - y\n",
+        "    retornar x - z\n",
     ));
     let report = verify_contracts(&hir);
     assert_eq!(report.obligations.len(), 1);
@@ -146,10 +146,10 @@ fn relational_contracts_prove_difference_constraints_and_safe_returns() {
 #[test]
 fn relational_contracts_prove_increment_against_another_parameter() {
     let hir = lower(concat!(
-        "funcion incrementar_mayor(x: Entero64, y: Entero64) -> Entero64:\n",
-        "    requiere x > y\n",
+        "funcion incrementar_mayor(x: Entero64, z: Entero64) -> Entero64:\n",
+        "    requiere x > z\n",
         "    requiere x < 9223372036854775807\n",
-        "    garantiza resultado > y\n",
+        "    garantiza resultado > z\n",
         "    retornar x + 1\n",
     ));
     let report = verify_contracts(&hir);
