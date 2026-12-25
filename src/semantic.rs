@@ -80,11 +80,13 @@ impl Type {
     }
 
     fn is_integer(self) -> bool {
-        self.numeric_type().is_some_and(crate::numeric::NumericType::is_integer)
+        self.numeric_type()
+            .is_some_and(crate::numeric::NumericType::is_integer)
     }
 
     fn is_signed_integer(self) -> bool {
-        self.numeric_type().is_some_and(crate::numeric::NumericType::is_signed_integer)
+        self.numeric_type()
+            .is_some_and(crate::numeric::NumericType::is_signed_integer)
     }
 
     fn integer_range(self) -> Option<(i128, u128)> {
