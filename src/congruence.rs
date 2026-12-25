@@ -889,4 +889,110 @@ mod tests {
             Congruence::constant(0)
         );
     }
+
+    #[test]
+    fn cfg_loop_preserves_even_congruence_and_prunes_odd_branch() {
+        use crate::cfg::Terminator;
+        use crate::parser::Expr;
+        use crate::program::parse_program;
+        use crate::symbols::resolve;
+
+        let source = concat!(
+            "modulo prueba\n",
+            "funcion pares(n: Natural) -> Entero64:\n",
+            "    var i: Natural = 0\n",
+            "    mientras i < n:\n",
+            "        i = i + 2\n",
+            "    si i % 2 == 0:\n",
+            "        retornar 1\n",
+            "    sino:\n",
+            "        retornar 0\n",
+            "principal:\n",
+            "    let resultado = pares(10)\n",
+        );
+        let (program, diagnostics) = parse_program(source);
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+        let resolution = resolve(&program);
+        assert!(resolution.is_valid(), "{:#?}", resolution.diagnostics);
+        let cfg = crate::cfg::build_program(&program)
+            .into_iter()
+            .find(|cfg| cfg.name == "pares")
+            .expect("function CFG must exist");
+        let analysis = analyze_program(&program, &resolution)
+            .into_iter()
+            .find(|analysis| analysis.name == "pares")
+            .expect("congruence analysis must exist");
+        let (then_block, else_block) = cfg
+            .blocks
+            .iter()
+            .find_map(|block| match &block.terminator {
+                Terminator::Branch {
+                    condition:
+                        Expr::Binary {
+                            left,
+                            operator,
+                            ..
+                        },
+                    then_block,
+                    else_block,
+                } if operator == "=="
+                    && matches!(
+                        left.as_ref(),
+                        Expr::Binary { operator, .. } if operator == "%"
+                    ) =>
+                {
+                    Some((*then_block, *else_block))
+                }
+                _ => None,
+            })
+            .expect("modulo comparison branch must exist");
+        assert!(analysis.in_states[then_block].is_some());
+        assert!(analysis.in_states[else_block].is_none());
+    }
+
+    #[test]
+    fn multiplication_congruence_rejects_impossible_constant_branch() {
+        use crate::cfg::Terminator;
+        use crate::parser::Expr;
+        use crate::program::parse_program;
+        use crate::symbols::resolve;
+
+        let source = concat!(
+            "modulo prueba\n",
+            "funcion doble(x: Entero64) -> Entero64:\n",
+            "    var resultado: Entero64 = x * 2\n",
+            "    si resultado == 3:\n",
+            "        retornar 1\n",
+            "    sino:\n",
+            "        retornar 0\n",
+            "principal:\n",
+            "    let salida = doble(4)\n",
+        );
+        let (program, diagnostics) = parse_program(source);
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+        let resolution = resolve(&program);
+        assert!(resolution.is_valid(), "{:#?}", resolution.diagnostics);
+        let cfg = crate::cfg::build_program(&program)
+            .into_iter()
+            .find(|cfg| cfg.name == "doble")
+            .expect("function CFG must exist");
+        let analysis = analyze_program(&program, &resolution)
+            .into_iter()
+            .find(|analysis| analysis.name == "doble")
+            .expect("congruence analysis must exist");
+        let impossible = cfg
+            .blocks
+            .iter()
+            .find_map(|block| match &block.terminator {
+                Terminator::Branch {
+                    condition: Expr::Binary { operator, .. },
+                    then_block,
+                    ..
+                } if operator == "==" => Some(*then_block),
+                _ => None,
+            })
+            .expect("equality branch must exist");
+        assert!(analysis.in_states[impossible].is_none());
+    }
+
 }
