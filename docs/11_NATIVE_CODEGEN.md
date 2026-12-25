@@ -1,7 +1,7 @@
 # Aflyx v6 — Backend AOT, codegen y linker
 
-**Autoridad de alcance/estado:** [ROADMAP_MASTER.md](ROADMAP_MASTER.md).  
-**Propiedad:** la arquitectura, LIR, selección y emisión de Aflyx son propiedad del proyecto Aflyx.  
+**Autoridad de alcance/estado:** [ROADMAP_MASTER.md](ROADMAP_MASTER.md).
+**Propiedad:** la arquitectura, LIR, selección y emisión de Aflyx son propiedad del proyecto Aflyx.
 **Estado:** especificación técnica; no afirma que exista ya un ejecutable Aflyx nativo.
 
 ## 1. Objetivo y distinciones
