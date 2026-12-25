@@ -21,7 +21,7 @@ Aflyx mantiene un catálogo único en `src/numeric.rs`: enteros fijos con y sin 
 - **IEEE-754 binario:** F16/BF16/F32/F64; NaN, infinities, signed zero, subnormales, conversiones, modos de redondeo y excepciones. El optimizador debe preservar las garantías del modo elegido y no asumir asociatividad por defecto.
 - **Complex:** operaciones cartesianas básicas, división numéricamente estable, igualdad, funciones elementales soportadas y comportamiento ante valores especiales; no se define orden total.
 - **Interval:** endpoints con redondeo dirigido hacia fuera, inclusión garantizada, operaciones básicas, división solo si el divisor excluye cero, intervalos vacíos/degenerados y estado/decoraciones para resultados parciales. No se puede llamar certificado a un cálculo con redondeo ordinario.
-- **Quantized:** raw dtype, escala positiva finita, zero-point/rango, cuantización y dequantización, redondeo, saturación, operaciones, acumulación ampliada y kernels CPU de referencia. Los metadatos aislados no constituyen soporte. La escala f32 se interpreta como el racional binario exacto que codifican sus bits; las operaciones y requantizaciones deben conservar racionales exactos hasta el único redondeo de salida. El acumulador de dot products es i64 con overflow checked, y `dot_requantize` no puede pasar por f64.
+- **Quantized:** raw dtype, escala positiva finita, zero-point/rango, cuantización y dequantización, redondeo, saturación, operaciones, acumulación ampliada y kernels CPU de referencia. `DivisionMode::Exact` rechaza una división cuya requantización no sea exacta; `QuantizationResult` expone `inexact` y `saturated`. Los metadatos aislados no constituyen soporte. La escala f32 se interpreta como el racional binario exacto que codifican sus bits; las operaciones y requantizaciones deben conservar racionales exactos hasta el único redondeo de salida. El acumulador de dot products es i64 con overflow checked, y `dot_requantize` no puede pasar por f64.
 
 ## Promoción y conversiones
 
@@ -64,3 +64,11 @@ El núcleo conserva semántica y operaciones fundamentales sin cargar biblioteca
 - NIST DLMF §3.1: aritmética de intervalos y cómputo validado.
 
 Estas referencias orientan la semántica y las pruebas; no implican conformidad automática. Cada garantía se demuestra mediante implementación y tests específicos.
+
+
+## Políticas que no pueden fingirse
+
+- `DivisionMode::Exact` es verificable en enteros, racionales, Decimal y cuantizados. En Decimal se consulta la señal `inexact`; en cuantizados se comprueba el denominador de la escala racional exacta antes del redondeo.
+- `OverflowMode::Trap` y `trap_fp_exceptions` solo se aceptan cuando el camino acumulación→resultado permite observar las señales; combinaciones que ocultarían overflow/flags se rechazan durante la validación del contrato.
+- Las cotas absoluta/relativa de error no están definidas para resultados intervalares y se rechazan, en vez de comparar endpoints como si fueran escalares.
+- Las políticas se pueden construir mediante la API `NumericContract`; la sintaxis Aflyx para seleccionar políticas por dominio sigue pendiente y no se presenta como capacidad disponible.
