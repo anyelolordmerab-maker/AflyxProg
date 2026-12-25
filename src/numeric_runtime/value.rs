@@ -196,8 +196,34 @@ impl NumericValue {
                         let exponent = right
                             .as_inner()
                             .to_u32()
+                            .filter(|value| *value <= 100_000)
                             .ok_or(NumericRuntimeError::InvalidPrecision)?;
                         left.checked_pow(exponent)
+                    }
+                    NumericOperator::BitAnd => BigInteger::parse(
+                        &(left.as_inner() & right.as_inner()).to_str_radix(10),
+                        10,
+                    )?,
+                    NumericOperator::BitOr => BigInteger::parse(
+                        &(left.as_inner() | right.as_inner()).to_str_radix(10),
+                        10,
+                    )?,
+                    NumericOperator::BitXor => BigInteger::parse(
+                        &(left.as_inner() ^ right.as_inner()).to_str_radix(10),
+                        10,
+                    )?,
+                    NumericOperator::ShiftLeft | NumericOperator::ShiftRight => {
+                        let shift = right
+                            .as_inner()
+                            .to_usize()
+                            .filter(|value| *value <= 1_000_000)
+                            .ok_or(NumericRuntimeError::InvalidPrecision)?;
+                        let value = if operator == NumericOperator::ShiftLeft {
+                            left.as_inner() << shift
+                        } else {
+                            left.as_inner() >> shift
+                        };
+                        BigInteger::parse(&value.to_str_radix(10), 10)?
                     }
                     _ => return Err(NumericRuntimeError::UnsupportedOperation),
                 };
@@ -861,7 +887,10 @@ fn integer_operation(
             }
         }
         NumericOperator::Power => {
-            let exponent = right.to_u32().ok_or(NumericRuntimeError::InvalidPrecision)?;
+            let exponent = right
+                .to_u32()
+                .filter(|value| *value <= 1_000_000)
+                .ok_or(NumericRuntimeError::InvalidPrecision)?;
             left.pow(exponent)
         }
         NumericOperator::BitAnd => left & right,
