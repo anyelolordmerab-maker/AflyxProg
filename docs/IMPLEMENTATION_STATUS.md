@@ -613,12 +613,13 @@ Este bloque completa y conecta capacidades que ya existían parcialmente; no int
 
 ## Bloque 1.20 — Generación de VCs por rutas MIR (experimental)
 
-**Estado: prototipo implementado; CI y descarga lógica pendientes.**
+**Estado: prototipo implementado; el SHA inicial falló formato/Clippy en CI #520; reparación aplicada en `e8e73ff8614996eacf787a501202c52a4896e978`, validación de ese SHA pendiente.**
 
 - Nuevo módulo `mir::vc` que recorre el CFG por caminos acíclicos y genera una obligación por cada combinación de retorno alcanzable y postcondición.
 - Las fórmulas conservan la condición de camino, las precondiciones y la sustitución de `resultado` por el valor SSA devuelto.
 - Las operaciones MIR se representan como términos simbólicos tipados; las llamadas permanecen como términos opacos, sin asumir sus contratos.
 - Los ciclos se informan como `LoopRequiresInvariant`; el límite de caminos se informa como incompleto. Ninguno se interpreta como probado.
 - Pruebas iniciales cubren dos retornos de un diamante CFG y el rechazo conservador de una ruta con ciclo.
+- Run #51711562233 (#520) sobre `1492447256e4985579b99d2fce532de78edfb258`: `cargo fmt --check` falló en tres patrones de formato y Clippy estricto detectó un import no usado. Tests, release build, CLI smoke, diff whitespace y Android ARM64/Bionic cross-check pasaron. Los tres cambios de formato y el import se corrigieron en `e8e73ff8614996eacf787a501202c52a4896e978`; no hay aún CI confirmado para ese SHA.
 
 **Límites:** el generador aún no está conectado a `aflyx verify`, no simplifica ni descarga las fórmulas con SMT, no emite contraejemplos y no tiene invariantes de bucle. La generación de fórmulas no es una demostración. La integración solo se considerará validada después de CI sobre el SHA exacto y pruebas end-to-end del CLI.
