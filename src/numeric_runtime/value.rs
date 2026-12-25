@@ -107,22 +107,14 @@ impl NumericValue {
                 } else {
                     return Err(NumericRuntimeError::UnsupportedOperation);
                 };
-                if contract.result_type == NumericType::BigInt {
+                if contract.accumulation_type == NumericType::BigInt {
                     Self::BigInt(BigInteger::parse(&accumulated.to_str_radix(10), 10)?)
-                } else if contract.result_type.is_fixed_integer() {
-                    let output = apply_overflow(
-                        accumulated,
-                        contract.result_type,
-                        contract.overflow,
-                    )?;
-                    Self::integer(contract.result_type, output)?
                 } else {
-                    return Err(NumericRuntimeError::UnsupportedOperation);
+                    Self::integer(contract.accumulation_type, accumulated)?
                 }
             }
             (Self::BigInt(left), Self::BigInt(right))
-                if contract.accumulation_type == NumericType::BigInt
-                    && contract.result_type == NumericType::BigInt =>
+                if contract.accumulation_type == NumericType::BigInt =>
             {
                 let value = match operator {
                     NumericOperator::Add => left.checked_add(right),
@@ -178,8 +170,7 @@ impl NumericValue {
                 };
                 Self::BigInt(value)
             }
-            (Self::Rational(left), Self::Rational(right))
-                if contract.result_type == NumericType::Rational =>
+            (Self::Rational(left), Self::Rational(right)) =>
             {
                 Self::Rational(match operator {
                     NumericOperator::Add => left.checked_add(right),
@@ -198,7 +189,7 @@ impl NumericValue {
                     format: rhs_format,
                     value: right,
                 },
-            ) if format == rhs_format && contract.result_type == decimal_numeric_type(*format) => {
+            ) if format == rhs_format => {
                 let context = decimal_context(*format, contract.rounding)?;
                 let result = match operator {
                     NumericOperator::Add => left.checked_add(right, context)?,
@@ -213,8 +204,7 @@ impl NumericValue {
                 }
             }
             (Self::Float(left), Self::Float(right))
-                if left.format() == right.format()
-                    && contract.result_type == contract.value_type =>
+                if left.format() == right.format() =>
             {
                 let operation = match operator {
                     NumericOperator::Add => FloatOperation::Add,
@@ -231,8 +221,7 @@ impl NumericValue {
                 }
                 Self::Float(left.binary(*right, operation)?)
             }
-            (Self::Complex64(left), Self::Complex64(right))
-                if contract.result_type == NumericType::C64 =>
+            (Self::Complex64(left), Self::Complex64(right)) =>
             {
                 Self::Complex64(match operator {
                     NumericOperator::Add => left.checked_add(*right),
@@ -242,8 +231,7 @@ impl NumericValue {
                     _ => return Err(NumericRuntimeError::UnsupportedOperation),
                 })
             }
-            (Self::Complex128(left), Self::Complex128(right))
-                if contract.result_type == NumericType::C128 =>
+            (Self::Complex128(left), Self::Complex128(right)) =>
             {
                 Self::Complex128(match operator {
                     NumericOperator::Add => left.checked_add(*right),
@@ -253,8 +241,7 @@ impl NumericValue {
                     _ => return Err(NumericRuntimeError::UnsupportedOperation),
                 })
             }
-            (Self::Interval32(left), Self::Interval32(right))
-                if contract.result_type == NumericType::Interval32 =>
+            (Self::Interval32(left), Self::Interval32(right)) =>
             {
                 Self::Interval32(match operator {
                     NumericOperator::Add => left.checked_add(*right)?,
@@ -264,8 +251,7 @@ impl NumericValue {
                     _ => return Err(NumericRuntimeError::UnsupportedOperation),
                 })
             }
-            (Self::Interval64(left), Self::Interval64(right))
-                if contract.result_type == NumericType::Interval64 =>
+            (Self::Interval64(left), Self::Interval64(right)) =>
             {
                 Self::Interval64(match operator {
                     NumericOperator::Add => left.checked_add(*right)?,
@@ -298,9 +284,11 @@ impl NumericValue {
             _ => return Err(NumericRuntimeError::UnsupportedOperation),
         };
 
-        if result.numeric_type() != contract.result_type {
-            return Err(NumericRuntimeError::UnsupportedOperation);
-        }
+        let result = if result.numeric_type() == contract.result_type {
+            result
+        } else {
+            result.convert_to(contract.result_type, contract.rounding, contract.overflow)?
+        };
         if (contract.require_finite || contract.trap_fp_exceptions) && !result.is_finite() {
             return Err(NumericRuntimeError::NonFinite);
         }
