@@ -428,8 +428,8 @@ pub fn generate(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::mir::MirContract;
     use crate::Span;
+    use crate::mir::MirContract;
 
     fn int_type() -> MirType {
         MirType::Integer {
