@@ -587,6 +587,23 @@ fn decimal_context(
     Ok(context)
 }
 
+fn decimal_to_f64(value: &DecimalValue) -> Result<f64, NumericRuntimeError> {
+    if value.is_nan() {
+        return Ok(f64::NAN);
+    }
+    if value.is_infinite() {
+        return Ok(if value.sign_negative() {
+            f64::NEG_INFINITY
+        } else {
+            f64::INFINITY
+        });
+    }
+    value
+        .to_string()
+        .parse::<f64>()
+        .map_err(|_| NumericRuntimeError::Overflow)
+}
+
 fn integer_operation(
     left: &BigInt,
     right: &BigInt,
@@ -840,6 +857,64 @@ mod tests {
             ),
             Err(NumericRuntimeError::DivisionByZero)
         );
+    }
+
+    #[test]
+    fn explicit_conversions_preserve_exact_domains_and_round_approximate_ones() {
+        let integer = NumericValue::integer(NumericType::I16, BigInt::from(123)).unwrap();
+        let decimal = integer
+            .convert_to(NumericType::Decimal32, RoundingMode::TiesToEven, OverflowMode::Checked)
+            .unwrap();
+        assert_eq!(decimal.numeric_type(), NumericType::Decimal32);
+        let rational = decimal
+            .convert_to(NumericType::Rational, RoundingMode::TiesToEven, OverflowMode::Checked)
+            .unwrap();
+        assert_eq!(rational, NumericValue::Rational(Rational::integer(123)));
+
+        let third = NumericValue::Rational(Rational::new(1, 3).unwrap());
+        let decimal_third = third
+            .convert_to(NumericType::Decimal32, RoundingMode::TiesToEven, OverflowMode::Checked)
+            .unwrap();
+        assert_eq!(
+            decimal_third,
+            NumericValue::Decimal {
+                format: DecimalFormat::Decimal32,
+                value: DecimalValue::parse("0.3333333", DecimalContext::decimal32())
+                    .unwrap()
+                    .value,
+            }
+        );
+
+        let real = NumericValue::Float(BinaryFloat::from_f64(
+            1.6,
+            super::super::float::FloatFormat::F64,
+        ));
+        let integer = real
+            .convert_to(NumericType::I8, RoundingMode::TiesAway, OverflowMode::Checked)
+            .unwrap();
+        assert_eq!(
+            integer,
+            NumericValue::Integer {
+                ty: NumericType::I8,
+                value: BigInt::from(2),
+            }
+        );
+    }
+
+    #[test]
+    fn floating_to_interval_conversion_encloses_the_source_value() {
+        let source = 0.1_f64;
+        let real = NumericValue::Float(BinaryFloat::from_f64(
+            source,
+            super::super::float::FloatFormat::F64,
+        ));
+        let interval = real
+            .convert_to(NumericType::Interval32, RoundingMode::Outward, OverflowMode::Checked)
+            .unwrap();
+        let NumericValue::Interval32(interval) = interval else {
+            panic!("expected binary32 interval");
+        };
+        assert!(interval.contains(source as f32));
     }
 
     #[test]
