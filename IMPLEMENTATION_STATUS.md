@@ -65,7 +65,7 @@ Se corrigió también un hueco de seguridad de recursos que las pruebas posterio
 
 ## Auditoría S1 — ampliación runtime posterior al último run
 
-Código auditado hasta el SHA b768a1ef8360b3ac7644fde59db56a5d85680271; no existe CI para este SHA. No existe un run de CI para este SHA; todos los commits incrementales usan [skip ci] para reservar una única validación final.
+Código auditado hasta el SHA 68a3f416857ef0ee721dc4e60ac727d830cc8213; no existe CI para este SHA. No existe un run de CI para este SHA; todos los commits incrementales usan [skip ci] para reservar una única validación final.
 
 Cambios de implementación y pruebas añadidos desde la última auditoría:
 - Matriz de coherencia clasificador↔runtime para conversiones entre los 25 dominios numéricos; corrección de conversiones explícitas de enteros, racionales y decimales a complejos.
@@ -133,3 +133,10 @@ Límites que impiden cerrar S1: no existe aún sintaxis fuente para seleccionar 
 - `NumericContract` rechaza cotas absolutas/relativas sobre intervalos mientras no exista una semántica sound para ellas; evita aceptar una política que el runtime no puede evaluar.
 - Los traps FP se admiten también cuando el tipo de resultado se convierte a Float/Complex/Decimal, no solo cuando la acumulación es FP.
 - Pruebas nuevas para divisiones exactas Decimal/quantized, flags de cuantización y políticas de error no aplicables. Sin build/CI del SHA 36382f3.
+
+
+### Cobertura de dominios avanzados y enforcement de políticas
+
+- La prueba fuente→HIR→MIR→runtime cubre ahora multiplicación y potencia compleja, potencia intervalar, operaciones `%`/`//`/`**` en float, Rational y Decimal, y suma cuantizada.
+- `trap_fp_exceptions` y `OverflowMode::Trap` se rechazan cuando la combinación acumulación→resultado no permite aplicar esas señales sin ocultarlas; no se acepta una política que el runtime no pueda cumplir.
+- Estado: pruebas y validadores añadidos; pendientes compilación, ejecución y CI para el SHA 68a3f41.
