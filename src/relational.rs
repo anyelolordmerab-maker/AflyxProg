@@ -92,6 +92,42 @@ impl DifferenceBounds {
         }
     }
 
+    /// Models an assignment that replaces x with its previous value plus an offset.
+    /// Existing relations are shifted; unrepresentable bounds are safely discarded.
+    pub fn assign_offset(&mut self, variable: SymbolId, offset: i128) {
+        if self.bottom {
+            return;
+        }
+        let variables = self.variables.clone();
+        let others = std::iter::once(None).chain(
+            variables
+                .iter()
+                .copied()
+                .filter(|other| *other != variable)
+                .map(Some),
+        );
+        let mut shifted = Vec::new();
+        for other in others {
+            if let Some(bound) = self.bound_for(Some(variable), other) {
+                if let Some(bound) = bound.checked_add(offset) {
+                    shifted.push((Some(variable), other, bound));
+                }
+            }
+            if let Some(bound) = self.bound_for(other, Some(variable)) {
+                if let Some(bound) = bound.checked_sub(offset) {
+                    shifted.push((other, Some(variable), bound));
+                }
+            }
+        }
+
+        self.forget(variable);
+        self.ensure_variable(variable);
+        for (x, y, bound) in shifted {
+            self.constrain_difference(x, y, bound);
+        }
+        self.close();
+    }
+
     /// Returns the strongest known upper bound for x - y.
     pub fn difference_bound(&self, x: Option<SymbolId>, y: Option<SymbolId>) -> Option<i128> {
         self.bound_for(x, y)
@@ -294,6 +330,15 @@ mod tests {
     const X: SymbolId = SymbolId(1);
     const Y: SymbolId = SymbolId(2);
     const Z: SymbolId = SymbolId(3);
+
+    #[test]
+    fn self_offset_assignment_shifts_variable_relations() {
+        let mut dbm = DifferenceBounds::new();
+        dbm.constrain_equal(Some(X), Some(Y), 3);
+        dbm.assign_offset(X, 2);
+        assert!(dbm.entails_difference(Some(X), Some(Y), 5));
+        assert!(dbm.entails_difference(Some(Y), Some(X), -5));
+    }
 
     #[test]
     fn interval_bounds_round_trip_through_zero_node() {
