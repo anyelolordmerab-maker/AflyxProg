@@ -256,6 +256,20 @@ impl NumericValue {
             (Self::Float(left), Self::Float(right))
                 if left.format() == right.format() =>
             {
+                let left_accumulated = Self::Float(*left).convert_to(
+                    contract.accumulation_type,
+                    contract.rounding,
+                    contract.overflow,
+                )?;
+                let right_accumulated = Self::Float(*right).convert_to(
+                    contract.accumulation_type,
+                    contract.rounding,
+                    contract.overflow,
+                )?;
+                let (left, right) = match (&left_accumulated, &right_accumulated) {
+                    (Self::Float(left), Self::Float(right)) => (left, right),
+                    _ => return Err(NumericRuntimeError::UnsupportedOperation),
+                };
                 let operation = match operator {
                     NumericOperator::Add => FloatOperation::Add,
                     NumericOperator::Subtract => FloatOperation::Subtract,
