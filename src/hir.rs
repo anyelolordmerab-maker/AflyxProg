@@ -51,10 +51,22 @@ impl HirType {
                 bits: 128,
                 signed: false,
             },
-            "U8" | "Natural8" => Self::Integer { bits: 8, signed: false },
-            "U16" | "Natural16" => Self::Integer { bits: 16, signed: false },
-            "U32" | "Natural32" => Self::Integer { bits: 32, signed: false },
-            "U64" | "Natural64" => Self::Integer { bits: 64, signed: false },
+            "U8" | "Natural8" => Self::Integer {
+                bits: 8,
+                signed: false,
+            },
+            "U16" | "Natural16" => Self::Integer {
+                bits: 16,
+                signed: false,
+            },
+            "U32" | "Natural32" => Self::Integer {
+                bits: 32,
+                signed: false,
+            },
+            "U64" | "Natural64" => Self::Integer {
+                bits: 64,
+                signed: false,
+            },
             _ => Self::Numeric(crate::numeric::NumericType::from_source_name(name)?),
         })
     }
@@ -79,11 +91,13 @@ impl HirType {
     }
 
     pub fn is_integer(self) -> bool {
-        self.numeric_type().is_some_and(crate::numeric::NumericType::is_integer)
+        self.numeric_type()
+            .is_some_and(crate::numeric::NumericType::is_integer)
     }
 
     pub fn is_signed_integer(self) -> bool {
-        self.numeric_type().is_some_and(crate::numeric::NumericType::is_signed_integer)
+        self.numeric_type()
+            .is_some_and(crate::numeric::NumericType::is_signed_integer)
     }
 
     pub fn numeric_type(self) -> Option<crate::numeric::NumericType> {
@@ -163,11 +177,26 @@ impl HirType {
                 bits: 128,
                 signed: true,
             },
-            N::U8 => Self::Integer { bits: 8, signed: false },
-            N::U16 => Self::Integer { bits: 16, signed: false },
-            N::U32 => Self::Integer { bits: 32, signed: false },
-            N::U64 => Self::Integer { bits: 64, signed: false },
-            N::U128 => Self::Integer { bits: 128, signed: false },
+            N::U8 => Self::Integer {
+                bits: 8,
+                signed: false,
+            },
+            N::U16 => Self::Integer {
+                bits: 16,
+                signed: false,
+            },
+            N::U32 => Self::Integer {
+                bits: 32,
+                signed: false,
+            },
+            N::U64 => Self::Integer {
+                bits: 64,
+                signed: false,
+            },
+            N::U128 => Self::Integer {
+                bits: 128,
+                signed: false,
+            },
             N::Bool => Self::Bool,
             _ => Self::Numeric(ty),
         }
