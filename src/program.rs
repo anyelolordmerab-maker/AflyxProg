@@ -732,7 +732,10 @@ impl<'a> ProgramParser<'a> {
 
             let Some(param_name) = Self::identifier(&line[index]) else {
                 self.error(
-                    format!("Nombre de parámetro inválido: token inesperado {:?}", line[index].kind),
+                    format!(
+                        "Nombre de parámetro inválido: token inesperado {:?}",
+                        line[index].kind
+                    ),
                     line[index].span,
                 );
                 return None;
