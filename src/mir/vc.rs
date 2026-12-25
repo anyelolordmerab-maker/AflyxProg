@@ -8,6 +8,7 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
+use crate::congruence::Congruence;
 use crate::logic::{Formula, SatResult};
 use crate::relational::DifferenceBounds;
 use crate::symbols::SymbolId;
@@ -649,6 +650,239 @@ impl VcDifferenceForm {
     }
 }
 
+#[derive(Default)]
+struct VcCongruenceState {
+    values: HashMap<SymbolId, Congruence>,
+    bottom: bool,
+}
+
+impl VcCongruenceState {
+    fn constrain(&mut self, symbol: SymbolId, constraint: Congruence) {
+        if self.bottom {
+            return;
+        }
+        let current = self.values.get(&symbol).copied().unwrap_or_else(Congruence::top);
+        match current.meet(constraint) {
+            Some(value) => {
+                self.values.insert(symbol, value);
+            }
+            None => self.bottom = true,
+        }
+    }
+}
+
+fn vc_integer_constant(expression: &VcExpr) -> Option<i128> {
+    match &expression.kind {
+        VcExprKind::Integer(value) => Some(*value),
+        VcExprKind::Natural(value) => i128::try_from(*value).ok(),
+        VcExprKind::BigInteger(value) => value.parse().ok(),
+        _ => None,
+    }
+}
+
+fn vc_congruence_form(
+    expression: &VcExpr,
+    state: &VcCongruenceState,
+) -> Option<Congruence> {
+    match &expression.kind {
+        VcExprKind::Integer(value) => Some(Congruence::constant(*value)),
+        VcExprKind::Natural(value) => {
+            i128::try_from(*value).ok().map(Congruence::constant)
+        }
+        VcExprKind::BigInteger(value) => value.parse().ok().map(Congruence::constant),
+        VcExprKind::Parameter(_) | VcExprKind::SsaValue(_) => {
+            let symbol = vc_symbol(expression)?;
+            Some(state.values.get(&symbol).copied().unwrap_or_else(Congruence::top))
+        }
+        VcExprKind::Unary { operator, operand } if operator == "+" => {
+            vc_congruence_form(operand, state)
+        }
+        VcExprKind::Unary { operator, operand } if operator == "-" => {
+            Some(vc_congruence_form(operand, state)?.negate())
+        }
+        VcExprKind::Binary { left, operator, right } if operator == "+" => {
+            Some(vc_congruence_form(left, state)?.add(vc_congruence_form(right, state)?))
+        }
+        VcExprKind::Binary { left, operator, right } if operator == "-" => {
+            Some(vc_congruence_form(left, state)?.sub(vc_congruence_form(right, state)?))
+        }
+        VcExprKind::Binary { left, operator, right } if operator == "*" => {
+            Some(vc_congruence_form(left, state)?.mul(vc_congruence_form(right, state)?))
+        }
+        VcExprKind::Binary { left, operator, right } if operator == "%" => {
+            let divisor = vc_integer_constant(right)?.checked_abs()?;
+            if divisor == 0 {
+                return None;
+            }
+            let value = vc_congruence_form(left, state)?;
+            if value.is_constant() || value.modulus() % divisor == 0 {
+                Some(Congruence::constant(value.residue().rem_euclid(divisor)))
+            } else {
+                Some(Congruence::top())
+            }
+        }
+        _ => None,
+    }
+}
+
+fn vc_modulo_constraint(expression: &VcExpr) -> Option<(SymbolId, i128)> {
+    let VcExprKind::Binary { left, operator, right } = &expression.kind else {
+        return None;
+    };
+    if operator != "%" {
+        return None;
+    }
+    let symbol = vc_symbol(left)?;
+    let divisor = vc_integer_constant(right)?.checked_abs()?;
+    (divisor > 0).then_some((symbol, divisor))
+}
+
+fn vc_assume_congruence_condition(
+    expression: &VcExpr,
+    truth: bool,
+    state: &mut VcCongruenceState,
+) {
+    if state.bottom {
+        return;
+    }
+    match &expression.kind {
+        VcExprKind::Boolean(value) => {
+            if *value != truth {
+                state.bottom = true;
+            }
+        }
+        VcExprKind::Unary { operator, operand } if operator == "!" => {
+            vc_assume_congruence_condition(operand, !truth, state);
+        }
+        VcExprKind::Binary { left, operator, right }
+            if ((operator == "y" || operator == "&&") && truth)
+                || ((operator == "o" || operator == "||") && !truth) =>
+        {
+            vc_assume_congruence_condition(left, truth, state);
+            vc_assume_congruence_condition(right, truth, state);
+        }
+        VcExprKind::Binary { left, operator, right } if operator == "=>" && !truth => {
+            vc_assume_congruence_condition(left, true, state);
+            vc_assume_congruence_condition(right, false, state);
+        }
+        VcExprKind::Binary { left, operator, right }
+            if (operator == "==" && truth) || (operator == "!=" && !truth) =>
+        {
+            let constraint = vc_modulo_constraint(left)
+                .and_then(|(symbol, divisor)| {
+                    vc_integer_constant(right)
+                        .map(|residue| (symbol, divisor, residue))
+                })
+                .or_else(|| {
+                    vc_modulo_constraint(right).and_then(|(symbol, divisor)| {
+                        vc_integer_constant(left)
+                            .map(|residue| (symbol, divisor, residue))
+                    })
+                });
+            if let Some((symbol, divisor, residue)) = constraint {
+                state.constrain(symbol, Congruence::new(residue, divisor));
+            }
+        }
+        _ => {}
+    }
+}
+
+fn vc_prove_congruence_condition(
+    expression: &VcExpr,
+    state: &VcCongruenceState,
+) -> Option<bool> {
+    match &expression.kind {
+        VcExprKind::Boolean(value) => Some(*value),
+        VcExprKind::Unary { operator, operand } if operator == "!" => {
+            vc_prove_congruence_condition(operand, state).map(|value| !value)
+        }
+        VcExprKind::Binary { left, operator, right }
+            if operator == "y" || operator == "&&" =>
+        {
+            match (
+                vc_prove_congruence_condition(left, state),
+                vc_prove_congruence_condition(right, state),
+            ) {
+                (Some(false), _) | (_, Some(false)) => Some(false),
+                (Some(true), Some(true)) => Some(true),
+                _ => None,
+            }
+        }
+        VcExprKind::Binary { left, operator, right }
+            if operator == "o" || operator == "||" =>
+        {
+            match (
+                vc_prove_congruence_condition(left, state),
+                vc_prove_congruence_condition(right, state),
+            ) {
+                (Some(true), _) | (_, Some(true)) => Some(true),
+                (Some(false), Some(false)) => Some(false),
+                _ => None,
+            }
+        }
+        VcExprKind::Binary { left, operator, right } if operator == "=>" => {
+            match (
+                vc_prove_congruence_condition(left, state),
+                vc_prove_congruence_condition(right, state),
+            ) {
+                (Some(false), _) | (_, Some(true)) => Some(true),
+                (Some(true), Some(false)) => Some(false),
+                _ => None,
+            }
+        }
+        VcExprKind::Binary { left, operator, right }
+            if matches!(operator.as_str(), "==" | "!=" | "<" | "<=" | ">" | ">=") =>
+        {
+            let left = vc_congruence_form(left, state)?;
+            let right = vc_congruence_form(right, state)?;
+            if !left.is_constant() || !right.is_constant() {
+                return None;
+            }
+            let ordering = left.residue().cmp(&right.residue());
+            Some(match operator.as_str() {
+                "==" => ordering.is_eq(),
+                "!=" => !ordering.is_eq(),
+                "<" => ordering.is_lt(),
+                "<=" => !ordering.is_gt(),
+                ">" => ordering.is_gt(),
+                ">=" => !ordering.is_lt(),
+                _ => return None,
+            })
+        }
+        _ => None,
+    }
+}
+
+fn discharge_congruence_arithmetic(
+    condition: &MirVerificationCondition,
+) -> Option<VcDischarge> {
+    if contains_call(&condition.formula) {
+        return None;
+    }
+    let mut state = VcCongruenceState::default();
+    let conclusion = match &condition.formula.kind {
+        VcExprKind::Binary { left, operator, right } if operator == "=>" => {
+            vc_assume_congruence_condition(left, true, &mut state);
+            right.as_ref()
+        }
+        _ => &condition.formula,
+    };
+    if state.bottom {
+        return Some(VcDischarge {
+            status: VcProofStatus::Proven,
+            explanation: "La obligación se demuestra porque las congruencias de sus premisas son incompatibles.".into(),
+        });
+    }
+    if vc_prove_congruence_condition(conclusion, &state) == Some(true) {
+        Some(VcDischarge {
+            status: VcProofStatus::Proven,
+            explanation: "La obligación se demuestra con congruencias enteras y residuos compatibles.".into(),
+        })
+    } else {
+        None
+    }
+}
+
 fn vc_symbol(expression: &VcExpr) -> Option<SymbolId> {
     match &expression.kind {
         VcExprKind::Parameter(index) => Some(SymbolId(*index)),
@@ -1003,6 +1237,9 @@ pub fn discharge_propositionally(
     if let Some(discharge) = discharge_difference_arithmetic(condition) {
         return discharge;
     }
+    if let Some(discharge) = discharge_congruence_arithmetic(condition) {
+        return discharge;
+    }
     if contains_call(&condition.formula) {
         return VcDischarge {
             status: VcProofStatus::Unknown,
@@ -1144,6 +1381,72 @@ mod tests {
             clause_span: Span::new(0, 0),
             formula: implication(conjunction(premises), postcondition),
         }
+    }
+
+    fn modulo_condition(symbol: usize, divisor: i128, residue: i128) -> VcExpr {
+        let parameter = VcExpr {
+            ty: int_type(),
+            kind: VcExprKind::Parameter(symbol),
+        };
+        let modulo = binary(
+            int_type(),
+            parameter,
+            "%",
+            VcExpr {
+                ty: int_type(),
+                kind: VcExprKind::Integer(divisor),
+            },
+        );
+        binary(
+            MirType::Bool,
+            modulo,
+            "==",
+            VcExpr {
+                ty: int_type(),
+                kind: VcExprKind::Integer(residue),
+            },
+        )
+    }
+
+    fn congruence_condition(formula: VcExpr) -> MirVerificationCondition {
+        MirVerificationCondition {
+            function: "residuo".into(),
+            return_block: BlockId(0),
+            postcondition_index: 0,
+            clause_span: Span::new(0, 0),
+            formula,
+        }
+    }
+
+    #[test]
+    fn proves_modular_implications_with_congruence_theory() {
+        let premise = modulo_condition(0, 4, 1);
+        let conclusion = modulo_condition(0, 2, 1);
+        let condition = congruence_condition(implication(premise, conclusion));
+        let discharge = discharge_propositionally(&condition, 100);
+        assert_eq!(discharge.status, VcProofStatus::Proven);
+        assert!(discharge.explanation.contains("congruencias"));
+    }
+
+    #[test]
+    fn does_not_prove_a_false_modular_implication() {
+        let premise = modulo_condition(0, 4, 1);
+        let conclusion = modulo_condition(0, 2, 0);
+        let condition = congruence_condition(implication(premise, conclusion));
+        let discharge = discharge_propositionally(&condition, 100);
+        assert_eq!(discharge.status, VcProofStatus::Unknown);
+    }
+
+    #[test]
+    fn proves_vacuous_paths_with_incompatible_modular_premises() {
+        let premise = conjunction([
+            modulo_condition(0, 2, 0),
+            modulo_condition(0, 2, 1),
+        ]);
+        let conclusion = boolean(false);
+        let condition = congruence_condition(implication(premise, conclusion));
+        let discharge = discharge_propositionally(&condition, 100);
+        assert_eq!(discharge.status, VcProofStatus::Proven);
     }
 
     #[test]
