@@ -818,7 +818,6 @@ fn transfer_statement(
     }
 }
 
-
 #[allow(clippy::too_many_arguments)] // explicit CFG worklist state
 fn propagate_state(
     source: usize,
