@@ -390,6 +390,28 @@ mod tests {
     }
 
     #[test]
+    fn interval_integer_powers_are_outward_rounded_and_check_zero_reciprocals() {
+        let crossing = Interval64::new(-2.0, 3.0).unwrap();
+        let square = crossing.checked_powi(2).unwrap();
+        assert_eq!(square.lower(), 0.0);
+        assert!(square.contains(9.0));
+
+        let negative = Interval64::new(-2.0, -1.0).unwrap();
+        let cube = negative.checked_powi(3).unwrap();
+        assert!(cube.contains(-8.0));
+        assert!(cube.contains(-1.0));
+
+        let positive = Interval64::new(1.0, 2.0).unwrap();
+        let reciprocal = positive.checked_powi(-1).unwrap();
+        assert!(reciprocal.contains(0.5));
+        assert!(reciprocal.contains(1.0));
+        assert_eq!(
+            crossing.checked_powi(-1),
+            Err(NumericRuntimeError::IntervalContainsZero)
+        );
+    }
+
+    #[test]
     fn interval_multiplication_handles_zero_and_unbounded_endpoints() {
         let zero = Interval64::point(0.0).unwrap();
         let unbounded = Interval64::new(f64::NEG_INFINITY, f64::INFINITY).unwrap();
