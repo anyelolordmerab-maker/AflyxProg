@@ -792,15 +792,15 @@ mod tests {
         let branch = function
             .blocks
             .iter()
-            .find(|block| matches!(block.terminator, MirTerminator::Branch { .. }))
+            .find(|block| matches!(&block.terminator, MirTerminator::Branch { .. }))
             .expect("loop header must branch");
         let backedges = function
             .blocks
             .iter()
             .filter(|block| {
                 matches!(
-                    block.terminator,
-                    MirTerminator::Jump { target, .. } if target == branch.id
+                    &block.terminator,
+                    MirTerminator::Jump { target, .. } if *target == branch.id
                 )
             })
             .count();
