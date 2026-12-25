@@ -334,6 +334,22 @@ mod tests {
     }
 
     #[test]
+    fn quantized_subtraction_division_and_zero_divisor_are_explicit() {
+        let left = Quantized::new(QuantizedDType::QInt8, 6, 0.5, 0).unwrap();
+        let right = Quantized::new(QuantizedDType::QInt8, 2, 0.5, 0).unwrap();
+        let difference = left.checked_sub(right, 0.5, 0, RoundingMode::TiesToEven).unwrap();
+        assert_eq!(difference.value.dequantize(), 2.0);
+        let quotient = left.checked_div(right, 0.5, 0, RoundingMode::TiesToEven).unwrap();
+        assert_eq!(quotient.value.dequantize(), 3.0);
+
+        let zero = Quantized::new(QuantizedDType::QInt8, 0, 0.5, 0).unwrap();
+        assert_eq!(
+            left.checked_div(zero, 0.5, 0, RoundingMode::TiesToEven),
+            Err(NumericRuntimeError::DivisionByZero)
+        );
+    }
+
+    #[test]
     fn quantized_parameters_and_dot_accumulation_are_checked() {
         assert_eq!(
             Quantized::new(QuantizedDType::QInt4, 8, 1.0, 0),
