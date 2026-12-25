@@ -58,8 +58,6 @@ impl SymbolicExpr {
             Mul(a,b) => {
                 let (a,b) = (a.simplify()?, b.simplify()?);
                 match (&a,&b) {
-                    (Constant(x), _) if *x == Rational::integer(0) => Constant(Rational::integer(0)),
-                    (_, Constant(y)) if *y == Rational::integer(0) => Constant(Rational::integer(0)),
                     (Constant(x), _) if *x == Rational::integer(1) => b,
                     (_, Constant(y)) if *y == Rational::integer(1) => a,
                     (Constant(x), Constant(y)) => Constant(x.checked_mul(*y)?),
@@ -77,8 +75,7 @@ impl SymbolicExpr {
             }
             Pow(a,n) => {
                 let a = a.simplify()?;
-                if n == 0 { Constant(Rational::integer(1)) }
-                else if n == 1 { a }
+                if n == 1 { a }
                 else { Pow(Box::new(a),n) }
             }
             Neg(a) => match a.simplify()? {
@@ -98,8 +95,8 @@ impl SymbolicExpr {
         use SymbolicExpr::*;
         let d = |expr: &Self| expr.differentiate(variable);
         let result = match self {
-            Constant(_) => integer(0),
-            Variable(name) => integer(i128::from(name == variable)),
+            Constant(_) => Self::integer(0),
+            Variable(name) => Self::integer(if name == variable { 1 } else { 0 }),
             Add(a,b) => Add(Box::new(d(a)?),Box::new(d(b)?)),
             Sub(a,b) => Sub(Box::new(d(a)?),Box::new(d(b)?)),
             Mul(a,b) => Add(
@@ -113,9 +110,9 @@ impl SymbolicExpr {
                 )),
                 Box::new(Pow(b.clone(),2)),
             ),
-            Pow(a,n) if *n == 0 => integer(0),
+            Pow(a,n) if *n == 0 => Self::integer(0),
             Pow(a,n) => Mul(
-                Box::new(Mul(Box::new(integer(i128::from(*n))),Box::new(Pow(a.clone(),n-1)))),
+                Box::new(Mul(Box::new(Self::integer(i128::from(*n))),Box::new(Pow(a.clone(),n-1)))),
                 Box::new(d(a)?),
             ),
             Neg(a) => Neg(Box::new(d(a)?)),
@@ -123,7 +120,7 @@ impl SymbolicExpr {
             Cos(a) => Neg(Box::new(Mul(Box::new(Sin(a.clone())),Box::new(d(a)?)))),
             Exp(a) => Mul(Box::new(Exp(a.clone())),Box::new(d(a)?)),
             Ln(a) => Div(Box::new(d(a)?),a.clone()),
-            Sqrt(a) => Div(Box::new(d(a)?),Box::new(Mul(Box::new(integer(2)),Box::new(Sqrt(a.clone()))))),
+            Sqrt(a) => Div(Box::new(d(a)?),Box::new(Mul(Box::new(Self::integer(2)),Box::new(Sqrt(a.clone()))))),
         };
         result.simplify()
     }
@@ -132,7 +129,7 @@ impl SymbolicExpr {
         use SymbolicExpr::*;
         let value = match self {
             Constant(r) => r.numerator() as f64 / r.denominator() as f64,
-            Variable(name) => *variables.get(name).ok_or(SymbolicError::DomainError)?,
+            Variable(name) => *variables.get(name).ok_or(SymbolicError::MissingVariable)?,
             Add(a,b) => a.evaluate(variables)? + b.evaluate(variables)?,
             Sub(a,b) => a.evaluate(variables)? - b.evaluate(variables)?,
             Mul(a,b) => a.evaluate(variables)? * b.evaluate(variables)?,
@@ -141,7 +138,7 @@ impl SymbolicExpr {
                 if denominator == 0.0 { return Err(SymbolicError::DivisionByZero); }
                 a.evaluate(variables)? / denominator
             }
-            Pow(a,n) => a.evaluate(variables)?.powi(*n as i32),
+            Pow(a,n) => a.evaluate(variables)?.powf(*n as f64),
             Neg(a) => -a.evaluate(variables)?,
             Sin(a) => a.evaluate(variables)?.sin(),
             Cos(a) => a.evaluate(variables)?.cos(),
