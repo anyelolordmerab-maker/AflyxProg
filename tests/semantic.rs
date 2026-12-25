@@ -1150,7 +1150,7 @@ fn supports_rational_real_and_decimal_arithmetic() {
 }
 
 #[test]
-fn rejects_implicit_float_integer_and_quantized_arithmetic() {
+fn rejects_implicit_float_integer_and_accepts_same_quantized_domain() {
     let errors = check(concat!(
         "funcion sumar_real(x: Real64, b: Entero64) -> Real64:\n",
         "    retornar x + b\n",
@@ -1162,7 +1162,7 @@ fn rejects_implicit_float_integer_and_quantized_arithmetic() {
             .iter()
             .filter(|error| error.contains("promoción numérica segura"))
             .count(),
-        2,
+        1,
         "{errors:#?}"
     );
 }
