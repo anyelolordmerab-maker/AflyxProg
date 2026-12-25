@@ -1024,13 +1024,19 @@ mod tests {
         let inverse_power64 = positive64.checked_powi(-1).unwrap();
         assert!(inverse_power64.upper().is_infinite());
         assert!(!inverse_power64.contains_zero());
-        assert!(!positive64.checked_ln().unwrap().is_empty());
+        let logarithm64 = positive64.checked_ln().unwrap();
+        assert!(!logarithm64.is_empty());
+        assert_eq!(logarithm64.decoration(), Decoration::Dac);
+        assert!(logarithm64.upper() <= f64::MIN_POSITIVE);
 
         let positive32 = Interval32::new_with_bounds(0.0, 1.0, true, false).unwrap();
         let inverse_power32 = positive32.checked_powi(-1).unwrap();
         assert!(inverse_power32.upper().is_infinite());
         assert!(!inverse_power32.contains_zero());
-        assert!(!positive32.checked_ln().unwrap().is_empty());
+        let logarithm32 = positive32.checked_ln().unwrap();
+        assert!(!logarithm32.is_empty());
+        assert_eq!(logarithm32.decoration(), Decoration::Dac);
+        assert!(logarithm32.upper() <= f32::MIN_POSITIVE);
     }
 
     #[test]
