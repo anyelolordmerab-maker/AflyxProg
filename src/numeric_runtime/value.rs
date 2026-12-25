@@ -495,12 +495,33 @@ impl NumericValue {
         let approximate = || -> Result<f64, NumericRuntimeError> {
             match self {
                 Self::Integer { value, .. } => value.to_f64().ok_or(NumericRuntimeError::Overflow),
-                Self::BigInt(value) => value
-                    .as_inner()
-                    .to_f64()
-                    .ok_or(NumericRuntimeError::Overflow),
-                Self::Rational(value) => value.to_f64(),
-                Self::Decimal { value, .. } => decimal_to_f64(value),
+                Self::BigInt(value) => Ok(value.as_inner().to_f64().unwrap_or_else(|| {
+                    if value.signum() < 0 {
+                        f64::NEG_INFINITY
+                    } else {
+                        f64::INFINITY
+                    }
+                })),
+                Self::Rational(value) => Ok(value.to_f64().unwrap_or_else(|_| {
+                    if value.numerator().is_negative() {
+                        f64::NEG_INFINITY
+                    } else {
+                        f64::INFINITY
+                    }
+                })),
+                Self::Decimal { value, .. } => {
+                    decimal_to_f64(value).or_else(|error| {
+                        if error == NumericRuntimeError::Overflow && value.is_finite() {
+                            Ok(if value.sign_negative() {
+                                f64::NEG_INFINITY
+                            } else {
+                                f64::INFINITY
+                            })
+                        } else {
+                            Err(error)
+                        }
+                    })
+                },
                 Self::Float(value) => Ok(value.to_f64()),
                 _ => Err(NumericRuntimeError::UnsupportedOperation),
             }
@@ -620,11 +641,39 @@ impl NumericValue {
                 }
                 _ => {
                     let value = approximate()?;
+                    let finite_source = !matches!(self, Self::Float(_))
+                        && !matches!(self, Self::Decimal { value, .. } if value.is_infinite());
+                    if finite_source && value == f64::INFINITY {
+                        return Ok(if target == NumericType::Interval32 {
+                            Self::Interval32(Interval32::new(f32::MAX, f32::INFINITY)?)
+                        } else {
+                            Self::Interval64(Interval64::new(f64::MAX, f64::INFINITY)?)
+                        });
+                    }
+                    if finite_source && value == f64::NEG_INFINITY {
+                        return Ok(if target == NumericType::Interval32 {
+                            Self::Interval32(Interval32::new(f32::NEG_INFINITY, -f32::MAX)?)
+                        } else {
+                            Self::Interval64(Interval64::new(f64::NEG_INFINITY, -f64::MAX)?)
+                        });
+                    }
                     if target == NumericType::Interval32 {
-                        let interval = Interval32::enclosing(value)?;
+                        let interval = if let Self::Float(value) = self {
+                            if value.format() == super::float::FloatFormat::F32 {
+                                Interval32::point(value.to_f64() as f32)?
+                            } else {
+                                Interval32::enclosing(value.to_f64())?
+                            }
+                        } else {
+                            Interval32::enclosing(value)?
+                        };
                         return Ok(Self::Interval32(interval));
                     }
-                    let interval = Interval64::enclosing(value)?;
+                    let interval = if let Self::Float(value) = self {
+                        Interval64::point(value.to_f64())?
+                    } else {
+                        Interval64::enclosing(value)?
+                    };
                     return Ok(Self::Interval64(interval));
                 }
             };
