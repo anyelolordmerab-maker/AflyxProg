@@ -23,6 +23,7 @@ pub struct Function {
     pub return_type: Option<String>,
     pub required_capabilities: Vec<EffectName>,
     pub possible_failures: Vec<EffectName>,
+    pub numeric_policy: crate::numeric::NumericPolicy,
     pub preconditions: Vec<Expr>,
     pub postconditions: Vec<Expr>,
     pub body: Block,
@@ -708,6 +709,113 @@ impl<'a> ProgramParser<'a> {
         effects
     }
 
+    fn parse_numeric_policy(
+        &mut self,
+        line: &[Token],
+        index: &mut usize,
+        policy: &mut crate::numeric::NumericPolicy,
+    ) {
+        while *index < line.len()
+            && !matches!(line[*index].kind, TokenKind::Colon)
+            && !matches!(Self::identifier(&line[*index]), Some("necesita" | "falla"))
+        {
+            if matches!(line[*index].kind, TokenKind::Comma) {
+                *index += 1;
+                continue;
+            }
+            let key_token = &line[*index];
+            let Some(key) = Self::identifier(key_token) else {
+                self.error("Se esperaba una clave de política numérica", key_token.span);
+                return;
+            };
+            *index += 1;
+            if *index >= line.len() || !matches!(line[*index].kind, TokenKind::Equal) {
+                self.error("Se esperaba '=' después de la clave numérica", key_token.span);
+                return;
+            }
+            *index += 1;
+            if *index >= line.len() {
+                self.error("Falta el valor de la política numérica", key_token.span);
+                return;
+            }
+            let value_token = &line[*index];
+            let value = Self::identifier(value_token);
+            let parsed = match (key, value) {
+                ("overflow", Some("checked")) => {
+                    Some(policy.overflow.replace(crate::numeric::OverflowMode::Checked).is_none())
+                }
+                ("overflow", Some("wrapping")) => {
+                    Some(policy.overflow.replace(crate::numeric::OverflowMode::Wrapping).is_none())
+                }
+                ("overflow", Some("saturating")) => {
+                    Some(policy.overflow.replace(crate::numeric::OverflowMode::Saturating).is_none())
+                }
+                ("overflow", Some("trap")) => {
+                    Some(policy.overflow.replace(crate::numeric::OverflowMode::Trap).is_none())
+                }
+                ("rounding", Some("outward")) => {
+                    Some(policy.rounding.replace(crate::numeric::RoundingMode::Outward).is_none())
+                }
+                ("rounding", Some("ties_to_even")) => {
+                    Some(policy.rounding.replace(crate::numeric::RoundingMode::TiesToEven).is_none())
+                }
+                ("rounding", Some("ties_away")) => {
+                    Some(policy.rounding.replace(crate::numeric::RoundingMode::TiesAway).is_none())
+                }
+                ("rounding", Some("toward_zero")) => {
+                    Some(policy.rounding.replace(crate::numeric::RoundingMode::TowardZero).is_none())
+                }
+                ("rounding", Some("toward_positive")) => {
+                    Some(policy.rounding.replace(crate::numeric::RoundingMode::TowardPositive).is_none())
+                }
+                ("rounding", Some("toward_negative")) => {
+                    Some(policy.rounding.replace(crate::numeric::RoundingMode::TowardNegative).is_none())
+                }
+                ("division", Some("truncating")) => {
+                    Some(policy.division.replace(crate::numeric::DivisionMode::Truncating).is_none())
+                }
+                ("division", Some("euclidean")) => {
+                    Some(policy.division.replace(crate::numeric::DivisionMode::Euclidean).is_none())
+                }
+                ("division", Some("exact")) => {
+                    Some(policy.division.replace(crate::numeric::DivisionMode::Exact).is_none())
+                }
+                ("division", Some("rounded")) => {
+                    Some(policy.division.replace(crate::numeric::DivisionMode::Rounded).is_none())
+                }
+                ("division", Some("ieee754")) => {
+                    Some(policy.division.replace(crate::numeric::DivisionMode::Ieee754).is_none())
+                }
+                ("division", Some("directed")) => {
+                    Some(policy.division.replace(crate::numeric::DivisionMode::Directed).is_none())
+                }
+                ("finito", _) | ("trampa_fp", _) => {
+                    let boolean = match value_token.kind {
+                        TokenKind::True => Some(true),
+                        TokenKind::False => Some(false),
+                        _ => None,
+                    };
+                    if let Some(value) = boolean {
+                        if key == "finito" {
+                            Some(policy.require_finite.replace(value).is_none())
+                        } else {
+                            Some(policy.trap_fp_exceptions.replace(value).is_none())
+                        }
+                    } else {
+                        None
+                    }
+                }
+                _ => None,
+            };
+            match parsed {
+                Some(true) => {}
+                Some(false) => self.error("Política numérica duplicada", key_token.span),
+                None => self.error("Clave o valor de política numérica no reconocido", value_token.span),
+            }
+            *index += 1;
+        }
+    }
+
     fn parse_function(&mut self, line: &[Token]) -> Option<Function> {
         if line.len() < 5 {
             self.error("Cabecera de función incompleta", line[0].span);
@@ -791,6 +899,8 @@ impl<'a> ProgramParser<'a> {
         let mut possible_failures = Vec::new();
         let mut saw_necesita = false;
         let mut saw_falla = false;
+        let mut saw_numeric_policy = false;
+        let mut numeric_policy = crate::numeric::NumericPolicy::default();
 
         while index < line.len() && !matches!(line[index].kind, TokenKind::Colon) {
             match Self::identifier(&line[index]) {
@@ -802,6 +912,14 @@ impl<'a> ProgramParser<'a> {
                     index += 1;
                     required_capabilities.extend(self.parse_effect_names(line, &mut index));
                 }
+                Some("numerico") => {
+                    if saw_numeric_policy {
+                        self.error("La cláusula 'numerico' está duplicada", line[index].span);
+                    }
+                    saw_numeric_policy = true;
+                    index += 1;
+                    self.parse_numeric_policy(line, &mut index, &mut numeric_policy);
+                }
                 Some("falla") => {
                     if saw_falla {
                         self.error("La cláusula 'falla' está duplicada", line[index].span);
@@ -812,7 +930,7 @@ impl<'a> ProgramParser<'a> {
                 }
                 _ => {
                     self.error(
-                        "Se esperaba 'necesita', 'falla' o ':' en la cabecera",
+                        "Se esperaba 'necesita', 'falla', 'numerico' o ':' en la cabecera",
                         line[index].span,
                     );
                     return None;
@@ -838,6 +956,7 @@ impl<'a> ProgramParser<'a> {
             return_type,
             required_capabilities,
             possible_failures,
+            numeric_policy,
             preconditions: contracts.preconditions,
             postconditions: contracts.postconditions,
             body,
