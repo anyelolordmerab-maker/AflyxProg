@@ -118,7 +118,9 @@ impl NumericValue {
                     )?;
                     let mut accumulated_contract =
                         NumericContract::checked(contract.accumulation_type);
+                    accumulated_contract.overflow = contract.overflow;
                     accumulated_contract.rounding = contract.rounding;
+                    accumulated_contract.division = contract.division;
                     accumulated_contract.require_finite = contract.require_finite;
                     accumulated_contract.trap_fp_exceptions = contract.trap_fp_exceptions;
                     let accumulated_result = left_accumulated.binary(
