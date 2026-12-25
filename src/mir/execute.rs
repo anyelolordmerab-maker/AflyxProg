@@ -615,21 +615,24 @@ impl<'a> Interpreter<'a> {
         left: &RuntimeValue,
         right: &RuntimeValue,
         operator: &str,
+        result_type: MirType,
     ) -> Result<(), NumericRuntimeError> {
         let (RuntimeValue::Numeric(left), RuntimeValue::Numeric(right)) = (left, right) else {
             return Ok(());
         };
         let left_type = left.numeric_type();
         let right_type = right.numeric_type();
-        if !matches!(left_type, NumericType::BigInt | NumericType::Rational)
-            || left_type != right_type
+        let target = result_type.numeric_type().unwrap_or(left_type);
+        if !matches!(target, NumericType::BigInt | NumericType::Rational)
+            || !(left_type.is_integer() || left_type == NumericType::Rational)
+            || !(right_type.is_integer() || right_type == NumericType::Rational)
         {
             return Ok(());
         }
 
         let left_bits = left.estimated_bits().max(1);
         let right_bits = right.estimated_bits().max(1);
-        let bound = if left_type == NumericType::BigInt {
+        let bound = if target == NumericType::BigInt {
             match operator {
                 "+" | "-" => left_bits.max(right_bits).saturating_add(1),
                 "*" => left_bits.saturating_add(right_bits),
@@ -661,7 +664,7 @@ impl<'a> Interpreter<'a> {
             }
         };
         if bound > self.limits.max_numeric_bits {
-            return Err(NumericRuntimeError::InvalidPrecision);
+            return Err(NumericRuntimeError::NumericBitBudgetExceeded);
         }
         Ok(())
     }
@@ -673,7 +676,7 @@ impl<'a> Interpreter<'a> {
         operator: &str,
         result_type: MirType,
     ) -> Result<RuntimeValue, NumericRuntimeError> {
-        self.check_numeric_growth_budget(&left, &right, operator)?;
+        self.check_numeric_growth_budget(&left, &right, operator, result_type)?;
         if let Some(target) = result_type.numeric_type()
             && (target.is_float() || target.is_complex())
             && let Some(numeric_operator) = NumericOperator::from_source(operator)
@@ -2421,7 +2424,7 @@ mod tests {
                 max_numeric_bits: 64,
             },
         );
-        assert!(result.unwrap_err().message.contains("precision"));
+        assert!(result.unwrap_err().message.contains("bit budget"));
     }
 
     #[test]
