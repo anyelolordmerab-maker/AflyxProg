@@ -181,7 +181,7 @@ pub fn f16_to_f32(bits: u16) -> f32 {
                 shift += 1;
             }
             mantissa &= 0x03ff;
-            let exp = 127_u32 - 15 - shift;
+            let exp = 127_u32 - 14 - shift;
             sign | (exp << 23) | (mantissa << 13)
         }
         0x1f => sign | 0x7f80_0000 | (fraction << 13),
