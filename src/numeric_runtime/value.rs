@@ -90,15 +90,15 @@ impl NumericValue {
         contract
             .validate()
             .map_err(|_| NumericRuntimeError::InvalidContract)?;
-        if self.numeric_type() != contract.value_type
-            || rhs.numeric_type() != contract.value_type
-            || (contract.require_finite && (!self.is_finite() || !rhs.is_finite()))
-        {
+        if self.numeric_type() != contract.value_type || rhs.numeric_type() != contract.value_type {
+            return Err(NumericRuntimeError::UnsupportedOperation);
+        }
+        if contract.require_finite && (!self.is_finite() || !rhs.is_finite()) {
             return Err(NumericRuntimeError::NonFinite);
         }
 
         let result = match (self, rhs) {
-            (Self::Integer { ty, value: left }, Self::Integer { value: right, .. }) => {
+            (Self::Integer { value: left, .. }, Self::Integer { value: right, .. }) => {
                 let raw = integer_operation(left, right, operator, contract.division)?;
                 let accumulated = if contract.accumulation_type == NumericType::BigInt {
                     raw
@@ -487,6 +487,51 @@ mod tests {
         assert_eq!(
             max.binary(&one, NumericOperator::Add, saturating),
             Ok(max)
+        );
+    }
+
+    #[test]
+    fn integer_accumulation_and_result_widths_follow_contract() {
+        let left = NumericValue::integer(NumericType::I8, BigInt::from(100)).unwrap();
+        let right = NumericValue::integer(NumericType::I8, BigInt::from(100)).unwrap();
+        let mut wide = NumericContract::checked(NumericType::I8);
+        wide.accumulation_type = NumericType::I16;
+        wide.result_type = NumericType::I16;
+        assert_eq!(
+            left.binary(&right, NumericOperator::Add, wide),
+            Ok(NumericValue::Integer {
+                ty: NumericType::I16,
+                value: BigInt::from(200),
+            })
+        );
+        let mut arbitrary = NumericContract::checked(NumericType::I8);
+        arbitrary.accumulation_type = NumericType::BigInt;
+        arbitrary.result_type = NumericType::BigInt;
+        assert_eq!(
+            left.binary(&right, NumericOperator::Add, arbitrary),
+            Ok(NumericValue::BigInt(BigInteger::from(200_i128)))
+        );
+    }
+
+    #[test]
+    fn runtime_enforces_finiteness_and_contract_type() {
+        let infinity = NumericValue::Float(BinaryFloat::from_f64(
+            f64::INFINITY,
+            super::super::float::FloatFormat::F64,
+        ));
+        let one = NumericValue::Float(BinaryFloat::from_f64(
+            1.0,
+            super::super::float::FloatFormat::F64,
+        ));
+        let mut finite = NumericContract::checked(NumericType::F64);
+        finite.require_finite = true;
+        assert_eq!(
+            infinity.binary(&one, NumericOperator::Add, finite),
+            Err(NumericRuntimeError::NonFinite)
+        );
+        assert_eq!(
+            one.binary(&one, NumericOperator::Add, contract(NumericType::F32)),
+            Err(NumericRuntimeError::UnsupportedOperation)
         );
     }
 
