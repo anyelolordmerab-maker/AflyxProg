@@ -1927,7 +1927,6 @@ fn enforce_exact_error_bounds(
         }
     }
     Ok(())
-
 }
 
 fn interval32_exponent(value: Interval32) -> Result<i32, NumericRuntimeError> {

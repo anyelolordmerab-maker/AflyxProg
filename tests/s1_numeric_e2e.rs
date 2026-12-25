@@ -337,14 +337,14 @@ fn source_u128_overflow_is_checked_for_dynamic_operands() {
 #[test]
 fn unary_numeric_error_bounds_are_enforced_or_rejected_explicitly() {
     let program = compile(concat!(
-        "funcion negar_saturado(x: Entero8) -> Entero8 numerico overflow=saturating error_abs=0/1:\\n",
-        "    retornar -x\\n",
-        "funcion raiz_con_tolerancia(x: Real64) -> Real64 numerico error_abs=1/1000:\\n",
-        "    retornar sqrt(x)\\n",
-        "funcion abs_exacta(x: Entero8) -> Entero8 numerico error_abs=0/1:\\n",
-        "    retornar abs(x)\\n",
-        "principal:\\n",
-        "    let listo = 1\\n",
+        "funcion negar_saturado(x: Entero8) -> Entero8 numerico overflow=saturating error_abs=0/1:\n",
+        "    retornar -x\n",
+        "funcion raiz_con_tolerancia(x: Real64) -> Real64 numerico error_abs=1/1000:\n",
+        "    retornar sqrt(x)\n",
+        "funcion abs_exacta(x: Entero8) -> Entero8 numerico error_abs=0/1:\n",
+        "    retornar abs(x)\n",
+        "principal:\n",
+        "    let listo = 1\n",
     ));
 
     let minimum = RuntimeValue::Numeric(
