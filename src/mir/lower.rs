@@ -1658,6 +1658,46 @@ mod tests {
             ) if value.to_string() == "0.333"
         ));
 
+        let decimal_trap_program = lower_source(concat!(
+            "funcion tercio_decimal_trap(x: Decimal32, z: Decimal32) -> Decimal32 numerico precision=3 trampa_fp=verdadero:\n",
+            "    retornar x / z\n",
+            "principal:\n",
+            "    let dummy = 0\n",
+        ));
+        let decimal_trap_result = crate::mir::execute::execute(
+            &decimal_trap_program,
+            "tercio_decimal_trap",
+            vec![
+                crate::mir::execute::RuntimeValue::Numeric(
+                    crate::numeric_runtime::NumericValue::Decimal {
+                        format: crate::numeric_runtime::decimal::DecimalFormat::Decimal32,
+                        value: crate::numeric_runtime::decimal::DecimalValue::parse(
+                            "1",
+                            crate::numeric_runtime::decimal::DecimalContext::decimal32(),
+                        )
+                        .unwrap()
+                        .value,
+                    },
+                ),
+                crate::mir::execute::RuntimeValue::Numeric(
+                    crate::numeric_runtime::NumericValue::Decimal {
+                        format: crate::numeric_runtime::decimal::DecimalFormat::Decimal32,
+                        value: crate::numeric_runtime::decimal::DecimalValue::parse(
+                            "3",
+                            crate::numeric_runtime::decimal::DecimalContext::decimal32(),
+                        )
+                        .unwrap()
+                        .value,
+                    },
+                ),
+            ],
+            crate::mir::execute::ExecutionLimits::default(),
+        );
+        assert!(
+            decimal_trap_result.is_err(),
+            "decimal inexact result must trigger trampa_fp"
+        );
+
         let quantized_program = lower_source(concat!(
             "funcion sumar_cuantizado(a: CuantizadoInt8, b: CuantizadoInt8) -> CuantizadoInt8 numerico escala_salida=0.25 punto_cero=0:\n",
             "    retornar a + b\n",

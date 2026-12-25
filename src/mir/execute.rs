@@ -572,6 +572,7 @@ impl<'a> Interpreter<'a> {
                 contract.rounding,
                 contract.overflow,
                 contract.decimal_precision,
+                contract.trap_fp_exceptions,
             )?;
             let mut status = FloatStatus::default();
             if let NumericValue::Float(value) = &converted {
@@ -805,6 +806,7 @@ impl<'a> Interpreter<'a> {
                 contract.rounding,
                 contract.overflow,
                 contract.decimal_precision,
+                contract.trap_fp_exceptions,
             )?;
             let converted_right = convert_numeric_with_policy(
                 right.clone(),
@@ -812,6 +814,7 @@ impl<'a> Interpreter<'a> {
                 contract.rounding,
                 contract.overflow,
                 contract.decimal_precision,
+                contract.trap_fp_exceptions,
             )?;
             let mut status = FloatStatus::default();
             if target.is_float() {
@@ -861,6 +864,7 @@ impl<'a> Interpreter<'a> {
                 contract.rounding,
                 contract.overflow,
                 contract.decimal_precision,
+                contract.trap_fp_exceptions,
             )?;
             let right = convert_numeric_with_policy(
                 right.clone(),
@@ -868,6 +872,7 @@ impl<'a> Interpreter<'a> {
                 contract.rounding,
                 contract.overflow,
                 contract.decimal_precision,
+                contract.trap_fp_exceptions,
             )?;
             if let (
                 NumericValue::Decimal {
@@ -889,6 +894,10 @@ impl<'a> Interpreter<'a> {
                 };
                 context.rounding = decimal_rounding(contract.rounding)?;
                 context.precision = contract.decimal_precision.unwrap_or(context.precision);
+                if contract.trap_fp_exceptions {
+                    context.traps.inexact = true;
+                    context.traps.underflow = true;
+                }
                 let operation = if operator == "%%" {
                     NumericOperator::EuclideanRemainder
                 } else {
@@ -1176,6 +1185,7 @@ fn convert_numeric_with_policy(
     rounding: RoundingMode,
     overflow: OverflowMode,
     decimal_precision: Option<u32>,
+    trap_fp_exceptions: bool,
 ) -> Result<NumericValue, NumericRuntimeError> {
     if let Some(precision) = decimal_precision
         && matches!(target, NumericType::Decimal32 | NumericType::Decimal64)
@@ -1200,6 +1210,10 @@ fn convert_numeric_with_policy(
         };
         context.rounding = decimal_rounding(rounding)?;
         context.precision = precision;
+        if trap_fp_exceptions {
+            context.traps.inexact = true;
+            context.traps.underflow = true;
+        }
         let converted = DecimalValue::from_ratio(exact.numerator(), exact.denominator(), context)?;
         return Ok(NumericValue::Decimal {
             format,
@@ -1565,6 +1579,7 @@ fn eval_binary_value(
                 contract.rounding,
                 contract.overflow,
                 contract.decimal_precision,
+                contract.trap_fp_exceptions,
             )?;
             let right = convert_numeric_with_policy(
                 right,
@@ -1572,6 +1587,7 @@ fn eval_binary_value(
                 contract.rounding,
                 contract.overflow,
                 contract.decimal_precision,
+                contract.trap_fp_exceptions,
             )?;
             Ok(RuntimeValue::Numeric(
                 left.binary(&right, operator, contract)?,
