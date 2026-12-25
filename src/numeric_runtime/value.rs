@@ -623,7 +623,7 @@ impl NumericValue {
                         )?,
                         _ => return Err(NumericRuntimeError::UnsupportedOperation),
                     };
-                    if result.saturated {
+                    if result.saturated && contract.overflow != OverflowMode::Saturating {
                         return Err(NumericRuntimeError::Overflow);
                     }
                     Self::Quantized(result.value)
@@ -709,7 +709,7 @@ impl NumericValue {
                     value.zero_point(),
                     RoundingMode::TiesToEven,
                 )?;
-                if result.saturated && matches!(overflow, OverflowMode::Checked | OverflowMode::Trap) {
+                if result.saturated && overflow != OverflowMode::Saturating {
                     return Err(NumericRuntimeError::Overflow);
                 }
                 Self::Quantized(result.value)
@@ -1090,7 +1090,7 @@ impl NumericValue {
                     value.zero_point(),
                     rounding,
                 )?;
-                if result.saturated && matches!(overflow, OverflowMode::Checked | OverflowMode::Trap) {
+                if result.saturated && overflow != OverflowMode::Saturating {
                     return Err(NumericRuntimeError::Overflow);
                 }
                 Self::Quantized(result.value)

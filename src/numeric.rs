@@ -690,12 +690,13 @@ impl NumericContract {
         if self.accumulation_type.conversion_to(self.result_type) == ConversionKind::Unsupported {
             return Err(ContractError::UnsupportedResultConversion);
         }
-        if !self.accumulation_type.is_fixed_integer()
-            && !self.result_type.is_fixed_integer()
-            && matches!(
-                self.overflow,
-                OverflowMode::Wrapping | OverflowMode::Saturating
-            )
+        let fixed_integer = self.accumulation_type.is_fixed_integer()
+            && self.result_type.is_fixed_integer();
+        let same_quantized = self.accumulation_type.is_quantized()
+            && self.result_type.is_quantized()
+            && self.accumulation_type == self.result_type;
+        if (self.overflow == OverflowMode::Wrapping && !fixed_integer)
+            || (self.overflow == OverflowMode::Saturating && !fixed_integer && !same_quantized)
         {
             return Err(ContractError::OverflowPolicyNotApplicable);
         }
