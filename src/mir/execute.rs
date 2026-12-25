@@ -525,9 +525,9 @@ impl<'a> Interpreter<'a> {
             let left = convert_numeric(left.clone(), target)?;
             let right = convert_numeric(right.clone(), target)?;
             if let (
-                NumericValue::Decimal { format, value: left },
-                NumericValue::Decimal { format: rhs_format, value: right },
-            ) = (left, right)
+                NumericValue::Decimal { format, value: decimal_left },
+                NumericValue::Decimal { format: rhs_format, value: decimal_right },
+            ) = (&left, &right)
             {
                 if format != rhs_format {
                     return Err(NumericRuntimeError::UnsupportedOperation);
@@ -543,26 +543,24 @@ impl<'a> Interpreter<'a> {
                     NumericOperator::from_source(operator)
                         .ok_or(NumericRuntimeError::UnsupportedOperation)?
                 };
-                let result = match operation {
-                    NumericOperator::Add => left.checked_add(&right, context)?,
-                    NumericOperator::Subtract => left.checked_sub(&right, context)?,
-                    NumericOperator::Multiply => left.checked_mul(&right, context)?,
-                    NumericOperator::Divide => left.checked_div(&right, context)?,
-                    NumericOperator::FloorDivide => left.checked_floor_div(&right, context)?,
-                    NumericOperator::Remainder => left.checked_rem(&right, context)?,
+                let status_result = match operation {
+                    NumericOperator::Add => decimal_left.checked_add(decimal_right, context)?,
+                    NumericOperator::Subtract => decimal_left.checked_sub(decimal_right, context)?,
+                    NumericOperator::Multiply => decimal_left.checked_mul(decimal_right, context)?,
+                    NumericOperator::Divide => decimal_left.checked_div(decimal_right, context)?,
+                    NumericOperator::FloorDivide => decimal_left.checked_floor_div(decimal_right, context)?,
+                    NumericOperator::Remainder => decimal_left.checked_rem(decimal_right, context)?,
                     NumericOperator::EuclideanRemainder => {
-                        left.checked_euclidean_rem(&right, context)?
+                        decimal_left.checked_euclidean_rem(decimal_right, context)?
                     }
                     NumericOperator::Power => {
-                        left.checked_pow(right.to_i32_exact()?, context)?
+                        decimal_left.checked_pow(decimal_right.to_i32_exact()?, context)?
                     }
                     _ => return Err(NumericRuntimeError::UnsupportedOperation),
                 };
-                self.record_decimal_status(result.status);
-                return Ok(RuntimeValue::Numeric(NumericValue::Decimal {
-                    format,
-                    value: result.value,
-                }));
+                self.record_decimal_status(status_result.status);
+                let contract = NumericContract::checked(target);
+                return Ok(RuntimeValue::Numeric(left.binary(&right, operation, contract)?));
             }
         }
         eval_binary_value(left, right, operator, result_type)
