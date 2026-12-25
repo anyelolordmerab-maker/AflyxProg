@@ -274,5 +274,3 @@ fn source_transcendental_operations_report_ieee_exception_flags() {
     let exact = run(&program, "exacto");
     assert!(!exact.float_status.inexact);
 }
-
-}
