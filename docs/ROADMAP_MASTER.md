@@ -4,7 +4,8 @@
 **Rama auditada:** work/congruence-analysis
 **Último SHA con CI:** 08bc9810d03b90f1ff6ce755877250e5cf499a07
 **HEAD de código auditado sin CI:** 4403a61633f6185a82a50b85df3ca81de533f2e2
-**Blob del roadmap en el HEAD auditado:** 4dfba603f1cf83a4ff8d45476e4cd6950a241c35
+**Blob del roadmap en el HEAD de código auditado:** 80424a186815b1de1ba4866521d1172393f8e25a
+**Último HEAD de rama (documentación posterior, sin cambios de código):** e5992a59128b9a382b88b0fa2a85b604deef06d8
 **CI de evidencia:** run #834 — FAILED (https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/51811817593)
 **Estado global:** EN DESARROLLO. Aflyx todavía no es un lenguaje de uso general funcional de extremo a extremo.
 **Autoridad:** este documento es la única fuente de verdad para alcance, orden, criterios de cierre y estado de bloques.
@@ -303,6 +304,21 @@ El backend final de Aflyx es propio y escrito en Rust. Cranelift puede usarse te
 ### 3.5 Bloqueos de tests conocidos
 
 Run #830 ejecutó la suite: 288 tests de biblioteca pasaron y 11 fallaron; contratos: 6 pasaron y 2 fallaron; semántica: 132 pasaron y 1 falló. Los fallos incluyeron parsing de funciones con múltiples parámetros y literales radix, overflow diagnostic, Decimal, intervalos, acumulación, cuantización y rangos de contratos. Parte del runtime cambió después del run, pero no hay evidencia CI nueva que demuestre que esos fallos quedaron resueltos.
+
+Inventario exacto de las 11 pruebas unitarias fallidas en #830:
+- `mir::execute::tests::enforces_integer_overflow_and_division_contracts_at_runtime`: el mensaje de error no contenía el diagnóstico esperado de overflow.
+- `mir::execute::tests::executes_bigint_radix_literals_without_losing_their_base`: el parser rechazó el identificador de una función posterior; la regresión se relacionó con el escaneo de prefijos radix.
+- `mir::execute::tests::executes_branch_ssa_and_loop_backedges`: ejecución MIR de ramas/retroaristas.
+- `mir::execute::tests::executes_source_to_mir_with_preconditions_postconditions_and_calls`: ejecución fuente→MIR de contratos y llamadas.
+- `mir::execute::tests::quantized_values_convert_with_explicit_scale_zero_point_and_saturation`: conversión cuantizada y saturación.
+- `numeric_runtime::decimal::tests::decimal_floor_and_remainder_follow_distinct_signed_rules`: reglas de signo para floor y remainder.
+- `numeric_runtime::decimal::tests::decimal_integer_powers_round_once_in_the_selected_context`: redondeo de potencias decimales.
+- `numeric_runtime::interval::tests::interval_multiplication_handles_zero_and_unbounded_endpoints`: multiplicación con cero y extremos no acotados.
+- `numeric_runtime::value::tests::integer_range_contract_is_enforced_for_runtime_operands`: enforcement de rango en operandos dinámicos.
+- `numeric_runtime::value::tests::numeric_accumulation_contract_selects_real_execution_precision`: precisión efectiva de acumulación.
+- `numeric_runtime::value::tests::quantized_saturation_is_an_explicit_contract_policy`: política explícita de saturación.
+
+Las dos pruebas de contratos fallidas eran `relational_contracts_prove_difference_constraints_and_safe_returns` y `relational_contracts_prove_increment_against_another_parameter`; ambas reportaron `Nombre de parámetro inválido` al parsear el segundo parámetro. La fuente del run usaba `y`, que es el operador lógico reservado en Aflyx. El fixture actual usa `z`, y se añadieron pruebas/diagnósticos del lexer, pero el resultado necesita revalidación en el HEAD actual. La prueba semántica fallida era `rejects_implicit_float_integer_and_quantized_arithmetic`: esperaba dos diagnósticos y obtuvo uno.
 
 El run #834 no ejecutó la suite completa: se detuvo al compilar tests S1. En particular, los errores de parsing multi-parámetro de run #830 procedían de src/program.rs y src/lexer.rs, que no habían cambiado desde ese run. El fix radix de lexer ya está integrado en e6db8ce, pero no está validado. Se añadió una prueba de tokenización para el identificador z después de una coma y se amplió temporalmente el diagnóstico del parser para revelar el TokenKind real si la firma sigue fallando. No declarar resuelto el parser multi-parámetro hasta inspeccionar ese resultado.
 
