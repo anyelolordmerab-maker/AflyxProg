@@ -1,12 +1,12 @@
 # Aflyx — Roadmap maestro único
-**Versión:** 1.4
-**Fecha de auditoría:** 2026-12-25 (revisión CI #838)
+**Versión:** 2.0
+**Fecha de auditoría:** 2026-12-25 (HEAD posterior a #838; correcciones aún sin CI)
 **Rama auditada:** work/congruence-analysis
-**Último SHA con CI:** 08bc9810d03b90f1ff6ce755877250e5cf499a07
-**Último HEAD de código modificado (sin CI):** 2e91bfd14873568f9eac6e9b64d116c4ef37afd1
-**Blob del roadmap en el HEAD de código auditado:** 80424a186815b1de1ba4866521d1172393f8e25a
-**Último HEAD de rama (documentación posterior, sin cambios de código):** e5992a59128b9a382b88b0fa2a85b604deef06d8
-**CI de evidencia más reciente:** run #838 — FAILED (https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/51814765100). PR10 tiene run #361 SUCCESS sobre su HEAD actual.
+**Último SHA con CI:** 8c1d80ce1bf1682e9c073dd80f0c45a5a4958f4c (CI #838 FAILED)
+**HEAD de código actual tras correcciones S1:** 3281137979628a115e080f6b93a3b7511cb5ae3e (SIN CI; no validado)
+**Blob del roadmap antes de esta actualización:** 132f505fe250311394c6cbab1f7a91380077d0c3
+**HEAD de rama antes de esta actualización documental:** 3281137979628a115e080f6b93a3b7511cb5ae3e
+**CI de evidencia más reciente:** run #838 — FAILED en SHA 8c1d80ce1bf1682e9c073dd80f0c45a5a4958f4c (https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/51814765100). Los commits posteriores, incluido el HEAD actual, no tienen CI. PR10 tiene run #361 SUCCESS sobre su HEAD documentado; PR11 continúa abierta y dependiente de PR10.
 **Estado global:** EN DESARROLLO. Aflyx todavía no es un lenguaje de uso general funcional de extremo a extremo.
 **Autoridad:** este documento es la única fuente de verdad para alcance, orden, criterios de cierre y estado de bloques.
 
@@ -242,10 +242,10 @@ S1 incluye todo el camino numérico de Aflyx: literal fuente → tipo → contra
 | S1.12 Operadores | Matriz tipo×operador integrada idénticamente en semantic, HIR, MIR, intérprete y backend. | PARCIAL |
 | S1.13 Runtime MIR | Ejecutar funciones, llamadas, CFG/SSA, operaciones y contratos con límites de pasos, profundidad y memoria/bit budget. | EXPERIMENTAL |
 | S1.14 Runtime ABI | Helpers y representación estable para cada dominio que no pueda bajar directamente a instrucciones de CPU. | NO INICIADO |
-| S1.15 Codegen AOT | MIR verificada→LIR→Cranelift temporal→objeto ELF→linker→ejecutable. | NO IMPLEMENTADO |
-| S1.16 Backend propio | Modelo de instrucciones, selección, registros, stack/frame, ABI, relocations y emisión ELF por Aflyx. | NO INICIADO |
-| S1.17 Diferencial | Mismo corpus ejecutado por intérprete MIR y ejecutable nativo; resultados/errores/flags idénticos según semántica. | NO INICIADO |
-| S1.18 Validación | Unit/property/fuzz/diferencial, CI Linux, cross-check Android y ejecución real Termux/Bionic. | BLOQUEADO |
+| S1.15 Codegen AOT | Fuera de S1; pertenece a B09. MIR verificada→LIR→objeto→linker→ejecutable. | NO IMPLEMENTADO (B09) |
+| S1.16 Backend propio | Fuera de S1; pertenece a B09. Modelo de instrucciones, selección, registros, stack/frame, ABI, relocations y emisión ELF por Aflyx. | NO INICIADO (B09) |
+| S1.17 Diferencial | Fuera de S1; pertenece a B09/B13. Comparación intérprete MIR↔ejecutable nativo. | NO INICIADO |
+| S1.18 Validación | Unit/property/fuzz, pipeline fuente→MIR, CI Linux y cross-check Android del compilador/intérprete. La ejecución nativa de programas pertenece a B09/B21. | BLOQUEADO |
 
 ### 3.2 Definición exacta de terminado S1
 
@@ -261,12 +261,12 @@ S1 solo se declara CERRADA cuando se cumplen todos estos gates:
 8. Cuantizados pasan pruebas de escalas, zero-points, overflow, acumulación, saturación y requantización contra referencia independiente.
 9. Checker y contratos conservan soundness; UNKNOWN no elimina checks.
 10. El pipeline de fuente a MIR runtime pasa todo el corpus.
-11. `aflyx build` produce objeto y ejecutable nativos reales, enlazados con el runtime correcto.
-12. El ejecutable nativo coincide con el intérprete MIR en el corpus de equivalencia.
-13. Linux x86_64 ejecuta el corpus.
-14. Android ARM64/Bionic se compila y ejecuta nativamente en Termux, sin proot/glibc.
+11. El pipeline fuente→AST→símbolos/semántica→HIR→MIR→intérprete ejecuta todo el corpus numérico con valores, errores y flags esperados.
+12. No existe política de NumericContract aceptada pero ignorada; las no aplicables fallan explícitamente.
+13. Unit, integración, compile-fail, property y fuzz pertinentes pasan; las pruebas diferenciales numéricas usan referencias independientes.
+14. El intérprete respeta límites de pasos, profundidad, bits y memoria, y propaga errores/flags sin pérdida.
 15. Formato, Clippy estricto, tests completos, release build, CLI smoke, diff check y CI pasan sobre el SHA final.
-16. Benchmarks base y documentación de límites/soporte quedan publicados.
+16. Se documentan precisión, límites, algoritmos, garantías y casos no soportados. La ejecución de binarios nativos, equivalencia nativa y backend de máquina se cierran en B09/B13/B21, no se usan para fingir que S1 está terminada.
 
 ### 3.3 Orden determinista para cerrar S1
 
@@ -275,12 +275,13 @@ S1 solo se declara CERRADA cuando se cumplen todos estos gates:
 - S1-C: cerrar operaciones, conversiones, límites y errores dominio por dominio; añadir pruebas de propiedades y referencias independientes.
 - S1-D: terminar sintaxis fuente para políticas NumericContract y demostrar que cada política se aplica.
 - S1-E: validar el intérprete MIR y fijar un corpus dorado reproducible.
-- S1-F: definir LIR y ABI Aflyx independientes del proveedor; integrar Cranelift solo como puente temporal AOT si acelera el MVP.
-- S1-G: implementar el backend de máquina propio en Rust: selector de instrucciones, asignación de registros, stack frames, llamadas, ABI, relocations y emisión ELF. Cranelift/LLVM no pueden realizar estas tareas en el backend propio.
-- S1-H: ejecutar diferencial intérprete↔backend propio en Linux x86_64 y Android AArch64/Bionic.
-- S1-I: ejecutar binarios Android nativos dentro de Termux/Bionic y comprobar ABI, runtime, errores y recursos.
-- S1-J: completar documentación, revisar diff completo y lanzar una única validación final de CI sobre el SHA definitivo.
-- S1-K: registrar SHA, toolchain, targets, resultados y límites. Cualquier gate obligatorio abierto mantiene S1 abierta.
+- S1-F: cerrar la integración del intérprete MIR: contratos, errores, flags Decimal/IEEE, presupuesto de ejecución y trazabilidad de spans.
+- S1-G: construir corpus dorado de cada dominio, operador, conversión y política; agregar vectores de referencia independiente.
+- S1-H: ejecutar property/fuzz y differential tests entre implementaciones de referencia cuando existan; documentar límites conservadores.
+- S1-I: verificar compatibilidad del subsistema numérico con Linux y Android ARM64/Bionic a nivel de compilación del compilador/intérprete; no afirmar ejecución nativa de programas Aflyx.
+- S1-J: revisar diff, documentación, regresiones históricas #830 y fallos #838; lanzar una única validación integral sobre el SHA candidato.
+- S1-K: registrar SHA, toolchain, targets, conteos y resultados. Cualquier gate S1 abierto mantiene S1 abierta.
+- S1-L: después de cerrar S1, iniciar B09 AOT como bloque independiente y obligatorio para el MVP compilado; no mezclar codegen con el cierre numérico.
 
 El backend final de Aflyx es propio y escrito en Rust. Cranelift puede usarse temporalmente para obtener una primera ruta AOT y como referencia diferencial, pero no cuenta como backend Aflyx terminado. S1.16 es requisito de cierre de S1, no una tarea opcional que pueda darse por completada delegando la emisión de instrucciones.
 
@@ -854,3 +855,386 @@ Tras inspeccionar los logs completos de #838 se aplicaron en `work/congruence-an
 - Tras corregir los dos fallos anteriores, ejecutar todos los tests y recuperar el inventario histórico #830. Si aparece un fallo nuevo después de arreglar radix/intrínsecos, tratarlo como regresión real y añadir su caso mínimo.
 
 El HEAD de código anterior a esta actualización documental es `2e91bfd14873568f9eac6e9b64d116c4ef37afd1`. No declarar correcciones validadas ni lanzar una nueva ejecución hasta completar la revisión estática del diff y agrupar las correcciones restantes.
+
+---
+
+## 14. Estado vivo posterior a CI #838 — HEAD actual sin validar
+
+**Auditoría: 2026-12-25.** Esta sección prevalece sobre estados históricos anteriores.
+
+### 14.1 Evidencia exacta
+
+- Rama: work/congruence-analysis.
+- HEAD de código al iniciar esta auditoría: f4f2d742034e1798da4e7367afe504e38fe8c4cf.
+- HEAD tras las correcciones adicionales de esta sesión: 3281137979628a115e080f6b93a3b7511cb5ae3e.
+- Run #838: FAILED en 8c1d80ce1bf1682e9c073dd80f0c45a5a4958f4c.
+- No hay CI posterior al #838 para los commits posteriores. Los cambios llevan [skip ci] deliberadamente para agrupar la validación final.
+- PR #11 sigue OPEN y depende de work/complete-existing-front-end. No integrar ni cambiar la base hasta resolver la dependencia PR #10 y revisar el diff completo.
+
+### 14.2 Correcciones integradas después de #838 (NO validadas)
+
+- Lexer radix: corregido el consumo del prefijo en la ruta 0x/0b/0o.
+- Resolver: catálogo de intrínsecos numéricos ampliado y alineado con semántica/MIR.
+- Formato/Clippy: correcciones en los archivos señalados por #838.
+- Diagnósticos semánticos: expectativas actualizadas sin eliminar comprobaciones de tipos.
+- Intervalos: expectativa de decoración del producto cero×no acotado alineada con Dac.
+- MIR fijo: se permite que una operación de entero de ancho fijo conserve su tipo declarado cuando operandos y resultado coinciden; overflow sigue siendo responsabilidad del NumericContract/runtime checked.
+- Redondeo dirigido: el test de 1/10 se compara con el racional exacto, no con el literal F64 redondeado. En F64 el nearest de 0.1 ya está por encima del racional exacto; exigir que TowardPositive sea estrictamente mayor que el literal 0.1 era matemáticamente incorrecto. La prueba ahora verifica límites racionales y orden entre resultados.
+
+### 14.3 Pendientes S1 en el HEAD actual
+
+1. Ejecutar el test de overflow U8 después del cambio de verificador MIR; confirmar que alcanza runtime y reporta overflow, no error MIR.
+2. Ejecutar redondeo dirigido F16/BF16/F32/F64 con comparación racional exacta, signos positivos/negativos, empates, subnormales, overflow y underflow.
+3. Ejecutar s1_numeric_e2e y comprobar todos los dominios desde fuente hasta MIR.
+4. Ejecutar las regresiones #830 y #838. Identificar solapamientos por nombre y no contarlos dos veces.
+5. Tratar cada fallo nuevo como defecto real. No alterar tests salvo que el contrato matemático demuestre que la expectativa original era incorrecta.
+6. Confirmar catálogo y firmas de intrínsecos, y lowering para reales, complejos e intervalos.
+7. Confirmar que NumericContract controla realmente overflow, rounding, division, accumulation, finite, range, tolerancias y traps.
+8. Solo entonces lanzar validación integral y registrar todos los jobs, conteos y SHA.
+
+**Estado S1: BLOQUEADO / NO VALIDADO.** Los dos últimos cambios de MIR y rounding son recientes y no se han ejecutado.
+
+---
+
+## 15. Contrato operativo detallado por bloque y subbloque
+
+Cada subbloque debe entregar: (a) especificación normativa, (b) código integrado, (c) pruebas positivas y negativas, (d) diagnósticos/documentación, (e) evidencia en SHA exacto. No crear placeholders ni declarar soporte por APIs aisladas.
+
+### B00 — Gobierno de arquitectura
+- B00.1 ADR para sintaxis, semántica, ABI, memoria, errores, targets y dependencias.
+- B00.2 Roadmap único: este archivo gobierna alcance, orden y estado; los specs explican detalles.
+- B00.3 Versionado de lenguaje, IR, ABI y paquetes.
+- B00.4 Matriz de garantías: especificado, implementado, probado, validado, no soportado.
+- B00.5 Auditoría de licencias y atribución; conservar propiedad y requisitos de autorización del autor.
+- Dependencias: ninguna. Cierre: decisiones consistentes, documentos sin estados contradictorios.
+
+### B01 — Frontend
+- B01.1 Lexer: UTF-8, spans, tokens, comentarios, escapes, números, radix, sufijos y errores sin panic.
+- B01.2 Parser: gramática, precedencia, asociatividad, declaraciones, funciones, tipos, módulos, pattern matching y recuperación.
+- B01.3 AST: nodos exhaustivos, invariantes, spans y versionado.
+- B01.4 Diagnósticos: códigos, severidad, etiquetas, sugerencias y errores secundarios.
+- B01.5 Unicode: identificadores, normalización, confusables y política ASCII inicial explícita.
+- B01.6 Formatter: estilo canónico, comentarios, idempotencia y round-trip.
+- B01.7 Corpus válido/inválido/adversarial y fuzz.
+- Dependencias: B00. Cierre: gramática publicada, diagnósticos estables, sin panic por entrada arbitraria.
+
+### B02 — Tipos y semántica
+- B02.1 Símbolos/IDs/scopes, shadowing, imports y visibilidad.
+- B02.2 Primitivos y dominios numéricos.
+- B02.3 Structs, enums, Option, Result, tuplas y pattern matching.
+- B02.4 Arrays, slices, listas, mapas, conjuntos e iteradores.
+- B02.5 Funciones, retornos, closures y higher-order.
+- B02.6 Genéricos, parámetros const, restricciones y monomorfización.
+- B02.7 Traits/interfaces y coherencia.
+- B02.8 Inferencia acotada; prohibir Unknown comodín.
+- B02.9 Conversiones explícitas y matriz completa.
+- B02.10 Const/comptime determinista con límites.
+- Dependencias: B01. Cierre: cada construcción tiene typing, diagnóstico, lowering y tests.
+
+### B03 — CFG y análisis
+- B03.1 CFG, dominadores, postdominadores y ciclos.
+- B03.2 Retornos, unreachable y todos los caminos.
+- B03.3 Inicialización definida, mutabilidad y moves.
+- B03.4 Liveness, reaching definitions, constantes y rangos.
+- B03.5 Invariantes de bucle, widening/narrowing y límites.
+- B03.6 Exhaustividad/refinamiento de pattern matching.
+- B03.7 Soundness y UNKNOWN conservador.
+- Dependencias: B01/B02. Cierre: análisis coherente con HIR/MIR.
+
+### B04 — HIR y módulos
+- B04.1 HIR tipada, símbolos, efectos, contratos y origen.
+- B04.2 Regla de lowering por nodo.
+- B04.3 Namespace, imports, alias, visibilidad y reexports.
+- B04.4 Ciclos e inicialización.
+- B04.5 Interfaces públicas y hashes semánticos.
+- B04.6 Mapping fuente↔HIR↔MIR.
+- Dependencias: B01–B03. Cierre: proyectos multi-módulo reproducibles.
+
+### B05 — MIR/SSA
+- B05.1 Operaciones tipadas, memoria, llamadas, errores, efectos y contratos.
+- B05.2 CFG/SSA, IDs, parámetros de bloque y dominancia.
+- B05.3 Verificador estructural: unicidad, tipos, aridad, dominancia y retornos.
+- B05.4 Verificador semántico: operadores, casts, overflow, efectos y ownership.
+- B05.5 Dumps/serialización versionados.
+- B05.6 Fuzz de MIR malformada; no panic.
+- B05.7 Re-verificación tras cada transformación.
+- Dependencias: B03/B04. Cierre: toda MIR se verifica antes de ejecutar/codegen.
+
+### B06 — Checker matemático
+- B06.1 requiere/garantiza/invariantes/refinamientos.
+- B06.2 VCs por caminos, llamadas y bucles.
+- B06.3 Intervalos, DBM, congruencias y bitvectors sound.
+- B06.4 SAT con modelo y contraejemplo.
+- B06.5 SMT con teorías explícitas y fallback UNKNOWN.
+- B06.6 Certificados y kernel pequeño.
+- B06.7 Refinamientos y dimensiones.
+- B06.8 Optimización solo con prueba.
+- Dependencias: B02–B05. Cierre: soundness por niveles y resultados PROBADO/REFUTADO/DESCONOCIDO/ERROR.
+
+### B07 — S1 numérica
+- B07.1 Catálogo único de tipos/rangos/operadores/promociones/conversiones.
+- B07.2 Enteros signed/unsigned 8–128, checked/wrapping/saturating/trap.
+- B07.3 BigInt, radix, operaciones y presupuestos anti-DoS.
+- B07.4 Racional canónico y aritmética exacta.
+- B07.5 Decimal32/64: contexto, precisión, exponentes, rounding, flags y traps.
+- B07.6 IEEE F16/BF16/F32/F64: NaN/Inf, signed zero, subnormales, rounding y flags.
+- B07.7 C64/C128 y funciones complejas.
+- B07.8 Intervalos vacíos/no acotados, outward rounding y decoraciones.
+- B07.9 Cuantizados QInt4/QInt8/QUInt8, scale/zero-point, saturación y requantización.
+- B07.10 Contratos desde fuente: overflow, rounding, division, accumulation, finite, range, tolerance y traps.
+- B07.11 Runtime MIR, intrínsecos, errores, flags y límites.
+- B07.12 Corpus dorado y referencias independientes.
+- B07.13 Property/fuzz y límites de recursos.
+- B07.14 Validación integral en SHA final.
+- Dependencias: B01–B06. Cierre: todos los dominios y contratos funcionan fuente→MIR runtime. AOT se cierra en B09.
+
+### B08 — Runtime general
+- B08.1 Layout, alineación y representación de objetos.
+- B08.2 Allocator, memoria y fallos de asignación.
+- B08.3 Strings/bytes/UTF-8/codecs.
+- B08.4 Colecciones, iteradores y complejidad.
+- B08.5 Result, panic/trap, backtrace y cleanup.
+- B08.6 Args/env/I/O/filesystem/procesos/tiempo/random.
+- B08.7 ABI, helpers numéricos y versionado.
+- B08.8 Capas por target sin dependencia implícita de glibc.
+- Dependencias: B02/B05/B07. Cierre: runtime probado por binarios nativos.
+
+### B09 — Código máquina y backend AOT
+- B09.1 Contrato: backend recibe MIR verificada/LIR; nunca AST.
+- B09.2 LIR neutral con tipos/layout/calls/control/debug.
+- B09.3 Cranelift como proveedor puente encapsulado, no como semántica Aflyx.
+- B09.4 ELF: secciones, símbolos, relocations, data/rodata.
+- B09.5 Linker driver, sysroot, librerías y diagnósticos.
+- B09.6 build/run nativo, argv/env/stdout/stderr/exit codes.
+- B09.7 Runtime startup, entrypoint, panic y helpers.
+- B09.8 Backend Aflyx AArch64: selección, registros, spill, frames, ABI y ELF.
+- B09.9 Backend Aflyx x86_64 y paridad.
+- B09.10 Diferencial intérprete↔binario, ABI, disassembly y reproducibilidad.
+- B09.11 Retirar proveedor solo tras paridad/estabilidad.
+- Dependencias: B05/B07/B08/B13. Cierre MVP: Linux x86_64 y Android Bionic ejecutan binarios reales; cierre backend propio: emisión Aflyx sin delegar instrucciones.
+
+### B10 — CLI/toolchain
+- B10.1 new/check/build/run/test/fmt/doc/clean/target.
+- B10.2 Manifiesto, layout y perfiles.
+- B10.3 Detección host/target/linker/sysroot/capabilities.
+- B10.4 Diagnósticos human/JSON y exit codes.
+- B10.5 Build graph, caché e incrementalidad.
+- B10.6 Reproducibilidad de toolchain/deps/env.
+- Dependencias: B01/B04/B08/B09. Cierre: flujos completos desde proyecto limpio.
+
+### B11 — Biblioteca estándar
+- B11.1 Core/prelude.
+- B11.2 Texto/Unicode/bytes/codecs.
+- B11.3 Colecciones/algoritmos.
+- B11.4 Filesystem/paths/streams.
+- B11.5 I/O/procesos/environment.
+- B11.6 Tiempo/random/crypto auditada.
+- B11.7 Concurrencia/async tras B17.
+- B11.8 Test/assert/property/benchmark/docs.
+- Dependencias: B08/B10/B15/B17. Cierre: API estable para tareas comunes.
+
+### B12 — Paquetes
+- B12.1 Manifiesto/semver.
+- B12.2 Resolución/lockfile.
+- B12.3 Local/Git/registry.
+- B12.4 Checksums, firmas, licencias y vulnerabilidades.
+- B12.5 Build graph/cache/invalidation.
+- B12.6 Publish/install/offline/vendoring.
+- Dependencias: B04/B10/B11. Cierre: builds reproducibles online/offline.
+
+### B13 — Calidad y observabilidad
+- B13.1 Unit/integration/golden/compile-fail.
+- B13.2 Property/fuzz por lexer/parser/IR/runtime/ABI.
+- B13.3 Differential interpreter/backend/reference y minimización.
+- B13.4 Cobertura y test selection confiable.
+- B13.5 Debug info, stack traces, logging/tracing.
+- B13.6 Benchmarks con baseline/ambiente/estadística.
+- B13.7 CI por SHA: fmt, clippy, tests, release, smoke, targets y diff.
+- Dependencias: transversal. Cierre: evidencia verde y fallos reproducibles.
+
+### B14 — Optimizador
+- B14.1 Infraestructura e invariantes de pases.
+- B14.2 O1: folding, SCCP, DCE, copy propagation, CFG simplify.
+- B14.3 O2: GVN, CSE, ranges, alias/escape, LICM, checks probados.
+- B14.4 O3: inlining, specialization, vectorization, PGO.
+- B14.5 Os/Oz.
+- B14.6 Diferencial O0↔O3 y MIR re-verificada.
+- Dependencias: B05/B06/B09/B13. Cierre: equivalencia y benchmarks.
+
+### B15 — Ownership/seguridad
+- B15.1 Moves/copies y ownership.
+- B15.2 Borrow compartido/mutable y exclusividad.
+- B15.3 Lifetimes/escape inference.
+- B15.4 RAII/destructores/drop order.
+- B15.5 Alias/interior mutability/pinning.
+- B15.6 FFI: ownership/layout/alignment/callbacks/threads/panic boundary.
+- B15.7 Unsafe explícito, mínimo y auditado si se añade.
+- B15.8 Compile-fail use-after-free/double-free/aliasing/leaks.
+- Dependencias: B02/B03/B05/B08. Cierre: garantías para código safe.
+
+### B16 — Errores/efectos/capacidades
+- B16.1 Result/Option y errores algebraicos.
+- B16.2 Propagación y conversiones.
+- B16.3 Panic/trap separado.
+- B16.4 necesita/falla e inferencia.
+- B16.5 Fs/Net/Clock/Process/Env/Random/GPU/UI.
+- B16.6 Call graph y efectos transitivos.
+- B16.7 Contratos de FFI/intrinsics/syscalls.
+- Dependencias: B02/B05/B08/B15. Cierre: sin permisos ni errores implícitos.
+
+### B17 — Concurrencia
+- B17.1 Tareas estructuradas.
+- B17.2 async/await/executor.
+- B17.3 Cancelación/cleanup/fallos.
+- B17.4 Channels/backpressure.
+- B17.5 Mutex/RWLock/atomics/memory ordering.
+- B17.6 Send/Sync equivalentes.
+- B17.7 Scheduler por target/fairness.
+- B17.8 Stress/model checking/deadlock/race.
+- Dependencias: B08/B15/B16. Cierre: seguridad y semántica documentadas.
+
+### B18 — Ciencia/IA/GPU
+- B18.1 Unidades SI/dimensiones y análisis dimensional.
+- B18.2 Simbólica/CAS, álgebra y cálculo.
+- B18.3 Numérica: álgebra lineal, FFT, ODE/PDE, optimización y tolerancias.
+- B18.4 Física, constantes, simulación e incertidumbre.
+- B18.5 Estadística/probabilidad.
+- B18.6 Tensor shape/layout/device, broadcasting, matmul, kernels.
+- B18.7 Autodiff forward/reverse, VJP/JVP y gradcheck.
+- B18.8 ML datasets/models/loss/optimizers/training/eval/checkpoints.
+- B18.9 GPU runtime, CUDA primero, transfers/sync/fallback.
+- B18.10 Interoperabilidad y formatos de modelos.
+- Dependencias: B07/B08/B09/B11/B13/B21. Cierre: cargas reales desde código fuente Aflyx.
+
+### B19 — UI/UX/media
+- B19.1 UI-IR y árbol de componentes.
+- B19.2 Estado/eventos/lifecycle/bindings.
+- B19.3 Layout/estilos/temas/responsive/accesibilidad.
+- B19.4 TUI Termux primero.
+- B19.5 Desktop renderer.
+- B19.6 Web renderer/WASM.
+- B19.7 2D/3D/scene graph/GPU/input.
+- B19.8 Imagen/audio/vídeo/codecs/streaming.
+- B19.9 Animación/timeline/export.
+- B19.10 Tests de accesibilidad y rendimiento.
+- Dependencias: B08/B09/B11/B17/B21. Cierre: apps completas por renderer.
+
+### B20 — IDE
+- B20.1 aide TUI Termux/offline.
+- B20.2 Explorador/editor/terminal/diagnostics.
+- B20.3 Navegación/references/rename.
+- B20.4 Formatter/refactor/quick fixes.
+- B20.5 LSP versionado.
+- B20.6 Debugger/breakpoints/watch/stack/step.
+- B20.7 Profiler CPU/memoria.
+- B20.8 Plugins con capabilities/sandbox.
+- Dependencias: B01/B04/B10/B13/B09. Cierre: ciclo completo dentro del IDE.
+
+### B21 — Plataformas
+- B21.1 Linux x86_64 GNU.
+- B21.2 Android ARM64/Bionic, ejecución Termux real sin proot.
+- B21.3 Windows x86_64 COFF/PE.
+- B21.4 macOS ARM64 Mach-O.
+- B21.5 WebAssembly/WASI/host capabilities.
+- B21.6 iOS y plataformas adicionales.
+- B21.7 CI matrix y soporte por versión.
+- Dependencias: B08/B09/B10/B13. Cierre: build + ejecución real + tests por target.
+
+### B22 — Auto-hospedaje
+- B22.1 Subconjunto Aflyx suficiente para compiler.
+- B22.2 Portar frontend/checker/backend gradualmente.
+- B22.3 Stage0 Rust→Stage1 Aflyx.
+- B22.4 Stage1→Stage2.
+- B22.5 Comparación reproducible y diferencias explicadas.
+- B22.6 CI bootstrap.
+- Dependencias: B01–B16/B09/B10/B11/B13. Cierre: bootstrap repetible y auditable.
+
+### B23 — Ecosistema/release
+- B23.1 Especificación y semver.
+- B23.2 Docs/tutoriales/migration guides.
+- B23.3 Registry y paquetes oficiales.
+- B23.4 Security advisories/CVE.
+- B23.5 Firma/checksum/reproducible builds.
+- B23.6 Licencias/SBOM/supply-chain.
+- B23.7 Benchmarks públicos.
+- B23.8 LTS/deprecations/support.
+- Dependencias: B10–B13/B21/B22. Cierre: releases mantenibles y auditables.
+
+---
+
+## 16. DAG y orden de ejecución obligatorio
+
+1. R0: cerrar fallos S1 post-#838 y recuperar regresiones #830/#838.
+2. R1: cerrar S1 con pipeline fuente→MIR, contratos, corpus y CI verde.
+3. R2: runtime ABI mínimo y B09 AOT puente Cranelift en Linux x86_64.
+4. R3: ejecutar binarios Aflyx reales en Android ARM64/Bionic/Termux.
+5. R4: completar B01–B05 como núcleo coherente.
+6. R5: B15/B16 ownership, errores, efectos y capacidades.
+7. R6: B10/B11/B12 CLI, stdlib y paquetes del MVP.
+8. R7: B13 fuzz/property/differential/debugger/profiler.
+9. R8: B06 checker sound, SMT y certificados por niveles.
+10. R9: B14 optimizador O1/O2/O3/Os/Oz.
+11. R10: B17 concurrencia y async.
+12. R11: B09 backend propio AArch64 primero, x86_64 después; retirar Cranelift tras paridad.
+13. R12: B18 ciencia/IA/GPU y B19 UI/media.
+14. R13: B20 IDE, B21 targets adicionales y B22 bootstrap.
+15. R14: B23 release estable.
+
+Solo se permite paralelizar si las interfaces y dependencias están cerradas. No declarar subbloques posteriores completos mientras dependan de un bloque anterior bloqueado.
+
+---
+
+## 17. Protocolo obligatorio del agente Aflyx
+
+1. Leer este archivo y consultar HEAD, rama, PRs, CI y archivos afectados en GitHub antes de cada sesión.
+2. GitHub es fuente de verdad; Termux solo valida compatibilidad/ejecución Android. No pedir comandos manuales si se puede operar en GitHub.
+3. Antes de editar, identificar ID del subbloque, dependencias, archivos, estado, criterios y tests.
+4. Implementar código real, nunca pseudocódigo, placeholders, flags falsos o APIs que aparenten soporte.
+5. No eliminar, ignorar, filtrar ni rebajar pruebas para conseguir CI verde.
+6. No mezclar refactors ajenos, no tocar otros proyectos y no generar backups repetitivos.
+7. Agrupar cambios; ejecutar inspección estática y pruebas disponibles antes de gastar Actions.
+8. Usar [skip ci] solo durante una secuencia deliberada aún no lista para validación; una validación integral se ejecuta cuando no quedan defectos conocidos.
+9. Cada estado lleva SHA y evidencia. Cargo check Android no demuestra ejecución nativa.
+10. No saltar PRs ni cambiar bases/merge/force-push sin revisar dependencias y diff.
+11. Actualizar este documento junto con el código. Los specs secundarios no mantienen estados paralelos.
+12. Respetar propiedad, autorización escrita y atribución del autor.
+13. Al cerrar sesión informar: cambios, SHA, tests/resultados, bloqueos y siguiente subbloque exacto.
+14. Si falta acceso o entorno para verificar, declarar el límite; nunca inventar resultados.
+
+---
+
+## 18. Ficha obligatoria de cierre de subbloque
+
+- ID/nombre:
+- Estado anterior→nuevo:
+- Alcance normativo:
+- Archivos modificados:
+- Implementación:
+- Casos positivos:
+- Casos negativos/compile-fail:
+- Property/fuzz/differential:
+- Jobs/comandos y resultados:
+- Target/ABI:
+- SHA exacto:
+- Límites conocidos:
+- Dependencias abiertas:
+- Criterio objetivo de cierre cumplido: sí/no.
+
+IMPLEMENTADO exige funcionalidad y tests. VALIDADO exige evidencia en el SHA. CERRADO exige todos los criterios y cero límites obligatorios abiertos.
+
+---
+
+## 19. Definición de Aflyx completo y competitivo
+
+- **Lenguaje funcional generalista:** frontend estable, tipos, control de flujo, módulos, errores, runtime, AOT, CLI, stdlib, paquetes básicos, tests y Linux x86_64 + Android ARM64/Bionic ejecutando programas reales.
+- **Lenguaje profesional:** ownership, ABI/targets mantenidos, formatter/LSP/debugger, package manager reproducible, documentación/versionado, fuzz/property/differential, benchmarks y releases con política de seguridad.
+- **Ventaja frente a referencias:** demostrar seguridad, semántica, diagnósticos, contratos sound, rendimiento, compilación, memoria, portabilidad, UX científica/IA/UI y cadena de suministro en comparativas reproducibles.
+
+No hay una lista de features ni un benchmark que pruebe superioridad global. Cada afirmación debe fijar versiones, código, ambiente, métrica y resultados.
+
+---
+
+## 20. Propiedad y atribución
+
+Aflyx y su diseño pertenecen a su autor, Anyelo Mera Borrero. No se concede autorización de reutilización, redistribución, relicenciamiento ni incorporación de partes del proyecto a terceros sin autorización escrita del propietario. Las dependencias y contribuciones externas conservan sus licencias y avisos.
+
