@@ -21,7 +21,7 @@ Aflyx mantiene un catálogo único en `src/numeric.rs`: enteros fijos con y sin 
 - **IEEE-754 binario:** F16/BF16/F32/F64; NaN, infinities, signed zero, subnormales, conversiones, modos de redondeo y excepciones. El optimizador debe preservar las garantías del modo elegido y no asumir asociatividad por defecto.
 - **Complex:** operaciones cartesianas básicas, división numéricamente estable, igualdad, funciones elementales soportadas y comportamiento ante valores especiales; no se define orden total.
 - **Interval:** endpoints con redondeo dirigido hacia fuera, inclusión garantizada, operaciones básicas, división solo si el divisor excluye cero, intervalos vacíos/degenerados y estado/decoraciones para resultados parciales. No se puede llamar certificado a un cálculo con redondeo ordinario.
-- **Quantized:** raw dtype, escala positiva finita, zero-point/rango, cuantización y dequantización, redondeo, saturación, operaciones, acumulación ampliada y kernels CPU de referencia. Los metadatos aislados no constituyen soporte.
+- **Quantized:** raw dtype, escala positiva finita, zero-point/rango, cuantización y dequantización, redondeo, saturación, operaciones, acumulación ampliada y kernels CPU de referencia. Los metadatos aislados no constituyen soporte. La escala f32 se interpreta como el racional binario exacto que codifican sus bits; las operaciones y requantizaciones deben conservar racionales exactos hasta el único redondeo de salida. El acumulador de dot products es i64 con overflow checked, y `dot_requantize` no puede pasar por f64.
 
 ## Promoción y conversiones
 
@@ -29,7 +29,7 @@ Las reglas de promoción son únicas y compartidas por semantic, HIR, MIR y runt
 
 ## Contratos
 
-NumericContract debe controlar realmente las operaciones y expresar, según el dominio: rango, overflow, división por cero, finitud, redondeo, precisión, tipo de acumulación, tolerancia absoluta/relativa, error y excepciones. Una política almacenada pero no aplicada no satisface el contrato.
+NumericContract debe controlar realmente las operaciones y expresar, según el dominio: rango, overflow, división por cero, finitud, redondeo, precisión, tipo de acumulación, tolerancia absoluta/relativa, error y excepciones. Una política almacenada pero no aplicada no satisface el contrato. `OverflowMode::Trap` solo se acepta donde existe una semántica definida y se aplica también a conversiones que desbordan; las combinaciones no soportadas se rechazan. La selección completa de políticas desde sintaxis Aflyx sigue siendo un requisito pendiente, no una capacidad declarada.
 
 Los contratos generan checks dinámicos u obligaciones estáticas sound. Un resultado UNKNOWN conserva los checks y nunca autoriza una optimización insegura. Los invariantes de bucle y los caminos con ciclos deben probarse o permanecer explícitamente no demostrados.
 
