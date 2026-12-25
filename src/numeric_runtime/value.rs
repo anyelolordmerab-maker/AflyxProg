@@ -481,6 +481,12 @@ impl NumericValue {
                         }
                         _ => return Err(NumericRuntimeError::UnsupportedOperation),
                     };
+                    if operator == NumericOperator::Divide
+                        && contract.division == DivisionMode::Exact
+                        && result.status.inexact
+                    {
+                        return Err(NumericRuntimeError::InexactDivision);
+                    }
                     if contract.overflow == OverflowMode::Trap && result.status.overflow {
                         return Err(NumericRuntimeError::Overflow);
                     }
@@ -651,6 +657,12 @@ impl NumericValue {
                         )?,
                         _ => return Err(NumericRuntimeError::UnsupportedOperation),
                     };
+                    if operator == NumericOperator::Divide
+                        && contract.division == DivisionMode::Exact
+                        && result.inexact
+                    {
+                        return Err(NumericRuntimeError::InexactDivision);
+                    }
                     if result.saturated && contract.overflow != OverflowMode::Saturating {
                         return Err(NumericRuntimeError::Overflow);
                     }
