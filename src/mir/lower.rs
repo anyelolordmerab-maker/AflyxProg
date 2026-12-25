@@ -209,9 +209,7 @@ impl Builder<'_> {
                 };
                 let mut lowered = Vec::with_capacity(arguments.len());
                 for argument in arguments {
-                    let Some(value) = self.expression(argument, env, local_types) else {
-                        return None;
-                    };
+                    let value = self.expression(argument, env, local_types)?;
                     lowered.push(value);
                 }
                 MirOperation::Call {
@@ -220,9 +218,7 @@ impl Builder<'_> {
                 }
             }
             HirExprKind::Unary { operator, operand } => {
-                let Some(operand) = self.expression(operand, env, local_types) else {
-                    return None;
-                };
+                let operand = self.expression(operand, env, local_types)?;
                 MirOperation::Unary {
                     operator: operator.clone(),
                     operand,
@@ -233,12 +229,8 @@ impl Builder<'_> {
                 operator,
                 right,
             } => {
-                let Some(left) = self.expression(left, env, local_types) else {
-                    return None;
-                };
-                let Some(right) = self.expression(right, env, local_types) else {
-                    return None;
-                };
+                let left = self.expression(left, env, local_types)?;
+                let right = self.expression(right, env, local_types)?;
                 MirOperation::Binary {
                     operator: operator.clone(),
                     left,
