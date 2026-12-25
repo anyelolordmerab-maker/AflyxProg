@@ -3688,6 +3688,17 @@ mod tests {
             ),
             Ok(NumericValue::Quantized(value)) if value.raw() == 2
         ));
+        quantized_contract.quantized_output_scale =
+            Some(crate::numeric::QuantizedOutputScale::new(0.5).unwrap());
+        assert!(matches!(
+            quantized(3).binary(
+                &quantized(2),
+                NumericOperator::Divide,
+                quantized_contract,
+            ),
+            Ok(NumericValue::Quantized(value))
+                if value.raw() == 3 && value.scale() == 0.5
+        ));
     }
 
     #[test]
