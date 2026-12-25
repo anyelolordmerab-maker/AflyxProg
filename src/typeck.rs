@@ -55,10 +55,7 @@ pub struct TypeckResults {
 impl TypeckResults {
     /// Build the canonical typed-expression index and independently verify the
     /// semantic guarantees carried by HIR before MIR lowering.
-    pub fn from_hir(
-        hir: &HirProgram,
-        semantic: &SemanticModel,
-    ) -> Result<Self, Vec<Diagnostic>> {
+    pub fn from_hir(hir: &HirProgram, semantic: &SemanticModel) -> Result<Self, Vec<Diagnostic>> {
         let mut results = Self {
             bodies: BTreeMap::new(),
             symbol_types: semantic
