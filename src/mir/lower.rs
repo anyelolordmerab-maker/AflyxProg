@@ -690,6 +690,8 @@ pub fn lower(program: &HirProgram) -> Result<MirProgram, Vec<MirLoweringError>> 
             return_type: Some(HirType::Unit),
             required_capabilities: Vec::new(),
             possible_failures: Vec::new(),
+            preconditions: Vec::new(),
+            postconditions: Vec::new(),
             body: principal.clone(),
             span: principal.span,
         };
