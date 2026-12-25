@@ -434,15 +434,6 @@ fn verify_edge_arguments(
     }
 }
 
-fn edge_arguments(t: &MirTerminator, target: BlockId) -> Option<&[ValueId]> {
-    match t {
-        MirTerminator::Jump { target: to, arguments } if *to == target => Some(arguments),
-        MirTerminator::Branch { then_target, then_arguments, else_target, else_arguments, .. } =>
-            if *then_target == target { Some(then_arguments) } else if *else_target == target { Some(else_arguments) } else { None },
-        _ => None,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -501,4 +492,120 @@ mod tests {
         ], b);
         assert!(p.verify().is_err());
     }
+    #[test]
+    fn rejects_invalid_integer_width_without_panicking() {
+        let p = function(
+            vec![MirBlock {
+                id: BlockId(0),
+                parameters: vec![],
+                instructions: vec![MirInstruction {
+                    result: ValueId(0),
+                    ty: MirType::Integer { bits: 0, signed: true },
+                    operation: MirOperation::Integer(1),
+                }],
+                terminator: MirTerminator::Return(Some(ValueId(0))),
+            }],
+            MirType::Integer { bits: 0, signed: true },
+        );
+        assert!(p.verify().is_err());
+    }
+
+    #[test]
+    fn checks_both_edges_when_branch_targets_are_identical() {
+        let ty = MirType::Integer { bits: 32, signed: true };
+        let p = function(
+            vec![
+                MirBlock {
+                    id: BlockId(0),
+                    parameters: vec![],
+                    instructions: vec![
+                        MirInstruction {
+                            result: ValueId(0),
+                            ty: MirType::Bool,
+                            operation: MirOperation::Boolean(true),
+                        },
+                        MirInstruction {
+                            result: ValueId(1),
+                            ty,
+                            operation: MirOperation::Integer(1),
+                        },
+                    ],
+                    terminator: MirTerminator::Branch {
+                        condition: ValueId(0),
+                        then_target: BlockId(1),
+                        then_arguments: vec![ValueId(1)],
+                        else_target: BlockId(1),
+                        else_arguments: vec![],
+                    },
+                },
+                MirBlock {
+                    id: BlockId(1),
+                    parameters: vec![(ValueId(2), ty)],
+                    instructions: vec![],
+                    terminator: MirTerminator::Return(Some(ValueId(2))),
+                },
+            ],
+            ty,
+        );
+        assert!(p.verify().is_err());
+    }
+
+    #[test]
+    fn rejects_cross_block_uses_in_unreachable_code() {
+        let ty = MirType::Integer { bits: 32, signed: true };
+        let p = function(
+            vec![
+                MirBlock {
+                    id: BlockId(0),
+                    parameters: vec![],
+                    instructions: vec![],
+                    terminator: MirTerminator::Return(None),
+                },
+                MirBlock {
+                    id: BlockId(1),
+                    parameters: vec![],
+                    instructions: vec![
+                        MirInstruction {
+                            result: ValueId(1),
+                            ty,
+                            operation: MirOperation::Integer(1),
+                        },
+                    ],
+                    terminator: MirTerminator::Jump {
+                        target: BlockId(2),
+                        arguments: vec![],
+                    },
+                },
+                MirBlock {
+                    id: BlockId(2),
+                    parameters: vec![],
+                    instructions: vec![
+                        MirInstruction {
+                            result: ValueId(2),
+                            ty,
+                            operation: MirOperation::Copy(ValueId(1)),
+                        },
+                    ],
+                    terminator: MirTerminator::Return(None),
+                },
+            ],
+            MirType::Unit,
+        );
+        assert!(p.verify().is_err());
+    }
+
+    #[test]
+    fn malformed_block_ids_are_reported_without_panicking() {
+        let p = function(
+            vec![MirBlock {
+                id: BlockId(u32::MAX),
+                parameters: vec![],
+                instructions: vec![],
+                terminator: MirTerminator::Return(None),
+            }],
+            MirType::Unit,
+        );
+        assert!(p.verify().is_err());
+    }
+
 }
