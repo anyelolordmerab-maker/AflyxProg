@@ -724,72 +724,127 @@ impl<'a> ProgramParser<'a> {
                 *index += 1;
                 continue;
             }
+
             let key_token = &line[*index];
             let Some(key) = Self::identifier(key_token) else {
-                self.error("Se esperaba una clave de política numérica", key_token.span);
+                self.error(
+                    "Se esperaba una clave de política numérica",
+                    key_token.span,
+                );
                 return;
             };
             *index += 1;
+
             if *index >= line.len() || !matches!(line[*index].kind, TokenKind::Equal) {
                 self.error("Se esperaba '=' después de la clave numérica", key_token.span);
                 return;
             }
             *index += 1;
+
             if *index >= line.len() {
                 self.error("Falta el valor de la política numérica", key_token.span);
                 return;
             }
+
             let value_token = &line[*index];
             let value = Self::identifier(value_token);
             let parsed = match (key, value) {
-                ("overflow", Some("checked")) => {
-                    Some(policy.overflow.replace(crate::numeric::OverflowMode::Checked).is_none())
-                }
-                ("overflow", Some("wrapping")) => {
-                    Some(policy.overflow.replace(crate::numeric::OverflowMode::Wrapping).is_none())
-                }
-                ("overflow", Some("saturating")) => {
-                    Some(policy.overflow.replace(crate::numeric::OverflowMode::Saturating).is_none())
-                }
-                ("overflow", Some("trap")) => {
-                    Some(policy.overflow.replace(crate::numeric::OverflowMode::Trap).is_none())
-                }
-                ("rounding", Some("outward")) => {
-                    Some(policy.rounding.replace(crate::numeric::RoundingMode::Outward).is_none())
-                }
-                ("rounding", Some("ties_to_even")) => {
-                    Some(policy.rounding.replace(crate::numeric::RoundingMode::TiesToEven).is_none())
-                }
-                ("rounding", Some("ties_away")) => {
-                    Some(policy.rounding.replace(crate::numeric::RoundingMode::TiesAway).is_none())
-                }
-                ("rounding", Some("toward_zero")) => {
-                    Some(policy.rounding.replace(crate::numeric::RoundingMode::TowardZero).is_none())
-                }
-                ("rounding", Some("toward_positive")) => {
-                    Some(policy.rounding.replace(crate::numeric::RoundingMode::TowardPositive).is_none())
-                }
-                ("rounding", Some("toward_negative")) => {
-                    Some(policy.rounding.replace(crate::numeric::RoundingMode::TowardNegative).is_none())
-                }
-                ("division", Some("truncating")) => {
-                    Some(policy.division.replace(crate::numeric::DivisionMode::Truncating).is_none())
-                }
-                ("division", Some("euclidean")) => {
-                    Some(policy.division.replace(crate::numeric::DivisionMode::Euclidean).is_none())
-                }
-                ("division", Some("exact")) => {
-                    Some(policy.division.replace(crate::numeric::DivisionMode::Exact).is_none())
-                }
-                ("division", Some("rounded")) => {
-                    Some(policy.division.replace(crate::numeric::DivisionMode::Rounded).is_none())
-                }
-                ("division", Some("ieee754")) => {
-                    Some(policy.division.replace(crate::numeric::DivisionMode::Ieee754).is_none())
-                }
-                ("division", Some("directed")) => {
-                    Some(policy.division.replace(crate::numeric::DivisionMode::Directed).is_none())
-                }
+                ("overflow", Some("checked")) => Some(
+                    policy
+                        .overflow
+                        .replace(crate::numeric::OverflowMode::Checked)
+                        .is_none(),
+                ),
+                ("overflow", Some("wrapping")) => Some(
+                    policy
+                        .overflow
+                        .replace(crate::numeric::OverflowMode::Wrapping)
+                        .is_none(),
+                ),
+                ("overflow", Some("saturating")) => Some(
+                    policy
+                        .overflow
+                        .replace(crate::numeric::OverflowMode::Saturating)
+                        .is_none(),
+                ),
+                ("overflow", Some("trap")) => Some(
+                    policy
+                        .overflow
+                        .replace(crate::numeric::OverflowMode::Trap)
+                        .is_none(),
+                ),
+                ("rounding", Some("outward")) => Some(
+                    policy
+                        .rounding
+                        .replace(crate::numeric::RoundingMode::Outward)
+                        .is_none(),
+                ),
+                ("rounding", Some("ties_to_even")) => Some(
+                    policy
+                        .rounding
+                        .replace(crate::numeric::RoundingMode::TiesToEven)
+                        .is_none(),
+                ),
+                ("rounding", Some("ties_away")) => Some(
+                    policy
+                        .rounding
+                        .replace(crate::numeric::RoundingMode::TiesAway)
+                        .is_none(),
+                ),
+                ("rounding", Some("toward_zero")) => Some(
+                    policy
+                        .rounding
+                        .replace(crate::numeric::RoundingMode::TowardZero)
+                        .is_none(),
+                ),
+                ("rounding", Some("toward_positive")) => Some(
+                    policy
+                        .rounding
+                        .replace(crate::numeric::RoundingMode::TowardPositive)
+                        .is_none(),
+                ),
+                ("rounding", Some("toward_negative")) => Some(
+                    policy
+                        .rounding
+                        .replace(crate::numeric::RoundingMode::TowardNegative)
+                        .is_none(),
+                ),
+                ("division", Some("truncating")) => Some(
+                    policy
+                        .division
+                        .replace(crate::numeric::DivisionMode::Truncating)
+                        .is_none(),
+                ),
+                ("division", Some("euclidean")) => Some(
+                    policy
+                        .division
+                        .replace(crate::numeric::DivisionMode::Euclidean)
+                        .is_none(),
+                ),
+                ("division", Some("exact")) => Some(
+                    policy
+                        .division
+                        .replace(crate::numeric::DivisionMode::Exact)
+                        .is_none(),
+                ),
+                ("division", Some("rounded")) => Some(
+                    policy
+                        .division
+                        .replace(crate::numeric::DivisionMode::Rounded)
+                        .is_none(),
+                ),
+                ("division", Some("ieee754")) => Some(
+                    policy
+                        .division
+                        .replace(crate::numeric::DivisionMode::Ieee754)
+                        .is_none(),
+                ),
+                ("division", Some("directed")) => Some(
+                    policy
+                        .division
+                        .replace(crate::numeric::DivisionMode::Directed)
+                        .is_none(),
+                ),
                 ("finito", _) | ("trampa_fp", _) => {
                     let boolean = match &value_token.kind {
                         TokenKind::True => Some(true),
@@ -808,15 +863,23 @@ impl<'a> ProgramParser<'a> {
                 }
                 _ => None,
             };
+
             match parsed {
                 Some(true) => {}
                 Some(false) => self.error("Política numérica duplicada", key_token.span),
-                None => self.error("Clave o valor de política numérica no reconocido", value_token.span),
+                None => self.error(
+                    "Clave o valor de política numérica no reconocido",
+                    value_token.span,
+                ),
             }
             *index += 1;
         }
+
         if *index == start_index {
-            self.error("La cláusula 'numerico' no puede estar vacía", line[start_index.saturating_sub(1)].span);
+            self.error(
+                "La cláusula 'numerico' no puede estar vacía",
+                line[start_index.saturating_sub(1)].span,
+            );
         }
     }
 
