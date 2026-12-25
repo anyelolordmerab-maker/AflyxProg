@@ -1044,8 +1044,8 @@ impl NumericValue {
             Self::Float(value) => value.is_finite(),
             Self::Complex64(value) => value.re.is_finite() && value.im.is_finite(),
             Self::Complex128(value) => value.re.is_finite() && value.im.is_finite(),
-            Self::Interval32(value) => value.lower().is_finite() && value.upper().is_finite(),
-            Self::Interval64(value) => value.lower().is_finite() && value.upper().is_finite(),
+            Self::Interval32(value) => value.is_finite(),
+            Self::Interval64(value) => value.is_finite(),
             Self::Quantized(_) | Self::Integer { .. } | Self::BigInt(_) | Self::Rational(_) => true,
         }
     }

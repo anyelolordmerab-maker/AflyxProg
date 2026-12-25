@@ -138,6 +138,10 @@ impl Interval64 {
         if self.is_empty() { 0.0 } else { self.upper - self.lower }
     }
 
+    pub fn is_finite(self) -> bool {
+        self.is_empty() || (self.lower.is_finite() && self.upper.is_finite())
+    }
+
     pub fn checked_powi(self, exponent: i32) -> Result<Self, NumericRuntimeError> {
         if self.is_empty() {
             return Ok(Self::empty());
@@ -393,6 +397,10 @@ impl Interval32 {
 
     pub fn width(self) -> f32 {
         if self.is_empty() { 0.0 } else { self.upper - self.lower }
+    }
+
+    pub fn is_finite(self) -> bool {
+        self.is_empty() || (self.lower.is_finite() && self.upper.is_finite())
     }
 
     pub fn intersect(self, rhs: Self) -> Option<Self> {
