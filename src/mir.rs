@@ -1,10 +1,10 @@
-pub mod lower;
-
 //! Typed control-flow MIR with block-parameter SSA and a structural verifier.
 //!
 //! Values are immutable. Control-flow joins pass values through block parameters
 //! (the SSA equivalent of phi nodes), making predecessor/value correspondence
 //! explicit and independently verifiable before backend lowering.
+
+pub mod lower;
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
