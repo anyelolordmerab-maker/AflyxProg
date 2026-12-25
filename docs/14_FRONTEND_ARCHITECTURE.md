@@ -1,7 +1,7 @@
 # Aflyx v6 — auditoría y arquitectura profesional del frontend
 
-**Propiedad:** Aflyx y sus especificaciones pertenecen al proyecto Aflyx.  
-**Estado:** auditoría de código en `work/b09-foundation`, HEAD inspeccionado `db2cee4e23ff74a36a489b607d53d83e9bf0fd20`. No implica validación Rust/CI de ese SHA.  
+**Propiedad:** Aflyx y sus especificaciones pertenecen al proyecto Aflyx.
+**Estado:** auditoría de código en `work/b09-foundation`, HEAD inspeccionado `db2cee4e23ff74a36a489b607d53d83e9bf0fd20`. No implica validación Rust/CI de ese SHA.
 **Autoridad:** `docs/ROADMAP_MASTER.md` define el estado y el orden del trabajo.
 
 ## 1. Objetivo
@@ -192,4 +192,3 @@ Un gate sólo puede marcarse PASS con evidencia del SHA exacto.
 8. Añadir incrementalidad por queries/dependencias cuando las entradas y salidas por unidad sean puras y versionadas.
 
 No se añadirán features de sintaxis que no tengan AST, reglas semánticas, lowering, verifier, pruebas y documentación.
-
