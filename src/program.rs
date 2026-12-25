@@ -1371,7 +1371,9 @@ mod layout_tests {
 
         // Recovery keeps the top-level declaration parseable.
         assert!(!matches!(tokens.first().map(|token| &token.kind), Some(TokenKind::Indent)));
-        assert!(tokens.iter().any(|token| matches!(token.kind, TokenKind::Identifier(ref name) if name == "principal")));
+        assert!(tokens.iter().any(
+            |token| matches!(token.kind, TokenKind::Identifier(ref name) if name == "principal")
+        ));
     }
 
     #[test]
@@ -1422,7 +1424,19 @@ mod parser_recovery_tests {
 
     #[test]
     fn truncated_program_prefixes_never_panic() {
-        let source = "modulo demo\n\nfuncion calcular(x: Entero64) -> Entero64 necesita Fs falla IoError:\n    requiere x >= 0\n    garantiza resultado >= 0\n    si x > 0:\n        retornar x * 2\n    sino:\n        retornar 0\n\nprincipal:\n    let valor = calcular(4)\n";
+        let source = r#"modulo demo
+
+funcion calcular(x: Entero64) -> Entero64 necesita Fs falla IoError:
+    requiere x >= 0
+    garantiza resultado >= 0
+    si x > 0:
+        retornar x * 2
+    sino:
+        retornar 0
+
+principal:
+    let valor = calcular(4)
+"#;
         for end in source
             .char_indices()
             .map(|(index, ch)| index + ch.len_utf8())
