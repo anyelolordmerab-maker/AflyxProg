@@ -246,7 +246,11 @@ fn main() {
         }
     };
 
-    let expected_args = if matches!(command, Command::Obj) { 5 } else { 3 };
+    let expected_args = if matches!(command, Command::Obj) {
+        5
+    } else {
+        3
+    };
     if args.len() != expected_args {
         usage();
         process::exit(2);
@@ -367,15 +371,21 @@ fn main() {
             let target = if args[3] == "linux-x86_64" {
                 aflyx::backend::target::TargetSpec::linux_x86_64()
             } else if let Some(api) = args[3].strip_prefix("android-aarch64:") {
-                let api_level = api.parse::<u32>()
+                let api_level = api
+                    .parse::<u32>()
                     .unwrap_or_else(|_| fail("API Android inválida; usa android-aarch64:28", 2));
                 aflyx::backend::target::TargetSpec::android_aarch64(api_level)
                     .unwrap_or_else(|error| fail(error, 2))
             } else {
-                fail("Target no soportado; usa linux-x86_64 o android-aarch64:API", 2);
+                fail(
+                    "Target no soportado; usa linux-x86_64 o android-aarch64:API",
+                    2,
+                );
             };
             let object = aflyx::backend::object_writer::compile_mir_object(&analyzed.mir, &target)
-                .unwrap_or_else(|error| fail(format!("No se pudo generar objeto nativo: {error:?}"), 1));
+                .unwrap_or_else(|error| {
+                    fail(format!("No se pudo generar objeto nativo: {error:?}"), 1)
+                });
             let output = Path::new(&args[4]);
             if output == path {
                 fail("La salida .o no puede sobrescribir el archivo fuente.", 2);
@@ -383,9 +393,17 @@ fn main() {
             if output.extension().is_none_or(|extension| extension != "o") {
                 fail("El archivo de salida debe usar la extensión .o.", 2);
             }
-            fs::write(output, object.bytes)
-                .unwrap_or_else(|error| fail(format!("No se pudo escribir '{}': {error}", output.display()), 1));
-            println!("Objeto ELF64 generado: {} ({})", output.display(), target.triple);
+            fs::write(output, object.bytes).unwrap_or_else(|error| {
+                fail(
+                    format!("No se pudo escribir '{}': {error}", output.display()),
+                    1,
+                )
+            });
+            println!(
+                "Objeto ELF64 generado: {} ({})",
+                output.display(),
+                target.triple
+            );
         }
         Command::Verify => {
             let analyzed = match analyze_source(&source) {
