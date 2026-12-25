@@ -58,18 +58,18 @@ impl Unit {
         Ok(Self { symbol: symbol.into(), dimension, scale_to_base })
     }
 
-    pub fn meter() -> Self { Self::new("m", Dimension::LENGTH, 1.0).expect("constant unit") }
-    pub fn kilometer() -> Self { Self::new("km", Dimension::LENGTH, 1_000.0).expect("constant unit") }
-    pub fn second() -> Self { Self::new("s", Dimension::TIME, 1.0).expect("constant unit") }
-    pub fn hour() -> Self { Self::new("h", Dimension::TIME, 3_600.0).expect("constant unit") }
-    pub fn kilogram() -> Self { Self::new("kg", Dimension::MASS, 1.0).expect("constant unit") }
-    pub fn gram() -> Self { Self::new("g", Dimension::MASS, 0.001).expect("constant unit") }
-    pub fn kelvin() -> Self { Self::new("K", Dimension::TEMPERATURE, 1.0).expect("constant unit") }
+    pub fn meter() -> Self { Self { symbol: "m".into(), dimension: Dimension::LENGTH, scale_to_base: 1.0 } }
+    pub fn kilometer() -> Self { Self { symbol: "km".into(), dimension: Dimension::LENGTH, scale_to_base: 1_000.0 } }
+    pub fn second() -> Self { Self { symbol: "s".into(), dimension: Dimension::TIME, scale_to_base: 1.0 } }
+    pub fn hour() -> Self { Self { symbol: "h".into(), dimension: Dimension::TIME, scale_to_base: 3_600.0 } }
+    pub fn kilogram() -> Self { Self { symbol: "kg".into(), dimension: Dimension::MASS, scale_to_base: 1.0 } }
+    pub fn gram() -> Self { Self { symbol: "g".into(), dimension: Dimension::MASS, scale_to_base: 0.001 } }
+    pub fn kelvin() -> Self { Self { symbol: "K".into(), dimension: Dimension::TEMPERATURE, scale_to_base: 1.0 } }
     pub fn newton() -> Self {
-        Self::new("N", Dimension { exponents: [1, 1, -2, 0, 0, 0, 0] }, 1.0).expect("constant unit")
+        Self { symbol: "N".into(), dimension: Dimension { exponents: [1, 1, -2, 0, 0, 0, 0] }, scale_to_base: 1.0 }
     }
     pub fn pascal() -> Self {
-        Self::new("Pa", Dimension { exponents: [-1, 1, -2, 0, 0, 0, 0] }, 1.0).expect("constant unit")
+        Self { symbol: "Pa".into(), dimension: Dimension { exponents: [-1, 1, -2, 0, 0, 0, 0] }, scale_to_base: 1.0 }
     }
 }
 
