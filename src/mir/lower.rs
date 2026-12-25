@@ -28,6 +28,30 @@ fn lower_type(ty: HirType) -> Option<MirType> {
     })
 }
 
+fn signed_minimum_literal(ty: MirType, operand: &HirExpr) -> Option<i128> {
+    let MirType::Integer {
+        bits,
+        signed: true,
+    } = ty
+    else {
+        return None;
+    };
+    if !matches!(bits, 8 | 16 | 32 | 64 | 128) {
+        return None;
+    }
+    let HirExprKind::Integer(magnitude) = &operand.kind else {
+        return None;
+    };
+    if crate::numeric::parse_integer_literal(magnitude) != Some(1_u128 << (bits - 1)) {
+        return None;
+    }
+    if bits == 128 {
+        Some(i128::MIN)
+    } else {
+        Some(-((1_i128) << (bits - 1)))
+    }
+}
+
 fn lower_contract_expression(
     expression: &HirExpr,
     function_name: &str,
@@ -85,19 +109,9 @@ fn lower_contract_expression(
         HirExprKind::Result => MirContractExprKind::Result,
         HirExprKind::Unary { operator, operand }
             if operator == "-"
-                && ty
-                    == (MirType::Integer {
-                        bits: 128,
-                        signed: true,
-                    })
-                && matches!(
-                    &operand.kind,
-                    HirExprKind::Integer(magnitude)
-                        if crate::numeric::parse_integer_literal(magnitude)
-                            == Some(1_u128 << 127)
-                ) =>
+                && let Some(value) = signed_minimum_literal(ty, operand) =>
         {
-            MirContractExprKind::Integer(i128::MIN)
+            MirContractExprKind::Integer(value)
         }
         HirExprKind::Unary { operator, operand } => MirContractExprKind::Unary {
             operator: operator.clone(),
@@ -372,20 +386,10 @@ impl Builder<'_> {
                 }
             }
             HirExprKind::Unary { operator, operand } => {
-                let minimum_i128 = operator == "-"
-                    && result_type
-                        == (MirType::Integer {
-                            bits: 128,
-                            signed: true,
-                        })
-                    && matches!(
-                        &operand.kind,
-                        HirExprKind::Integer(magnitude)
-                            if crate::numeric::parse_integer_literal(magnitude)
-                                == Some(1_u128 << 127)
-                    );
-                if minimum_i128 {
-                    MirOperation::Integer(i128::MIN)
+                if operator == "-"
+                    && let Some(value) = signed_minimum_literal(result_type, operand)
+                {
+                    MirOperation::Integer(value)
                 } else {
                     let operand = self.expression(operand, env, local_types)?;
                     MirOperation::Unary {
@@ -1526,6 +1530,4 @@ mod tests {
             "    let dummy = 0\n",
         ));
         assert!(program.verify().is_ok());
-    }
-
-}
+    }}
