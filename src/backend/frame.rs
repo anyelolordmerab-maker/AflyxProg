@@ -106,31 +106,33 @@ fn plan_function(
     }
 
     let frame_size = align_up(cursor, u32::from(stack_alignment)).ok_or(FrameError::FrameTooLarge)?;
-    let mut prologue = vec![
-        FrameAction::SaveFrameRecord,
-        FrameAction::EstablishFramePointer,
-    ];
-    if frame_size > 0 {
-        prologue.push(FrameAction::AllocateStack { bytes: frame_size });
-    }
-    for register in &allocation.callee_saved_used {
-        prologue.push(FrameAction::SaveRegister {
-            register,
-            offset: saved_register_offsets[register],
-        });
-    }
-
+    let needs_frame = frame_size > 0 || !allocation.callee_saved_used.is_empty();
+    let mut prologue = Vec::new();
     let mut epilogue = Vec::new();
-    for register in allocation.callee_saved_used.iter().rev() {
-        epilogue.push(FrameAction::RestoreRegister {
-            register,
-            offset: saved_register_offsets[register],
-        });
+    if needs_frame {
+        prologue.push(FrameAction::SaveFrameRecord);
+        prologue.push(FrameAction::EstablishFramePointer);
+        if frame_size > 0 {
+            prologue.push(FrameAction::AllocateStack { bytes: frame_size });
+        }
+        for register in &allocation.callee_saved_used {
+            prologue.push(FrameAction::SaveRegister {
+                register,
+                offset: saved_register_offsets[register],
+            });
+        }
+
+        for register in allocation.callee_saved_used.iter().rev() {
+            epilogue.push(FrameAction::RestoreRegister {
+                register,
+                offset: saved_register_offsets[register],
+            });
+        }
+        if frame_size > 0 {
+            epilogue.push(FrameAction::DeallocateStack { bytes: frame_size });
+        }
+        epilogue.push(FrameAction::RestoreFrameRecord);
     }
-    if frame_size > 0 {
-        epilogue.push(FrameAction::DeallocateStack { bytes: frame_size });
-    }
-    epilogue.push(FrameAction::RestoreFrameRecord);
 
     Ok(StackFramePlan {
         function: allocation.function.clone(),
