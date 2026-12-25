@@ -265,6 +265,7 @@ pub enum MirOperation {
     Unary {
         operator: String,
         operand: ValueId,
+        contract: Option<crate::numeric::NumericContract>,
     },
     Binary {
         operator: String,
@@ -1074,7 +1075,11 @@ fn verify_operation(
         MirOperation::Copy(v) if ty(v) != Some(i.ty) => {
             fail("copia SSA con tipo incompatible", errors)
         }
-        MirOperation::Unary { operator, operand } => {
+        MirOperation::Unary {
+            operator,
+            operand,
+            contract,
+        } => {
             let valid = match (operator.as_str(), ty(operand)) {
                 ("-", Some(operand_type)) => {
                     operand_type
@@ -1119,6 +1124,18 @@ fn verify_operation(
             };
             if !valid {
                 fail("operación unaria o tipos incompatibles", errors);
+            }
+            if i.ty.numeric_type().is_some()
+                && contract.is_none()
+            {
+                fail("operación unaria numérica MIR sin contrato explícito", errors);
+            }
+            if contract.is_some_and(|policy| {
+                policy.validate().is_err()
+                    || i.ty.numeric_type() != Some(policy.result_type)
+                    || policy.value_type != policy.result_type
+            }) {
+                fail("contrato numérico unario MIR inválido o incompatible", errors);
             }
         }
         MirOperation::Binary {
