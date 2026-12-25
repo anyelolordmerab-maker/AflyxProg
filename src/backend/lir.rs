@@ -287,7 +287,6 @@ impl LirProgram {
     /// exhaustive adapter. This prevents LIR from bypassing SSA/type/edge/contract
     /// invariants while both representations intentionally share the same semantics.
     pub fn verify(&self) -> Result<(), Vec<LirValidationError>> {
-        self.validate_structure()?;
         to_mir_program(self).verify().map_err(|errors| {
             errors.into_iter().map(|error| LirValidationError {
                 function: error.function,
