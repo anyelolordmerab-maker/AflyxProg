@@ -14,10 +14,11 @@ No cuentan como generación de código máquina: imprimir C o ensamblador sin en
 
 ## 2. Backend seleccionado
 
-**Cranelift**, integrado desde Rust, será el backend inicial AOT/JIT de Aflyx.
+**Cranelift 0.139.1**, integrado desde Rust, será el backend inicial AOT de Aflyx; JIT queda opcional y fuera del cierre inicial.
 
 Motivos:
 - Es un backend retargetable escrito en Rust y diseñado para ser embebido en compiladores.
+- La serie 0.139.x declara Rust mínimo 1.98.0; la toolchain Termux conocida (rustc 1.98.1) cumple el mínimo declarado, pero todavía necesita build y pruebas reales.
 - Emite código máquina desde una IR y ofrece soporte de arquitecturas x86-64 y AArch64, además de s390x y riscv64.
 - Tiene uso de producción dentro de Wasmtime y una implementación activa.
 - Permite que Aflyx mantenga frontend, análisis, MIR, runtime y orquestación del compilador en Rust.
@@ -33,7 +34,7 @@ Cranelift no sustituye la semántica Aflyx ni el verificador MIR. Tampoco garant
 
 La configuración del target debe determinar ISA, ABI, formato de objeto, linker, sysroot, API level y librerías. No se debe deducir el target desde la máquina host. No se admite proot/glibc como sustituto de Android/Bionic.
 
-Los objetos AArch64 deben respetar AAPCS64, alineación de stack, registros preservados, convenciones de argumentos/retornos, relocations ELF y reglas de enlace del target. La equivalencia de ABI con el perfil Linux se debe demostrar mediante pruebas y no asumir.
+Para Android, el linker debe recibir target `aarch64-linux-android{API}`, NDK/sysroot y API level compatibles. Los objetos AArch64 deben respetar AAPCS64, alineación de stack, registros preservados, convenciones de argumentos/retornos, relocations ELF y reglas de enlace del target. La equivalencia de ABI con el perfil Linux se debe demostrar mediante pruebas y no asumir.
 
 ## 4. Pipeline
 
@@ -116,7 +117,10 @@ JIT queda opcional y no es requisito de S1: Android puede imponer restricciones 
 ## Referencias técnicas
 
 - Cranelift: https://cranelift.dev/
-- Cranelift codegen y estado de sus backends: https://github.com/bytecodealliance/wasmtime/blob/main/cranelift/README.md
+- Cranelift codegen: https://crates.io/crates/cranelift-codegen
+- Cranelift object backend: https://crates.io/crates/cranelift-object
+- Cranelift module: https://crates.io/crates/cranelift-module
+- Android NDK target/linker: https://developer.android.com/ndk/guides/other_build_systems
 - Cranelift y soporte de plataforma de Wasmtime: https://docs.wasmtime.dev/stability-platform-support.html
 
 La documentación pública de Cranelift confirma soporte de ISA x86-64 y AArch64; la matriz Android/Bionic anterior es un requisito de Aflyx que todavía debe demostrarse con artefactos y ejecución nativa.
