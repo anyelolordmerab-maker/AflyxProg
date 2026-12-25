@@ -790,7 +790,7 @@ impl<'a> ProgramParser<'a> {
                     Some(policy.division.replace(crate::numeric::DivisionMode::Directed).is_none())
                 }
                 ("finito", _) | ("trampa_fp", _) => {
-                    let boolean = match value_token.kind {
+                    let boolean = match &value_token.kind {
                         TokenKind::True => Some(true),
                         TokenKind::False => Some(false),
                         _ => None,
