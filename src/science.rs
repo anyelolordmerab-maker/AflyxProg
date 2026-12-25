@@ -64,6 +64,7 @@ pub enum ShapeConstraint {
     ConvolutionInputChannels { groups: u64 },
     ConvolutionOutputChannelsDivisible { groups: u64 },
     ConcatenationDimensionsEqual { axis: usize },
+    ReshapeElementCount,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -79,7 +80,7 @@ pub struct TensorType {
 
 impl TensorType {
     pub fn new(shape: Vec<Option<u64>>, element: NumericType) -> Self {
-        Self { shape, element, target: ComputeTarget::Host, layout: MemoryLayout::RowMajor }
+        Self { shape, element, target: ComputeTarget::Host, layout: MemoryLayout::RowMajor, constraints: Vec::new() }
     }
     pub fn rank(&self) -> usize { self.shape.len() }
     pub fn numel(&self) -> Option<u64> { self.shape.iter().try_fold(1_u64, |n, d| n.checked_mul((*d)?)) }
@@ -164,7 +165,9 @@ impl TensorType {
         if let (Some(old), Some(new)) = (old_count, new_count) {
             if old != new { return Err(ShapeError::ReshapeElementCount { old, new }); }
         }
-        Ok(Self { shape: new_shape, element: self.element, target: self.target, layout: MemoryLayout::RowMajor, constraints: self.constraints.clone() })
+        let mut constraints = self.constraints.clone();
+        if old_count.is_none() || new_count.is_none() { constraints.push(ShapeConstraint::ReshapeElementCount); }
+        Ok(Self { shape: new_shape, element: self.element, target: self.target, layout: MemoryLayout::RowMajor, constraints })
     }
 
     pub fn transpose(&self, axes: &[usize]) -> Result<Self, ShapeError> {
@@ -182,10 +185,10 @@ impl TensorType {
         let first = tensors.first().ok_or(ShapeError::EmptyConcatenation)?;
         if axis >= first.rank() { return Err(ShapeError::AxisOutOfBounds); }
         let mut shape = first.shape.clone();
-        let mut total = Some(0_u64);
+        let mut total = first.shape[axis];
         let mut element = first.element;
         let mut constraints = tensors.iter().flat_map(|tensor| tensor.constraints.iter().cloned()).collect::<Vec<_>>();
-        for tensor in tensors {
+        for tensor in tensors.iter().skip(1) {
             if tensor.rank() != first.rank() { return Err(ShapeError::ConcatenationRank); }
             if tensor.target != first.target { return Err(ShapeError::TargetMismatch); }
             element = element.promote(tensor.element)?;
