@@ -20,6 +20,8 @@ impl Decoration {
 pub struct Interval32 {
     lower: f32,
     upper: f32,
+    lower_open: bool,
+    upper_open: bool,
     decoration: Decoration,
 }
 
@@ -27,6 +29,8 @@ pub struct Interval32 {
 pub struct Interval64 {
     lower: f64,
     upper: f64,
+    lower_open: bool,
+    upper_open: bool,
     decoration: Decoration,
 }
 
@@ -76,8 +80,21 @@ fn next_down_f32(value: f32) -> f32 {
 
 impl Interval64 {
     pub fn new(lower: f64, upper: f64) -> Result<Self, NumericRuntimeError> {
+        Self::new_with_bounds(lower, upper, false, false)
+    }
+
+    /// Constructs an interval with explicit open or closed endpoints.
+    pub fn new_with_bounds(
+        lower: f64,
+        upper: f64,
+        lower_open: bool,
+        upper_open: bool,
+    ) -> Result<Self, NumericRuntimeError> {
         if lower.is_nan() || upper.is_nan() || lower > upper {
             return Err(NumericRuntimeError::InvalidInterval);
+        }
+        if lower == upper && (lower_open || upper_open) {
+            return Ok(Self::empty());
         }
         let decoration = if lower.is_infinite() || upper.is_infinite() {
             Decoration::Dac
@@ -87,6 +104,8 @@ impl Interval64 {
         Ok(Self {
             lower,
             upper,
+            lower_open,
+            upper_open,
             decoration,
         })
     }
@@ -95,12 +114,15 @@ impl Interval64 {
         Self {
             lower: f64::INFINITY,
             upper: f64::NEG_INFINITY,
+            lower_open: false,
+            upper_open: false,
             decoration: Decoration::Ill,
         }
     }
 
     pub fn is_empty(self) -> bool {
         self.lower > self.upper
+            || (self.lower == self.upper && (self.lower_open || self.upper_open))
     }
 
     pub const fn decoration(self) -> Decoration {
@@ -135,8 +157,18 @@ impl Interval64 {
         self.upper
     }
 
+    pub const fn lower_open(self) -> bool {
+        self.lower_open
+    }
+
+    pub const fn upper_open(self) -> bool {
+        self.upper_open
+    }
+
     pub fn contains(self, value: f64) -> bool {
-        self.lower <= value && value <= self.upper
+        !self.is_empty()
+            && (value > self.lower || (value == self.lower && !self.lower_open))
+            && (value < self.upper || (value == self.upper && !self.upper_open))
     }
 
     pub fn contains_zero(self) -> bool {
@@ -337,11 +369,28 @@ impl Interval64 {
         if self.is_empty() || rhs.is_empty() {
             return None;
         }
-        let lower = self.lower.max(rhs.lower);
-        let upper = self.upper.min(rhs.upper);
-        (lower <= upper).then_some(Self {
+        let (lower, lower_open) = if self.lower > rhs.lower {
+            (self.lower, self.lower_open)
+        } else if rhs.lower > self.lower {
+            (rhs.lower, rhs.lower_open)
+        } else {
+            (self.lower, self.lower_open || rhs.lower_open)
+        };
+        let (upper, upper_open) = if self.upper < rhs.upper {
+            (self.upper, self.upper_open)
+        } else if rhs.upper < self.upper {
+            (rhs.upper, rhs.upper_open)
+        } else {
+            (self.upper, self.upper_open || rhs.upper_open)
+        };
+        if lower > upper || (lower == upper && (lower_open || upper_open)) {
+            return None;
+        }
+        Some(Self {
             lower,
             upper,
+            lower_open,
+            upper_open,
             decoration: self.decoration.combine(rhs.decoration),
         })
     }
@@ -353,9 +402,25 @@ impl Interval64 {
         if rhs.is_empty() {
             return self;
         }
+        let (lower, lower_open) = if self.lower < rhs.lower {
+            (self.lower, self.lower_open)
+        } else if rhs.lower < self.lower {
+            (rhs.lower, rhs.lower_open)
+        } else {
+            (self.lower, self.lower_open && rhs.lower_open)
+        };
+        let (upper, upper_open) = if self.upper > rhs.upper {
+            (self.upper, self.upper_open)
+        } else if rhs.upper > self.upper {
+            (rhs.upper, rhs.upper_open)
+        } else {
+            (self.upper, self.upper_open && rhs.upper_open)
+        };
         Self {
-            lower: self.lower.min(rhs.lower),
-            upper: self.upper.max(rhs.upper),
+            lower,
+            upper,
+            lower_open,
+            upper_open,
             decoration: self.decoration.combine(rhs.decoration),
         }
     }
@@ -363,8 +428,21 @@ impl Interval64 {
 
 impl Interval32 {
     pub fn new(lower: f32, upper: f32) -> Result<Self, NumericRuntimeError> {
+        Self::new_with_bounds(lower, upper, false, false)
+    }
+
+    /// Constructs an interval with explicit open or closed endpoints.
+    pub fn new_with_bounds(
+        lower: f32,
+        upper: f32,
+        lower_open: bool,
+        upper_open: bool,
+    ) -> Result<Self, NumericRuntimeError> {
         if lower.is_nan() || upper.is_nan() || lower > upper {
             return Err(NumericRuntimeError::InvalidInterval);
+        }
+        if lower == upper && (lower_open || upper_open) {
+            return Ok(Self::empty());
         }
         let decoration = if lower.is_infinite() || upper.is_infinite() {
             Decoration::Dac
@@ -374,6 +452,8 @@ impl Interval32 {
         Ok(Self {
             lower,
             upper,
+            lower_open,
+            upper_open,
             decoration,
         })
     }
@@ -382,12 +462,15 @@ impl Interval32 {
         Self {
             lower: f32::INFINITY,
             upper: f32::NEG_INFINITY,
+            lower_open: false,
+            upper_open: false,
             decoration: Decoration::Ill,
         }
     }
 
     pub fn is_empty(self) -> bool {
         self.lower > self.upper
+            || (self.lower == self.upper && (self.lower_open || self.upper_open))
     }
 
     pub const fn decoration(self) -> Decoration {
@@ -443,12 +526,22 @@ impl Interval32 {
         self.upper
     }
 
+    pub const fn lower_open(self) -> bool {
+        self.lower_open
+    }
+
+    pub const fn upper_open(self) -> bool {
+        self.upper_open
+    }
+
     pub fn contains(self, value: f32) -> bool {
-        self.lower <= value && value <= self.upper
+        !self.is_empty()
+            && (value > self.lower || (value == self.lower && !self.lower_open))
+            && (value < self.upper || (value == self.upper && !self.upper_open))
     }
 
     pub fn contains_zero(self) -> bool {
-        self.lower <= 0.0 && self.upper >= 0.0
+        self.contains(0.0)
     }
 
     pub fn width(self) -> f32 {
@@ -467,11 +560,28 @@ impl Interval32 {
         if self.is_empty() || rhs.is_empty() {
             return None;
         }
-        let lower = self.lower.max(rhs.lower);
-        let upper = self.upper.min(rhs.upper);
-        (lower <= upper).then_some(Self {
+        let (lower, lower_open) = if self.lower > rhs.lower {
+            (self.lower, self.lower_open)
+        } else if rhs.lower > self.lower {
+            (rhs.lower, rhs.lower_open)
+        } else {
+            (self.lower, self.lower_open || rhs.lower_open)
+        };
+        let (upper, upper_open) = if self.upper < rhs.upper {
+            (self.upper, self.upper_open)
+        } else if rhs.upper < self.upper {
+            (rhs.upper, rhs.upper_open)
+        } else {
+            (self.upper, self.upper_open || rhs.upper_open)
+        };
+        if lower > upper || (lower == upper && (lower_open || upper_open)) {
+            return None;
+        }
+        Some(Self {
             lower,
             upper,
+            lower_open,
+            upper_open,
             decoration: self.decoration.combine(rhs.decoration),
         })
     }
@@ -483,9 +593,25 @@ impl Interval32 {
         if rhs.is_empty() {
             return self;
         }
+        let (lower, lower_open) = if self.lower < rhs.lower {
+            (self.lower, self.lower_open)
+        } else if rhs.lower < self.lower {
+            (rhs.lower, rhs.lower_open)
+        } else {
+            (self.lower, self.lower_open && rhs.lower_open)
+        };
+        let (upper, upper_open) = if self.upper > rhs.upper {
+            (self.upper, self.upper_open)
+        } else if rhs.upper > self.upper {
+            (rhs.upper, rhs.upper_open)
+        } else {
+            (self.upper, self.upper_open && rhs.upper_open)
+        };
         Self {
-            lower: self.lower.min(rhs.lower),
-            upper: self.upper.max(rhs.upper),
+            lower,
+            upper,
+            lower_open,
+            upper_open,
             decoration: self.decoration.combine(rhs.decoration),
         }
     }
@@ -807,6 +933,8 @@ mod tests {
             Some(Interval64 {
                 lower: 1.0,
                 upper: 2.0,
+                lower_open: false,
+                upper_open: false,
                 decoration: Decoration::Com,
             })
         );
@@ -815,6 +943,8 @@ mod tests {
             Interval64 {
                 lower: -1.0,
                 upper: 3.0,
+                lower_open: false,
+                upper_open: false,
                 decoration: Decoration::Com,
             }
         );
