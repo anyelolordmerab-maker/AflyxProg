@@ -1,3 +1,4 @@
+//! IEEE-style binary floating-point storage and conversion primitives.
 use num_bigint::BigInt;
 use num_integer::Integer;
 use num_traits::{One, Signed, ToPrimitive, Zero};
@@ -6,7 +7,6 @@ use crate::numeric::RoundingMode;
 
 use super::{NumericRuntimeError, Rational};
 
-//! IEEE-style binary floating-point storage and conversion primitives.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BinaryFloat {
     F16(u16),
