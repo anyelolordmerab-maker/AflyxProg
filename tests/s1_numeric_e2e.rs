@@ -316,7 +316,6 @@ fn source_u8_overflow_is_checked_for_dynamic_operands() {
     assert!(error.message.contains("overflow"), "{error:?}");
 }
 
-
 #[test]
 fn source_u128_overflow_is_checked_for_dynamic_operands() {
     let program = compile(concat!(

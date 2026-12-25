@@ -1466,7 +1466,7 @@ mod tests {
                 crate::mir::execute::RuntimeValue::Numeric(
                     crate::numeric_runtime::NumericValue::integer(
                         crate::numeric::NumericType::I8,
-                        num_bigint::BigInt::from(2),
+                        num_bigint::BigInt::from(-2),
                     )
                     .unwrap(),
                 ),

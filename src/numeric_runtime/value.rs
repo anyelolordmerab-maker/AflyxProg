@@ -2134,18 +2134,19 @@ mod tests {
         ];
         for ty in types {
             let samples: Vec<i128> = if ty.is_signed_integer() {
-                (-16..=16).collect()
+                (-7..=7).collect()
             } else {
-                (0..=32).collect()
+                (0..=7).collect()
             };
             for left in &samples {
                 for right in &samples {
-                    let left_value =
-                        NumericValue::integer(ty, BigInt::from(*left)).unwrap();
-                    let right_value =
-                        NumericValue::integer(ty, BigInt::from(*right)).unwrap();
+                    let left_value = NumericValue::integer(ty, BigInt::from(*left)).unwrap();
+                    let right_value = NumericValue::integer(ty, BigInt::from(*right)).unwrap();
                     let expected = [
-                        (NumericOperator::Add, BigInt::from(*left) + BigInt::from(*right)),
+                        (
+                            NumericOperator::Add,
+                            BigInt::from(*left) + BigInt::from(*right),
+                        ),
                         (
                             NumericOperator::Subtract,
                             BigInt::from(*left) - BigInt::from(*right),

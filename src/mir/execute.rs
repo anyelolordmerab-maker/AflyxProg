@@ -1252,14 +1252,16 @@ fn eval_unary_with_contract(
         "conjugado" | "conj" | "exp" | "ln" | "sqrt" | "sin" | "cos" | "tan" | "sinh" | "cosh"
         | "tanh" => {
             let value = numeric_value(operand)?;
-            let contract = numeric_contract
-                .unwrap_or_else(|| NumericContract::checked(value.numeric_type()));
+            let contract =
+                numeric_contract.unwrap_or_else(|| NumericContract::checked(value.numeric_type()));
             if matches!(value, NumericValue::Float(_))
                 && contract.rounding != RoundingMode::TiesToEven
             {
                 return Err(NumericRuntimeError::UnsupportedOperation);
             }
-            Ok(RuntimeValue::Numeric(numeric_transcendental(value, operator)?))
+            Ok(RuntimeValue::Numeric(numeric_transcendental(
+                value, operator,
+            )?))
         }
         "cast" => {
             let target = result_type
@@ -1557,22 +1559,20 @@ fn eval_binary_value(
                 };
                 contract
             });
-            let left =
-                convert_numeric_with_policy(
-                    left,
-                    target,
-                    contract.rounding,
-                    contract.overflow,
-                    contract.decimal_precision,
-                )?;
-            let right =
-                convert_numeric_with_policy(
-                    right,
-                    target,
-                    contract.rounding,
-                    contract.overflow,
-                    contract.decimal_precision,
-                )?;
+            let left = convert_numeric_with_policy(
+                left,
+                target,
+                contract.rounding,
+                contract.overflow,
+                contract.decimal_precision,
+            )?;
+            let right = convert_numeric_with_policy(
+                right,
+                target,
+                contract.rounding,
+                contract.overflow,
+                contract.decimal_precision,
+            )?;
             Ok(RuntimeValue::Numeric(
                 left.binary(&right, operator, contract)?,
             ))

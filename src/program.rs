@@ -827,12 +827,10 @@ impl<'a> ProgramParser<'a> {
                     crate::numeric::NumericType::from_source_name(name)
                         .map(|ty| policy.result_type.replace(ty).is_none())
                 }
-                ("precision", Some(value)) | ("precision_decimal", Some(value)) => {
-                    value
-                        .parse::<u32>()
-                        .ok()
-                        .map(|precision| policy.decimal_precision.replace(precision).is_none())
-                }
+                ("precision", Some(value)) | ("precision_decimal", Some(value)) => value
+                    .parse::<u32>()
+                    .ok()
+                    .map(|precision| policy.decimal_precision.replace(precision).is_none()),
                 ("rounding", Some("outward")) => Some(
                     policy
                         .rounding

@@ -35,14 +35,6 @@ impl DecimalFormat {
         }
     }
 
-    const fn min_quantum(self) -> i64 {
-        self.min_adjusted_exponent() - self.precision() as i64 + 1
-    }
-
-    const fn max_quantum(self) -> i64 {
-        self.max_adjusted_exponent() - self.precision() as i64 + 1
-    }
-
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -121,6 +113,7 @@ impl DecimalContext {
     pub const fn decimal64() -> Self {
         Self {
             format: DecimalFormat::Decimal64,
+            precision: DecimalFormat::Decimal64.precision(),
             ..Self::decimal32()
         }
     }
@@ -642,8 +635,7 @@ impl DecimalValue {
                 value: Self {
                     negative,
                     coefficient,
-                    exponent: exponent
-                        .clamp(context.min_quantum(), context.max_quantum()),
+                    exponent: exponent.clamp(context.min_quantum(), context.max_quantum()),
                     special: DecimalSpecial::Finite,
                 },
                 status,
