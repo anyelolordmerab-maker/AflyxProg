@@ -1468,3 +1468,8 @@ The source numeric policy now accepts `precision=n` for Decimal32/Decimal64. The
 ### S1 implementation — decimal precision and deterministic arithmetic checks
 
 `DecimalContext` now carries precision independently of Decimal32/Decimal64 format defaults; the source `precision=n` policy reaches conversion and arithmetic. Tests cover Decimal32 precision 3, Decimal64's 16-digit default, invalid precision domains, and exact output. A deterministic BigInt-reference matrix now checks add/subtract/multiply over all ten fixed-width signed/unsigned integer types. U8 and U128 dynamic overflow regressions are included. Current CI #864 exposed and drove fixes for Decimal64 default precision, negative-only range operands, and test sample overflow; rerun required.
+
+
+### S1 CI correction after #865
+
+CI #865 confirmed Clippy and Android Bionic cross-check pass. It exposed two test-fixture errors (negative-only range expected value and unsigned subtraction sample underflow), not runtime regressions; both fixtures are corrected. Decimal64 default precision is restored to 16 digits. Rerun on the new SHA is required.
