@@ -64,7 +64,7 @@ La inspección se hizo sobre los archivos del SHA indicado, no sólo sobre nombr
 - Tokens con spans y diagnósticos independientes del AST.
 - Identificadores Unicode con `unicode-ident` XID_Start/XID_Continue, exclusión explícita de símbolos matemáticos con tokens propios y normalización NFC mediante `unicode-normalization`; el span conserva la grafía fuente original.
 - Escaneo de enteros en bases 2/8/10/16, separadores, decimales, exponentes y sufijos decimales.
-- Cadenas con escapes `\0`, `\n`, `\r`, `\t`, `\\"`, `\\` y `\u{HEX}`; escapes inválidos/incompletos y cadenas sin cerrar producen diagnósticos.
+- Cadenas con escapes `\0`, `\n`, `\r`, `\t`, `\"`, `\\` y `\u{HEX}`; escapes inválidos/incompletos y cadenas sin cerrar producen diagnósticos.
 - Catálogo amplio de operadores, símbolos de conjuntos, lógica, cálculo y álgebra.
 - Tests para operadores extendidos, notación Unicode, literales malformados y Unicode en identificadores.
 
