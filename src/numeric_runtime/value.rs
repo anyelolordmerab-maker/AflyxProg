@@ -601,10 +601,24 @@ impl NumericValue {
             Self::Complex64(value) => Self::Complex64(Complex64::new(-value.re, -value.im)),
             Self::Complex128(value) => Self::Complex128(Complex128::new(-value.re, -value.im)),
             Self::Interval32(value) => {
-                Self::Interval32(Interval32::new(-value.upper(), -value.lower())?)
+                if value.is_empty() {
+                    Self::Interval32(Interval32::empty())
+                } else {
+                    Self::Interval32(
+                        Interval32::new(-value.upper(), -value.lower())?
+                            .with_decoration(value.decoration()),
+                    )
+                }
             }
             Self::Interval64(value) => {
-                Self::Interval64(Interval64::new(-value.upper(), -value.lower())?)
+                if value.is_empty() {
+                    Self::Interval64(Interval64::empty())
+                } else {
+                    Self::Interval64(
+                        Interval64::new(-value.upper(), -value.lower())?
+                            .with_decoration(value.decoration()),
+                    )
+                }
             }
             Self::Quantized(value) if value.dtype() != QuantizedDType::QUInt8 => {
                 let result = Quantized::quantize(
@@ -783,6 +797,15 @@ impl NumericValue {
         }
 
         if target.is_interval() {
+            match self {
+                Self::Interval32(value) if value.is_empty() && target == NumericType::Interval64 => {
+                    return Ok(Self::Interval64(Interval64::empty()));
+                }
+                Self::Interval64(value) if value.is_empty() && target == NumericType::Interval32 => {
+                    return Ok(Self::Interval32(Interval32::empty()));
+                }
+                _ => {}
+            }
             let (lower, upper) = match self {
                 Self::Interval32(value) if target == NumericType::Interval64 => {
                     (f64::from(value.lower()), f64::from(value.upper()))
@@ -831,9 +854,19 @@ impl NumericValue {
                 }
             };
             return Ok(if target == NumericType::Interval32 {
-                Self::Interval32(Interval32::new(lower as f32, upper as f32)?)
+                let interval = Interval32::new(lower as f32, upper as f32)?;
+                let interval = match self {
+                    Self::Interval64(value) => interval.with_decoration(value.decoration()),
+                    _ => interval,
+                };
+                Self::Interval32(interval)
             } else {
-                Self::Interval64(Interval64::new(lower, upper)?)
+                let interval = Interval64::new(lower, upper)?;
+                let interval = match self {
+                    Self::Interval32(value) => interval.with_decoration(value.decoration()),
+                    _ => interval,
+                };
+                Self::Interval64(interval)
             });
         }
 
@@ -942,25 +975,29 @@ impl NumericValue {
                 super::float::FloatFormat::F64,
             )),
             Self::Interval32(value) => {
-                if value.contains_zero() {
+                if value.is_empty() {
+                    Self::Interval32(Interval32::empty())
+                } else if value.contains_zero() {
                     Self::Interval32(Interval32::new(
                         0.0,
                         value.lower().abs().max(value.upper().abs()),
-                    )?)
+                    )?.with_decoration(value.decoration()))
                 } else if value.upper() < 0.0 {
-                    Self::Interval32(Interval32::new(-value.upper(), -value.lower())?)
+                    Self::Interval32(Interval32::new(-value.upper(), -value.lower())?.with_decoration(value.decoration()))
                 } else {
                     self.clone()
                 }
             }
             Self::Interval64(value) => {
-                if value.contains_zero() {
+                if value.is_empty() {
+                    Self::Interval64(Interval64::empty())
+                } else if value.contains_zero() {
                     Self::Interval64(Interval64::new(
                         0.0,
                         value.lower().abs().max(value.upper().abs()),
-                    )?)
+                    )?.with_decoration(value.decoration()))
                 } else if value.upper() < 0.0 {
-                    Self::Interval64(Interval64::new(-value.upper(), -value.lower())?)
+                    Self::Interval64(Interval64::new(-value.upper(), -value.lower())?.with_decoration(value.decoration()))
                 } else {
                     self.clone()
                 }
