@@ -1473,3 +1473,8 @@ The source numeric policy now accepts `precision=n` for Decimal32/Decimal64. The
 ### S1 CI correction after #865
 
 CI #865 confirmed Clippy and Android Bionic cross-check pass. It exposed two test-fixture errors (negative-only range expected value and unsigned subtraction sample underflow), not runtime regressions; both fixtures are corrected. Decimal64 default precision is restored to 16 digits. Rerun on the new SHA is required.
+
+
+### S1 precision/trap corrections
+
+The decimal precision parser now reads numeric tokens directly (`precision=3`); decimal precision propagates through operand conversion and arithmetic. With `trampa_fp=verdadero`, inexact decimal conversion/arithmetic traps inexact and underflow status. Added a source-level regression for Decimal32 division at precision 3 and the FP trap. CI #866 confirmed the integer property matrix and all other tests pass; it exposed the precision-token parser gap, now fixed. Final rerun pending.
