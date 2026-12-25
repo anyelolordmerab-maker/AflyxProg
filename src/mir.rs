@@ -740,7 +740,10 @@ fn verify_contract_expression(
                     }
                     _ => false,
                 },
-                "interval" | "interval_open" | "interval_open_lower" | "interval_open_upper" => match expression.ty.numeric_type() {
+                "interval"
+                | "interval_open"
+                | "interval_open_lower"
+                | "interval_open_upper" => match expression.ty.numeric_type() {
                     Some(crate::numeric::NumericType::Interval32) => {
                         left.ty.numeric_type() == Some(crate::numeric::NumericType::F32)
                             && right.ty.numeric_type() == Some(crate::numeric::NumericType::F32)
@@ -1175,7 +1178,10 @@ fn verify_operation(
                     }
                     _ => false,
                 },
-                "interval" | "interval_open" | "interval_open_lower" | "interval_open_upper" => match i.ty.numeric_type() {
+                "interval"
+                | "interval_open"
+                | "interval_open_lower"
+                | "interval_open_upper" => match i.ty.numeric_type() {
                     Some(crate::numeric::NumericType::Interval32) => {
                         l.and_then(MirType::numeric_type) == Some(crate::numeric::NumericType::F32)
                             && r.and_then(MirType::numeric_type)

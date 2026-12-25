@@ -535,7 +535,6 @@ fn quantized_unary_contracts_apply_output_scale_zero_point_and_saturation() {
     assert!(checked.message.contains("overflow"), "{checked:?}");
 }
 
-
 #[test]
 fn require_finite_applies_to_complex_and_interval_constructors() {
     let program = compile(concat!(

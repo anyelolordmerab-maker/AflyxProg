@@ -1587,7 +1587,10 @@ fn validate_expr(
                     }
                     _ => false,
                 },
-                "interval" | "interval_open" | "interval_open_lower" | "interval_open_upper" => match expression.ty.numeric_type() {
+                "interval"
+                | "interval_open"
+                | "interval_open_lower"
+                | "interval_open_upper" => match expression.ty.numeric_type() {
                     Some(crate::numeric::NumericType::Interval32) => {
                         left.ty.numeric_type() == Some(crate::numeric::NumericType::F32)
                             && right.ty.numeric_type() == Some(crate::numeric::NumericType::F32)
