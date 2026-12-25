@@ -152,12 +152,16 @@ impl Complex128 {
 fn stable_division(a: f64, b: f64, c: f64, d: f64) -> (f64, f64) {
     if c.abs() >= d.abs() {
         let ratio = d / c;
-        let denominator = c + d * ratio;
-        ((a + b * ratio) / denominator, (b - a * ratio) / denominator)
+        let denominator = 1.0 + ratio * ratio;
+        let a_scaled = a / c;
+        let b_scaled = b / c;
+        ((a_scaled + b_scaled * ratio) / denominator, (b_scaled - a_scaled * ratio) / denominator)
     } else {
         let ratio = c / d;
-        let denominator = d + c * ratio;
-        ((a * ratio + b) / denominator, (b * ratio - a) / denominator)
+        let denominator = 1.0 + ratio * ratio;
+        let a_scaled = a / d;
+        let b_scaled = b / d;
+        ((a_scaled * ratio + b_scaled) / denominator, (b_scaled * ratio - a_scaled) / denominator)
     }
 }
 
