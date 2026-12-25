@@ -84,7 +84,11 @@ impl Interval64 {
         } else {
             Decoration::Com
         };
-        Ok(Self { lower, upper, decoration })
+        Ok(Self {
+            lower,
+            upper,
+            decoration,
+        })
     }
 
     pub const fn empty() -> Self {
@@ -140,7 +144,11 @@ impl Interval64 {
     }
 
     pub fn width(self) -> f64 {
-        if self.is_empty() { 0.0 } else { self.upper - self.lower }
+        if self.is_empty() {
+            0.0
+        } else {
+            self.upper - self.lower
+        }
     }
 
     pub fn is_finite(self) -> bool {
@@ -188,13 +196,16 @@ impl Interval64 {
         let lower = self.lower + rhs.lower;
         let upper = self.upper + rhs.upper;
         if lower.is_nan() || upper.is_nan() {
-            return Ok(Self::new(f64::NEG_INFINITY, f64::INFINITY)?
-                .with_decoration(self.decoration.combine(rhs.decoration).combine(Decoration::Trv)));
+            return Ok(
+                Self::new(f64::NEG_INFINITY, f64::INFINITY)?.with_decoration(
+                    self.decoration
+                        .combine(rhs.decoration)
+                        .combine(Decoration::Trv),
+                ),
+            );
         }
-        Ok(Self::new(
-            next_down_f64(lower),
-            next_up_f64(upper),
-        )?.with_decoration(self.decoration.combine(rhs.decoration)))
+        Ok(Self::new(next_down_f64(lower), next_up_f64(upper))?
+            .with_decoration(self.decoration.combine(rhs.decoration)))
     }
 
     pub fn checked_sub(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
@@ -204,13 +215,16 @@ impl Interval64 {
         let lower = self.lower - rhs.upper;
         let upper = self.upper - rhs.lower;
         if lower.is_nan() || upper.is_nan() {
-            return Ok(Self::new(f64::NEG_INFINITY, f64::INFINITY)?
-                .with_decoration(self.decoration.combine(rhs.decoration).combine(Decoration::Trv)));
+            return Ok(
+                Self::new(f64::NEG_INFINITY, f64::INFINITY)?.with_decoration(
+                    self.decoration
+                        .combine(rhs.decoration)
+                        .combine(Decoration::Trv),
+                ),
+            );
         }
-        Ok(Self::new(
-            next_down_f64(lower),
-            next_up_f64(upper),
-        )?.with_decoration(self.decoration.combine(rhs.decoration)))
+        Ok(Self::new(next_down_f64(lower), next_up_f64(upper))?
+            .with_decoration(self.decoration.combine(rhs.decoration)))
     }
 
     pub fn checked_mul(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
@@ -249,7 +263,11 @@ impl Interval64 {
         if self.is_empty() || self.upper < 0.0 {
             return Ok(Self::empty());
         }
-        let lower = if self.lower <= 0.0 { 0.0 } else { next_down_f64(self.lower.sqrt()) };
+        let lower = if self.lower <= 0.0 {
+            0.0
+        } else {
+            next_down_f64(self.lower.sqrt())
+        };
         let upper = next_up_f64(self.upper.sqrt());
         let decoration = if self.lower < 0.0 {
             self.decoration.combine(Decoration::Trv)
@@ -341,7 +359,11 @@ impl Interval32 {
         } else {
             Decoration::Com
         };
-        Ok(Self { lower, upper, decoration })
+        Ok(Self {
+            lower,
+            upper,
+            decoration,
+        })
     }
 
     pub const fn empty() -> Self {
@@ -418,7 +440,11 @@ impl Interval32 {
     }
 
     pub fn width(self) -> f32 {
-        if self.is_empty() { 0.0 } else { self.upper - self.lower }
+        if self.is_empty() {
+            0.0
+        } else {
+            self.upper - self.lower
+        }
     }
 
     pub fn is_finite(self) -> bool {
@@ -493,13 +519,18 @@ impl Interval32 {
         let lower = f64::from(self.lower) + f64::from(rhs.lower);
         let upper = f64::from(self.upper) + f64::from(rhs.upper);
         if lower.is_nan() || upper.is_nan() {
-            return Ok(Self::new(f32::NEG_INFINITY, f32::INFINITY)?
-                .with_decoration(self.decoration.combine(rhs.decoration).combine(Decoration::Trv)));
+            return Ok(
+                Self::new(f32::NEG_INFINITY, f32::INFINITY)?.with_decoration(
+                    self.decoration
+                        .combine(rhs.decoration)
+                        .combine(Decoration::Trv),
+                ),
+            );
         }
-        Ok(Self::new(
-            next_down_f32(lower as f32),
-            next_up_f32(upper as f32),
-        )?.with_decoration(self.decoration.combine(rhs.decoration)))
+        Ok(
+            Self::new(next_down_f32(lower as f32), next_up_f32(upper as f32))?
+                .with_decoration(self.decoration.combine(rhs.decoration)),
+        )
     }
 
     pub fn checked_sub(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
@@ -509,13 +540,18 @@ impl Interval32 {
         let lower = f64::from(self.lower) - f64::from(rhs.upper);
         let upper = f64::from(self.upper) - f64::from(rhs.lower);
         if lower.is_nan() || upper.is_nan() {
-            return Ok(Self::new(f32::NEG_INFINITY, f32::INFINITY)?
-                .with_decoration(self.decoration.combine(rhs.decoration).combine(Decoration::Trv)));
+            return Ok(
+                Self::new(f32::NEG_INFINITY, f32::INFINITY)?.with_decoration(
+                    self.decoration
+                        .combine(rhs.decoration)
+                        .combine(Decoration::Trv),
+                ),
+            );
         }
-        Ok(Self::new(
-            next_down_f32(lower as f32),
-            next_up_f32(upper as f32),
-        )?.with_decoration(self.decoration.combine(rhs.decoration)))
+        Ok(
+            Self::new(next_down_f32(lower as f32), next_up_f32(upper as f32))?
+                .with_decoration(self.decoration.combine(rhs.decoration)),
+        )
     }
 
     pub fn checked_mul(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
@@ -546,15 +582,21 @@ impl Interval32 {
             lower = 0.0;
             upper = 0.0;
         }
-        Ok(Self::new(next_down_f32(lower as f32), next_up_f32(upper as f32))?
-            .with_decoration(self.decoration.combine(rhs.decoration)))
+        Ok(
+            Self::new(next_down_f32(lower as f32), next_up_f32(upper as f32))?
+                .with_decoration(self.decoration.combine(rhs.decoration)),
+        )
     }
 
     pub fn checked_sqrt(self) -> Result<Self, NumericRuntimeError> {
         if self.is_empty() || self.upper < 0.0 {
             return Ok(Self::empty());
         }
-        let lower = if self.lower <= 0.0 { 0.0 } else { next_down_f32(self.lower.sqrt()) };
+        let lower = if self.lower <= 0.0 {
+            0.0
+        } else {
+            next_down_f32(self.lower.sqrt())
+        };
         let upper = next_up_f32(self.upper.sqrt());
         let decoration = if self.lower < 0.0 {
             self.decoration.combine(Decoration::Trv)
@@ -604,7 +646,8 @@ impl Interval32 {
         let reciprocal = Self::new(
             next_down_f32((1.0_f64 / f64::from(rhs.upper)) as f32),
             next_up_f32((1.0_f64 / f64::from(rhs.lower)) as f32),
-        )?.with_decoration(rhs.decoration);
+        )?
+        .with_decoration(rhs.decoration);
         self.checked_mul(reciprocal)
     }
 }
