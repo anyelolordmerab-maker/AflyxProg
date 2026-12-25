@@ -1936,15 +1936,23 @@ fn integer_value_in_range(
         return false;
     }
     if ty.is_signed_integer() {
-        let (Some(value), Ok(maximum)) = (value.to_i128(), i128::try_from(range.maximum)) else {
+        let (Some(minimum), Some(maximum), Some(value)) = (
+            range.minimum.as_signed(),
+            range.maximum.as_signed(),
+            value.to_i128(),
+        ) else {
             return false;
         };
-        value >= range.minimum && value <= maximum
+        value >= minimum && value <= maximum
     } else {
-        let (Ok(minimum), Some(value)) = (u128::try_from(range.minimum), value.to_u128()) else {
+        let (Some(minimum), Some(maximum), Some(value)) = (
+            range.minimum.as_unsigned(),
+            range.maximum.as_unsigned(),
+            value.to_u128(),
+        ) else {
             return false;
         };
-        value >= minimum && value <= range.maximum
+        value >= minimum && value <= maximum
     }
 }
 

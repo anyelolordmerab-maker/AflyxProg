@@ -730,17 +730,25 @@ impl NumericContract {
                 return Err(ContractError::InvalidIntegerRange);
             };
             if self.value_type.is_signed_integer() {
-                if range.minimum < type_minimum || range.maximum > type_maximum {
+                let (Some(minimum), Some(maximum), Ok(type_maximum)) = (
+                    range.minimum.as_signed(),
+                    range.maximum.as_signed(),
+                    i128::try_from(type_maximum),
+                ) else {
+                    return Err(ContractError::InvalidIntegerRange);
+                };
+                if minimum < type_minimum || maximum > type_maximum || minimum > maximum {
                     return Err(ContractError::InvalidIntegerRange);
                 }
-                if range.minimum > range.maximum as i128 {
+            } else {
+                let (Some(minimum), Some(maximum)) =
+                    (range.minimum.as_unsigned(), range.maximum.as_unsigned())
+                else {
+                    return Err(ContractError::InvalidIntegerRange);
+                };
+                if maximum < minimum || maximum > type_maximum {
                     return Err(ContractError::InvalidIntegerRange);
                 }
-            } else if range.minimum < 0
-                || range.maximum < range.minimum as u128
-                || range.maximum > type_maximum
-            {
-                return Err(ContractError::InvalidIntegerRange);
             }
         }
 
@@ -1453,26 +1461,26 @@ mod tests {
     fn integer_range_contracts_are_checked_against_the_storage_type() {
         let mut contract = NumericContract::checked(NumericType::I8);
         contract.integer_range = Some(IntegerRange {
-            minimum: -100,
-            maximum: 100,
+            minimum: IntegerBound::Signed(-100),
+            maximum: IntegerBound::Signed(100),
         });
         assert!(contract.validate().is_ok());
 
         contract.integer_range = Some(IntegerRange {
-            minimum: -129,
-            maximum: 100,
+            minimum: IntegerBound::Signed(-129),
+            maximum: IntegerBound::Signed(100),
         });
         assert_eq!(contract.validate(), Err(ContractError::InvalidIntegerRange));
 
         let mut unsigned = NumericContract::checked(NumericType::U8);
         unsigned.integer_range = Some(IntegerRange {
-            minimum: 0,
-            maximum: u8::MAX as u128,
+            minimum: IntegerBound::Unsigned(0),
+            maximum: IntegerBound::Unsigned(u8::MAX as u128),
         });
         assert!(unsigned.validate().is_ok());
         unsigned.integer_range = Some(IntegerRange {
-            minimum: 0,
-            maximum: u8::MAX as u128 + 1,
+            minimum: IntegerBound::Unsigned(0),
+            maximum: IntegerBound::Unsigned(u8::MAX as u128 + 1),
         });
         assert_eq!(unsigned.validate(), Err(ContractError::InvalidIntegerRange));
 

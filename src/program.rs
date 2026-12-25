@@ -771,6 +771,29 @@ impl<'a> ProgramParser<'a> {
                 };
                 Some((value, number_index - start + 1))
             };
+            let parse_integer_bound = |tokens: &[Token], start: usize| {
+                let (negative, number_index) =
+                    if matches!(&tokens.get(start)?.kind, TokenKind::Minus) {
+                        (true, start + 1)
+                    } else {
+                        (false, start)
+                    };
+                let TokenKind::Number(raw) = &tokens.get(number_index)?.kind else {
+                    return None;
+                };
+                let magnitude = crate::numeric::parse_integer_literal(raw)?;
+                let bound = if negative {
+                    let value = if magnitude == (1_u128 << 127) {
+                        i128::MIN
+                    } else {
+                        -i128::try_from(magnitude).ok()?
+                    };
+                    crate::numeric::IntegerBound::Signed(value)
+                } else {
+                    crate::numeric::IntegerBound::Unsigned(magnitude)
+                };
+                Some((bound, number_index - start + 1))
+            };
             let parsed = match (key, value) {
                 ("overflow", Some("checked")) => Some(
                     policy
@@ -915,7 +938,7 @@ impl<'a> ProgramParser<'a> {
                     }
                 }
                 ("rango", _) | ("range", _) => {
-                    let Some((minimum, minimum_tokens)) = parse_signed_integer(line, *index) else {
+                    let Some((minimum, minimum_tokens)) = parse_integer_bound(line, *index) else {
                         return self.error("Rango numérico inválido", value_token.span);
                     };
                     let range_index = *index + minimum_tokens;
@@ -926,14 +949,9 @@ impl<'a> ProgramParser<'a> {
                         None
                     } else {
                         let maximum_index = range_index + 1;
-                        let maximum = match line.get(maximum_index).map(|token| &token.kind) {
-                            Some(TokenKind::Number(raw)) => {
-                                crate::numeric::parse_integer_literal(raw)
-                            }
-                            _ => None,
-                        };
-                        if let Some(maximum) = maximum {
-                            consumed = minimum_tokens + 2;
+                        let maximum = parse_integer_bound(line, maximum_index);
+                        if let Some((maximum, maximum_tokens)) = maximum {
+                            consumed = minimum_tokens + 1 + maximum_tokens;
                             Some(
                                 policy
                                     .integer_range

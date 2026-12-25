@@ -1311,10 +1311,7 @@ mod tests {
         assert_eq!(contract.overflow, crate::numeric::OverflowMode::Wrapping);
         assert_eq!(
             contract.integer_range,
-            Some(crate::numeric::IntegerRange {
-                minimum: -128,
-                maximum: 127,
-            })
+            Some(crate::numeric::IntegerRange::signed(-128, 127))
         );
         assert!(contract.validate().is_ok());
 
