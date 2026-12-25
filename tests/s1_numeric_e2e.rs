@@ -1,12 +1,12 @@
 use aflyx::hir;
 use aflyx::mir::execute::{ExecutionLimits, RuntimeValue, execute_detailed};
 use aflyx::mir::{self, MirProgram};
-use aflyx::numeric::NumericType;
+use aflyx::numeric::{NumericType, RoundingMode};
 use aflyx::numeric_runtime::{
     NumericValue, Rational,
     complex::Complex128,
     decimal::{DecimalContext, DecimalValue},
-    quantized::QuantizedDType,
+    quantized::{Quantized, QuantizedDType},
 };
 use aflyx::program::parse_program;
 use aflyx::symbols;
