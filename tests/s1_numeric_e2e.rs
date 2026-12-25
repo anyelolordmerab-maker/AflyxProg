@@ -332,3 +332,55 @@ fn source_u128_overflow_is_checked_for_dynamic_operands() {
     let error = run_with_args(&program, "sumar_natural", vec![left, right]).unwrap_err();
     assert!(error.message.contains("overflow"), "{error:?}");
 }
+
+
+#[test]
+fn unary_numeric_contracts_enforce_range_precision_and_fp_traps() {
+    let program = compile(concat!(
+        "funcion negar_en_rango(x: Entero8) -> Entero8 numerico rango=-10..=5:\n",
+        "    retornar -x\n",
+        "funcion decimal3(x: Real64) -> Decimal32 numerico precision=3:\n",
+        "    retornar Decimal32(x)\n",
+        "funcion exp_trap() -> Real64 numerico overflow=trap:\n",
+        "    retornar exp(1000.0)\n",
+        "funcion complex_trap(x: Complejo128) -> Complejo128 numerico trampa_fp=verdadero:\n",
+        "    retornar exp(x)\n",
+        "principal:\n",
+        "    let listo = 1\n",
+    ));
+
+    let outside = RuntimeValue::Numeric(
+        NumericValue::integer(NumericType::I8, BigInt::from(-10)).unwrap(),
+    );
+    let range_error = run_with_args(&program, "negar_en_rango", vec![outside]).unwrap_err();
+    assert!(
+        range_error.message.contains("contract"),
+        "{range_error:?}"
+    );
+
+    let one_third = RuntimeValue::Numeric(NumericValue::Float(
+        aflyx::numeric_runtime::float::BinaryFloat::from_f64(
+            1.0 / 3.0,
+            aflyx::numeric_runtime::float::FloatFormat::F64,
+        ),
+    ));
+    let decimal = run_with_args(&program, "decimal3", vec![one_third]).unwrap();
+    assert!(decimal.decimal_status.inexact && decimal.decimal_status.rounded);
+    let expected_decimal = DecimalValue::parse("0.333", DecimalContext::decimal32())
+        .unwrap()
+        .value;
+    assert!(matches!(
+        decimal.value,
+        RuntimeValue::Numeric(NumericValue::Decimal { value, .. }) if value == expected_decimal
+    ));
+
+    let overflow = run_with_args(&program, "exp_trap", Vec::new()).unwrap_err();
+    assert!(overflow.message.contains("overflow"), "{overflow:?}");
+
+    let complex = RuntimeValue::Numeric(NumericValue::Complex128(Complex128::new(1.0, 0.0)));
+    let trapped = run_with_args(&program, "complex_trap", vec![complex]).unwrap_err();
+    assert!(
+        trapped.message.contains("floating-point exception"),
+        "{trapped:?}"
+    );
+}

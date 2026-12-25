@@ -1921,7 +1921,7 @@ fn interval64_exponent(value: Interval64) -> Result<i32, NumericRuntimeError> {
     Ok(exponent as i32)
 }
 
-fn integer_value_in_range(
+pub(crate) fn integer_value_in_range(
     value: &NumericValue,
     ty: NumericType,
     range: crate::numeric::IntegerRange,

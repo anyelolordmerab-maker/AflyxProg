@@ -20,6 +20,7 @@ use crate::numeric_runtime::{
     decimal::{DecimalContext, DecimalFormat, DecimalRounding, DecimalStatus, DecimalValue},
     float::BinaryFloat,
     quantized::{Quantized, QuantizedDType},
+    value::integer_value_in_range,
 };
 
 #[derive(Debug, Clone, PartialEq)]
@@ -623,6 +624,11 @@ impl<'a> Interpreter<'a> {
             };
             let contract = numeric_contract.unwrap_or_else(|| NumericContract::checked(target));
             context.rounding = decimal_rounding(contract.rounding)?;
+            context.precision = contract.decimal_precision.unwrap_or(context.precision);
+            if contract.trap_fp_exceptions {
+                context.traps.inexact = true;
+                context.traps.underflow = true;
+            }
             let converted =
                 DecimalValue::from_ratio(exact.numerator(), exact.denominator(), context)?;
             self.record_decimal_status(converted.status);
@@ -634,15 +640,123 @@ impl<'a> Interpreter<'a> {
         {
             return Err(NumericRuntimeError::NonFinite);
         }
+        if let Some(contract) = numeric_contract
+            && let Some(range) = contract.integer_range
+        {
+            if operator != "cast"
+                && let RuntimeValue::Numeric(input) = &operand
+                && input.numeric_type() == contract.value_type
+                && !integer_value_in_range(input, contract.value_type, range)
+            {
+                return Err(NumericRuntimeError::InvalidContract);
+            }
+            if let RuntimeValue::Numeric(output) = &result
+                && output.numeric_type() == contract.value_type
+                && !integer_value_in_range(output, contract.value_type, range)
+            {
+                return Err(NumericRuntimeError::InvalidContract);
+            }
+        }
         if matches!(
             operator,
             "exp" | "ln" | "sqrt" | "sin" | "cos" | "tan" | "sinh" | "cosh" | "tanh"
-        ) && let (
-            RuntimeValue::Numeric(NumericValue::Float(input)),
-            RuntimeValue::Numeric(NumericValue::Float(output)),
-        ) = (&operand, &result)
-        {
-            let status = float_unary_status(*input, *output, operator);
+        ) {
+            match (&operand, &result) {
+                (
+                    RuntimeValue::Numeric(NumericValue::Float(input)),
+                    RuntimeValue::Numeric(NumericValue::Float(output)),
+                ) => {
+                    let status = float_unary_status(*input, *output, operator);
+                    if numeric_contract.is_some_and(|contract| {
+                        contract.overflow == OverflowMode::Trap && status.overflow
+                    }) {
+                        return Err(NumericRuntimeError::Overflow);
+                    }
+                    if numeric_contract.is_some_and(|contract| contract.trap_fp_exceptions)
+                        && status.any()
+                    {
+                        return Err(NumericRuntimeError::FloatingPointException);
+                    }
+                    self.record_float_status(status);
+                }
+                (
+                    RuntimeValue::Numeric(NumericValue::Complex64(input)),
+                    RuntimeValue::Numeric(NumericValue::Complex64(output)),
+                ) => {
+                    let status = complex_unary_status(
+                        f64::from(input.re),
+                        f64::from(input.im),
+                        f64::from(output.re),
+                        f64::from(output.im),
+                        f64::from(f32::MIN_POSITIVE),
+                        operator,
+                    );
+                    if numeric_contract.is_some_and(|contract| {
+                        contract.overflow == OverflowMode::Trap && status.overflow
+                    }) {
+                        return Err(NumericRuntimeError::Overflow);
+                    }
+                    if numeric_contract.is_some_and(|contract| contract.trap_fp_exceptions)
+                        && status.any()
+                    {
+                        return Err(NumericRuntimeError::FloatingPointException);
+                    }
+                    self.record_float_status(status);
+                }
+                (
+                    RuntimeValue::Numeric(NumericValue::Complex128(input)),
+                    RuntimeValue::Numeric(NumericValue::Complex128(output)),
+                ) => {
+                    let status = complex_unary_status(
+                        input.re,
+                        input.im,
+                        output.re,
+                        output.im,
+                        f64::MIN_POSITIVE,
+                        operator,
+                    );
+                    if numeric_contract.is_some_and(|contract| {
+                        contract.overflow == OverflowMode::Trap && status.overflow
+                    }) {
+                        return Err(NumericRuntimeError::Overflow);
+                    }
+                    if numeric_contract.is_some_and(|contract| contract.trap_fp_exceptions)
+                        && status.any()
+                    {
+                        return Err(NumericRuntimeError::FloatingPointException);
+                    }
+                    self.record_float_status(status);
+                }
+                _ => {}
+            }
+        }
+        if operator == "abs" {
+            let status = match (&operand, &result) {
+                (
+                    RuntimeValue::Numeric(NumericValue::Complex64(input)),
+                    RuntimeValue::Numeric(NumericValue::Float(output)),
+                ) => complex_abs_status(
+                    f64::from(input.re),
+                    f64::from(input.im),
+                    *output,
+                    f64::from(f32::MIN_POSITIVE),
+                ),
+                (
+                    RuntimeValue::Numeric(NumericValue::Complex128(input)),
+                    RuntimeValue::Numeric(NumericValue::Float(output)),
+                ) => complex_abs_status(
+                    input.re,
+                    input.im,
+                    *output,
+                    f64::MIN_POSITIVE,
+                ),
+                _ => FloatStatus::default(),
+            };
+            if numeric_contract.is_some_and(|contract| {
+                contract.overflow == OverflowMode::Trap && status.overflow
+            }) {
+                return Err(NumericRuntimeError::Overflow);
+            }
             if numeric_contract.is_some_and(|contract| contract.trap_fp_exceptions) && status.any()
             {
                 return Err(NumericRuntimeError::FloatingPointException);
@@ -1355,6 +1469,70 @@ fn float_unary_status(
         output_value != 0.0 && output_value.abs() < min_normal && output_value.is_finite();
     status.underflow =
         (output_value == 0.0 || status.subnormal) && status.inexact && !status.invalid;
+    status
+}
+
+fn complex_unary_status(
+    input_re: f64,
+    input_im: f64,
+    output_re: f64,
+    output_im: f64,
+    minimum_normal: f64,
+    operator: &str,
+) -> FloatStatus {
+    let mut status = FloatStatus::default();
+    let input_finite = input_re.is_finite() && input_im.is_finite();
+    let input_infinite = input_re.is_infinite() || input_im.is_infinite();
+    let output_nan = output_re.is_nan() || output_im.is_nan();
+    let output_infinite = output_re.is_infinite() || output_im.is_infinite();
+    status.invalid = output_nan
+        && (input_finite || (input_infinite && matches!(operator, "sin" | "cos" | "tan")));
+    status.division_by_zero = operator == "ln" && input_re == 0.0 && input_im == 0.0;
+    status.overflow = output_infinite && input_finite && !status.invalid && !status.division_by_zero;
+
+    let exact = match operator {
+        "exp" => input_re == 0.0 && input_im == 0.0,
+        "ln" => input_re == 1.0 && input_im == 0.0,
+        "sqrt" => {
+            (input_re == 0.0 && input_im == 0.0)
+                || (input_im == 0.0
+                    && ((input_re >= 0.0
+                        && output_im == 0.0
+                        && output_re * output_re == input_re)
+                        || (input_re < 0.0
+                            && output_re == 0.0
+                            && output_im * output_im == -input_re)))
+        }
+        "sin" | "tan" | "sinh" | "tanh" => input_re == 0.0 && input_im == 0.0,
+        "cos" | "cosh" => input_re == 0.0 && input_im == 0.0,
+        _ => false,
+    };
+    status.inexact = input_finite && !exact && !status.invalid && !status.division_by_zero;
+    status.rounded = status.inexact;
+    status.subnormal = [output_re, output_im].into_iter().any(|component| {
+        component.is_finite() && component != 0.0 && component.abs() < minimum_normal
+    });
+    status.underflow = status.subnormal && status.inexact;
+    status
+}
+
+fn complex_abs_status(
+    input_re: f64,
+    input_im: f64,
+    output: BinaryFloat,
+    minimum_normal: f64,
+) -> FloatStatus {
+    let magnitude = output.to_f64();
+    let input_finite = input_re.is_finite() && input_im.is_finite();
+    let mut status = FloatStatus::default();
+    status.overflow = input_finite && magnitude.is_infinite();
+    status.inexact = input_finite
+        && magnitude.is_finite()
+        && magnitude * magnitude != input_re * input_re + input_im * input_im;
+    status.rounded = status.inexact;
+    status.subnormal =
+        magnitude.is_finite() && magnitude != 0.0 && magnitude.abs() < minimum_normal;
+    status.underflow = status.subnormal && status.inexact;
     status
 }
 
