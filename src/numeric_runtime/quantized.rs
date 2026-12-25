@@ -341,16 +341,6 @@ fn round_rational_to_integer(
 }
 
 
-fn round_value(value: f64, mode: RoundingMode) -> Result<f64, NumericRuntimeError> {
-    Ok(match mode {
-        RoundingMode::TiesToEven => value.round_ties_even(),
-        RoundingMode::TiesAway => value.round(),
-        RoundingMode::TowardZero => value.trunc(),
-        RoundingMode::TowardPositive => value.ceil(),
-        RoundingMode::TowardNegative => value.floor(),
-        RoundingMode::Outward => return Err(NumericRuntimeError::UnsupportedOperation),
-    })
-}
 
 /// Quantized dot product accumulator and its real-domain scale.
 #[derive(Debug, Clone, Copy, PartialEq)]
