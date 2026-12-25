@@ -13,6 +13,7 @@ pub enum FloatOperation {
     Subtract,
     Multiply,
     Divide,
+    Power,
 }
 
 impl BinaryFloat {
@@ -75,6 +76,7 @@ impl BinaryFloat {
                     FloatOperation::Subtract => a - b,
                     FloatOperation::Multiply => a * b,
                     FloatOperation::Divide => a / b,
+                    FloatOperation::Power => a.powf(b),
                 };
                 Self::F64(value.to_bits())
             }
@@ -85,6 +87,7 @@ impl BinaryFloat {
                     FloatOperation::Subtract => a - b,
                     FloatOperation::Multiply => a * b,
                     FloatOperation::Divide => a / b,
+                    FloatOperation::Power => a.powf(b),
                 };
                 Self::F32(value.to_bits())
             }
@@ -95,6 +98,7 @@ impl BinaryFloat {
                     FloatOperation::Subtract => a - b,
                     FloatOperation::Multiply => a * b,
                     FloatOperation::Divide => a / b,
+                    FloatOperation::Power => a.powf(b),
                 };
                 Self::from_f64(value, self.format())
             }
