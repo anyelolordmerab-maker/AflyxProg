@@ -169,7 +169,23 @@ impl Resolver {
                             self.result.references.insert(span.start, id);
                         }
                         None if crate::numeric::NumericType::from_source_name(name).is_some() => {}
-                        None if matches!(name.as_str(), "finito" | "abs" | "valor_absoluto" | "sqrt" | "exp" | "ln" | "sin" | "cos" | "tan" | "sinh" | "cosh" | "tanh" | "conjugado" | "conj") => {}
+                        None if matches!(
+                            name.as_str(),
+                            "finito"
+                                | "abs"
+                                | "valor_absoluto"
+                                | "sqrt"
+                                | "exp"
+                                | "ln"
+                                | "sin"
+                                | "cos"
+                                | "tan"
+                                | "sinh"
+                                | "cosh"
+                                | "tanh"
+                                | "conjugado"
+                                | "conj"
+                        ) => {}
                         None => self.error(format!("Función no definida '{name}'"), *span),
                     }
                 } else {
