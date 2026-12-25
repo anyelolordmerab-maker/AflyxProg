@@ -358,6 +358,9 @@ impl NumericValue {
                     NumericOperator::Subtract => FloatOperation::Subtract,
                     NumericOperator::Multiply => FloatOperation::Multiply,
                     NumericOperator::Divide => FloatOperation::Divide,
+                    NumericOperator::Remainder => FloatOperation::Remainder,
+                    NumericOperator::EuclideanRemainder => FloatOperation::EuclideanRemainder,
+                    NumericOperator::FloorDivide => FloatOperation::FloorDivide,
                     NumericOperator::Power => FloatOperation::Power,
                     _ => return Err(NumericRuntimeError::UnsupportedOperation),
                 };
