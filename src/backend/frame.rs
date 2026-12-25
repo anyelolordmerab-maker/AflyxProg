@@ -214,4 +214,26 @@ mod tests {
         assert_eq!(frame.frame_size, 32);
         assert!(frame.slots.iter().all(|slot| slot.offset % i32::from(slot.alignment) == 0));
     }
+
+    #[test]
+    fn frameless_leaf_has_no_prologue_or_epilogue_actions() {
+        let program = AllocatedProgram {
+            target_triple: "x86_64-unknown-linux-gnu".into(),
+            architecture: Architecture::X86_64,
+            functions: vec![FunctionAllocation {
+                function: "leaf".into(),
+                locations: HashMap::new(),
+                callee_saved_used: Vec::new(),
+                spill_slots: 0,
+                live_in: HashMap::new(),
+                live_out: HashMap::new(),
+            }],
+        };
+        let frame = &plan_stack_frames(&program, &TargetSpec::linux_x86_64())
+            .expect("frame plan")[0];
+        assert_eq!(frame.frame_size, 0);
+        assert!(frame.prologue.is_empty());
+        assert!(frame.epilogue.is_empty());
+    }
+
 }
