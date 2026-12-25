@@ -492,12 +492,6 @@ impl NumericValue {
                         NumericOperator::Power => FloatOperation::Power,
                         _ => return Err(NumericRuntimeError::UnsupportedOperation),
                     };
-                    if contract.trap_fp_exceptions
-                        && operator == NumericOperator::Divide
-                        && right.to_f64() == 0.0
-                    {
-                        return Err(NumericRuntimeError::DivisionByZero);
-                    }
                     Self::Float(left.binary(*right, operation)?)
                 }
                 (Self::Complex64(left), Self::Complex64(right)) => {
@@ -643,11 +637,18 @@ impl NumericValue {
         } else {
             result.convert_to(contract.result_type, contract.rounding, contract.overflow)?
         };
-        if (contract.require_finite || contract.trap_fp_exceptions) && !result.is_finite() {
+        if contract.require_finite && !result.is_finite() {
             return Err(NumericRuntimeError::NonFinite);
         }
-        if contract.trap_fp_exceptions && operation_is_inexact(self, rhs, &result, operator)? {
-            return Err(NumericRuntimeError::FloatingPointException);
+        if contract.trap_fp_exceptions {
+            if contract.result_type.is_float() || contract.result_type.is_complex() {
+                let (_, status) = self.binary_with_status(rhs, operator, contract.clone())?;
+                if status.any() {
+                    return Err(NumericRuntimeError::FloatingPointException);
+                }
+            } else if operation_is_inexact(self, rhs, &result, operator)? {
+                return Err(NumericRuntimeError::FloatingPointException);
+            }
         }
         if contract.absolute_error.is_some() || contract.relative_error.is_some() {
             enforce_error_bounds(self, rhs, &result, operator, contract)?;
