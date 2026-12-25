@@ -37,3 +37,4 @@ pub mod symbols;
 
 pub mod mir;
 pub mod relational;
+pub mod science;
