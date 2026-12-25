@@ -524,14 +524,17 @@ fn verify_contract_expression(
                         && right.ty == MirType::Bool
                         && expression.ty == MirType::Bool
                 }
-                "+" | "-" | "*" | "/" | "%" => {
+                "+" => {
+                    (left.ty.is_integer() && left.ty == right.ty && expression.ty == left.ty)
+                        || (left.ty == MirType::Text
+                            && right.ty == MirType::Text
+                            && expression.ty == MirType::Text)
+                }
+                "-" | "*" | "/" | "%" => {
                     left.ty.is_integer() && left.ty == right.ty && expression.ty == left.ty
                 }
                 "==" | "!=" => {
-                    left.ty == right.ty
-                        && expression.ty == MirType::Bool
-                        && (matches!(left.ty, MirType::Bool | MirType::Text)
-                            || left.ty.is_integer())
+                    left.ty == right.ty && expression.ty == MirType::Bool
                 }
                 "<" | "<=" | ">" | ">=" => {
                     left.ty.is_integer() && left.ty == right.ty && expression.ty == MirType::Bool
