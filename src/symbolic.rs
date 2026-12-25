@@ -38,45 +38,56 @@ impl SymbolicExpr {
     pub fn simplify(self) -> Result<Self, SymbolicError> {
         use SymbolicExpr::*;
         Ok(match self {
-            Add(a,b) => {
-                let (a,b) = (a.simplify()?, b.simplify()?);
-                match (&a,&b) {
-                    (Constant(x), _) if *x == Rational::integer(0) => b,
-                    (_, Constant(y)) if *y == Rational::integer(0) => a,
-                    (Constant(x), Constant(y)) => Constant(x.checked_add(*y)?),
-                    _ => Add(Box::new(a),Box::new(b)),
+            Add(a, b) => {
+                let (a, b) = (a.simplify()?, b.simplify()?);
+                if matches!(&a, Constant(x) if *x == Rational::integer(0)) {
+                    b
+                } else if matches!(&b, Constant(y) if *y == Rational::integer(0)) {
+                    a
+                } else if let (Constant(x), Constant(y)) = (&a, &b) {
+                    Constant(x.checked_add(*y)?)
+                } else {
+                    Add(Box::new(a), Box::new(b))
                 }
             }
-            Sub(a,b) => {
-                let (a,b) = (a.simplify()?, b.simplify()?);
-                match (&a,&b) {
-                    (_, Constant(y)) if *y == Rational::integer(0) => a,
-                    (Constant(x), Constant(y)) => Constant(x.checked_sub(*y)?),
-                    _ => Sub(Box::new(a),Box::new(b)),
+            Sub(a, b) => {
+                let (a, b) = (a.simplify()?, b.simplify()?);
+                if matches!(&b, Constant(y) if *y == Rational::integer(0)) {
+                    a
+                } else if let (Constant(x), Constant(y)) = (&a, &b) {
+                    Constant(x.checked_sub(*y)?)
+                } else {
+                    Sub(Box::new(a), Box::new(b))
                 }
             }
-            Mul(a,b) => {
-                let (a,b) = (a.simplify()?, b.simplify()?);
-                match (&a,&b) {
-                    (Constant(x), _) if *x == Rational::integer(1) => b,
-                    (_, Constant(y)) if *y == Rational::integer(1) => a,
-                    (Constant(x), Constant(y)) => Constant(x.checked_mul(*y)?),
-                    _ => Mul(Box::new(a),Box::new(b)),
+            Mul(a, b) => {
+                let (a, b) = (a.simplify()?, b.simplify()?);
+                if matches!(&a, Constant(x) if *x == Rational::integer(1)) {
+                    b
+                } else if matches!(&b, Constant(y) if *y == Rational::integer(1)) {
+                    a
+                } else if let (Constant(x), Constant(y)) = (&a, &b) {
+                    Constant(x.checked_mul(*y)?)
+                } else {
+                    Mul(Box::new(a), Box::new(b))
                 }
             }
-            Div(a,b) => {
-                let (a,b) = (a.simplify()?, b.simplify()?);
-                match (&a,&b) {
-                    (_, Constant(y)) if *y == Rational::integer(0) => return Err(SymbolicError::DivisionByZero),
-                    (_, Constant(y)) if *y == Rational::integer(1) => a,
-                    (Constant(x), Constant(y)) => Constant(x.checked_div(*y)?),
-                    _ => Div(Box::new(a),Box::new(b)),
+            Div(a, b) => {
+                let (a, b) = (a.simplify()?, b.simplify()?);
+                if matches!(&b, Constant(y) if *y == Rational::integer(0)) {
+                    return Err(SymbolicError::DivisionByZero);
+                }
+                if matches!(&b, Constant(y) if *y == Rational::integer(1)) {
+                    a
+                } else if let (Constant(x), Constant(y)) = (&a, &b) {
+                    Constant(x.checked_div(*y)?)
+                } else {
+                    Div(Box::new(a), Box::new(b))
                 }
             }
-            Pow(a,n) => {
+            Pow(a, n) => {
                 let a = a.simplify()?;
-                if n == 1 { a }
-                else { Pow(Box::new(a),n) }
+                if n == 1 { a } else { Pow(Box::new(a), n) }
             }
             Neg(a) => match a.simplify()? {
                 Constant(value) => Constant(value.checked_mul(Rational::integer(-1))?),
