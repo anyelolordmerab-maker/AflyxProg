@@ -1,4 +1,6 @@
 //! Outward-rounded interval arithmetic. Endpoints enclose every exact result.
+//! Arithmetic operations may close endpoints conservatively; set operations and exact unary
+//! transforms preserve endpoint openness.
 use super::NumericRuntimeError;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -307,18 +309,17 @@ impl Interval64 {
         if self.is_empty() || self.upper < 0.0 {
             return Ok(Self::empty());
         }
-        let lower = if self.lower <= 0.0 {
-            0.0
+        let (lower, lower_open, decoration) = if self.lower < 0.0 {
+            (0.0, false, self.decoration.combine(Decoration::Trv))
+        } else if self.lower == 0.0 {
+            (0.0, self.lower_open, self.decoration)
         } else {
-            next_down_f64(self.lower.sqrt())
+            (next_down_f64(self.lower.sqrt()), false, self.decoration)
         };
         let upper = next_up_f64(self.upper.sqrt());
-        let decoration = if self.lower < 0.0 {
-            self.decoration.combine(Decoration::Trv)
-        } else {
-            self.decoration
-        };
-        Ok(Self::new(lower, upper)?.with_decoration(decoration))
+        let upper_open = self.upper.is_infinite() && self.upper_open;
+        Ok(Self::new_with_bounds(lower, upper, lower_open, upper_open)?
+            .with_decoration(decoration))
     }
 
     pub fn checked_exp(self) -> Result<Self, NumericRuntimeError> {
@@ -762,18 +763,17 @@ impl Interval32 {
         if self.is_empty() || self.upper < 0.0 {
             return Ok(Self::empty());
         }
-        let lower = if self.lower <= 0.0 {
-            0.0
+        let (lower, lower_open, decoration) = if self.lower < 0.0 {
+            (0.0, false, self.decoration.combine(Decoration::Trv))
+        } else if self.lower == 0.0 {
+            (0.0, self.lower_open, self.decoration)
         } else {
-            next_down_f32(self.lower.sqrt())
+            (next_down_f32(self.lower.sqrt()), false, self.decoration)
         };
         let upper = next_up_f32(self.upper.sqrt());
-        let decoration = if self.lower < 0.0 {
-            self.decoration.combine(Decoration::Trv)
-        } else {
-            self.decoration
-        };
-        Ok(Self::new(lower, upper)?.with_decoration(decoration))
+        let upper_open = self.upper.is_infinite() && self.upper_open;
+        Ok(Self::new_with_bounds(lower, upper, lower_open, upper_open)?
+            .with_decoration(decoration))
     }
 
     pub fn checked_exp(self) -> Result<Self, NumericRuntimeError> {
