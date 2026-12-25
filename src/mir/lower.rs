@@ -70,7 +70,9 @@ fn lower_contract_expression(
                         fail("literal entero de contrato fuera de rango MIR".into())
                     })?)
                 }
-                Some(numeric) if numeric.integer_bits().is_some() && !numeric.is_signed_integer() => {
+                Some(numeric)
+                    if numeric.integer_bits().is_some() && !numeric.is_signed_integer() =>
+                {
                     MirContractExprKind::Natural(magnitude)
                 }
                 _ => return Err(fail("literal entero de contrato con tipo no entero".into())),
