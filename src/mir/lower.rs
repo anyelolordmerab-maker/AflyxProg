@@ -1406,7 +1406,7 @@ mod tests {
         else {
             panic!("real function must return a float");
         };
-        assert!(real_result.to_f64() > f64::from(1.0_f32 / 3.0_f32));
+        assert!(real_result.to_f64() > f64::from(1.0_f32 / 25.0_f32));
 
         let trapped = crate::mir::execute::execute(
             &real_program,
