@@ -27,6 +27,9 @@ fn magnitude(value: i128) -> u128 {
 }
 
 fn divide_signed(value: i128, divisor: u128) -> Result<i128, MathError> {
+    if value == 0 {
+        return Ok(0);
+    }
     if divisor == (1_u128 << 127) && value == i128::MIN {
         return Ok(-1);
     }
@@ -104,6 +107,9 @@ impl Rational {
     pub fn checked_div(self, other: Self) -> Result<Self, MathError> {
         if other.numerator == 0 {
             return Err(MathError::DivisionByZero);
+        }
+        if self.numerator == 0 {
+            return Ok(Self::integer(0));
         }
         let sign = if other.numerator < 0 { -1_i128 } else { 1_i128 };
         let numerator = self.numerator.checked_mul(i128::try_from(other.denominator).map_err(|_| MathError::Overflow)?)
@@ -244,7 +250,7 @@ mod tests {
 
     #[test]
     fn finite_quantifiers_follow_empty_domain_laws() {
-        assert!(forall([], |_| false));
+        assert!(forall(Vec::<i32>::new(), |_| false));
         assert!(!exists(Vec::<i32>::new(), |_| true));
         assert!(forall([2, 4, 6], |value| value % 2 == 0));
         assert!(exists([1, 3, 4], |value| value % 2 == 0));
