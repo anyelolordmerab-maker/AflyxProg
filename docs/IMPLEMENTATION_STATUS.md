@@ -626,3 +626,11 @@ Este bloque completa y conecta capacidades que ya existían parcialmente; no int
 - Run #51711956308 (#532) PASS completo sobre `cfc95cedc439485526f8521d0dc0432e13747dbb`: rustfmt, Clippy estricto, tests, release build, CLI smoke, diff whitespace y Android ARM64/Bionic cross-check. Este run valida el generador VC y el test de join SSA, pero no añade solver ni integración CLI.
 
 **Límites:** el generador aún no está conectado a `aflyx verify`, no simplifica ni descarga las fórmulas con SMT, no emite contraejemplos y no tiene invariantes de bucle. La generación de fórmulas no es una demostración. La integración solo se considerará validada después de CI sobre el SHA exacto y pruebas end-to-end del CLI.
+
+## Bloque 1.21 — Exposición CLI de VCs MIR (pendiente de CI)
+
+- Se añade `aflyx vc <archivo.aflyx>` para bajar HIR a MIR, generar obligaciones por rutas acíclicas y mostrar las fórmulas con spans, función, bloque de retorno y cláusula.
+- La salida usa `VC GENERATED (not proven)` y termina indicando que no se ha demostrado ninguna obligación. Las rutas incompletas producen salida `INCOMPLETE` y código 2.
+- Se añaden pruebas CLI para fórmulas generadas y funciones sin postcondiciones.
+- Este comando es un generador/inspector, no un verificador: no llama a SMT, no produce modelos ni certificados y no cambia el estado de `aflyx verify`.
+- **Estado:** código implementado; CI del SHA que incluye este bloque pendiente.
