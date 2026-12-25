@@ -298,7 +298,9 @@ fn collect_block_calls(block: &HirBlock, initially_guarded: bool, calls: &mut Ve
             HirStatement::Let { value, .. } | HirStatement::Assign { value, .. } => {
                 collect_expression_calls(value, guarded, calls);
             }
-            HirStatement::Return { value: Some(value), .. } => {
+            HirStatement::Return {
+                value: Some(value), ..
+            } => {
                 collect_expression_calls(value, guarded, calls);
                 guarded = true;
             }
@@ -432,9 +434,7 @@ fn refine_parameter_bounds(
     }
 
     let (operator, value) = match (&left.kind, integer_value(right)) {
-        (HirExprKind::Local(found), Some(value)) if *found == symbol => {
-            (operator.as_str(), value)
-        }
+        (HirExprKind::Local(found), Some(value)) if *found == symbol => (operator.as_str(), value),
         (_, Some(_)) => match (&right.kind, integer_value(left)) {
             (HirExprKind::Local(found), Some(constant)) if *found == symbol => {
                 let reversed = match operator.as_str() {
@@ -718,11 +718,7 @@ pub fn verify_contracts(program: &HirProgram) -> ContractReport {
                     "El HIR contiene invariantes inválidos.".into(),
                 )
             } else if let Some(return_value) = single_return(function) {
-                classify_postcondition(
-                    postcondition,
-                    return_value,
-                    &function.preconditions,
-                )
+                classify_postcondition(postcondition, return_value, &function.preconditions)
             } else {
                 (
                     ContractStatus::Unknown,
