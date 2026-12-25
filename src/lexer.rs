@@ -793,6 +793,23 @@ mod tests {
     }
 
     #[test]
+    fn identifiers_after_parameter_commas_are_not_reclassified() {
+        assert_eq!(
+            kinds("x: Entero64, z: Entero64"),
+            vec![
+                TokenKind::Identifier("x".into()),
+                TokenKind::Colon,
+                TokenKind::Identifier("Entero64".into()),
+                TokenKind::Comma,
+                TokenKind::Identifier("z".into()),
+                TokenKind::Colon,
+                TokenKind::Identifier("Entero64".into()),
+                TokenKind::Eof,
+            ]
+        );
+    }
+
+    #[test]
     fn unicode_identifiers_remain_identifiers() {
         assert_eq!(
             kinds("π café λ"),
