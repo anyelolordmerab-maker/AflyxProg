@@ -37,7 +37,10 @@ fn measure(name: &str, iterations: u64, mut operation: impl FnMut()) {
 
 fn parse_valid(source: &str) -> aflyx::program::Program {
     let (program, diagnostics) = parse_program(source);
-    assert!(diagnostics.is_empty(), "benchmark parse errors: {diagnostics:#?}");
+    assert!(
+        diagnostics.is_empty(),
+        "benchmark parse errors: {diagnostics:#?}"
+    );
     program
 }
 
@@ -51,13 +54,19 @@ fn main() {
     measure("resolution+semantic", 50, || {
         let resolution = resolve(&program);
         let diagnostics = analyze_with_resolution(&program, &resolution);
-        assert!(diagnostics.is_empty(), "benchmark semantic errors: {diagnostics:#?}");
+        assert!(
+            diagnostics.is_empty(),
+            "benchmark semantic errors: {diagnostics:#?}"
+        );
         black_box((resolution, diagnostics));
     });
 
     let resolution = resolve(&program);
     let diagnostics = analyze_with_resolution(&program, &resolution);
-    assert!(diagnostics.is_empty(), "benchmark semantic errors: {diagnostics:#?}");
+    assert!(
+        diagnostics.is_empty(),
+        "benchmark semantic errors: {diagnostics:#?}"
+    );
 
     measure("HIR lowering", 50, || {
         let hir = lower_program(&program, &resolution)
@@ -77,7 +86,10 @@ fn main() {
         let program = parse_valid(&source);
         let resolution = resolve(&program);
         let diagnostics = analyze_with_resolution(&program, &resolution);
-        assert!(diagnostics.is_empty(), "benchmark semantic errors: {diagnostics:#?}");
+        assert!(
+            diagnostics.is_empty(),
+            "benchmark semantic errors: {diagnostics:#?}"
+        );
         let hir = lower_program(&program, &resolution)
             .unwrap_or_else(|errors| panic!("benchmark HIR lowering failed: {errors:#?}"));
         let mir = lower_mir(&hir)
