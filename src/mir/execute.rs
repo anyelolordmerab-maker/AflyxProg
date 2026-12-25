@@ -624,10 +624,11 @@ impl<'a> Interpreter<'a> {
     ) -> Result<RuntimeValue, ExecutionError> {
         let name = &function.name;
         let span = expression.span;
+        self.tick(name, None, span)?;
         let numeric_error = |error: NumericRuntimeError| {
             Self::error(name, None, span, error.to_string())
         };
-        match &expression.kind {
+        let evaluated = match &expression.kind {
             MirContractExprKind::Integer(value) => {
                 let ty = expression.ty.numeric_type().ok_or_else(|| {
                     Self::error(name, None, span, "contract integer has non-numeric type")
@@ -709,7 +710,18 @@ impl<'a> Interpreter<'a> {
                     .collect::<Result<Vec<_>, _>>()?;
                 self.execute_function(callee, call_args, depth + 1)
             }
+        };
+        if let Ok(RuntimeValue::Numeric(value)) = &evaluated
+            && value.estimated_bits() > self.limits.max_numeric_bits
+        {
+            return Err(Self::error(
+                name,
+                None,
+                span,
+                "numeric contract value exceeds configured bit budget",
+            ));
         }
+        evaluated
     }
 }
 
