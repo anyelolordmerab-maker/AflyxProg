@@ -502,9 +502,13 @@ impl<'a> Interpreter<'a> {
             MirOperation::Boolean(value) => Ok(RuntimeValue::Boolean(*value)),
             MirOperation::Text(value) => Ok(RuntimeValue::Text(value.clone())),
             MirOperation::Copy(id) => Self::lookup(values, *id, name, block, span),
-            MirOperation::Unary { operator, operand } => {
+            MirOperation::Unary {
+                operator,
+                operand,
+                contract,
+            } => {
                 let operand = Self::lookup(values, *operand, name, block, span)?;
-                self.eval_unary_with_status(operand, operator, result_type)
+                self.eval_unary_with_status(operand, operator, result_type, *contract)
                     .map_err(numeric_error)
             }
             MirOperation::Binary {
@@ -548,6 +552,7 @@ impl<'a> Interpreter<'a> {
         operand: RuntimeValue,
         operator: &str,
         result_type: MirType,
+        numeric_contract: Option<NumericContract>,
     ) -> Result<RuntimeValue, NumericRuntimeError> {
         if operator == "cast"
             && let Some(target) = result_type.numeric_type()
@@ -560,7 +565,13 @@ impl<'a> Interpreter<'a> {
                 RoundingMode::TiesToEven,
                 OverflowMode::Checked,
             )?;
-            let converted = convert_numeric(source.clone(), target)?;
+            let contract = numeric_contract.unwrap_or_else(|| NumericContract::checked(target));
+            let converted = convert_numeric_with_policy(
+                source.clone(),
+                target,
+                contract.rounding,
+                contract.overflow,
+            )?;
             let mut status = FloatStatus::default();
             if let NumericValue::Float(value) = &converted {
                 if value.to_f64().is_infinite() {
@@ -600,15 +611,22 @@ impl<'a> Interpreter<'a> {
             let NumericValue::Rational(exact) = exact else {
                 return Err(NumericRuntimeError::UnsupportedOperation);
             };
-            let context = match format {
+            let mut context = match format {
                 DecimalFormat::Decimal32 => DecimalContext::decimal32(),
                 DecimalFormat::Decimal64 => DecimalContext::decimal64(),
             };
+            let contract = numeric_contract.unwrap_or_else(|| NumericContract::checked(target));
+            context.rounding = decimal_rounding(contract.rounding)?;
             let converted =
                 DecimalValue::from_ratio(exact.numerator(), exact.denominator(), context)?;
             self.record_decimal_status(converted.status);
         }
-        let result = eval_unary(operand.clone(), operator, result_type)?;
+        let result = eval_unary_with_contract(
+            operand.clone(),
+            operator,
+            result_type,
+            numeric_contract,
+        )?;
         if matches!(
             operator,
             "exp" | "ln" | "sqrt" | "sin" | "cos" | "tan" | "sinh" | "cosh" | "tanh"
@@ -1150,6 +1168,15 @@ fn eval_unary(
     operator: &str,
     result_type: MirType,
 ) -> Result<RuntimeValue, NumericRuntimeError> {
+    eval_unary_with_contract(operand, operator, result_type, None)
+}
+
+fn eval_unary_with_contract(
+    operand: RuntimeValue,
+    operator: &str,
+    result_type: MirType,
+    numeric_contract: Option<NumericContract>,
+) -> Result<RuntimeValue, NumericRuntimeError> {
     match operator {
         "!" => match operand {
             RuntimeValue::Boolean(value) => Ok(RuntimeValue::Boolean(!value)),
@@ -1161,15 +1188,18 @@ fn eval_unary(
         },
         "-" => {
             let value = numeric_value(operand)?;
-            let overflow = result_type
-                .numeric_contract()
+            let overflow = numeric_contract
+                .or_else(|| result_type.numeric_contract())
                 .map_or(OverflowMode::Checked, |contract| contract.overflow);
             Ok(RuntimeValue::Numeric(value.negate(overflow)?))
         }
         "abs" => {
             let value = numeric_value(operand)?;
+            let contract = numeric_contract
+                .or_else(|| result_type.numeric_contract())
+                .unwrap_or_else(|| NumericContract::checked(value.numeric_type()));
             Ok(RuntimeValue::Numeric(
-                value.abs(OverflowMode::Checked, RoundingMode::TiesToEven)?,
+                value.abs(contract.overflow, contract.rounding)?,
             ))
         }
         "conjugado" | "conj" | "exp" | "ln" | "sqrt" | "sin" | "cos" | "tan" | "sinh" | "cosh"
@@ -1181,9 +1211,12 @@ fn eval_unary(
             let target = result_type
                 .numeric_type()
                 .ok_or(NumericRuntimeError::UnsupportedOperation)?;
-            Ok(RuntimeValue::Numeric(convert_numeric(
+            let contract = numeric_contract.unwrap_or_else(|| NumericContract::checked(target));
+            Ok(RuntimeValue::Numeric(convert_numeric_with_policy(
                 numeric_value(operand)?,
                 target,
+                contract.rounding,
+                contract.overflow,
             )?))
         }
         _ => Err(NumericRuntimeError::UnsupportedOperation),
