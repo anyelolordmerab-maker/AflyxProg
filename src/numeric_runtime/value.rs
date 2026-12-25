@@ -451,6 +451,9 @@ impl NumericValue {
         if (contract.require_finite || contract.trap_fp_exceptions) && !result.is_finite() {
             return Err(NumericRuntimeError::NonFinite);
         }
+        if contract.trap_fp_exceptions && operation_is_inexact(self, rhs, &result, operator)? {
+            return Err(NumericRuntimeError::FloatingPointException);
+        }
         if contract.absolute_error.is_some() || contract.relative_error.is_some() {
             enforce_error_bounds(self, rhs, &result, operator, contract)?;
         }
@@ -811,6 +814,57 @@ fn decimal_context(
     };
     context.rounding = rounding;
     Ok(context)
+}
+
+fn exact_complex_components(
+    value: &NumericValue,
+) -> Result<(Rational, Rational), NumericRuntimeError> {
+    match value {
+        NumericValue::Complex64(value) => Ok((
+            rational_from_f64_exact(f64::from(value.re))?,
+            rational_from_f64_exact(f64::from(value.im))?,
+        )),
+        NumericValue::Complex128(value) => Ok((
+            rational_from_f64_exact(value.re)?,
+            rational_from_f64_exact(value.im)?,
+        )),
+        _ => Ok((value.exact_real_rational()?, Rational::integer(0))),
+    }
+}
+
+fn operation_is_inexact(
+    left: &NumericValue,
+    right: &NumericValue,
+    actual: &NumericValue,
+    operator: NumericOperator,
+) -> Result<bool, NumericRuntimeError> {
+    let (a, b) = exact_complex_components(left)?;
+    let (c, d) = exact_complex_components(right)?;
+    let expected = match operator {
+        NumericOperator::Add => (a.checked_add(&c), b.checked_add(&d)),
+        NumericOperator::Subtract => (a.checked_sub(&c), b.checked_sub(&d)),
+        NumericOperator::Multiply => (
+            a.checked_mul(&c).checked_sub(&b.checked_mul(&d)),
+            a.checked_mul(&d).checked_add(&b.checked_mul(&c)),
+        ),
+        NumericOperator::Divide => {
+            let denominator = c.checked_mul(&c).checked_add(&d.checked_mul(&d));
+            if denominator.is_zero() {
+                return Err(NumericRuntimeError::DivisionByZero);
+            }
+            (
+                a.checked_mul(&c)
+                    .checked_add(&b.checked_mul(&d))
+                    .checked_div(&denominator)?,
+                b.checked_mul(&c)
+                    .checked_sub(&a.checked_mul(&d))
+                    .checked_div(&denominator)?,
+            )
+        }
+        _ => return Err(NumericRuntimeError::UnsupportedOperation),
+    };
+    let actual = exact_complex_components(actual)?;
+    Ok(expected.0 != actual.0 || expected.1 != actual.1)
 }
 
 fn rational_from_f64_exact(value: f64) -> Result<Rational, NumericRuntimeError> {
@@ -1267,6 +1321,34 @@ mod tests {
                 value: BigInt::from(2),
             }
         );
+    }
+
+    #[test]
+    fn floating_exception_traps_detect_inexact_and_exact_operations() {
+        let left = NumericValue::Float(BinaryFloat::from_f64(
+            0.1,
+            super::super::float::FloatFormat::F32,
+        ));
+        let right = NumericValue::Float(BinaryFloat::from_f64(
+            0.2,
+            super::super::float::FloatFormat::F32,
+        ));
+        let mut trapped = contract(NumericType::F32);
+        trapped.trap_fp_exceptions = true;
+        assert_eq!(
+            left.binary(&right, NumericOperator::Add, trapped),
+            Err(NumericRuntimeError::FloatingPointException)
+        );
+
+        let one = NumericValue::Float(BinaryFloat::from_f64(
+            1.0,
+            super::super::float::FloatFormat::F32,
+        ));
+        let two = NumericValue::Float(BinaryFloat::from_f64(
+            2.0,
+            super::super::float::FloatFormat::F32,
+        ));
+        assert!(one.binary(&two, NumericOperator::Add, trapped).is_ok());
     }
 
     #[test]
