@@ -52,7 +52,9 @@ fn lower_contract_expression(
                 MirType::Integer { signed: false, .. } => MirContractExprKind::Natural(
                     value
                         .parse::<u128>()
-                        .map_err(|_| fail("literal Natural de contrato fuera de rango MIR".into()))?,
+                        .map_err(|_| {
+                            fail("literal Natural de contrato fuera de rango MIR".into())
+                        })?,
                 ),
                 _ => return Err(fail("literal entero de contrato con tipo no entero".into())),
             }
@@ -62,7 +64,9 @@ fn lower_contract_expression(
         HirExprKind::Local(symbol) => MirContractExprKind::Parameter(
             *parameters
                 .get(symbol)
-                .ok_or_else(|| fail("el contrato referencia un símbolo que no es parámetro".into()))?,
+                .ok_or_else(|| {
+                    fail("el contrato referencia un símbolo que no es parámetro".into())
+                })?,
         ),
         HirExprKind::Result => MirContractExprKind::Result,
         HirExprKind::Unary { operator, operand } => MirContractExprKind::Unary {
@@ -920,7 +924,10 @@ mod tests {
                 right,
             } if operator == "<"
                 && matches!(&left.kind, MirContractExprKind::Parameter(0))
-                && matches!(&right.kind, MirContractExprKind::Integer(value) if *value == i64::MAX as i128)
+                && matches!(
+                    &right.kind,
+                    MirContractExprKind::Integer(value) if *value == i64::MAX as i128
+                )
         ));
         assert!(matches!(
             &function.contracts[1].expression.kind,
