@@ -23,10 +23,10 @@ S1 incluye el modelo numérico completo desde los literales y tipos fuente hasta
 | Precisión y error | Descriptores de contrato | Precisión de almacenamiento/acumulación/salida, tolerancias absolutas/relativas, propagación y distinción entre estimación y cota certificada |
 | Contratos numéricos | Metadatos HIR/MIR y VCs conservadoras | Overflow, finitud, división por cero, rango, precisión y cotas deben generar checks/obligaciones correctas; ninguna política declarada puede ser ignorada |
 | Checker | SAT proposicional y análisis abstractos parciales | Teorías aritméticas conectadas de forma sound; SAT/UNSAT/UNKNOWN con límites explícitos; UNKNOWN no autoriza optimizaciones; bucles con invariantes/obligaciones o rechazo conservador |
-| Runtime/MIR | No existe runtime numérico integrado | Ejecutar programas MIR con operaciones numéricas y llamadas/flujo soportados; errores deterministas, spans y límites de recursos |
+| Runtime/MIR | Se añadió un intérprete MIR acotado (`src/mir/execute.rs`): valida MIR, ejecuta SSA/CFG, llamadas, contratos y despacha operaciones numéricas; CLI `run` conectado. **Aún sin build/tests verificados.** | Validar compilación, ejecución de todos los dominios, límites, contratos, errores y ejecución fuente→MIR→runtime; completar operaciones/capacidades que fallen en pruebas |
 | Backend | Backend de producción aún no existe | La semántica numérica debe preservarse en el camino de ejecución disponible y quedar preparada para backend portable; no asumir comportamiento indefinido de C |
 | Android | Cross-check de compilación Bionic | Compilar y ejecutar pruebas numéricas nativas en Termux Android ARM64/Bionic, sin proot/glibc |
-| Pruebas | Unitarias y algunas diferenciales del frontend | Unitarias, property-based, fuzz/adversariales, diferenciales contra referencias independientes, límites, regresiones, reproducibilidad y benchmarks |
+| Pruebas | Se añadieron tests del intérprete: llamadas, contratos, ramas SSA, bucles, presupuesto de ejecución y operaciones BigInt/Rational/Decimal/IEEE/Complex/Interval/Quantized. **Pendientes de ejecutar y corregir.** | Unitarias, property-based, fuzz/adversariales, diferenciales contra referencias independientes, límites, regresiones, reproducibilidad y benchmarks |
 | Documentación | Hay ADRs y estado disperso | Especificación normativa de cada tipo/operador, ejemplos ejecutables, errores, garantías, límites y matriz de soporte actualizada |
 
 ### Reglas de cierre
@@ -45,8 +45,8 @@ S1 incluye el modelo numérico completo desde los literales y tipos fuente hasta
 
 - Catálogo compartido, reglas de promoción y contratos declarativos: implementados parcialmente.
 - Literales y constructores de BigInt, racionales, decimales, complejos, intervalos y cuantizados: integrados parcialmente a semantic/HIR/MIR.
-- El runtime de esos dominios, las operaciones cuantizadas, el SMT aritmético general, los invariantes de bucle y la ejecución nativa Termux no estaban implementados en el HEAD auditado.
-- El run CI #667 valida el SHA `a941f79f3c31ebc0b715fb3493a77b6d8ce63a31` para las comprobaciones existentes; no demuestra capacidades que aún no existen.
+- En el HEAD auditado no había intérprete MIR integrado. En la rama de trabajo posterior se añadió un intérprete acotado y su conexión CLI; hasta que el SHA actual pase build/tests, debe tratarse como **experimental/no validado**, no como capacidad disponible.
+- Los runs históricos validan exclusivamente sus SHA y no demuestran la corrección del intérprete añadido después.
 
 ## Otras áreas
 

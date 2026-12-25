@@ -110,7 +110,7 @@ Esta extensión es vinculante para el diseño y los contratos del lenguaje. No d
 - [x] Conectar tipos, literales y contratos numéricos a semantic/HIR/MIR en los casos actualmente soportados.
 - [ ] Completar representación runtime y operaciones de todos los dominios; no aceptar tipos catalogados sin operaciones ejecutables.
 - [ ] Completar conversiones reales y checked, incluidas reglas de precisión, redondeo, overflow, NaN, infinitos, subnormales y errores.
-- [ ] Integrar ejecución MIR para valores numéricos, control de flujo, llamadas y propagación determinista de errores.
+- [ ] Validar y completar el intérprete MIR acotado añadido en `src/mir/execute.rs`: valores numéricos, control de flujo SSA, llamadas, contratos y propagación determinista de errores. El prototipo y el CLI `run` ya están en la rama; aún no están validados por build/tests.
 - [ ] Aplicar NumericContract en cada operación: rango, overflow, división, finitud, redondeo, precisión, tolerancias y cotas de error.
 - [ ] Conectar teorías aritméticas sound al checker; SAT/UNSAT/UNKNOWN con límites explícitos, sin optimizaciones basadas en UNKNOWN.
 - [ ] Validar intervalos con redondeo dirigido hacia fuera e inclusión garantizada; no llamar certificado al redondeo ordinario.
