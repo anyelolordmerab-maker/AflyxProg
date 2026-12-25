@@ -33,6 +33,7 @@ El comando `aflyx obj archivo.aflyx linux-x86_64 salida.o` o `aflyx obj archivo.
 
 - Auditoría profesional del frontend y sus gates: [docs/14_FRONTEND_ARCHITECTURE.md](docs/14_FRONTEND_ARCHITECTURE.md).
 - Contratos y aceptación de HIR/THIR/MIR/LIR/backend: [docs/15_IR_DESIGN_AND_ACCEPTANCE.md](docs/15_IR_DESIGN_AND_ACCEPTANCE.md).
+- Comparación competitiva, auditoría de lexer/semántica/IR y brechas de B09: [docs/16_COMPILER_COMPETITIVENESS_AUDIT.md](docs/16_COMPILER_COMPETITIVENESS_AUDIT.md).
 
 - El compilador inicial está escrito en Rust.
 - Pipeline propio: lexer/parser → AST → semántica → CFG → HIR → MIR/SSA → verificación → optimización → LIR → backend → objeto → linker/runtime.
@@ -49,6 +50,7 @@ El comando `aflyx obj archivo.aflyx linux-x86_64 salida.o` o `aflyx obj archivo.
 - [Núcleo del lenguaje](docs/01_LANGUAGE_CORE.md).
 - [Backend nativo y codegen](docs/11_NATIVE_CODEGEN.md).
 - [Auditoría y arquitectura de HIR, MIR y LIR](docs/13_IR_ARCHITECTURE.md).
+- [Auditoría comparativa de competitividad del compilador](docs/16_COMPILER_COMPETITIVENESS_AUDIT.md).
 - [Rendimiento del compilador y optimización](docs/12_COMPILER_PERFORMANCE.md), incluidos los benchmarks `compiler_pipeline` y `native_backend`.
 - [Modelo numérico](docs/adr/ADR-001-numeric-model.md).
 - [Computación científica e IA](docs/08_SCIENTIFIC_COMPUTING_AND_AI.md).
