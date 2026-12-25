@@ -1053,6 +1053,7 @@ fn check_result_usage_block(
     }
 }
 
+#[allow(clippy::too_many_arguments)] // explicit HIR verifier context
 fn validate_expr(
     symbols: &[Symbol],
     symbol_types: &HashMap<SymbolId, HirType>,
