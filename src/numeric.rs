@@ -1518,6 +1518,29 @@ mod tests {
     }
 
     #[test]
+    fn decimal_precision_contracts_are_bounded_by_the_format() {
+        let mut decimal32 = NumericContract::checked(NumericType::Decimal32);
+        decimal32.decimal_precision = Some(3);
+        assert!(decimal32.validate().is_ok());
+        decimal32.decimal_precision = Some(8);
+        assert_eq!(
+            decimal32.validate(),
+            Err(ContractError::InvalidDecimalPrecision)
+        );
+
+        let mut decimal64 = NumericContract::checked(NumericType::Decimal64);
+        decimal64.decimal_precision = Some(16);
+        assert!(decimal64.validate().is_ok());
+
+        let mut binary = NumericContract::checked(NumericType::F32);
+        binary.decimal_precision = Some(3);
+        assert_eq!(
+            binary.validate(),
+            Err(ContractError::DecimalPrecisionPolicyNotApplicable)
+        );
+    }
+
+    #[test]
     fn integer_range_contracts_are_checked_against_the_storage_type() {
         let mut contract = NumericContract::checked(NumericType::I8);
         contract.integer_range = Some(IntegerRange {
