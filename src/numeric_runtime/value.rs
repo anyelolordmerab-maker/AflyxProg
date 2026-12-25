@@ -774,7 +774,12 @@ impl NumericValue {
                     Self::Interval32(Interval32::empty())
                 } else {
                     Self::Interval32(
-                        Interval32::new(-value.upper(), -value.lower())?
+                        Interval32::new_with_bounds(
+                            -value.upper(),
+                            -value.lower(),
+                            value.upper_open(),
+                            value.lower_open(),
+                        )?
                             .with_decoration(value.decoration()),
                     )
                 }
@@ -784,7 +789,12 @@ impl NumericValue {
                     Self::Interval64(Interval64::empty())
                 } else {
                     Self::Interval64(
-                        Interval64::new(-value.upper(), -value.lower())?
+                        Interval64::new_with_bounds(
+                            -value.upper(),
+                            -value.lower(),
+                            value.upper_open(),
+                            value.lower_open(),
+                        )?
                             .with_decoration(value.decoration()),
                     )
                 }
@@ -1063,7 +1073,14 @@ impl NumericValue {
             }
             let (lower, upper) = match self {
                 Self::Interval32(value) if target == NumericType::Interval64 => {
-                    (f64::from(value.lower()), f64::from(value.upper()))
+                    let interval = Interval64::new_with_bounds(
+                        f64::from(value.lower()),
+                        f64::from(value.upper()),
+                        value.lower_open(),
+                        value.upper_open(),
+                    )?
+                    .with_decoration(value.decoration());
+                    return Ok(Self::Interval64(interval));
                 }
                 Self::Interval64(value) if target == NumericType::Interval32 => {
                     let lower = Interval32::enclosing(value.lower())?;
@@ -1171,12 +1188,16 @@ impl NumericValue {
             Self::Interval32(value) => format_interval(
                 f64::from(value.lower()),
                 f64::from(value.upper()),
+                value.lower_open(),
+                value.upper_open(),
                 value.decoration(),
                 value.is_empty(),
             ),
             Self::Interval64(value) => format_interval(
                 value.lower(),
                 value.upper(),
+                value.lower_open(),
+                value.upper_open(),
                 value.decoration(),
                 value.is_empty(),
             ),
@@ -1267,9 +1288,30 @@ impl NumericValue {
                         Interval32::new(0.0, value.lower().abs().max(value.upper().abs()))?
                             .with_decoration(value.decoration()),
                     )
-                } else if value.upper() < 0.0 {
+                } else if value.upper() < 0.0
+                    || (value.upper() == 0.0 && value.upper_open())
+                {
                     Self::Interval32(
-                        Interval32::new(-value.upper(), -value.lower())?
+                        Interval32::new_with_bounds(
+                            -value.upper(),
+                            -value.lower(),
+                            value.upper_open(),
+                            value.lower_open(),
+                        )?
+                        .with_decoration(value.decoration()),
+                    )
+                } else if value.contains_zero() {
+                    let lower_abs = -value.lower();
+                    let upper_abs = value.upper();
+                    let (upper, upper_open) = if lower_abs > upper_abs {
+                        (lower_abs, value.lower_open())
+                    } else if upper_abs > lower_abs {
+                        (upper_abs, value.upper_open())
+                    } else {
+                        (lower_abs, value.lower_open() && value.upper_open())
+                    };
+                    Self::Interval32(
+                        Interval32::new_with_bounds(0.0, upper, false, upper_open)?
                             .with_decoration(value.decoration()),
                     )
                 } else {
@@ -1284,9 +1326,30 @@ impl NumericValue {
                         Interval64::new(0.0, value.lower().abs().max(value.upper().abs()))?
                             .with_decoration(value.decoration()),
                     )
-                } else if value.upper() < 0.0 {
+                } else if value.upper() < 0.0
+                    || (value.upper() == 0.0 && value.upper_open())
+                {
                     Self::Interval64(
-                        Interval64::new(-value.upper(), -value.lower())?
+                        Interval64::new_with_bounds(
+                            -value.upper(),
+                            -value.lower(),
+                            value.upper_open(),
+                            value.lower_open(),
+                        )?
+                        .with_decoration(value.decoration()),
+                    )
+                } else if value.contains_zero() {
+                    let lower_abs = -value.lower();
+                    let upper_abs = value.upper();
+                    let (upper, upper_open) = if lower_abs > upper_abs {
+                        (lower_abs, value.lower_open())
+                    } else if upper_abs > lower_abs {
+                        (upper_abs, value.upper_open())
+                    } else {
+                        (lower_abs, value.lower_open() && value.upper_open())
+                    };
+                    Self::Interval64(
+                        Interval64::new_with_bounds(0.0, upper, false, upper_open)?
                             .with_decoration(value.decoration()),
                     )
                 } else {
@@ -1583,13 +1646,17 @@ fn format_complex(real: f64, imaginary: f64) -> String {
 fn format_interval(
     lower: f64,
     upper: f64,
+    lower_open: bool,
+    upper_open: bool,
     decoration: super::interval::Decoration,
     empty: bool,
 ) -> String {
     if empty {
         format!("∅_{decoration:?}")
     } else {
-        format!("[{lower}, {upper}]_{decoration:?}")
+        let left = if lower_open { "(" } else { "[" };
+        let right = if upper_open { ")" } else { "]" };
+        format!("{left}{lower}, {upper}{right}_{decoration:?}")
     }
 }
 
