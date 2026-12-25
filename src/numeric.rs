@@ -724,7 +724,12 @@ impl NumericContract {
             return Err(ContractError::DivisionPolicyNotApplicable);
         }
         if self.trap_fp_exceptions
-            && !(self.accumulation_type.is_float() || self.accumulation_type.is_complex())
+            && !(self.accumulation_type.is_float()
+                || self.accumulation_type.is_complex()
+                || matches!(
+                    self.accumulation_type,
+                    NumericType::Decimal32 | NumericType::Decimal64
+                ))
         {
             return Err(ContractError::FloatingExceptionPolicyNotApplicable);
         }
