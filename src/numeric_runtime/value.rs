@@ -3046,7 +3046,6 @@ mod tests {
                             NumericValue::integer(NumericType::I8, BigInt::from(mathematical),)
                                 .unwrap()
                         )
-
                     );
                 } else {
                     assert_eq!(checked, Err(NumericRuntimeError::Overflow));
@@ -3714,20 +3713,16 @@ mod tests {
 
     #[test]
     fn quantized_contract_selects_explicit_output_scale_and_zero_point() {
-        let left = NumericValue::Quantized(
-            Quantized::new(QuantizedDType::QInt8, 4, 0.5, 0).unwrap(),
-        );
-        let right = NumericValue::Quantized(
-            Quantized::new(QuantizedDType::QInt8, 2, 0.5, 0).unwrap(),
-        );
+        let left =
+            NumericValue::Quantized(Quantized::new(QuantizedDType::QInt8, 4, 0.5, 0).unwrap());
+        let right =
+            NumericValue::Quantized(Quantized::new(QuantizedDType::QInt8, 2, 0.5, 0).unwrap());
         let mut contract = contract(NumericType::QInt8);
         contract.quantized_output_scale =
             Some(crate::numeric::QuantizedOutputScale::new(0.25).unwrap());
         contract.quantized_output_zero_point = Some(10);
 
-        let result = left
-            .binary(&right, NumericOperator::Add, contract)
-            .unwrap();
+        let result = left.binary(&right, NumericOperator::Add, contract).unwrap();
         let NumericValue::Quantized(result) = result else {
             panic!("expected quantized result");
         };
