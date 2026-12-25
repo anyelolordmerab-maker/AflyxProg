@@ -102,6 +102,12 @@ El backend host de Termux/Android debe seguir funcionando sin CUDA ni GPU dedica
 
 ## 6. Primitivas ya añadidas en el compilador
 
+### Optimización y entrenamiento — módulo optimization
+- Pérdida MSE, entropía cruzada binaria desde logits, softmax y entropía cruzada categórica.
+- Gradientes analíticos de las pérdidas y clipping por norma global.
+- SGD con momentum y Adam sobre vectores F64, con actualización validada antes de mutar parámetros.
+- Son primitivas numéricas; aún no existe grafo de modelos, backpropagation de redes, batches/datasets, scheduler ni loop de entrenamiento integrado.
+
 ### Estadística y probabilidad — módulo statistics
 - Estadística descriptiva online mediante Welford: media, varianza muestral/poblacional, desviación típica, mínimos y máximos.
 - Fusión de acumuladores mediante Chan y covarianza/correlación online para pares.

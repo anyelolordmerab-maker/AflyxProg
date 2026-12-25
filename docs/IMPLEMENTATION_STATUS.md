@@ -693,3 +693,14 @@ Este bloque completa y conecta capacidades que ya existían parcialmente; no int
 - Covarianza y correlación de Pearson online para pares de muestras.
 - Distribuciones Bernoulli y Normal con PMF, entropía, PDF y CDF aproximada.
 - No incluye aún PRNG, muestreo reproducible, inferencia estadística, tests de hipótesis, intervalos de confianza ni distribuciones multivariantes.
+
+
+## Bloque 1.27 — Primitivas de optimización para IA
+
+**Estado: implementado; pendiente de CI.**
+
+- MSE, binary cross-entropy with logits, softmax y categorical cross-entropy.
+- Gradientes analíticos para las pérdidas implementadas.
+- Clipping por norma global con cálculo estable mediante `hypot`.
+- SGD con momentum y Adam para parámetros F64; validación de dimensiones, hiperparámetros y finitud antes de confirmar cada actualización.
+- No hay todavía backpropagation de redes, grafo de cómputo, batching, data loaders, schedulers ni entrenamiento end-to-end.

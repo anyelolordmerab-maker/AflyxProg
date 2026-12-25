@@ -34,6 +34,7 @@ pub mod interval;
 pub mod linear_algebra;
 pub mod logic;
 pub mod math;
+pub mod optimization;
 pub mod symbols;
 
 pub mod mir;
