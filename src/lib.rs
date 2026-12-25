@@ -32,6 +32,7 @@ pub mod effects;
 pub mod hir;
 pub mod interval;
 pub mod logic;
+pub mod math;
 pub mod symbols;
 
 pub mod mir;
