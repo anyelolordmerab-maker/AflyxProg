@@ -1479,8 +1479,8 @@ CI #867 found one missing argument in the unary numeric-conversion path after ad
 
 **Estado: S1 CERRADA**
 
-**SHA validado:** `a351de9ac42d0725dc743b03888350385ebcd02f`  
-**Rama / PR:** `work/congruence-analysis` / [PR #11](https://github.com/anyelolordmerab-maker/AflyxProg/pull/11)  
+**SHA validado:** `a351de9ac42d0725dc743b03888350385ebcd02f`
+**Rama / PR:** `work/congruence-analysis` / [PR #11](https://github.com/anyelolordmerab-maker/AflyxProg/pull/11)
 **CI final:** [run #876 — SUCCESS](https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/51834727939)
 
 ### Gates finales
