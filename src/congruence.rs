@@ -79,7 +79,7 @@ impl Congruence {
     }
 
     /// Abstract negation; host-integer overflow widens to TOP.
-    pub fn neg(self) -> Self {
+    pub fn negate(self) -> Self {
         match self.residue.checked_neg() {
             Some(residue) => Self::new(residue, self.modulus),
             None => Self::top(),
@@ -307,10 +307,7 @@ mod tests {
         let left = Congruence::new(1, 4);
         let right = Congruence::new(3, 6);
         assert_eq!(left.meet(right), Some(Congruence::new(9, 12)));
-        assert_eq!(
-            Congruence::new(0, 2).meet(Congruence::new(1, 2)),
-            None
-        );
+        assert_eq!(Congruence::new(0, 2).meet(Congruence::new(1, 2)), None);
     }
 
     #[test]
