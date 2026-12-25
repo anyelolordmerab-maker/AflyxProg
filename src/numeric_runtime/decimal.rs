@@ -5,7 +5,7 @@ use num_integer::Integer;
 use num_traits::{Signed, Zero};
 use std::cmp::Ordering;
 
-use super::NumericRuntimeError;
+use super::{NumericRuntimeError, Rational};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DecimalFormat {
