@@ -9,7 +9,7 @@ use num_bigint::BigInt;
 use num_traits::ToPrimitive;
 
 use super::{
-    BlockId, MirContract, MirContractExpr, MirContractExprKind, MirContractKind, MirFunction,
+    BlockId, MirContractExpr, MirContractExprKind, MirContractKind, MirFunction,
     MirOperation, MirProgram, MirTerminator, MirType, ValueId,
 };
 use crate::numeric::{NumericContract, NumericType, OverflowMode, RoundingMode};
@@ -17,7 +17,7 @@ use crate::numeric_runtime::{
     BigInteger, NumericOperator, NumericRuntimeError, NumericValue,
     complex::{Complex64, Complex128},
     decimal::{DecimalContext, DecimalFormat, DecimalValue},
-    float::{BinaryFloat, FloatFormat},
+    float::BinaryFloat,
     quantized::{Quantized, QuantizedDType},
 };
 use crate::Span;
@@ -739,14 +739,15 @@ fn eval_binary(
         _ => {
             let operator = NumericOperator::from_source(operator)
                 .ok_or(NumericRuntimeError::UnsupportedOperation)?;
-            let (RuntimeValue::Numeric(left), RuntimeValue::Numeric(right)) = (left, right) else {
-                if operator == NumericOperator::Add {
-                    if let (RuntimeValue::Text(mut left), RuntimeValue::Text(right)) = (left, right) {
-                        left.push_str(&right);
-                        return Ok(RuntimeValue::Text(left));
-                    }
+            let (left, right) = match (left, right) {
+                (RuntimeValue::Numeric(left), RuntimeValue::Numeric(right)) => (left, right),
+                (RuntimeValue::Text(mut left), RuntimeValue::Text(right))
+                    if operator == NumericOperator::Add =>
+                {
+                    left.push_str(&right);
+                    return Ok(RuntimeValue::Text(left));
                 }
-                return Err(NumericRuntimeError::UnsupportedOperation);
+                _ => return Err(NumericRuntimeError::UnsupportedOperation),
             };
             let target = result_type.numeric_type().ok_or(NumericRuntimeError::UnsupportedOperation)?;
             let left = convert_numeric(left, target)?;
