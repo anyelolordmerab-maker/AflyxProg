@@ -276,20 +276,6 @@ fn verify_function(
             let uses = operation_uses(&instruction.operation);
             for used in uses {
                 check_use(
-                f,
-                (block.id, position),
-                used,
-                &definitions,
-                &dominators,
-                &reachable,
-                errors,
-            );
-            }
-            verify_operation(f, block, instruction, signatures, &definitions, errors);
-        }
-        let position = block.instructions.len() + 1;
-        for used in terminator_uses(&block.terminator) {
-            check_use(
                     f,
                     (block.id, position),
                     used,
@@ -298,6 +284,20 @@ fn verify_function(
                     &reachable,
                     errors,
                 );
+            }
+            verify_operation(f, block, instruction, signatures, &definitions, errors);
+        }
+        let position = block.instructions.len() + 1;
+        for used in terminator_uses(&block.terminator) {
+            check_use(
+                f,
+                (block.id, position),
+                used,
+                &definitions,
+                &dominators,
+                &reachable,
+                errors,
+            );
         }
         verify_terminator(f, block, &by_id, &definitions, errors);
     }
@@ -575,7 +575,7 @@ fn verify_operation(
                 }
                 "<" | "<=" | ">" | ">=" => {
                     l.is_some_and(MirType::is_integer) && l == r && i.ty == MirType::Bool
-                },
+                }
                 "==" | "!=" => l.is_some() && l == r && i.ty == MirType::Bool,
                 "y" | "o" => l == Some(MirType::Bool) && r == l && i.ty == MirType::Bool,
                 _ => false,
