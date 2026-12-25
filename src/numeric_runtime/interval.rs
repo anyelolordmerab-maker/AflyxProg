@@ -1196,6 +1196,26 @@ mod tests {
     }
 
     #[test]
+    fn interval_multiplication_encloses_positive_and_negative_underflow() {
+        let smallest = f64::from_bits(1);
+        let tiny = Interval64::point(smallest).unwrap();
+        let positive = tiny.checked_mul(tiny).unwrap();
+        assert_eq!(positive.lower(), 0.0);
+        assert!(positive.lower_open());
+        assert!(positive.upper() > 0.0);
+        assert!(positive.upper_open());
+        assert!(!positive.contains(0.0));
+
+        let negative_tiny = Interval64::point(-smallest).unwrap();
+        let negative = negative_tiny.checked_mul(tiny).unwrap();
+        assert!(negative.lower() < 0.0);
+        assert!(negative.lower_open());
+        assert_eq!(negative.upper(), 0.0);
+        assert!(negative.upper_open());
+        assert!(!negative.contains(0.0));
+    }
+
+    #[test]
     fn invalid_and_nan_intervals_are_rejected() {
         assert_eq!(
             Interval32::new(2.0, 1.0),
