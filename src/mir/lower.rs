@@ -1267,10 +1267,10 @@ mod tests {
     #[test]
     fn source_numeric_policy_reaches_verified_mir() {
         let program = lower_source(concat!(
-            "funcion sumar(x: Entero8, y: Entero8) -> Entero8 numerico overflow=wrapping:\\n",
-            "    retornar x + y\\n",
-            "principal:\\n",
-            "    let dummy = 0\\n",
+            "funcion sumar(x: Entero8, y: Entero8) -> Entero8 numerico overflow=wrapping:\n",
+            "    retornar x + y\n",
+            "principal:\n",
+            "    let dummy = 0\n",
         ));
         assert!(program.verify().is_ok());
         let instruction = program.functions
