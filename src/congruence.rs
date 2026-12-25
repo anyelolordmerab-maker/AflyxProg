@@ -474,10 +474,13 @@ fn prove_equality(
             .is_multiple_of(divisor);
     }
     if let Some(divisor) = modulo_divisor(right) {
-        let crate::parser::Expr::Binary { left, .. } = right else {
+        let crate::parser::Expr::Binary {
+            left: modulo_left, ..
+        } = right
+        else {
             return None;
         };
-        let symbol = variable_symbol(left, resolution)?;
+        let symbol = variable_symbol(modulo_left, resolution)?;
         if integer_constant(left)? != 0 {
             return None;
         }
