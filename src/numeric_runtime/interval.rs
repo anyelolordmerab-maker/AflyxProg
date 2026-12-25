@@ -100,6 +100,45 @@ impl Interval64 {
         self.upper - self.lower
     }
 
+    pub fn checked_powi(self, exponent: i32) -> Result<Self, NumericRuntimeError> {
+        if exponent == 0 {
+            return Self::point(1.0);
+        }
+        if exponent.unsigned_abs() > 100_000 {
+            return Err(NumericRuntimeError::InvalidPrecision);
+        }
+        if exponent < 0 {
+            if self.contains_zero() {
+                return Err(NumericRuntimeError::IntervalContainsZero);
+            }
+            let positive = self.checked_powi(
+                exponent.checked_neg().ok_or(NumericRuntimeError::InvalidPrecision)?,
+            )?;
+            return Self::point(1.0)?.checked_div(positive);
+        }
+        if self.lower == 0.0 && self.upper == 0.0 {
+            return Self::point(0.0);
+        }
+        let lower_power = self.lower.powi(exponent);
+        let upper_power = self.upper.powi(exponent);
+        let (lower, upper) = if exponent % 2 == 0 {
+            (
+                if self.contains_zero() {
+                    0.0
+                } else {
+                    lower_power.min(upper_power)
+                },
+                lower_power.max(upper_power),
+            )
+        } else {
+            (lower_power, upper_power)
+        };
+        Self::new(
+            if lower == 0.0 { 0.0 } else { next_down_f64(lower) },
+            next_up_f64(upper),
+        )
+    }
+
     pub fn checked_add(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
         Self::new(
             next_down_f64(self.lower + rhs.lower),
@@ -231,6 +270,45 @@ impl Interval32 {
             lower: self.lower.min(rhs.lower),
             upper: self.upper.max(rhs.upper),
         }
+    }
+
+    pub fn checked_powi(self, exponent: i32) -> Result<Self, NumericRuntimeError> {
+        if exponent == 0 {
+            return Self::point(1.0);
+        }
+        if exponent.unsigned_abs() > 100_000 {
+            return Err(NumericRuntimeError::InvalidPrecision);
+        }
+        if exponent < 0 {
+            if self.contains_zero() {
+                return Err(NumericRuntimeError::IntervalContainsZero);
+            }
+            let positive = self.checked_powi(
+                exponent.checked_neg().ok_or(NumericRuntimeError::InvalidPrecision)?,
+            )?;
+            return Self::point(1.0)?.checked_div(positive);
+        }
+        if self.lower == 0.0 && self.upper == 0.0 {
+            return Self::point(0.0);
+        }
+        let lower_power = f64::from(self.lower).powi(exponent);
+        let upper_power = f64::from(self.upper).powi(exponent);
+        let (lower, upper) = if exponent % 2 == 0 {
+            (
+                if self.contains_zero() {
+                    0.0
+                } else {
+                    lower_power.min(upper_power)
+                },
+                lower_power.max(upper_power),
+            )
+        } else {
+            (lower_power, upper_power)
+        };
+        Self::new(
+            if lower == 0.0 { 0.0 } else { next_down_f32(lower as f32) },
+            next_up_f32(upper as f32),
+        )
     }
 
     pub fn checked_add(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
