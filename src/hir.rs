@@ -1587,20 +1587,19 @@ fn validate_expr(
                     }
                     _ => false,
                 },
-                "interval"
-                | "interval_open"
-                | "interval_open_lower"
-                | "interval_open_upper" => match expression.ty.numeric_type() {
-                    Some(crate::numeric::NumericType::Interval32) => {
-                        left.ty.numeric_type() == Some(crate::numeric::NumericType::F32)
-                            && right.ty.numeric_type() == Some(crate::numeric::NumericType::F32)
+                "interval" | "interval_open" | "interval_open_lower" | "interval_open_upper" => {
+                    match expression.ty.numeric_type() {
+                        Some(crate::numeric::NumericType::Interval32) => {
+                            left.ty.numeric_type() == Some(crate::numeric::NumericType::F32)
+                                && right.ty.numeric_type() == Some(crate::numeric::NumericType::F32)
+                        }
+                        Some(crate::numeric::NumericType::Interval64) => {
+                            left.ty.numeric_type() == Some(crate::numeric::NumericType::F64)
+                                && right.ty.numeric_type() == Some(crate::numeric::NumericType::F64)
+                        }
+                        _ => false,
                     }
-                    Some(crate::numeric::NumericType::Interval64) => {
-                        left.ty.numeric_type() == Some(crate::numeric::NumericType::F64)
-                            && right.ty.numeric_type() == Some(crate::numeric::NumericType::F64)
-                    }
-                    _ => false,
-                },
+                }
                 "rational" => {
                     left.ty.is_integer()
                         && right.ty.is_integer()
@@ -2373,7 +2372,9 @@ impl HirLowerer<'_> {
                     }
                     if (arguments.len() == 2
                         || (arguments.len() == 4
-                            && target.numeric_type().is_some_and(|numeric| numeric.is_interval())))
+                            && target
+                                .numeric_type()
+                                .is_some_and(|numeric| numeric.is_interval())))
                         && matches!(
                             target.numeric_type(),
                             Some(
@@ -3311,7 +3312,10 @@ mod shared_numeric_type_tests {
         assert_eq!(super::checked_signed_left_shift(i128::MAX, 1), None);
         assert_eq!(super::checked_signed_left_shift(-1, 127), Some(i128::MIN));
         assert_eq!(super::checked_unsigned_left_shift(u128::MAX, 1), None);
-        assert_eq!(super::checked_unsigned_left_shift(1, 127), Some(1_u128 << 127));
+        assert_eq!(
+            super::checked_unsigned_left_shift(1, 127),
+            Some(1_u128 << 127)
+        );
     }
 
     #[test]

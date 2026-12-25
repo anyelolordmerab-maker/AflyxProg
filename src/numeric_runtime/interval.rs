@@ -278,10 +278,8 @@ impl Interval64 {
                     ),
             );
         }
-        let (lower, lower_open) =
-            outward_lower_f64(lower_exact, self.lower_open || rhs.lower_open);
-        let (upper, upper_open) =
-            outward_upper_f64(upper_exact, self.upper_open || rhs.upper_open);
+        let (lower, lower_open) = outward_lower_f64(lower_exact, self.lower_open || rhs.lower_open);
+        let (upper, upper_open) = outward_upper_f64(upper_exact, self.upper_open || rhs.upper_open);
         Ok(Self::new_with_bounds(lower, upper, lower_open, upper_open)?
             .with_decoration(self.decoration.combine(rhs.decoration)))
     }
@@ -302,10 +300,8 @@ impl Interval64 {
                     ),
             );
         }
-        let (lower, lower_open) =
-            outward_lower_f64(lower_exact, self.lower_open || rhs.upper_open);
-        let (upper, upper_open) =
-            outward_upper_f64(upper_exact, self.upper_open || rhs.lower_open);
+        let (lower, lower_open) = outward_lower_f64(lower_exact, self.lower_open || rhs.upper_open);
+        let (upper, upper_open) = outward_upper_f64(upper_exact, self.upper_open || rhs.lower_open);
         Ok(Self::new_with_bounds(lower, upper, lower_open, upper_open)?
             .with_decoration(self.decoration.combine(rhs.decoration)))
     }
@@ -393,10 +389,7 @@ impl Interval64 {
     }
 
     pub fn checked_sqrt(self) -> Result<Self, NumericRuntimeError> {
-        if self.is_empty()
-            || self.upper < 0.0
-            || (self.upper == 0.0 && self.upper_open)
-        {
+        if self.is_empty() || self.upper < 0.0 || (self.upper == 0.0 && self.upper_open) {
             return Ok(Self::empty());
         }
         let (lower, lower_open, decoration) = if self.lower < 0.0 {
@@ -408,8 +401,10 @@ impl Interval64 {
             (lower, lower_open, self.decoration)
         };
         let (upper, upper_open) = outward_upper_f64(self.upper.sqrt(), self.upper_open);
-        Ok(Self::new_with_bounds(lower, upper, lower_open, upper_open)?
-            .with_decoration(decoration))
+        Ok(
+            Self::new_with_bounds(lower, upper, lower_open, upper_open)?
+                .with_decoration(decoration),
+        )
     }
 
     pub fn checked_exp(self) -> Result<Self, NumericRuntimeError> {
@@ -418,8 +413,10 @@ impl Interval64 {
         }
         let lower_open = !(self.lower == f64::NEG_INFINITY && !self.lower_open);
         let upper_open = !(self.upper == f64::INFINITY && !self.upper_open);
-        Ok(Self::new_with_bounds(0.0, f64::INFINITY, lower_open, upper_open)?
-            .with_decoration(self.decoration))
+        Ok(
+            Self::new_with_bounds(0.0, f64::INFINITY, lower_open, upper_open)?
+                .with_decoration(self.decoration),
+        )
     }
 
     pub fn checked_ln(self) -> Result<Self, NumericRuntimeError> {
@@ -433,13 +430,10 @@ impl Interval64 {
         } else {
             self.decoration.combine(Decoration::Dac)
         };
-        Ok(Self::new_with_bounds(
-            f64::NEG_INFINITY,
-            f64::INFINITY,
-            true,
-            true,
-        )?
-        .with_decoration(decoration))
+        Ok(
+            Self::new_with_bounds(f64::NEG_INFINITY, f64::INFINITY, true, true)?
+                .with_decoration(decoration),
+        )
     }
 
     /// Conservative enclosure valid for every real interval, including unbounded inputs.
@@ -785,10 +779,8 @@ impl Interval32 {
                     ),
             );
         }
-        let (lower, lower_open) =
-            outward_lower_f32(lower_exact, self.lower_open || rhs.lower_open);
-        let (upper, upper_open) =
-            outward_upper_f32(upper_exact, self.upper_open || rhs.upper_open);
+        let (lower, lower_open) = outward_lower_f32(lower_exact, self.lower_open || rhs.lower_open);
+        let (upper, upper_open) = outward_upper_f32(upper_exact, self.upper_open || rhs.upper_open);
         Ok(Self::new_with_bounds(lower, upper, lower_open, upper_open)?
             .with_decoration(self.decoration.combine(rhs.decoration)))
     }
@@ -809,10 +801,8 @@ impl Interval32 {
                     ),
             );
         }
-        let (lower, lower_open) =
-            outward_lower_f32(lower_exact, self.lower_open || rhs.upper_open);
-        let (upper, upper_open) =
-            outward_upper_f32(upper_exact, self.upper_open || rhs.lower_open);
+        let (lower, lower_open) = outward_lower_f32(lower_exact, self.lower_open || rhs.upper_open);
+        let (upper, upper_open) = outward_upper_f32(upper_exact, self.upper_open || rhs.lower_open);
         Ok(Self::new_with_bounds(lower, upper, lower_open, upper_open)?
             .with_decoration(self.decoration.combine(rhs.decoration)))
     }
@@ -896,10 +886,7 @@ impl Interval32 {
     }
 
     pub fn checked_sqrt(self) -> Result<Self, NumericRuntimeError> {
-        if self.is_empty()
-            || self.upper < 0.0
-            || (self.upper == 0.0 && self.upper_open)
-        {
+        if self.is_empty() || self.upper < 0.0 || (self.upper == 0.0 && self.upper_open) {
             return Ok(Self::empty());
         }
         let (lower, lower_open, decoration) = if self.lower < 0.0 {
@@ -911,10 +898,11 @@ impl Interval32 {
                 outward_lower_f32(f64::from(self.lower.sqrt()), self.lower_open);
             (lower, lower_open, self.decoration)
         };
-        let (upper, upper_open) =
-            outward_upper_f32(f64::from(self.upper.sqrt()), self.upper_open);
-        Ok(Self::new_with_bounds(lower, upper, lower_open, upper_open)?
-            .with_decoration(decoration))
+        let (upper, upper_open) = outward_upper_f32(f64::from(self.upper.sqrt()), self.upper_open);
+        Ok(
+            Self::new_with_bounds(lower, upper, lower_open, upper_open)?
+                .with_decoration(decoration),
+        )
     }
 
     pub fn checked_exp(self) -> Result<Self, NumericRuntimeError> {
@@ -923,8 +911,10 @@ impl Interval32 {
         }
         let lower_open = !(self.lower == f32::NEG_INFINITY && !self.lower_open);
         let upper_open = !(self.upper == f32::INFINITY && !self.upper_open);
-        Ok(Self::new_with_bounds(0.0, f32::INFINITY, lower_open, upper_open)?
-            .with_decoration(self.decoration))
+        Ok(
+            Self::new_with_bounds(0.0, f32::INFINITY, lower_open, upper_open)?
+                .with_decoration(self.decoration),
+        )
     }
 
     pub fn checked_ln(self) -> Result<Self, NumericRuntimeError> {
@@ -938,13 +928,10 @@ impl Interval32 {
         } else {
             self.decoration.combine(Decoration::Dac)
         };
-        Ok(Self::new_with_bounds(
-            f32::NEG_INFINITY,
-            f32::INFINITY,
-            true,
-            true,
-        )?
-        .with_decoration(decoration))
+        Ok(
+            Self::new_with_bounds(f32::NEG_INFINITY, f32::INFINITY, true, true)?
+                .with_decoration(decoration),
+        )
     }
 
     pub fn checked_sin(self) -> Result<Self, NumericRuntimeError> {
@@ -1150,9 +1137,7 @@ mod tests {
         assert!(open.contains(1.0));
         assert!(!open.contains_zero());
 
-        let clipped = open
-            .intersect(Interval64::new(0.0, 0.5).unwrap())
-            .unwrap();
+        let clipped = open.intersect(Interval64::new(0.0, 0.5).unwrap()).unwrap();
         assert!(clipped.lower_open());
         assert!(!clipped.upper_open());
 
@@ -1320,8 +1305,7 @@ mod tests {
         assert!(!zero_product.lower_open());
         assert!(!zero_product.upper_open());
 
-        let negative_to_zero =
-            Interval64::new_with_bounds(-1.0, 0.0, false, true).unwrap();
+        let negative_to_zero = Interval64::new_with_bounds(-1.0, 0.0, false, true).unwrap();
         let negative_product = negative_to_zero.checked_mul(one).unwrap();
         assert!(negative_product.upper_open());
         assert!(!negative_product.contains(0.0));
@@ -1348,9 +1332,7 @@ mod tests {
         assert!(logarithm.upper_open());
         assert!(logarithm.contains(0.0));
 
-        let exact_zero = one
-            .checked_add(Interval64::point(-1.0).unwrap())
-            .unwrap();
+        let exact_zero = one.checked_add(Interval64::point(-1.0).unwrap()).unwrap();
         assert_eq!(exact_zero.lower(), 0.0);
         assert_eq!(exact_zero.upper(), 0.0);
         assert!(!exact_zero.lower_open());
@@ -1384,8 +1366,7 @@ mod tests {
         assert!(!zero_product.lower_open());
         assert!(!zero_product.upper_open());
 
-        let negative_to_zero =
-            Interval32::new_with_bounds(-1.0, 0.0, false, true).unwrap();
+        let negative_to_zero = Interval32::new_with_bounds(-1.0, 0.0, false, true).unwrap();
         let negative_product = negative_to_zero.checked_mul(one).unwrap();
         assert!(negative_product.upper_open());
         assert!(!negative_product.contains(0.0));
@@ -1412,9 +1393,7 @@ mod tests {
         assert!(logarithm.upper_open());
         assert!(logarithm.contains(0.0));
 
-        let exact_zero = one
-            .checked_add(Interval32::point(-1.0).unwrap())
-            .unwrap();
+        let exact_zero = one.checked_add(Interval32::point(-1.0).unwrap()).unwrap();
         assert_eq!(exact_zero.lower(), 0.0);
         assert_eq!(exact_zero.upper(), 0.0);
         assert!(!exact_zero.lower_open());
