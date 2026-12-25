@@ -507,3 +507,20 @@ Este bloque completa y conecta capacidades que ya existían parcialmente; no int
 
 **Límite:** no es todavía un producto reducido completo, ni octágonos/poliedros/SMT, ni contratos/VCs. La integración usa únicamente hechos demostrables por cada dominio.
 
+
+
+## Bloque 1.14 — Análisis de congruencias y producto con intervalos
+
+**Implementado y validado en GitHub Actions #450 sobre el SHA exacto `aabb229570015ddb00237acce58e9c70bb3c66aa`.**
+
+- Añade análisis de congruencias por CFG con estados de entrada/salida y joins sobre rutas.
+- La intersección de clases usa CRT generalizado; incompatibilidad representa bottom y overflow de cálculo ensancha a TOP.
+- Transfiere constantes, copias, negación y operaciones enteras `+`, `-`, `*`; reconoce residuos de `%` cuando la clase permite determinarlos.
+- Prueba igualdades con constantes y condiciones de divisibilidad como `x % 2 == 0`; refina ramas con meet cuando es representable.
+- Integra el análisis en el flujo de intervalos: las congruencias exactas estrechan intervalos y las pruebas de residuo pueden descartar ramas.
+- Si intervalos, DBM y congruencias discrepan, se conservan ambas ramas; no se fuerza una conclusión.
+- Pruebas nuevas: contador de bucle que avanza de dos en dos, rama imposible tras multiplicación por dos e integración con el análisis de intervalos.
+
+**Validación #450:** 92 pruebas unitarias, suites de integración, rustfmt, Clippy estricto, build release, smoke CLI, artefacto Linux, diff whitespace y Android ARM64/Bionic cross-check correctos.
+
+**Límites:** el producto sigue siendo parcial: los tres análisis se ejecutan por separado y reducen principalmente el dominio de intervalos; no hay reducción simétrica completa entre DBM y congruencias. Las disequaciones no convexas y muchas condiciones aritméticas permanecen UNKNOWN. No sustituye SMT ni genera certificados.
