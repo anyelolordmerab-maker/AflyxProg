@@ -1424,7 +1424,7 @@ mod tests {
         assert!(trapped.is_err(), "invalid sqrt must honor trampa_fp");
 
         let (invalid, diagnostics) = parse_program(concat!(
-            "funcion invalida(x: Real32, y: Real32) -> Real32 numerico overflow=wrapping:\n",
+            "funcion invalida(x: Real32, z: Real32) -> Real32 numerico overflow=wrapping:\n",
             "    retornar x + z\n",
             "principal:\n",
             "    let dummy = 0\n",
