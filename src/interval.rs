@@ -941,13 +941,16 @@ fn analyze_cfg(
                     .and_then(|state| {
                         crate::relational::prove_condition(condition, resolution, state)
                     });
-                let proven = combine_proofs(interval_proven, relational_proven);
-                if proven != Some(false)
-                    && let Some(relational_then) = relational
-                        .in_states
-                        .get(*then_block)
-                        .and_then(Option::as_ref)
-                {
+                let conflict = matches!(
+                    (interval_proven, relational_proven),
+                    (Some(left), Some(right)) if left != right
+                );
+                let proven = if conflict {
+                    None
+                } else {
+                    combine_proofs(interval_proven, relational_proven)
+                };
+                if proven != Some(false) {
                     let mut then_state = output.clone();
                     assume_condition_result_with_symbols(
                         condition,
@@ -955,7 +958,14 @@ fn analyze_cfg(
                         resolution,
                         &mut then_state,
                     );
-                    refine_environment_with_dbm(&mut then_state, relational_then);
+                    if !conflict
+                        && let Some(relational_then) = relational
+                            .in_states
+                            .get(*then_block)
+                            .and_then(Option::as_ref)
+                    {
+                        refine_environment_with_dbm(&mut then_state, relational_then);
+                    }
                     propagate_state(
                         block_id,
                         *then_block,
@@ -967,12 +977,7 @@ fn analyze_cfg(
                         &mut predecessors,
                     );
                 }
-                if proven != Some(true)
-                    && let Some(relational_else) = relational
-                        .in_states
-                        .get(*else_block)
-                        .and_then(Option::as_ref)
-                {
+                if proven != Some(true) {
                     let mut else_state = output.clone();
                     assume_condition_result_with_symbols(
                         condition,
@@ -980,7 +985,14 @@ fn analyze_cfg(
                         resolution,
                         &mut else_state,
                     );
-                    refine_environment_with_dbm(&mut else_state, relational_else);
+                    if !conflict
+                        && let Some(relational_else) = relational
+                            .in_states
+                            .get(*else_block)
+                            .and_then(Option::as_ref)
+                    {
+                        refine_environment_with_dbm(&mut else_state, relational_else);
+                    }
                     propagate_state(
                         block_id,
                         *else_block,
@@ -995,13 +1007,12 @@ fn analyze_cfg(
             }
             terminator => {
                 for target in terminator.successors() {
-                    let Some(relational_target) =
-                        relational.in_states.get(target).and_then(Option::as_ref)
-                    else {
-                        continue;
-                    };
                     let mut next = output.clone();
-                    refine_environment_with_dbm(&mut next, relational_target);
+                    if let Some(relational_target) =
+                        relational.in_states.get(target).and_then(Option::as_ref)
+                    {
+                        refine_environment_with_dbm(&mut next, relational_target);
+                    }
                     propagate_state(
                         block_id,
                         target,
