@@ -1057,15 +1057,24 @@ fn eval_unsigned_arithmetic(left: u128, operator: &str, right: u128) -> Option<C
         "*" => left.checked_mul(right).map(ConstValue::UInt),
         "/" | "//" => left.checked_div(right).map(ConstValue::UInt),
         "%" => left.checked_rem(right).map(ConstValue::UInt),
-        "**" => u32::try_from(right).ok().and_then(|power| left.checked_pow(power)).map(ConstValue::UInt),
+        "**" => u32::try_from(right)
+            .ok()
+            .and_then(|power| left.checked_pow(power))
+            .map(ConstValue::UInt),
         "&" => Some(ConstValue::UInt(left & right)),
         "|" => Some(ConstValue::UInt(left | right)),
         "^" => Some(ConstValue::UInt(left ^ right)),
-        "<<" => u32::try_from(right).ok().filter(|shift| *shift < 128).and_then(|shift| {
-            let shifted = left.checked_shl(shift)?;
-            (shifted >> shift == left).then_some(ConstValue::UInt(shifted))
-        }),
-        ">>" => u32::try_from(right).ok().filter(|shift| *shift < 128).map(|shift| ConstValue::UInt(left >> shift)),
+        "<<" => u32::try_from(right)
+            .ok()
+            .filter(|shift| *shift < 128)
+            .and_then(|shift| {
+                let shifted = left.checked_shl(shift)?;
+                (shifted >> shift == left).then_some(ConstValue::UInt(shifted))
+            }),
+        ">>" => u32::try_from(right)
+            .ok()
+            .filter(|shift| *shift < 128)
+            .map(|shift| ConstValue::UInt(left >> shift)),
         _ => None,
     }
 }
@@ -1093,7 +1102,9 @@ pub(crate) fn constant_boolean(expr: &Expr) -> Option<bool> {
 }
 
 fn parse_u128_literal(value: &str) -> Option<u128> {
-    if value.starts_with('_') || value.ends_with('_') || value.contains("__")
+    if value.starts_with('_')
+        || value.ends_with('_')
+        || value.contains("__")
         || (value.len() > 2 && value.starts_with("0x") && value.as_bytes()[2] == b'_')
         || (value.len() > 2 && value.starts_with("0X") && value.as_bytes()[2] == b'_')
         || (value.len() > 2 && value.starts_with("0b") && value.as_bytes()[2] == b'_')
@@ -1104,14 +1115,29 @@ fn parse_u128_literal(value: &str) -> Option<u128> {
         return None;
     }
     let normalized = value.replace('_', "");
-    if let Some(digits) = normalized.strip_prefix("0x").or_else(|| normalized.strip_prefix("0X")) {
-        if digits.is_empty() || digits.starts_with('_') { return None; }
+    if let Some(digits) = normalized
+        .strip_prefix("0x")
+        .or_else(|| normalized.strip_prefix("0X"))
+    {
+        if digits.is_empty() || digits.starts_with('_') {
+            return None;
+        }
         u128::from_str_radix(digits, 16).ok()
-    } else if let Some(digits) = normalized.strip_prefix("0b").or_else(|| normalized.strip_prefix("0B")) {
-        if digits.is_empty() || digits.starts_with('_') { return None; }
+    } else if let Some(digits) = normalized
+        .strip_prefix("0b")
+        .or_else(|| normalized.strip_prefix("0B"))
+    {
+        if digits.is_empty() || digits.starts_with('_') {
+            return None;
+        }
         u128::from_str_radix(digits, 2).ok()
-    } else if let Some(digits) = normalized.strip_prefix("0o").or_else(|| normalized.strip_prefix("0O")) {
-        if digits.is_empty() || digits.starts_with('_') { return None; }
+    } else if let Some(digits) = normalized
+        .strip_prefix("0o")
+        .or_else(|| normalized.strip_prefix("0O"))
+    {
+        if digits.is_empty() || digits.starts_with('_') {
+            return None;
+        }
         u128::from_str_radix(digits, 8).ok()
     } else {
         normalized.parse::<u128>().ok()
@@ -1121,7 +1147,11 @@ fn parse_u128_literal(value: &str) -> Option<u128> {
 fn eval_constant(expr: &Expr) -> Option<ConstValue> {
     match expr {
         Expr::Number(value, _) => parse_u128_literal(value).map(|number| {
-            if number <= i128::MAX as u128 { ConstValue::Int(number as i128) } else { ConstValue::UInt(number) }
+            if number <= i128::MAX as u128 {
+                ConstValue::Int(number as i128)
+            } else {
+                ConstValue::UInt(number)
+            }
         }),
         Expr::String(value, _) => Some(ConstValue::String(value.clone())),
         Expr::Bool(value, _) => Some(ConstValue::Bool(*value)),
@@ -1167,17 +1197,30 @@ fn eval_constant(expr: &Expr) -> Option<ConstValue> {
                 (ConstValue::Int(a), "*", ConstValue::Int(b)) => {
                     a.checked_mul(b).map(ConstValue::Int)
                 }
-                (ConstValue::Int(a), "/", ConstValue::Int(b)) => a.checked_div(b).map(ConstValue::Int),
-                (ConstValue::Int(a), "//", ConstValue::Int(b)) => a.checked_div_euclid(b).map(ConstValue::Int),
-                (ConstValue::Int(a), "**", ConstValue::Int(b)) => u32::try_from(b).ok().and_then(|power| a.checked_pow(power)).map(ConstValue::Int),
+                (ConstValue::Int(a), "/", ConstValue::Int(b)) => {
+                    a.checked_div(b).map(ConstValue::Int)
+                }
+                (ConstValue::Int(a), "//", ConstValue::Int(b)) => {
+                    a.checked_div_euclid(b).map(ConstValue::Int)
+                }
+                (ConstValue::Int(a), "**", ConstValue::Int(b)) => u32::try_from(b)
+                    .ok()
+                    .and_then(|power| a.checked_pow(power))
+                    .map(ConstValue::Int),
                 (ConstValue::Int(a), "&", ConstValue::Int(b)) => Some(ConstValue::Int(a & b)),
                 (ConstValue::Int(a), "|", ConstValue::Int(b)) => Some(ConstValue::Int(a | b)),
                 (ConstValue::Int(a), "^", ConstValue::Int(b)) => Some(ConstValue::Int(a ^ b)),
-                (ConstValue::Int(a), "<<", ConstValue::Int(b)) => u32::try_from(b).ok().filter(|shift| *shift < 128).and_then(|shift| {
-                    let shifted = a.checked_shl(shift)?;
-                    (shifted >> shift == a).then_some(ConstValue::Int(shifted))
-                }),
-                (ConstValue::Int(a), ">>", ConstValue::Int(b)) => u32::try_from(b).ok().filter(|shift| *shift < 128).map(|shift| ConstValue::Int(a >> shift)),
+                (ConstValue::Int(a), "<<", ConstValue::Int(b)) => u32::try_from(b)
+                    .ok()
+                    .filter(|shift| *shift < 128)
+                    .and_then(|shift| {
+                        let shifted = a.checked_shl(shift)?;
+                        (shifted >> shift == a).then_some(ConstValue::Int(shifted))
+                    }),
+                (ConstValue::Int(a), ">>", ConstValue::Int(b)) => u32::try_from(b)
+                    .ok()
+                    .filter(|shift| *shift < 128)
+                    .map(|shift| ConstValue::Int(a >> shift)),
                 (ConstValue::Int(a), "%", ConstValue::Int(b)) => {
                     a.checked_rem(b).map(ConstValue::Int)
                 }
@@ -1190,27 +1233,68 @@ fn eval_constant(expr: &Expr) -> Option<ConstValue> {
                 (ConstValue::UInt(a), "*", ConstValue::UInt(b)) => {
                     a.checked_mul(b).map(ConstValue::UInt)
                 }
-                (ConstValue::UInt(a), "/", ConstValue::UInt(b)) => a.checked_div(b).map(ConstValue::UInt),
-                (ConstValue::UInt(a), "//", ConstValue::UInt(b)) => a.checked_div(b).map(ConstValue::UInt),
-                (ConstValue::UInt(a), "**", ConstValue::UInt(b)) => u32::try_from(b).ok().and_then(|power| a.checked_pow(power)).map(ConstValue::UInt),
+                (ConstValue::UInt(a), "/", ConstValue::UInt(b)) => {
+                    a.checked_div(b).map(ConstValue::UInt)
+                }
+                (ConstValue::UInt(a), "//", ConstValue::UInt(b)) => {
+                    a.checked_div(b).map(ConstValue::UInt)
+                }
+                (ConstValue::UInt(a), "**", ConstValue::UInt(b)) => u32::try_from(b)
+                    .ok()
+                    .and_then(|power| a.checked_pow(power))
+                    .map(ConstValue::UInt),
                 (ConstValue::UInt(a), "&", ConstValue::UInt(b)) => Some(ConstValue::UInt(a & b)),
                 (ConstValue::UInt(a), "|", ConstValue::UInt(b)) => Some(ConstValue::UInt(a | b)),
                 (ConstValue::UInt(a), "^", ConstValue::UInt(b)) => Some(ConstValue::UInt(a ^ b)),
-                (ConstValue::UInt(a), "<<", ConstValue::UInt(b)) => u32::try_from(b).ok().filter(|shift| *shift < 128).and_then(|shift| {
-                    let shifted = a.checked_shl(shift)?;
-                    (shifted >> shift == a).then_some(ConstValue::UInt(shifted))
-                }),
-                (ConstValue::UInt(a), ">>", ConstValue::UInt(b)) => u32::try_from(b).ok().filter(|shift| *shift < 128).map(|shift| ConstValue::UInt(a >> shift)),
+                (ConstValue::UInt(a), "<<", ConstValue::UInt(b)) => u32::try_from(b)
+                    .ok()
+                    .filter(|shift| *shift < 128)
+                    .and_then(|shift| {
+                        let shifted = a.checked_shl(shift)?;
+                        (shifted >> shift == a).then_some(ConstValue::UInt(shifted))
+                    }),
+                (ConstValue::UInt(a), ">>", ConstValue::UInt(b)) => u32::try_from(b)
+                    .ok()
+                    .filter(|shift| *shift < 128)
+                    .map(|shift| ConstValue::UInt(a >> shift)),
                 (ConstValue::UInt(a), "%", ConstValue::UInt(b)) => {
                     a.checked_rem(b).map(ConstValue::UInt)
                 }
                 (ConstValue::Int(a), op, ConstValue::UInt(b))
-                    if a >= 0 && matches!(op, "+" | "-" | "*" | "/" | "//" | "%" | "**" | "&" | "|" | "^" | "<<" | ">>") =>
+                    if a >= 0
+                        && matches!(
+                            op,
+                            "+" | "-"
+                                | "*"
+                                | "/"
+                                | "//"
+                                | "%"
+                                | "**"
+                                | "&"
+                                | "|"
+                                | "^"
+                                | "<<"
+                                | ">>"
+                        ) =>
                 {
                     eval_unsigned_arithmetic(a as u128, op, b)
                 }
                 (ConstValue::UInt(a), op, ConstValue::Int(b))
-                    if b >= 0 && matches!(op, "+" | "-" | "*" | "/" | "//" | "%" | "**" | "&" | "|" | "^" | "<<" | ">>") =>
+                    if b >= 0
+                        && matches!(
+                            op,
+                            "+" | "-"
+                                | "*"
+                                | "/"
+                                | "//"
+                                | "%"
+                                | "**"
+                                | "&"
+                                | "|"
+                                | "^"
+                                | "<<"
+                                | ">>"
+                        ) =>
                 {
                     eval_unsigned_arithmetic(a, op, b as u128)
                 }
@@ -1400,14 +1484,31 @@ mod constant_evaluation_tests {
     fn evaluates_radix_literals_and_extended_integer_operators() {
         assert_eq!(eval_constant(&number("0xff")), Some(ConstValue::Int(255)));
         assert_eq!(eval_constant(&number("0b1010")), Some(ConstValue::Int(10)));
-        assert_eq!(eval_constant(&number("1_000")), Some(ConstValue::Int(1_000)));
-        assert_eq!(eval_constant(&binary(unary("-", number("3")), "//", number("2"))), Some(ConstValue::Int(-2)));
-        assert_eq!(eval_constant(&binary(number("2"), "**", number("10"))), Some(ConstValue::Int(1_024)));
-        assert_eq!(eval_constant(&binary(number("12"), "&", number("10"))), Some(ConstValue::Int(8)));
-        assert_eq!(eval_constant(&binary(number("3"), "<<", number("4"))), Some(ConstValue::Int(48)));
-        assert_eq!(eval_constant(&binary(number("48"), ">>", number("4"))), Some(ConstValue::Int(3)));
+        assert_eq!(
+            eval_constant(&number("1_000")),
+            Some(ConstValue::Int(1_000))
+        );
+        assert_eq!(
+            eval_constant(&binary(unary("-", number("3")), "//", number("2"))),
+            Some(ConstValue::Int(-2))
+        );
+        assert_eq!(
+            eval_constant(&binary(number("2"), "**", number("10"))),
+            Some(ConstValue::Int(1_024))
+        );
+        assert_eq!(
+            eval_constant(&binary(number("12"), "&", number("10"))),
+            Some(ConstValue::Int(8))
+        );
+        assert_eq!(
+            eval_constant(&binary(number("3"), "<<", number("4"))),
+            Some(ConstValue::Int(48))
+        );
+        assert_eq!(
+            eval_constant(&binary(number("48"), ">>", number("4"))),
+            Some(ConstValue::Int(3))
+        );
     }
-
 }
 
 fn validate_constant_integer_negation(
@@ -1475,8 +1576,10 @@ fn validate_constant_integer_arithmetic(
         return;
     };
 
-    if !matches!(operator.as_str(), "+" | "-" | "*" | "/" | "//" | "%" | "**" | "&" | "|" | "^" | "<<" | ">>")
-        || eval_constant(left).is_none()
+    if !matches!(
+        operator.as_str(),
+        "+" | "-" | "*" | "/" | "//" | "%" | "**" | "&" | "|" | "^" | "<<" | ">>"
+    ) || eval_constant(left).is_none()
         || eval_constant(right).is_none()
     {
         return;
@@ -1528,7 +1631,11 @@ fn is_contextual_integer_expr(expression: &Expr) -> bool {
             operator,
             right,
             ..
-        } if matches!(operator.as_str(), "+" | "-" | "*" | "/" | "//" | "%" | "**" | "&" | "|" | "^" | "<<" | ">>") => {
+        } if matches!(
+            operator.as_str(),
+            "+" | "-" | "*" | "/" | "//" | "%" | "**" | "&" | "|" | "^" | "<<" | ">>"
+        ) =>
+        {
             is_contextual_integer_expr(left) && is_contextual_integer_expr(right)
         }
         _ => false,
@@ -1704,7 +1811,10 @@ fn analyze_expr_expected(
             right,
             span,
         } => {
-            let arithmetic = matches!(operator.as_str(), "+" | "-" | "*" | "/" | "//" | "%" | "**" | "&" | "|" | "^" | "<<" | ">>");
+            let arithmetic = matches!(
+                operator.as_str(),
+                "+" | "-" | "*" | "/" | "//" | "%" | "**" | "&" | "|" | "^" | "<<" | ">>"
+            );
             let logical = matches!(operator.as_str(), "y" | "o");
             let contextual = if arithmetic {
                 expected.filter(|ty| ty.is_integer())
