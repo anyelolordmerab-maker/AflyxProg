@@ -130,7 +130,7 @@ impl NumericValue {
         operator: NumericOperator,
         contract: NumericContract,
     ) -> Result<(Self, FloatStatus), NumericRuntimeError> {
-        let mut relaxed = contract.clone();
+        let mut relaxed = contract;
         if contract.result_type.is_float() || contract.result_type.is_complex() {
             relaxed.trap_fp_exceptions = false;
         }
@@ -649,7 +649,7 @@ impl NumericValue {
         }
         if contract.trap_fp_exceptions {
             if contract.result_type.is_float() || contract.result_type.is_complex() {
-                let (_, status) = self.binary_with_status(rhs, operator, contract.clone())?;
+                let (_, status) = self.binary_with_status(rhs, operator, contract)?;
                 if status.any() {
                     return Err(NumericRuntimeError::FloatingPointException);
                 }
