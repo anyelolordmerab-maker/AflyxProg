@@ -1,0 +1,7 @@
+modulo native_branch
+
+principal:
+    si 20 < 22:
+        retornar
+    sino:
+        retornar

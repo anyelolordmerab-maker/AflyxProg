@@ -23,6 +23,7 @@ Uso:
   aflyx run <archivo.aflyx>
   aflyx verify <archivo.aflyx>
   aflyx vc <archivo.aflyx>
+  aflyx obj <archivo.aflyx> <linux-x86_64|android-aarch64:API> <salida.o>
 
 Comandos:
   expr   Analiza una expresión e imprime su AST.
@@ -30,6 +31,7 @@ Comandos:
   run    Ejecuta principal mediante el intérprete MIR seguro.
   verify Verifica contratos; UNKNOWN no se considera éxito.
   vc     Genera obligaciones MIR por ruta; no las demuestra.
+  obj    Emite un ELF64 relocatable del subconjunto nativo leaf soportado.
 
 Los archivos fuente deben utilizar la extensión .aflyx.";
 
@@ -110,7 +112,12 @@ fn fail(message: impl std::fmt::Display, code: i32) -> ! {
     process::exit(code);
 }
 
-fn analyze_source(source: &str) -> Result<aflyx::hir::HirProgram, Vec<Diagnostic>> {
+struct AnalyzedProgram {
+    hir: aflyx::hir::HirProgram,
+    mir: aflyx::mir::MirProgram,
+}
+
+fn analyze_source(source: &str) -> Result<AnalyzedProgram, Vec<Diagnostic>> {
     let (program, parse_diagnostics) = parse_program(source);
     if !parse_diagnostics.is_empty() {
         return Err(parse_diagnostics);
@@ -150,15 +157,24 @@ fn analyze_source(source: &str) -> Result<aflyx::hir::HirProgram, Vec<Diagnostic
         None
     };
 
-    if diagnostics.is_empty()
-        && let Some(hir) = hir.as_ref()
-        && let Err(errors) = aflyx::mir::lower::lower(hir)
-    {
-        diagnostics.extend(errors.into_iter().map(|error| Diagnostic {
-            message: format!("MIR inválida en '{}': {}", error.function, error.message),
-            span: error.span,
-        }));
-    }
+    let mir = if diagnostics.is_empty() {
+        if let Some(hir) = hir.as_ref() {
+            match aflyx::mir::lower::lower(hir) {
+                Ok(mir) => Some(mir),
+                Err(errors) => {
+                    diagnostics.extend(errors.into_iter().map(|error| Diagnostic {
+                        message: format!("MIR inválida en '{}': {}", error.function, error.message),
+                        span: error.span,
+                    }));
+                    None
+                }
+            }
+        } else {
+            None
+        }
+    } else {
+        None
+    };
 
     if diagnostics.is_empty() {
         for graph in build_program(&program) {
@@ -172,7 +188,10 @@ fn analyze_source(source: &str) -> Result<aflyx::hir::HirProgram, Vec<Diagnostic
     }
 
     if diagnostics.is_empty() {
-        Ok(hir.expect("validated HIR must exist"))
+        Ok(AnalyzedProgram {
+            hir: hir.expect("validated HIR must exist"),
+            mir: mir.expect("validated MIR must exist"),
+        })
     } else {
         Err(diagnostics)
     }
@@ -200,7 +219,7 @@ fn main() {
         return;
     }
 
-    if args.len() != 3 {
+    if args.len() < 3 {
         usage();
         process::exit(2);
     }
@@ -212,6 +231,7 @@ fn main() {
         Run,
         Verify,
         Vc,
+        Obj,
     }
     let command = match args[1].as_str() {
         "expr" => Command::Expr,
@@ -219,11 +239,18 @@ fn main() {
         "run" => Command::Run,
         "verify" => Command::Verify,
         "vc" => Command::Vc,
+        "obj" => Command::Obj,
         unknown => {
             usage();
             fail(format!("Comando desconocido: '{unknown}'"), 2);
         }
     };
+
+    let expected_args = if matches!(command, Command::Obj) { 5 } else { 3 };
+    if args.len() != expected_args {
+        usage();
+        process::exit(2);
+    }
 
     let path = Path::new(&args[2]);
     if path
@@ -262,19 +289,15 @@ fn main() {
             }
         },
         Command::Run => {
-            let hir = match analyze_source(&source) {
-                Ok(hir) => hir,
+            let analyzed = match analyze_source(&source) {
+                Ok(analyzed) => analyzed,
                 Err(diagnostics) => {
                     print_diagnostics(&source, &diagnostics);
                     process::exit(1);
                 }
             };
-            let mir = match aflyx::mir::lower::lower(&hir) {
-                Ok(mir) => mir,
-                Err(errors) => fail(format!("No se pudo bajar a MIR: {errors:?}"), 1),
-            };
             match aflyx::mir::execute::execute_detailed(
-                &mir,
+                &analyzed.mir,
                 "__aflyx_principal",
                 Vec::new(),
                 aflyx::mir::execute::ExecutionLimits::default(),
@@ -297,18 +320,14 @@ fn main() {
             }
         }
         Command::Vc => {
-            let hir = match analyze_source(&source) {
-                Ok(hir) => hir,
+            let analyzed = match analyze_source(&source) {
+                Ok(analyzed) => analyzed,
                 Err(diagnostics) => {
                     print_diagnostics(&source, &diagnostics);
                     process::exit(1);
                 }
             };
-            let mir = match aflyx::mir::lower::lower(&hir) {
-                Ok(mir) => mir,
-                Err(errors) => fail(format!("No se pudo bajar a MIR: {errors:?}"), 1),
-            };
-            let report = match aflyx::mir::vc::generate(&mir, 4096) {
+            let report = match aflyx::mir::vc::generate(&analyzed.mir, 4096) {
                 Ok(report) => report,
                 Err(errors) => fail(format!("MIR inválida al generar VCs: {errors:?}"), 1),
             };
@@ -337,23 +356,50 @@ fn main() {
             }
             println!("Generación completa; ninguna obligación ha sido demostrada.");
         }
-        Command::Verify => {
-            let hir = match analyze_source(&source) {
-                Ok(hir) => hir,
+        Command::Obj => {
+            let analyzed = match analyze_source(&source) {
+                Ok(analyzed) => analyzed,
                 Err(diagnostics) => {
                     print_diagnostics(&source, &diagnostics);
                     process::exit(1);
                 }
             };
-            let mir = match aflyx::mir::lower::lower(&hir) {
-                Ok(mir) => mir,
-                Err(errors) => fail(format!("No se pudo bajar a MIR: {errors:?}"), 1),
+            let target = if args[3] == "linux-x86_64" {
+                aflyx::backend::target::TargetSpec::linux_x86_64()
+            } else if let Some(api) = args[3].strip_prefix("android-aarch64:") {
+                let api_level = api.parse::<u32>()
+                    .unwrap_or_else(|_| fail("API Android inválida; usa android-aarch64:28", 2));
+                aflyx::backend::target::TargetSpec::android_aarch64(api_level)
+                    .unwrap_or_else(|error| fail(error, 2))
+            } else {
+                fail("Target no soportado; usa linux-x86_64 o android-aarch64:API", 2);
             };
-            let vc_report = match aflyx::mir::vc::generate(&mir, 4096) {
+            let object = aflyx::backend::object_writer::compile_mir_object(&analyzed.mir, &target)
+                .unwrap_or_else(|error| fail(format!("No se pudo generar objeto nativo: {error:?}"), 1));
+            let output = Path::new(&args[4]);
+            if output == path {
+                fail("La salida .o no puede sobrescribir el archivo fuente.", 2);
+            }
+            if output.extension().is_none_or(|extension| extension != "o") {
+                fail("El archivo de salida debe usar la extensión .o.", 2);
+            }
+            fs::write(output, object.bytes)
+                .unwrap_or_else(|error| fail(format!("No se pudo escribir '{}': {error}", output.display()), 1));
+            println!("Objeto ELF64 generado: {} ({})", output.display(), target.triple);
+        }
+        Command::Verify => {
+            let analyzed = match analyze_source(&source) {
+                Ok(analyzed) => analyzed,
+                Err(diagnostics) => {
+                    print_diagnostics(&source, &diagnostics);
+                    process::exit(1);
+                }
+            };
+            let vc_report = match aflyx::mir::vc::generate(&analyzed.mir, 4096) {
                 Ok(report) => report,
                 Err(errors) => fail(format!("MIR inválida al generar VCs: {errors:?}"), 1),
             };
-            let mut report = verify_contracts(&hir);
+            let mut report = verify_contracts(&analyzed.hir);
             for obligation in &mut report.obligations {
                 if obligation.kind != ContractObligationKind::Postcondition
                     || obligation.status != ContractStatus::Unknown

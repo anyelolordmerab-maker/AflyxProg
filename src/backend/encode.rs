@@ -1,0 +1,1174 @@
+//! First Aflyx-owned machine-code encoder for a deliberately narrow, verified subset.
+//! It emits leaf-function bytes with patched intra-function CFG branches; unsupported ABI cases fail closed.
+
+use crate::numeric::OverflowMode;
+use std::collections::HashMap;
+
+use super::lir::{LirBlockId, LirType, LirValueId};
+use super::regalloc::{allocate_registers, AllocatedProgram, AllocationError, FunctionAllocation, Location};
+use super::select::{
+    select_verified, SelectedBlock, SelectedFunction, SelectedInstruction, SelectedOperand, SelectedProgram,
+    SelectedTerminator, SelectionError, TargetOpcode, X86Opcode, Aarch64Opcode,
+};
+use crate::mir::MirProgram;
+use super::target::{Architecture, TargetError, TargetSpec};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EncodedFunction {
+    pub name: String,
+    pub bytes: Vec<u8>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EncodedProgram {
+    pub target_triple: String,
+    pub architecture: Architecture,
+    pub functions: Vec<EncodedFunction>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EncodingError {
+    InvalidTarget(TargetError),
+    TargetMismatch,
+    FunctionMismatch(String),
+    UnsupportedFunctionShape { function: String, reason: String },
+    UnsupportedInstruction { function: String, opcode: TargetOpcode },
+    UnsupportedType { function: String, ty: LirType },
+    UnsupportedOverflow { function: String, mode: OverflowMode },
+    MissingRegister { function: String, value: LirValueId },
+    SpilledValue { function: String, value: LirValueId },
+    InvalidRegister { function: String, register: &'static str },
+    ImmediateOutOfRange { function: String },
+    MissingOperand { function: String },
+    MissingBlock { function: String, block: LirBlockId },
+    BranchOutOfRange { function: String },
+    InvalidBranchAlignment { function: String },
+}
+
+fn register_index(architecture: Architecture, register: &'static str) -> Option<u8> {
+    match architecture {
+        Architecture::X86_64 => match register {
+            "rax" => Some(0), "rcx" => Some(1), "rdx" => Some(2), "rbx" => Some(3),
+            "rsp" => Some(4), "rbp" => Some(5), "rsi" => Some(6), "rdi" => Some(7),
+            "r8" => Some(8), "r9" => Some(9), "r10" => Some(10), "r11" => Some(11),
+            "r12" => Some(12), "r13" => Some(13), "r14" => Some(14), "r15" => Some(15),
+            _ => None,
+        },
+        Architecture::Aarch64 => {
+            if let Some(number) = register.strip_prefix('x').and_then(|value| value.parse::<u8>().ok()) {
+                if number <= 30 { Some(number) } else { None }
+            } else {
+                None
+            }
+        }
+    }
+}
+
+fn value_register(
+    function: &str,
+    allocation: &FunctionAllocation,
+    value: LirValueId,
+) -> Result<&'static str, EncodingError> {
+    match allocation.locations.get(&value) {
+        Some(Location::Register(register)) => Ok(register),
+        Some(Location::Spill { .. }) => Err(EncodingError::SpilledValue { function: function.into(), value }),
+        None => Err(EncodingError::MissingRegister { function: function.into(), value }),
+    }
+}
+
+fn is_i64_type(ty: LirType) -> bool {
+    matches!(ty, LirType::Integer { bits: 64, .. })
+        || matches!(ty, LirType::Numeric(crate::numeric::NumericType::I64 | crate::numeric::NumericType::U64))
+}
+
+fn push_u32(bytes: &mut Vec<u8>, word: u32) {
+    bytes.extend_from_slice(&word.to_le_bytes());
+}
+
+fn x86_rex(bytes: &mut Vec<u8>, wide: bool, reg: u8, rm: u8) {
+    let rex = 0x40 | (u8::from(wide) << 3) | (((reg >> 3) & 1) << 2) | (((rm >> 3) & 1) << 0);
+    if rex != 0x40 { bytes.push(rex); }
+}
+
+fn x86_modrm(reg: u8, rm: u8) -> u8 {
+    0xC0 | ((reg & 7) << 3) | (rm & 7)
+}
+
+fn x86_mov_register(bytes: &mut Vec<u8>, destination: u8, source: u8) {
+    x86_rex(bytes, true, source, destination);
+    bytes.push(0x89);
+    bytes.push(x86_modrm(source, destination));
+}
+
+fn x86_load_immediate(bytes: &mut Vec<u8>, destination: u8, value: u64) {
+    x86_rex(bytes, true, 0, destination);
+    bytes.push(0xB8 + (destination & 7));
+    bytes.extend_from_slice(&value.to_le_bytes());
+}
+
+fn x86_overflow_guard(bytes: &mut Vec<u8>, condition: u8) {
+    bytes.extend_from_slice(&[condition, 0x02, 0x0F, 0x0B]);
+}
+
+fn encode_x86_instruction(
+    function: &str,
+    instruction: &SelectedInstruction,
+    allocation: &FunctionAllocation,
+) -> Result<Vec<u8>, EncodingError> {
+    let destination_name = value_register(function, allocation, instruction.result)?;
+    let destination = register_index(Architecture::X86_64, destination_name)
+        .ok_or(EncodingError::InvalidRegister { function: function.into(), register: destination_name })?;
+    let mut bytes = Vec::new();
+
+    match instruction.opcode {
+        TargetOpcode::X86_64(X86Opcode::LoadSigned) | TargetOpcode::X86_64(X86Opcode::LoadUnsigned) => {
+            if !is_i64_type(instruction.ty) { return Err(EncodingError::UnsupportedType { function: function.into(), ty: instruction.ty }); }
+            let value = match instruction.operands.first() {
+                Some(SelectedOperand::SignedImmediate(value)) => u64::try_from(*value).or_else(|_| {
+                    if *value < 0 { Ok(*value as u64) } else { Err(()) }
+                }).map_err(|_| EncodingError::ImmediateOutOfRange { function: function.into() })?,
+                Some(SelectedOperand::UnsignedImmediate(value)) => u64::try_from(*value)
+                    .map_err(|_| EncodingError::ImmediateOutOfRange { function: function.into() })?,
+                _ => return Err(EncodingError::MissingOperand { function: function.into() }),
+            };
+            x86_load_immediate(&mut bytes, destination, value);
+        }
+        TargetOpcode::X86_64(X86Opcode::LoadBool) => {
+            let value = match instruction.operands.first() {
+                Some(SelectedOperand::Boolean(value)) => if *value { 1 } else { 0 },
+                _ => return Err(EncodingError::MissingOperand { function: function.into() }),
+            };
+            x86_load_immediate(&mut bytes, destination, value);
+        }
+        TargetOpcode::X86_64(X86Opcode::Move) => {
+            if !is_i64_type(instruction.ty) && instruction.ty != LirType::Bool {
+                return Err(EncodingError::UnsupportedType { function: function.into(), ty: instruction.ty });
+            }
+            let source = match instruction.operands.first() {
+                Some(SelectedOperand::Value(value)) => value_register(function, allocation, *value)?,
+                _ => return Err(EncodingError::MissingOperand { function: function.into() }),
+            };
+            let source = register_index(Architecture::X86_64, source)
+                .ok_or(EncodingError::InvalidRegister { function: function.into(), register: source })?;
+            x86_mov_register(&mut bytes, destination, source);
+        }
+        TargetOpcode::X86_64(X86Opcode::CompareEq
+            | X86Opcode::CompareNe
+            | X86Opcode::CompareLtSigned
+            | X86Opcode::CompareLtUnsigned
+            | X86Opcode::CompareLeSigned
+            | X86Opcode::CompareLeUnsigned
+            | X86Opcode::CompareGtSigned
+            | X86Opcode::CompareGtUnsigned
+            | X86Opcode::CompareGeSigned
+            | X86Opcode::CompareGeUnsigned) => {
+            if instruction.ty != LirType::Bool {
+                return Err(EncodingError::UnsupportedType { function: function.into(), ty: instruction.ty });
+            }
+            let [SelectedOperand::Value(left), SelectedOperand::Value(right)] = instruction.operands.as_slice() else {
+                return Err(EncodingError::MissingOperand { function: function.into() });
+            };
+            let left_name = value_register(function, allocation, *left)?;
+            let right_name = value_register(function, allocation, *right)?;
+            let left_register = register_index(Architecture::X86_64, left_name)
+                .ok_or(EncodingError::InvalidRegister { function: function.into(), register: left_name })?;
+            let right_register = register_index(Architecture::X86_64, right_name)
+                .ok_or(EncodingError::InvalidRegister { function: function.into(), register: right_name })?;
+            let condition = match instruction.opcode {
+                TargetOpcode::X86_64(X86Opcode::CompareEq) => 0x94,
+                TargetOpcode::X86_64(X86Opcode::CompareNe) => 0x95,
+                TargetOpcode::X86_64(X86Opcode::CompareLtSigned) => 0x9C,
+                TargetOpcode::X86_64(X86Opcode::CompareLtUnsigned) => 0x92,
+                TargetOpcode::X86_64(X86Opcode::CompareLeSigned) => 0x9E,
+                TargetOpcode::X86_64(X86Opcode::CompareLeUnsigned) => 0x96,
+                TargetOpcode::X86_64(X86Opcode::CompareGtSigned) => 0x9F,
+                TargetOpcode::X86_64(X86Opcode::CompareGtUnsigned) => 0x97,
+                TargetOpcode::X86_64(X86Opcode::CompareGeSigned) => 0x9D,
+                TargetOpcode::X86_64(X86Opcode::CompareGeUnsigned) => 0x93,
+                _ => unreachable!(),
+            };
+            x86_rex(&mut bytes, true, right_register, left_register);
+            bytes.extend_from_slice(&[0x39, x86_modrm(right_register, left_register)]); // cmp lhs, rhs
+            // REX is mandatory for low-byte registers 4–7 (SPL/BPL/SIL/DIL).
+            bytes.push(0x40 | ((destination >> 3) & 1));
+            bytes.extend_from_slice(&[0x0F, condition, x86_modrm(0, destination)]);
+            x86_rex(&mut bytes, true, destination, destination);
+            bytes.extend_from_slice(&[0x0F, 0xB6, x86_modrm(destination, destination)]); // movzx r64, r/m8
+        }
+        TargetOpcode::X86_64(X86Opcode::LogicalNot) => {
+            if instruction.ty != LirType::Bool {
+                return Err(EncodingError::UnsupportedType { function: function.into(), ty: instruction.ty });
+            }
+            let source_name = match instruction.operands.first() {
+                Some(SelectedOperand::Value(value)) => value_register(function, allocation, *value)?,
+                _ => return Err(EncodingError::MissingOperand { function: function.into() }),
+            };
+            let source = register_index(Architecture::X86_64, source_name)
+                .ok_or(EncodingError::InvalidRegister { function: function.into(), register: source_name })?;
+            x86_rex(&mut bytes, true, source, source);
+            bytes.extend_from_slice(&[0x85, x86_modrm(source, source)]); // test source, source
+            bytes.push(0x40 | ((destination >> 3) & 1));
+            bytes.extend_from_slice(&[0x0F, 0x94, x86_modrm(0, destination)]); // sete
+            x86_rex(&mut bytes, true, destination, destination);
+            bytes.extend_from_slice(&[0x0F, 0xB6, x86_modrm(destination, destination)]);
+        }
+        TargetOpcode::X86_64(X86Opcode::And | X86Opcode::Or | X86Opcode::Xor) => {
+            if !is_i64_type(instruction.ty) {
+                return Err(EncodingError::UnsupportedType { function: function.into(), ty: instruction.ty });
+            }
+            let [SelectedOperand::Value(left), SelectedOperand::Value(right)] = instruction.operands.as_slice() else {
+                return Err(EncodingError::MissingOperand { function: function.into() });
+            };
+            let left_name = value_register(function, allocation, *left)?;
+            let right_name = value_register(function, allocation, *right)?;
+            let left_register = register_index(Architecture::X86_64, left_name)
+                .ok_or(EncodingError::InvalidRegister { function: function.into(), register: left_name })?;
+            let right_register = register_index(Architecture::X86_64, right_name)
+                .ok_or(EncodingError::InvalidRegister { function: function.into(), register: right_name })?;
+            if destination != left_register { x86_mov_register(&mut bytes, destination, left_register); }
+            let opcode = match instruction.opcode {
+                TargetOpcode::X86_64(X86Opcode::And) => 0x21,
+                TargetOpcode::X86_64(X86Opcode::Or) => 0x09,
+                TargetOpcode::X86_64(X86Opcode::Xor) => 0x31,
+                _ => unreachable!(),
+            };
+            x86_rex(&mut bytes, true, right_register, destination);
+            bytes.extend_from_slice(&[opcode, x86_modrm(right_register, destination)]);
+        }
+        TargetOpcode::X86_64(X86Opcode::Add)
+        | TargetOpcode::X86_64(X86Opcode::Sub)
+        | TargetOpcode::X86_64(X86Opcode::Multiply) => {
+            if !is_i64_type(instruction.ty) { return Err(EncodingError::UnsupportedType { function: function.into(), ty: instruction.ty }); }
+            let [SelectedOperand::Value(left), SelectedOperand::Value(right)] = instruction.operands.as_slice() else {
+                return Err(EncodingError::MissingOperand { function: function.into() });
+            };
+            let left_name = value_register(function, allocation, *left)?;
+            let right_name = value_register(function, allocation, *right)?;
+            let left_register = register_index(Architecture::X86_64, left_name)
+                .ok_or(EncodingError::InvalidRegister { function: function.into(), register: left_name })?;
+            let right_register = register_index(Architecture::X86_64, right_name)
+                .ok_or(EncodingError::InvalidRegister { function: function.into(), register: right_name })?;
+            if destination != left_register { x86_mov_register(&mut bytes, destination, left_register); }
+
+            let contract = instruction.numeric_contract.ok_or_else(|| EncodingError::UnsupportedInstruction {
+                function: function.into(), opcode: instruction.opcode,
+            })?;
+            let signed = contract.value_type.is_signed_integer();
+            let guard = match contract.overflow {
+                OverflowMode::Wrapping => None,
+                OverflowMode::Checked | OverflowMode::Trap => match instruction.opcode {
+                    TargetOpcode::X86_64(X86Opcode::Add) if signed => Some(0x71),
+                    TargetOpcode::X86_64(X86Opcode::Add) => Some(0x73),
+                    TargetOpcode::X86_64(X86Opcode::Sub) => Some(0x71),
+                    TargetOpcode::X86_64(X86Opcode::Multiply) if signed => Some(0x71),
+                    _ => return Err(EncodingError::UnsupportedOverflow { function: function.into(), mode: contract.overflow }),
+                },
+                OverflowMode::Saturating => return Err(EncodingError::UnsupportedOverflow { function: function.into(), mode: contract.overflow }),
+            };
+            match instruction.opcode {
+                TargetOpcode::X86_64(X86Opcode::Add) => {
+                    x86_rex(&mut bytes, true, right_register, destination);
+                    bytes.push(0x01);
+                    bytes.push(x86_modrm(right_register, destination));
+                }
+                TargetOpcode::X86_64(X86Opcode::Sub) => {
+                    x86_rex(&mut bytes, true, right_register, destination);
+                    bytes.push(0x29);
+                    bytes.push(x86_modrm(right_register, destination));
+                }
+                TargetOpcode::X86_64(X86Opcode::Multiply) => {
+                    x86_rex(&mut bytes, true, destination, right_register);
+                    bytes.extend_from_slice(&[0x0F, 0xAF, x86_modrm(destination, right_register)]);
+                }
+                _ => unreachable!(),
+            }
+            if let Some(condition) = guard { x86_overflow_guard(&mut bytes, condition); }
+        }
+        TargetOpcode::X86_64(X86Opcode::Neg) => {
+            if !is_i64_type(instruction.ty) { return Err(EncodingError::UnsupportedType { function: function.into(), ty: instruction.ty }); }
+            let contract = instruction.numeric_contract.ok_or_else(|| EncodingError::UnsupportedInstruction {
+                function: function.into(), opcode: instruction.opcode,
+            })?;
+            if !contract.value_type.is_signed_integer() && contract.overflow != OverflowMode::Wrapping {
+                return Err(EncodingError::UnsupportedOverflow { function: function.into(), mode: contract.overflow });
+            }
+            x86_rex(&mut bytes, true, 0, destination);
+            bytes.extend_from_slice(&[0xF7, x86_modrm(3, destination)]);
+            match contract.overflow {
+                OverflowMode::Checked | OverflowMode::Trap => x86_overflow_guard(&mut bytes, 0x71),
+                OverflowMode::Wrapping => {}
+                OverflowMode::Saturating => return Err(EncodingError::UnsupportedOverflow { function: function.into(), mode: contract.overflow }),
+            }
+        }
+        _ => return Err(EncodingError::UnsupportedInstruction { function: function.into(), opcode: instruction.opcode }),
+    }
+    Ok(bytes)
+}
+
+fn arm_word(bytes: &mut Vec<u8>, word: u32) {
+    push_u32(bytes, word);
+}
+
+fn arm_load_immediate(bytes: &mut Vec<u8>, destination: u8, value: u64) {
+    let chunks = [
+        (value & 0xFFFF) as u16,
+        ((value >> 16) & 0xFFFF) as u16,
+        ((value >> 32) & 0xFFFF) as u16,
+        ((value >> 48) & 0xFFFF) as u16,
+    ];
+    let first = chunks.iter().position(|chunk| *chunk != 0).unwrap_or(0);
+    arm_word(bytes, 0xD2800000 | ((first as u32) << 21) | (u32::from(chunks[first]) << 5) | u32::from(destination));
+    for (shift, chunk) in chunks.iter().enumerate() {
+        if shift != first && *chunk != 0 {
+            arm_word(bytes, 0xF2800000 | ((shift as u32) << 21) | (u32::from(*chunk) << 5) | u32::from(destination));
+        }
+    }
+}
+
+fn arm_overflow_guard(bytes: &mut Vec<u8>, condition: u32) {
+    // B.cond skips the following BRK when the selected no-overflow condition holds.
+    arm_word(bytes, 0x54000000 | (2 << 5) | condition);
+    arm_word(bytes, 0xD4200000);
+}
+
+fn encode_arm_instruction(
+    function: &str,
+    instruction: &SelectedInstruction,
+    allocation: &FunctionAllocation,
+) -> Result<Vec<u8>, EncodingError> {
+    let destination_name = value_register(function, allocation, instruction.result)?;
+    let destination = register_index(Architecture::Aarch64, destination_name)
+        .ok_or(EncodingError::InvalidRegister { function: function.into(), register: destination_name })?;
+    let mut bytes = Vec::new();
+    match instruction.opcode {
+        TargetOpcode::Aarch64(Aarch64Opcode::LoadSigned) | TargetOpcode::Aarch64(Aarch64Opcode::LoadUnsigned) => {
+            if !is_i64_type(instruction.ty) { return Err(EncodingError::UnsupportedType { function: function.into(), ty: instruction.ty }); }
+            let value = match instruction.operands.first() {
+                Some(SelectedOperand::SignedImmediate(value)) => *value as u64,
+                Some(SelectedOperand::UnsignedImmediate(value)) => u64::try_from(*value)
+                    .map_err(|_| EncodingError::ImmediateOutOfRange { function: function.into() })?,
+                _ => return Err(EncodingError::MissingOperand { function: function.into() }),
+            };
+            arm_load_immediate(&mut bytes, destination, value);
+        }
+        TargetOpcode::Aarch64(Aarch64Opcode::LoadBool) => {
+            let value = match instruction.operands.first() {
+                Some(SelectedOperand::Boolean(value)) => if *value { 1 } else { 0 },
+                _ => return Err(EncodingError::MissingOperand { function: function.into() }),
+            };
+            arm_load_immediate(&mut bytes, destination, value);
+        }
+        TargetOpcode::Aarch64(Aarch64Opcode::Move) => {
+            if !is_i64_type(instruction.ty) && instruction.ty != LirType::Bool {
+                return Err(EncodingError::UnsupportedType { function: function.into(), ty: instruction.ty });
+            }
+            let source_name = match instruction.operands.first() {
+                Some(SelectedOperand::Value(value)) => value_register(function, allocation, *value)?,
+                _ => return Err(EncodingError::MissingOperand { function: function.into() }),
+            };
+            let source = register_index(Architecture::Aarch64, source_name)
+                .ok_or(EncodingError::InvalidRegister { function: function.into(), register: source_name })?;
+            arm_word(&mut bytes, 0xAA0003E0 | (u32::from(source) << 16) | u32::from(destination));
+        }
+        TargetOpcode::Aarch64(Aarch64Opcode::CompareEq
+            | Aarch64Opcode::CompareNe
+            | Aarch64Opcode::CompareLtSigned
+            | Aarch64Opcode::CompareLtUnsigned
+            | Aarch64Opcode::CompareLeSigned
+            | Aarch64Opcode::CompareLeUnsigned
+            | Aarch64Opcode::CompareGtSigned
+            | Aarch64Opcode::CompareGtUnsigned
+            | Aarch64Opcode::CompareGeSigned
+            | Aarch64Opcode::CompareGeUnsigned) => {
+            if instruction.ty != LirType::Bool {
+                return Err(EncodingError::UnsupportedType { function: function.into(), ty: instruction.ty });
+            }
+            let [SelectedOperand::Value(left), SelectedOperand::Value(right)] = instruction.operands.as_slice() else {
+                return Err(EncodingError::MissingOperand { function: function.into() });
+            };
+            let left_name = value_register(function, allocation, *left)?;
+            let right_name = value_register(function, allocation, *right)?;
+            let left_register = register_index(Architecture::Aarch64, left_name)
+                .ok_or(EncodingError::InvalidRegister { function: function.into(), register: left_name })?;
+            let right_register = register_index(Architecture::Aarch64, right_name)
+                .ok_or(EncodingError::InvalidRegister { function: function.into(), register: right_name })?;
+            let condition = match instruction.opcode {
+                TargetOpcode::Aarch64(Aarch64Opcode::CompareEq) => 0,
+                TargetOpcode::Aarch64(Aarch64Opcode::CompareNe) => 1,
+                TargetOpcode::Aarch64(Aarch64Opcode::CompareLtUnsigned) => 3,
+                TargetOpcode::Aarch64(Aarch64Opcode::CompareLeUnsigned) => 9,
+                TargetOpcode::Aarch64(Aarch64Opcode::CompareGtUnsigned) => 8,
+                TargetOpcode::Aarch64(Aarch64Opcode::CompareGeUnsigned) => 2,
+                TargetOpcode::Aarch64(Aarch64Opcode::CompareLtSigned) => 11,
+                TargetOpcode::Aarch64(Aarch64Opcode::CompareLeSigned) => 13,
+                TargetOpcode::Aarch64(Aarch64Opcode::CompareGtSigned) => 12,
+                TargetOpcode::Aarch64(Aarch64Opcode::CompareGeSigned) => 10,
+                _ => unreachable!(),
+            };
+            arm_word(&mut bytes, 0xEB00001F
+                | (u32::from(right_register) << 16)
+                | (u32::from(left_register) << 5)); // cmp lhs, rhs
+            let inverse_condition = condition ^ 1;
+            arm_word(&mut bytes, 0x9A9F07E0
+                | (inverse_condition << 12)
+                | u32::from(destination)); // cset
+        }
+        TargetOpcode::Aarch64(Aarch64Opcode::LogicalNot) => {
+            if instruction.ty != LirType::Bool {
+                return Err(EncodingError::UnsupportedType { function: function.into(), ty: instruction.ty });
+            }
+            let source_name = match instruction.operands.first() {
+                Some(SelectedOperand::Value(value)) => value_register(function, allocation, *value)?,
+                _ => return Err(EncodingError::MissingOperand { function: function.into() }),
+            };
+            let source = register_index(Architecture::Aarch64, source_name)
+                .ok_or(EncodingError::InvalidRegister { function: function.into(), register: source_name })?;
+            arm_word(&mut bytes, 0xF100001F | (u32::from(source) << 5)); // cmp source, #0
+            arm_word(&mut bytes, 0x9A9F17E0 | u32::from(destination)); // cset destination, eq
+        }
+        TargetOpcode::Aarch64(Aarch64Opcode::And | Aarch64Opcode::Or | Aarch64Opcode::Xor) => {
+            if !is_i64_type(instruction.ty) {
+                return Err(EncodingError::UnsupportedType { function: function.into(), ty: instruction.ty });
+            }
+            let [SelectedOperand::Value(left), SelectedOperand::Value(right)] = instruction.operands.as_slice() else {
+                return Err(EncodingError::MissingOperand { function: function.into() });
+            };
+            let left_name = value_register(function, allocation, *left)?;
+            let right_name = value_register(function, allocation, *right)?;
+            let left_register = register_index(Architecture::Aarch64, left_name)
+                .ok_or(EncodingError::InvalidRegister { function: function.into(), register: left_name })?;
+            let right_register = register_index(Architecture::Aarch64, right_name)
+                .ok_or(EncodingError::InvalidRegister { function: function.into(), register: right_name })?;
+            if destination != left_register {
+                arm_word(&mut bytes, 0xAA0003E0
+                    | (u32::from(left_register) << 16)
+                    | u32::from(destination));
+            }
+            let base = match instruction.opcode {
+                TargetOpcode::Aarch64(Aarch64Opcode::And) => 0x8A000000,
+                TargetOpcode::Aarch64(Aarch64Opcode::Or) => 0xAA000000,
+                TargetOpcode::Aarch64(Aarch64Opcode::Xor) => 0xCA000000,
+                _ => unreachable!(),
+            };
+            arm_word(&mut bytes, base
+                | (u32::from(right_register) << 16)
+                | (u32::from(destination) << 5)
+                | u32::from(destination));
+        }
+        TargetOpcode::Aarch64(Aarch64Opcode::Add)
+        | TargetOpcode::Aarch64(Aarch64Opcode::Sub)
+        | TargetOpcode::Aarch64(Aarch64Opcode::Multiply) => {
+            if !is_i64_type(instruction.ty) { return Err(EncodingError::UnsupportedType { function: function.into(), ty: instruction.ty }); }
+            let [Some(SelectedOperand::Value(left)), Some(SelectedOperand::Value(right))] = instruction.operands.as_slice() else {
+                return Err(EncodingError::MissingOperand { function: function.into() });
+            };
+            let left_name = value_register(function, allocation, *left)?;
+            let right_name = value_register(function, allocation, *right)?;
+            let left_register = register_index(Architecture::Aarch64, left_name)
+                .ok_or(EncodingError::InvalidRegister { function: function.into(), register: left_name })?;
+            let right_register = register_index(Architecture::Aarch64, right_name)
+                .ok_or(EncodingError::InvalidRegister { function: function.into(), register: right_name })?;
+            if destination != left_register {
+                arm_word(&mut bytes, 0xAA0003E0 | (u32::from(left_register) << 16) | u32::from(destination));
+            }
+            let contract = instruction.numeric_contract.ok_or_else(|| EncodingError::UnsupportedInstruction {
+                function: function.into(), opcode: instruction.opcode,
+            })?;
+            let signed = contract.value_type.is_signed_integer();
+            let word = match instruction.opcode {
+                TargetOpcode::Aarch64(Aarch64Opcode::Add) => match contract.overflow {
+                    OverflowMode::Wrapping => 0x8B000000,
+                    OverflowMode::Checked | OverflowMode::Trap => 0xAB000000,
+                    OverflowMode::Saturating => return Err(EncodingError::UnsupportedOverflow { function: function.into(), mode: contract.overflow }),
+                },
+                TargetOpcode::Aarch64(Aarch64Opcode::Sub) => match contract.overflow {
+                    OverflowMode::Wrapping => 0xCB000000,
+                    OverflowMode::Checked | OverflowMode::Trap => 0xEB000000,
+                    OverflowMode::Saturating => return Err(EncodingError::UnsupportedOverflow { function: function.into(), mode: contract.overflow }),
+                },
+                TargetOpcode::Aarch64(Aarch64Opcode::Multiply) => match contract.overflow {
+                    OverflowMode::Wrapping => 0x9B007C00,
+                    OverflowMode::Checked | OverflowMode::Trap => return Err(EncodingError::UnsupportedOverflow { function: function.into(), mode: contract.overflow }),
+                    OverflowMode::Saturating => return Err(EncodingError::UnsupportedOverflow { function: function.into(), mode: contract.overflow }),
+                },
+                _ => unreachable!(),
+            };
+            arm_word(&mut bytes, word | (u32::from(right_register) << 16) | (u32::from(left_register) << 5) | u32::from(destination));
+            if matches!(contract.overflow, OverflowMode::Checked | OverflowMode::Trap) {
+                let condition = match instruction.opcode {
+                    TargetOpcode::Aarch64(Aarch64Opcode::Add) if signed => 7, // VC
+                    TargetOpcode::Aarch64(Aarch64Opcode::Add) => 3, // CC: no carry
+                    TargetOpcode::Aarch64(Aarch64Opcode::Sub) if signed => 7, // VC
+                    TargetOpcode::Aarch64(Aarch64Opcode::Sub) => 2, // CS: no borrow
+                    _ => return Err(EncodingError::UnsupportedOverflow { function: function.into(), mode: contract.overflow }),
+                };
+                arm_overflow_guard(&mut bytes, condition);
+            }
+        }
+        TargetOpcode::Aarch64(Aarch64Opcode::Neg) => {
+            if !is_i64_type(instruction.ty) { return Err(EncodingError::UnsupportedType { function: function.into(), ty: instruction.ty }); }
+            let source_name = match instruction.operands.first() {
+                Some(SelectedOperand::Value(value)) => value_register(function, allocation, *value)?,
+                _ => return Err(EncodingError::MissingOperand { function: function.into() }),
+            };
+            let source = register_index(Architecture::Aarch64, source_name)
+                .ok_or(EncodingError::InvalidRegister { function: function.into(), register: source_name })?;
+            let contract = instruction.numeric_contract.ok_or_else(|| EncodingError::UnsupportedInstruction {
+                function: function.into(), opcode: instruction.opcode,
+            })?;
+            let base = match contract.overflow {
+                OverflowMode::Wrapping => 0xCB0003E0,
+                OverflowMode::Checked | OverflowMode::Trap if contract.value_type.is_signed_integer() => 0xEB0003E0,
+                OverflowMode::Checked | OverflowMode::Trap => return Err(EncodingError::UnsupportedOverflow { function: function.into(), mode: contract.overflow }),
+                OverflowMode::Saturating => return Err(EncodingError::UnsupportedOverflow { function: function.into(), mode: contract.overflow }),
+            };
+            arm_word(&mut bytes, base | (u32::from(source) << 16) | u32::from(destination));
+            if matches!(contract.overflow, OverflowMode::Checked | OverflowMode::Trap) {
+                arm_overflow_guard(&mut bytes, 7); // VC: no signed overflow
+            }
+        }
+        _ => return Err(EncodingError::UnsupportedInstruction { function: function.into(), opcode: instruction.opcode }),
+    }
+    Ok(bytes)
+}
+
+#[derive(Debug, Clone, Copy)]
+enum BranchPatchKind {
+    X86Rel32 { displacement_offset: usize },
+    Aarch64Imm26,
+    Aarch64Imm19,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct BranchPatch {
+    instruction_offset: usize,
+    target: LirBlockId,
+    kind: BranchPatchKind,
+}
+
+fn emit_x86_jump(bytes: &mut Vec<u8>, target: LirBlockId, patches: &mut Vec<BranchPatch>) {
+    let instruction_offset = bytes.len();
+    bytes.push(0xE9);
+    let displacement_offset = bytes.len();
+    bytes.extend_from_slice(&[0; 4]);
+    patches.push(BranchPatch {
+        instruction_offset,
+        target,
+        kind: BranchPatchKind::X86Rel32 { displacement_offset },
+    });
+}
+
+fn emit_x86_branch(
+    function: &str,
+    bytes: &mut Vec<u8>,
+    condition: LirValueId,
+    then_target: LirBlockId,
+    else_target: LirBlockId,
+    allocation: &FunctionAllocation,
+    patches: &mut Vec<BranchPatch>,
+) -> Result<(), EncodingError> {
+    let register_name = value_register(function, allocation, condition)?;
+    let register = register_index(Architecture::X86_64, register_name)
+        .ok_or(EncodingError::InvalidRegister { function: function.into(), register: register_name })?;
+    x86_rex(bytes, true, register, register);
+    bytes.extend_from_slice(&[0x85, x86_modrm(register, register)]); // test reg, reg
+    let instruction_offset = bytes.len();
+    bytes.extend_from_slice(&[0x0F, 0x85]);
+    let displacement_offset = bytes.len();
+    bytes.extend_from_slice(&[0; 4]);
+    patches.push(BranchPatch {
+        instruction_offset,
+        target: then_target,
+        kind: BranchPatchKind::X86Rel32 { displacement_offset },
+    });
+    emit_x86_jump(bytes, else_target, patches);
+    Ok(())
+}
+
+fn patch_branches(
+    function: &str,
+    bytes: &mut [u8],
+    block_offsets: &HashMap<LirBlockId, usize>,
+    patches: &[BranchPatch],
+) -> Result<(), EncodingError> {
+    for patch in patches {
+        let target = *block_offsets.get(&patch.target)
+            .ok_or(EncodingError::MissingBlock { function: function.into(), block: patch.target })?;
+        match patch.kind {
+            BranchPatchKind::X86Rel32 { displacement_offset } => {
+                let target = i64::try_from(target)
+                    .map_err(|_| EncodingError::BranchOutOfRange { function: function.into() })?;
+                let next = displacement_offset.checked_add(4)
+                    .and_then(|offset| i64::try_from(offset).ok())
+                    .ok_or(EncodingError::BranchOutOfRange { function: function.into() })?;
+                let displacement = i32::try_from(target - next)
+                    .map_err(|_| EncodingError::BranchOutOfRange { function: function.into() })?;
+                let end = displacement_offset.checked_add(4)
+                    .ok_or(EncodingError::BranchOutOfRange { function: function.into() })?;
+                let slot = bytes.get_mut(displacement_offset..end)
+                    .ok_or(EncodingError::BranchOutOfRange { function: function.into() })?;
+                slot.copy_from_slice(&displacement.to_le_bytes());
+            }
+            BranchPatchKind::Aarch64Imm26 | BranchPatchKind::Aarch64Imm19 => {
+                let delta = i64::try_from(target)
+                    .and_then(|target| i64::try_from(patch.instruction_offset).map(|from| target - from))
+                    .map_err(|_| EncodingError::BranchOutOfRange { function: function.into() })?;
+                if delta % 4 != 0 {
+                    return Err(EncodingError::InvalidBranchAlignment { function: function.into() });
+                }
+                let immediate = delta / 4;
+                let instruction_end = patch.instruction_offset.checked_add(4)
+                    .ok_or(EncodingError::BranchOutOfRange { function: function.into() })?;
+                let slot = bytes.get_mut(patch.instruction_offset..instruction_end)
+                    .ok_or(EncodingError::BranchOutOfRange { function: function.into() })?;
+                let mut word = u32::from_le_bytes([slot[0], slot[1], slot[2], slot[3]]);
+                match patch.kind {
+                    BranchPatchKind::Aarch64Imm26 => {
+                        if !(-(1_i64 << 25)..(1_i64 << 25)).contains(&immediate) {
+                            return Err(EncodingError::BranchOutOfRange { function: function.into() });
+                        }
+                        word |= (immediate as u32) & 0x03FF_FFFF;
+                    }
+                    BranchPatchKind::Aarch64Imm19 => {
+                        if !(-(1_i64 << 18)..(1_i64 << 18)).contains(&immediate) {
+                            return Err(EncodingError::BranchOutOfRange { function: function.into() });
+                        }
+                        word |= ((immediate as u32) & 0x7_FFFF) << 5;
+                    }
+                    BranchPatchKind::X86Rel32 { .. } => unreachable!(),
+                }
+                slot.copy_from_slice(&word.to_le_bytes());
+            }
+        }
+    }
+    Ok(())
+}
+
+fn encode_function(
+    function: &SelectedFunction,
+    allocation: &FunctionAllocation,
+    architecture: Architecture,
+) -> Result<EncodedFunction, EncodingError> {
+    if function.name != allocation.function {
+        return Err(EncodingError::FunctionMismatch(function.name.clone()));
+    }
+    if !function.signature.parameters.is_empty() {
+        return Err(EncodingError::UnsupportedFunctionShape {
+            function: function.name.clone(),
+            reason: "function parameters require ABI argument lowering".into(),
+        });
+    }
+    if !function.contracts.is_empty() {
+        return Err(EncodingError::UnsupportedFunctionShape {
+            function: function.name.clone(),
+            reason: "function contracts require proven elimination or runtime-check lowering".into(),
+        });
+    }
+    if function.blocks.is_empty() {
+        return Err(EncodingError::UnsupportedFunctionShape {
+            function: function.name.clone(),
+            reason: "function has no basic blocks".into(),
+        });
+    }
+    if function.blocks.iter().any(|block| !block.parameters.is_empty()) {
+        return Err(EncodingError::UnsupportedFunctionShape {
+            function: function.name.clone(),
+            reason: "block parameters require parallel-copy lowering".into(),
+        });
+    }
+    if allocation.spill_slots != 0 || !allocation.callee_saved_used.is_empty() {
+        return Err(EncodingError::UnsupportedFunctionShape {
+            function: function.name.clone(),
+            reason: "spills/callee-saved registers require frame emission".into(),
+        });
+    }
+
+    let entry = function.blocks.iter().position(|block| block.id == function.entry)
+        .ok_or(EncodingError::MissingBlock { function: function.name.clone(), block: function.entry })?;
+    let mut ordered_blocks: Vec<&SelectedBlock> = Vec::with_capacity(function.blocks.len());
+    ordered_blocks.push(&function.blocks[entry]);
+    ordered_blocks.extend(function.blocks.iter().enumerate()
+        .filter_map(|(index, block)| (index != entry).then_some(block)));
+
+    let mut bytes = Vec::new();
+    let mut block_offsets = HashMap::with_capacity(ordered_blocks.len());
+    let mut patches = Vec::new();
+    for block in ordered_blocks {
+        block_offsets.insert(block.id, bytes.len());
+        for instruction in &block.instructions {
+            let encoded = match architecture {
+                Architecture::X86_64 => encode_x86_instruction(&function.name, instruction, allocation)?,
+                Architecture::Aarch64 => encode_arm_instruction(&function.name, instruction, allocation)?,
+            };
+            bytes.extend(encoded);
+        }
+
+        match &block.terminator {
+            SelectedTerminator::Jump { target, arguments, .. } if arguments.is_empty() => {
+                match architecture {
+                    Architecture::X86_64 => emit_x86_jump(&mut bytes, *target, &mut patches),
+                    Architecture::Aarch64 => {
+                        let instruction_offset = bytes.len();
+                        arm_word(&mut bytes, 0x14000000);
+                        patches.push(BranchPatch {
+                            instruction_offset,
+                            target: *target,
+                            kind: BranchPatchKind::Aarch64Imm26,
+                        });
+                    }
+                }
+            }
+            SelectedTerminator::Branch {
+                condition, then_target, then_arguments, else_target, else_arguments, ..
+            } if then_arguments.is_empty() && else_arguments.is_empty() => {
+                match architecture {
+                    Architecture::X86_64 => emit_x86_branch(
+                        &function.name, &mut bytes, *condition, *then_target, *else_target,
+                        allocation, &mut patches,
+                    )?,
+                    Architecture::Aarch64 => {
+                        let condition_name = value_register(&function.name, allocation, *condition)?;
+                        let condition_register = register_index(Architecture::Aarch64, condition_name)
+                            .ok_or(EncodingError::InvalidRegister {
+                                function: function.name.clone(),
+                                register: condition_name,
+                            })?;
+                        let instruction_offset = bytes.len();
+                        arm_word(&mut bytes, 0xB5000000 | u32::from(condition_register)); // CBNZ
+                        patches.push(BranchPatch {
+                            instruction_offset,
+                            target: *then_target,
+                            kind: BranchPatchKind::Aarch64Imm19,
+                        });
+                        let instruction_offset = bytes.len();
+                        arm_word(&mut bytes, 0x14000000); // B else
+                        patches.push(BranchPatch {
+                            instruction_offset,
+                            target: *else_target,
+                            kind: BranchPatchKind::Aarch64Imm26,
+                        });
+                    }
+                }
+            }
+            SelectedTerminator::Return { value, .. } => {
+                if let Some(value) = value {
+                    let source_name = value_register(&function.name, allocation, *value)?;
+                    let source = register_index(architecture, source_name)
+                        .ok_or(EncodingError::InvalidRegister {
+                            function: function.name.clone(),
+                            register: source_name,
+                        })?;
+                    let return_register = 0;
+                    if source != return_register {
+                        match architecture {
+                            Architecture::X86_64 => x86_mov_register(&mut bytes, return_register, source),
+                            Architecture::Aarch64 => arm_word(
+                                &mut bytes,
+                                0xAA0003E0 | (u32::from(source) << 16) | u32::from(return_register),
+                            ),
+                        }
+                    }
+                }
+                match architecture {
+                    Architecture::X86_64 => bytes.push(0xC3),
+                    Architecture::Aarch64 => arm_word(&mut bytes, 0xD65F03C0),
+                }
+            }
+            SelectedTerminator::Unreachable { .. } => match architecture {
+                Architecture::X86_64 => bytes.extend_from_slice(&[0x0F, 0x0B]),
+                Architecture::Aarch64 => arm_word(&mut bytes, 0xD4200000),
+            },
+            _ => {
+                return Err(EncodingError::UnsupportedFunctionShape {
+                    function: function.name.clone(),
+                    reason: "edge arguments require parallel-copy lowering".into(),
+                });
+            }
+        }
+    }
+    patch_branches(&function.name, &mut bytes, &block_offsets, &patches)?;
+    Ok(EncodedFunction { name: function.name.clone(), bytes })
+}
+
+/// Encodes a verified-selection subset into machine bytes. It supports intra-function
+/// jumps/branches but rejects calls, block arguments, spills, non-leaf frames and
+/// numeric domains without exact lowering.
+pub fn encode_leaf_program(
+    selected: &SelectedProgram,
+    allocated: &AllocatedProgram,
+    target: &TargetSpec,
+) -> Result<EncodedProgram, EncodingError> {
+    target.validate().map_err(EncodingError::InvalidTarget)?;
+    if selected.architecture != target.architecture
+        || allocated.architecture != target.architecture
+        || selected.target_triple != target.triple
+        || allocated.target_triple != target.triple
+        || selected.functions.len() != allocated.functions.len()
+    {
+        return Err(EncodingError::TargetMismatch);
+    }
+    let functions = selected.functions.iter().zip(&allocated.functions)
+        .map(|(function, allocation)| encode_function(function, allocation, target.architecture))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(EncodedProgram {
+        target_triple: target.triple.clone(),
+        architecture: target.architecture,
+        functions,
+    })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BackendCompileError {
+    Selection(SelectionError),
+    Allocation(AllocationError),
+    Encoding(EncodingError),
+}
+
+/// End-to-end experimental leaf compilation: verified MIR → Aflyx LIR/selection
+/// → Aflyx register allocation → Aflyx machine bytes. No external code generator.
+pub fn compile_mir_leaf(
+    mir: &MirProgram,
+    target: &TargetSpec,
+) -> Result<EncodedProgram, BackendCompileError> {
+    let selected = select_verified(mir, target).map_err(BackendCompileError::Selection)?;
+    let allocated = allocate_registers(&selected).map_err(BackendCompileError::Allocation)?;
+    encode_leaf_program(&selected, &allocated, target).map_err(BackendCompileError::Encoding)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashMap;
+    use crate::backend::lir::{LirBlockId, LirSignature};
+    use crate::backend::regalloc::FunctionAllocation;
+    use crate::backend::select::{SelectedBlock, SelectedInstruction, SelectedOperand, SelectedTerminator};
+    use crate::numeric::{NumericContract, NumericType};
+
+    fn function(architecture: Architecture, overflow: OverflowMode) -> (SelectedProgram, AllocatedProgram) {
+        let (load, add, ret) = match architecture {
+            Architecture::X86_64 => (
+                TargetOpcode::X86_64(X86Opcode::LoadSigned),
+                TargetOpcode::X86_64(X86Opcode::Add),
+                TargetOpcode::X86_64(X86Opcode::Return),
+            ),
+            Architecture::Aarch64 => (
+                TargetOpcode::Aarch64(Aarch64Opcode::LoadSigned),
+                TargetOpcode::Aarch64(Aarch64Opcode::Add),
+                TargetOpcode::Aarch64(Aarch64Opcode::Return),
+            ),
+        };
+        let ty = LirType::Integer { bits: 64, signed: true };
+        let instructions = vec![
+            SelectedInstruction { result: LirValueId(0), ty, opcode: load, operands: vec![SelectedOperand::SignedImmediate(2)], numeric_contract: None, source: crate::Span::new(0, 1) },
+            SelectedInstruction { result: LirValueId(1), ty, opcode: load, operands: vec![SelectedOperand::SignedImmediate(3)], numeric_contract: None, source: crate::Span::new(2, 3) },
+            SelectedInstruction {
+                result: LirValueId(2), ty, opcode: add,
+                operands: vec![SelectedOperand::Value(LirValueId(0)), SelectedOperand::Value(LirValueId(1))],
+                numeric_contract: Some(NumericContract { overflow, ..NumericContract::checked(NumericType::I64) }),
+                source: crate::Span::new(0, 3),
+            },
+        ];
+        let name = "sum".to_owned();
+        let selected = SelectedProgram {
+            target_triple: match architecture { Architecture::X86_64 => "x86_64-unknown-linux-gnu", Architecture::Aarch64 => "aarch64-linux-android" }.into(),
+            architecture,
+            functions: vec![SelectedFunction {
+                name: name.clone(),
+                signature: LirSignature { parameters: Vec::new(), result: ty },
+                entry: LirBlockId(0),
+                blocks: vec![SelectedBlock {
+                    id: LirBlockId(0), parameters: Vec::new(), instructions,
+                    terminator: SelectedTerminator::Return { opcode: ret, value: Some(LirValueId(2)) },
+                }],
+                contracts: Vec::new(),
+            }],
+        };
+        let locations = match architecture {
+            Architecture::X86_64 => HashMap::from([
+                (LirValueId(0), Location::Register("rax")),
+                (LirValueId(1), Location::Register("rcx")),
+                (LirValueId(2), Location::Register("rdx")),
+            ]),
+            Architecture::Aarch64 => HashMap::from([
+                (LirValueId(0), Location::Register("x1")),
+                (LirValueId(1), Location::Register("x2")),
+                (LirValueId(2), Location::Register("x3")),
+            ]),
+        };
+        let allocated = AllocatedProgram {
+            target_triple: selected.target_triple.clone(),
+            architecture,
+            functions: vec![FunctionAllocation {
+                function: name, locations, callee_saved_used: Vec::new(), spill_slots: 0,
+                live_in: HashMap::new(), live_out: HashMap::new(),
+            }],
+        };
+        (selected, allocated)
+    }
+
+    #[test]
+    fn x86_64_leaf_add_emits_machine_bytes_and_return_abi_move() {
+        let (selected, allocated) = function(Architecture::X86_64, OverflowMode::Wrapping);
+        let encoded = encode_leaf_program(&selected, &allocated, &TargetSpec::linux_x86_64()).expect("encode");
+        assert_eq!(&encoded.functions[0].bytes[0..10], &[0x48, 0xB8, 2, 0, 0, 0, 0, 0, 0, 0]);
+        assert!(encoded.functions[0].bytes.ends_with(&[0x48, 0x89, 0xD0, 0xC3]));
+    }
+
+    #[test]
+    fn aarch64_leaf_add_emits_machine_words() {
+        let (selected, allocated) = function(Architecture::Aarch64, OverflowMode::Wrapping);
+        let encoded = encode_leaf_program(&selected, &allocated, &TargetSpec::android_aarch64(28).expect("Android target"))
+            .expect("encode");
+        assert_eq!(&encoded.functions[0].bytes[0..4], &0xD2800041_u32.to_le_bytes());
+        assert!(encoded.functions[0].bytes.ends_with(&[0xE0, 0x03, 0x03, 0xAA, 0xC0, 0x03, 0x5F, 0xD6]));
+    }
+
+    #[test]
+    fn checked_add_emits_overflow_trap_on_both_architectures() {
+        let (x86, x86_alloc) = function(Architecture::X86_64, OverflowMode::Checked);
+        let x86_bytes = encode_leaf_program(&x86, &x86_alloc, &TargetSpec::linux_x86_64()).expect("x86");
+        assert!(x86_bytes.functions[0].bytes.windows(4).any(|window| window == [0x71, 0x02, 0x0F, 0x0B]));
+
+        let (arm, arm_alloc) = function(Architecture::Aarch64, OverflowMode::Checked);
+        let arm_bytes = encode_leaf_program(&arm, &arm_alloc, &TargetSpec::android_aarch64(28).expect("Android target"))
+            .expect("arm");
+        let words: Vec<u32> = arm_bytes.functions[0].bytes.chunks_exact(4)
+            .map(|chunk| u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]))
+            .collect();
+        assert!(words.windows(2).any(|pair| pair[0] == 0x54000047 && pair[1] == 0xD4200000));
+    }
+
+    #[test]
+    fn verified_mir_compiles_to_native_leaf_bytes_on_both_targets() {
+        use crate::mir::{BlockId, MirBlock, MirFunction, MirInstruction, MirOperation, MirProgram, MirSignature, MirTerminator, MirType, ValueId};
+        let ty = MirType::Integer { bits: 64, signed: true };
+        let mir = MirProgram {
+            functions: vec![MirFunction {
+                name: "sum".into(),
+                signature: MirSignature { parameters: Vec::new(), result: ty },
+                entry: BlockId(0),
+                blocks: vec![MirBlock {
+                    id: BlockId(0),
+                    parameters: Vec::new(),
+                    instructions: vec![
+                        MirInstruction { result: ValueId(0), ty, operation: MirOperation::Integer(20), span: crate::Span::new(0, 2) },
+                        MirInstruction { result: ValueId(1), ty, operation: MirOperation::Integer(22), span: crate::Span::new(3, 5) },
+                        MirInstruction {
+                            result: ValueId(2), ty,
+                            operation: MirOperation::Binary {
+                                operator: "+".into(), left: ValueId(0), right: ValueId(1),
+                                contract: Some(NumericContract::checked(NumericType::I64)),
+                            },
+                            span: crate::Span::new(0, 5),
+                        },
+                    ],
+                    terminator: MirTerminator::Return(Some(ValueId(2))),
+                }],
+                contracts: Vec::new(),
+            }],
+        };
+        let x86 = compile_mir_leaf(&mir, &TargetSpec::linux_x86_64()).expect("x86 leaf compilation");
+        let arm = compile_mir_leaf(
+            &mir,
+            &TargetSpec::android_aarch64(28).expect("Android target"),
+        ).expect("AArch64 leaf compilation");
+        assert!(x86.functions[0].bytes.ends_with(&[0xC3]));
+        assert!(arm.functions[0].bytes.ends_with(&[0xC0, 0x03, 0x5F, 0xD6]));
+        assert!(x86.functions[0].bytes.windows(4).any(|window| window == [0x71, 0x02, 0x0F, 0x0B]));
+    }
+
+    fn branch_program(architecture: Architecture) -> (SelectedProgram, AllocatedProgram) {
+        let (load_bool, branch, ret, condition_register) = match architecture {
+            Architecture::X86_64 => (
+                TargetOpcode::X86_64(X86Opcode::LoadBool),
+                TargetOpcode::X86_64(X86Opcode::BranchNonZero),
+                TargetOpcode::X86_64(X86Opcode::Return),
+                "rax",
+            ),
+            Architecture::Aarch64 => (
+                TargetOpcode::Aarch64(Aarch64Opcode::LoadBool),
+                TargetOpcode::Aarch64(Aarch64Opcode::BranchNonZero),
+                TargetOpcode::Aarch64(Aarch64Opcode::Return),
+                "x1",
+            ),
+        };
+        let name = "branch".to_owned();
+        let selected = SelectedProgram {
+            target_triple: match architecture {
+                Architecture::X86_64 => "x86_64-unknown-linux-gnu",
+                Architecture::Aarch64 => "aarch64-linux-android",
+            }.into(),
+            architecture,
+            functions: vec![SelectedFunction {
+                name: name.clone(),
+                signature: LirSignature { parameters: Vec::new(), result: LirType::Unit },
+                entry: LirBlockId(0),
+                blocks: vec![
+                    SelectedBlock {
+                        id: LirBlockId(0),
+                        parameters: Vec::new(),
+                        instructions: vec![SelectedInstruction {
+                            result: LirValueId(0), ty: LirType::Bool, opcode: load_bool,
+                            operands: vec![SelectedOperand::Boolean(true)],
+                            numeric_contract: None, source: crate::Span::new(0, 4),
+                        }],
+                        terminator: SelectedTerminator::Branch {
+                            opcode: branch,
+                            condition: LirValueId(0),
+                            then_target: LirBlockId(1),
+                            then_arguments: Vec::new(),
+                            else_target: LirBlockId(2),
+                            else_arguments: Vec::new(),
+                        },
+                    },
+                    SelectedBlock {
+                        id: LirBlockId(1), parameters: Vec::new(), instructions: Vec::new(),
+                        terminator: SelectedTerminator::Return { opcode: ret, value: None },
+                    },
+                    SelectedBlock {
+                        id: LirBlockId(2), parameters: Vec::new(), instructions: Vec::new(),
+                        terminator: SelectedTerminator::Return { opcode: ret, value: None },
+                    },
+                ],
+                contracts: Vec::new(),
+            }],
+        };
+        let allocated = AllocatedProgram {
+            target_triple: selected.target_triple.clone(),
+            architecture,
+            functions: vec![FunctionAllocation {
+                function: name,
+                locations: HashMap::from([(LirValueId(0), Location::Register(condition_register))]),
+                callee_saved_used: Vec::new(),
+                spill_slots: 0,
+                live_in: HashMap::new(),
+                live_out: HashMap::new(),
+            }],
+        };
+        (selected, allocated)
+    }
+
+    #[test]
+    fn branch_patching_resolves_x86_and_aarch64_targets() {
+        let (x86, x86_alloc) = branch_program(Architecture::X86_64);
+        let x86_bytes = encode_leaf_program(&x86, &x86_alloc, &TargetSpec::linux_x86_64()).expect("x86 branch");
+        assert!(x86_bytes.functions[0].bytes.windows(2).any(|window| window == [0x0F, 0x85]));
+        assert!(x86_bytes.functions[0].bytes.contains(&0xE9));
+        assert!(x86_bytes.functions[0].bytes.ends_with(&[0xC3, 0xC3]));
+
+        let (arm, arm_alloc) = branch_program(Architecture::Aarch64);
+        let arm_bytes = encode_leaf_program(
+            &arm,
+            &arm_alloc,
+            &TargetSpec::android_aarch64(28).expect("Android target"),
+        ).expect("AArch64 branch");
+        let words: Vec<u32> = arm_bytes.functions[0].bytes.chunks_exact(4)
+            .map(|chunk| u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]))
+            .collect();
+        assert_eq!(words[1], 0xB5000041); // CBNZ x1, then block
+        assert_eq!(words[2], 0x14000002); // B else block
+        assert_eq!(words[3], 0xD65F03C0);
+        assert_eq!(words[4], 0xD65F03C0);
+    }
+
+    fn comparison_program(architecture: Architecture) -> (SelectedProgram, AllocatedProgram) {
+        let (load, compare, ret, registers) = match architecture {
+            Architecture::X86_64 => (
+                TargetOpcode::X86_64(X86Opcode::LoadSigned),
+                TargetOpcode::X86_64(X86Opcode::CompareLtSigned),
+                TargetOpcode::X86_64(X86Opcode::Return),
+                ["rax", "rcx", "rdx"],
+            ),
+            Architecture::Aarch64 => (
+                TargetOpcode::Aarch64(Aarch64Opcode::LoadSigned),
+                TargetOpcode::Aarch64(Aarch64Opcode::CompareLtSigned),
+                TargetOpcode::Aarch64(Aarch64Opcode::Return),
+                ["x1", "x2", "x3"],
+            ),
+        };
+        let integer = LirType::Integer { bits: 64, signed: true };
+        let name = "less_than".to_owned();
+        let selected = SelectedProgram {
+            target_triple: match architecture {
+                Architecture::X86_64 => "x86_64-unknown-linux-gnu",
+                Architecture::Aarch64 => "aarch64-linux-android",
+            }.into(),
+            architecture,
+            functions: vec![SelectedFunction {
+                name: name.clone(),
+                signature: LirSignature { parameters: Vec::new(), result: LirType::Bool },
+                entry: LirBlockId(0),
+                blocks: vec![SelectedBlock {
+                    id: LirBlockId(0),
+                    parameters: Vec::new(),
+                    instructions: vec![
+                        SelectedInstruction {
+                            result: LirValueId(0), ty: integer, opcode: load,
+                            operands: vec![SelectedOperand::SignedImmediate(20)],
+                            numeric_contract: None, source: crate::Span::new(0, 2),
+                        },
+                        SelectedInstruction {
+                            result: LirValueId(1), ty: integer, opcode: load,
+                            operands: vec![SelectedOperand::SignedImmediate(22)],
+                            numeric_contract: None, source: crate::Span::new(3, 5),
+                        },
+                        SelectedInstruction {
+                            result: LirValueId(2), ty: LirType::Bool, opcode: compare,
+                            operands: vec![SelectedOperand::Value(LirValueId(0)), SelectedOperand::Value(LirValueId(1))],
+                            numeric_contract: None, source: crate::Span::new(0, 5),
+                        },
+                    ],
+                    terminator: SelectedTerminator::Return { opcode: ret, value: Some(LirValueId(2)) },
+                }],
+                contracts: Vec::new(),
+            }],
+        };
+        let allocated = AllocatedProgram {
+            target_triple: selected.target_triple.clone(),
+            architecture,
+            functions: vec![FunctionAllocation {
+                function: name,
+                locations: HashMap::from([
+                    (LirValueId(0), Location::Register(registers[0])),
+                    (LirValueId(1), Location::Register(registers[1])),
+                    (LirValueId(2), Location::Register(registers[2])),
+                ]),
+                callee_saved_used: Vec::new(),
+                spill_slots: 0,
+                live_in: HashMap::new(),
+                live_out: HashMap::new(),
+            }],
+        };
+        (selected, allocated)
+    }
+
+    #[test]
+    fn integer_comparison_emits_boolean_on_both_architectures() {
+        let (x86, x86_alloc) = comparison_program(Architecture::X86_64);
+        let x86_bytes = encode_leaf_program(&x86, &x86_alloc, &TargetSpec::linux_x86_64()).expect("x86 compare");
+        assert!(x86_bytes.functions[0].bytes.windows(2).any(|window| window == [0x0F, 0x9C]));
+        assert!(x86_bytes.functions[0].bytes.windows(3).any(|window| window == [0x0F, 0xB6, 0xD2]));
+
+        let (arm, arm_alloc) = comparison_program(Architecture::Aarch64);
+        let arm_bytes = encode_leaf_program(
+            &arm,
+            &arm_alloc,
+            &TargetSpec::android_aarch64(28).expect("Android target"),
+        ).expect("AArch64 compare");
+        let words: Vec<u32> = arm_bytes.functions[0].bytes.chunks_exact(4)
+            .map(|chunk| u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]))
+            .collect();
+        assert!(words.contains(&0xEB02003F));
+        assert!(words.contains(&0x9A9FA7E3));
+    }
+
+    #[test]
+    fn encoder_rejects_spills_and_non_leaf_functions() {
+        let (selected, mut allocated) = function(Architecture::X86_64, OverflowMode::Wrapping);
+        allocated.functions[0].spill_slots = 1;
+        assert!(matches!(
+            encode_leaf_program(&selected, &allocated, &TargetSpec::linux_x86_64()),
+            Err(EncodingError::UnsupportedFunctionShape { .. })
+        ));
+    }
+}

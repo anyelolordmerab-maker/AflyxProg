@@ -1,10 +1,10 @@
 # Aflyx v6 — Especificación maestra
 
-> Gobierno documental: el alcance, el orden de dependencias y los estados reales viven únicamente en [ROADMAP_MASTER.md](ROADMAP_MASTER.md). Esta especificación define semántica y requisitos técnicos; no mantiene un estado paralelo. del lenguaje y del compilador
+> Gobierno documental: el alcance, el orden de dependencias y los estados reales viven únicamente en [ROADMAP_MASTER.md](ROADMAP_MASTER.md). Esta especificación define semántica y requisitos técnicos; no mantiene un estado paralelo del lenguaje ni del compilador.
 
 **Estado:** documento normativo de dirección del proyecto.  
 **Versión:** 1.0-draft  
-**Fuente de verdad:** este documento fija los objetivos acordados; el código y `docs/IMPLEMENTATION_STATUS.md` determinan qué está realmente implementado.  
+**Fuente de verdad:** este documento fija los objetivos acordados; el código y la evidencia CI del SHA exacto determinan qué está realmente implementado.  
 **Regla fundamental:** especificación ≠ implementación ≠ validación.
 
 Este documento consolida las decisiones de Aflyx v5/v6, las ideas seleccionadas de Rattle y Blood, las decisiones de plataforma acordadas durante el desarrollo y la arquitectura del optimizador/backend. No declara que las características futuras ya existan.
@@ -411,7 +411,7 @@ Límites expresamente pendientes en el snapshot:
 - ownership/borrowing;
 - módulos/imports completos;
 - structs/enums/traits/generics;
-- backend nativo Aflyx y runtime; objeto ELF, ABI, linker y ejecución real pendientes;
+- backend nativo Aflyx general y runtime: hay selector/encoder leaf y ELF64 ET_REL experimental en B09, pero ABI general, relocations, linker, ejecutables y ejecución real siguen pendientes;
 - optimizador;
 - UI runtime/IDE;
 - compilación incremental y self-hosting.
@@ -529,3 +529,19 @@ La profundidad científica no puede convertir el núcleo ni los programas ordina
 ### 17.8 Regla de aceptación
 
 Una capacidad científica solo se considera implementada cuando posee especificación matemática, tipos y diagnósticos, integración fuente→HIR/MIR→runtime/backend (cuando aplique), pruebas positivas/negativas/de borde, pruebas diferenciales o de propiedades, análisis de estabilidad/error, benchmark reproducible y validación de los targets declarados. Los metadatos, tokens, nombres de API y shape inference aislado no bastan.
+
+
+## Rendimiento y optimización sin pérdida semántica
+
+Aflyx debe ser muy rápido al compilar y al ejecutar, con presupuestos y benchmarks separados. El rendimiento no autoriza a eliminar contratos, efectos, seguridad, precisión numérica, verificabilidad ni capacidades científicas.
+
+- El frontend evita recorridos redundantes y reutiliza resultados tipados dentro de una sesión.
+- El análisis del source es O(n) o cercano a O(n) por defecto.
+- La compilación incremental usa hashes de contenido y dependencias con invalidación transitiva.
+- El paralelismo solo se aplica a unidades independientes y mantiene diagnósticos deterministas.
+- El optimizador opera sobre MIR y vuelve a verificar invariantes; O0 es referencia semántica.
+- Solo una prueba PROVEN permite eliminar comprobaciones contractuales; UNKNOWN no equivale a verdadero.
+- Los fast paths conservan overflow, redondeo, precisión, traps, flags, unidades y cotas de error.
+- Cada optimización tiene pruebas diferenciales, benchmarks reproducibles y fallback correcto por target.
+- El compilador registra tiempos y memoria por etapa; el código generado se evalúa por target, tamaño, latencia y throughput.
+- No se prometen cifras hasta publicar baseline, hardware, corpus, flags, repeticiones y distribución.

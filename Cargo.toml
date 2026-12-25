@@ -23,3 +23,11 @@ num-traits = "=0.2.19"
 [[bench]]
 name = "numeric_runtime"
 harness = false
+
+[[bench]]
+name = "compiler_pipeline"
+harness = false
+
+[[bench]]
+name = "native_backend"
+harness = false

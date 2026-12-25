@@ -155,13 +155,13 @@ impl<'a> Lexer<'a> {
             self.advance();
         }
 
-        let value = self.source[start..self.position].to_owned();
-        let kind = match value.as_str() {
+        let value = &self.source[start..self.position];
+        let kind = match value {
             "verdadero" => TokenKind::True,
             "falso" => TokenKind::False,
             "y" => TokenKind::And,
             "o" => TokenKind::Or,
-            _ => TokenKind::Identifier(value),
+            _ => TokenKind::Identifier(value.to_owned()),
         };
         self.emit(kind, start);
     }

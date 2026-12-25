@@ -92,14 +92,6 @@ pub enum Statement {
     },
 }
 
-fn line_number(source: &str, offset: usize) -> usize {
-    source.as_bytes()[..offset.min(source.len())]
-        .iter()
-        .filter(|b| **b == b'\n')
-        .count()
-        + 1
-}
-
 fn indentation(source: &str, offset: usize) -> (usize, bool) {
     let start = source[..offset.min(source.len())]
         .rfind('\n')
@@ -128,8 +120,18 @@ fn apply_layout(source: &str, tokens: Vec<Token>) -> (Vec<Token>, Vec<Diagnostic
     let mut diagnostics = Vec::new();
     let mut levels = vec![0usize];
     let mut previous_line = 0usize;
+    let mut source_cursor = 0usize;
+    let mut current_line = 1usize;
 
     for token in tokens {
+        // Token spans are monotonic: count each source newline once.
+        let token_start = token.span.start.min(source.len());
+        while source_cursor < token_start {
+            if source.as_bytes()[source_cursor] == b'\n' {
+                current_line += 1;
+            }
+            source_cursor += 1;
+        }
         if matches!(token.kind, TokenKind::Eof) {
             while levels.len() > 1 {
                 levels.pop();
@@ -148,7 +150,7 @@ fn apply_layout(source: &str, tokens: Vec<Token>) -> (Vec<Token>, Vec<Diagnostic
             continue;
         }
 
-        let line = line_number(source, token.span.start);
+        let line = current_line;
 
         if line != previous_line {
             previous_line = line;
@@ -235,12 +237,20 @@ impl<'a> ProgramParser<'a> {
     }
 
     fn advance(&mut self) -> Token {
-        let token = self.peek().clone();
-
-        if !matches!(token.kind, TokenKind::Eof) {
-            self.current += 1;
+        let index = self.current.min(self.tokens.len() - 1);
+        if matches!(self.tokens[index].kind, TokenKind::Eof) {
+            return self.tokens[index].clone();
         }
 
+        let span = self.tokens[index].span;
+        let token = std::mem::replace(
+            &mut self.tokens[index],
+            Token {
+                kind: TokenKind::Eof,
+                span,
+            },
+        );
+        self.current += 1;
         token
     }
 
@@ -1312,4 +1322,51 @@ pub fn parse_program(source: &str) -> (Program, Vec<Diagnostic>) {
         ))
     });
     (program, diagnostics)
+}
+
+
+#[cfg(test)]
+mod layout_tests {
+    use super::apply_layout;
+    use crate::lexer::{Lexer, TokenKind};
+
+    #[test]
+    fn layout_tracks_blank_lines_in_one_forward_pass() {
+        let source = "principal:\n\n    let primero = 1\n    let segundo = 2\n";
+        let (tokens, lexical_errors) = Lexer::new(source).tokenize();
+        assert!(lexical_errors.is_empty(), "{lexical_errors:#?}");
+        let (tokens, layout_errors) = apply_layout(source, tokens);
+        assert!(layout_errors.is_empty(), "{layout_errors:#?}");
+        assert_eq!(tokens.iter().filter(|t| matches!(t.kind, TokenKind::Indent)).count(), 1);
+        assert_eq!(tokens.iter().filter(|t| matches!(t.kind, TokenKind::Dedent)).count(), 1);
+    }
+
+    #[test]
+    fn layout_preserves_nested_indentation_transitions() {
+        let source = "principal:\n    si verdadero:\n        let valor = 1\n    let final = 2\n";
+        let (tokens, lexical_errors) = Lexer::new(source).tokenize();
+        assert!(lexical_errors.is_empty(), "{lexical_errors:#?}");
+        let (tokens, layout_errors) = apply_layout(source, tokens);
+        assert!(layout_errors.is_empty(), "{layout_errors:#?}");
+        assert_eq!(tokens.iter().filter(|t| matches!(t.kind, TokenKind::Indent)).count(), 2);
+        assert_eq!(tokens.iter().filter(|t| matches!(t.kind, TokenKind::Dedent)).count(), 2);
+    }
+}
+
+
+#[cfg(test)]
+mod token_ownership_tests {
+    use super::{Item, parse_program};
+
+    #[test]
+    fn moving_tokens_preserves_owned_names_and_ast_content() {
+        let source = "funcion eco(valor: Entero64) -> Entero64:\n    retornar valor\n\nprincipal:\n    let resultado = eco(7)\n";
+        let (program, diagnostics) = parse_program(source);
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+        let Some(Item::Function(function)) = program.items.first() else {
+            panic!("expected function declaration");
+        };
+        assert_eq!(function.name, "eco");
+        assert_eq!(function.parameters[0].name, "valor");
+    }
 }
