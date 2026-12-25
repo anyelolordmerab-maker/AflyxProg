@@ -1,7 +1,7 @@
 # Aflyx v6 — Rendimiento del compilador y del código generado
 
-**Autoridad:** [ROADMAP_MASTER.md](ROADMAP_MASTER.md).  
-**Principio:** velocidad muy alta sin eliminar características ni garantías.  
+**Autoridad:** [ROADMAP_MASTER.md](ROADMAP_MASTER.md).
+**Principio:** velocidad muy alta sin eliminar características ni garantías.
 **Estado:** arquitectura y primeras mejoras parciales; no hay baseline cuantitativo ni compilación incremental terminada.
 
 ## 1. Dos objetivos distintos
