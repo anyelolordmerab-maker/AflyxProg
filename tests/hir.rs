@@ -699,7 +699,6 @@ fn verifier_keeps_principal_as_the_host_authority_boundary() {
     hir.validate().unwrap();
 }
 
-
 #[test]
 fn lowers_function_contracts_and_result_placeholder_into_hir() {
     let hir = lower(concat!(
