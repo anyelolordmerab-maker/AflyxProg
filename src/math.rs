@@ -100,10 +100,7 @@ impl Rational {
     }
 
     pub fn checked_sub(self, other: Self) -> Result<Self, MathError> {
-        let negated = other
-            .numerator
-            .checked_neg()
-            .ok_or(MathError::Overflow)?;
+        let negated = other.numerator.checked_neg().ok_or(MathError::Overflow)?;
         self.checked_add(Self {
             numerator: negated,
             denominator: other.denominator,
@@ -117,12 +114,8 @@ impl Rational {
         let right_num = divide_signed(other.numerator, cross_right)?;
         let left_den = self.denominator / cross_right;
         let right_den = other.denominator / cross_left;
-        let numerator = left_num
-            .checked_mul(right_num)
-            .ok_or(MathError::Overflow)?;
-        let denominator = left_den
-            .checked_mul(right_den)
-            .ok_or(MathError::Overflow)?;
+        let numerator = left_num.checked_mul(right_num).ok_or(MathError::Overflow)?;
+        let denominator = left_den.checked_mul(right_den).ok_or(MathError::Overflow)?;
         Self::new(numerator, denominator)
     }
 
@@ -150,10 +143,8 @@ impl Rational {
 
     /// Exact comparison; returns Overflow rather than using an inexact float.
     pub fn checked_cmp(self, other: Self) -> Result<Ordering, MathError> {
-        let left_scale =
-            i128::try_from(other.denominator).map_err(|_| MathError::Overflow)?;
-        let right_scale =
-            i128::try_from(self.denominator).map_err(|_| MathError::Overflow)?;
+        let left_scale = i128::try_from(other.denominator).map_err(|_| MathError::Overflow)?;
+        let right_scale = i128::try_from(self.denominator).map_err(|_| MathError::Overflow)?;
         let left = self
             .numerator
             .checked_mul(left_scale)
@@ -255,24 +246,38 @@ pub fn congruent(left: i128, right: i128, modulus: u128) -> Result<bool, MathErr
 
 /// Greatest common divisor of unsigned integers (Euclid's algorithm).
 pub fn gcd_u128(mut a: u128, mut b: u128) -> u128 {
-    while b != 0 { let r = a % b; a = b; b = r; }
+    while b != 0 {
+        let r = a % b;
+        a = b;
+        b = r;
+    }
     a
 }
 
 /// Least common multiple, with checked multiplication. lcm(0,n) = 0.
 pub fn lcm_u128(a: u128, b: u128) -> Result<u128, MathError> {
-    if a == 0 || b == 0 { return Ok(0); }
-    (a / gcd_u128(a, b)).checked_mul(b).ok_or(MathError::Overflow)
+    if a == 0 || b == 0 {
+        return Ok(0);
+    }
+    (a / gcd_u128(a, b))
+        .checked_mul(b)
+        .ok_or(MathError::Overflow)
 }
 
 /// Factorial over natural numbers with explicit overflow.
 pub fn factorial(n: u32) -> Result<u128, MathError> {
-    (2..=n).try_fold(1_u128, |value, factor| value.checked_mul(u128::from(factor)).ok_or(MathError::Overflow))
+    (2..=n).try_fold(1_u128, |value, factor| {
+        value
+            .checked_mul(u128::from(factor))
+            .ok_or(MathError::Overflow)
+    })
 }
 
 /// Binomial coefficient using exact multiplicative recurrence.
 pub fn binomial(n: u32, k: u32) -> Result<u128, MathError> {
-    if k > n { return Ok(0); }
+    if k > n {
+        return Ok(0);
+    }
     let k = k.min(n - k);
     let mut result = 1_u128;
     for i in 0..k {
@@ -284,20 +289,32 @@ pub fn binomial(n: u32, k: u32) -> Result<u128, MathError> {
         let common = gcd_u128(result, denominator);
         let result_reduced = result / common;
         let denominator_reduced = denominator / common;
-        if denominator_reduced != 1 { return Err(MathError::Overflow); }
-        result = result_reduced.checked_mul(numerator).ok_or(MathError::Overflow)?;
+        if denominator_reduced != 1 {
+            return Err(MathError::Overflow);
+        }
+        result = result_reduced
+            .checked_mul(numerator)
+            .ok_or(MathError::Overflow)?;
     }
     Ok(result)
 }
 
 /// Deterministic trial-division primality for u64; intended for small/moderate values.
 pub fn is_prime_u64(value: u64) -> bool {
-    if value < 2 { return false; }
-    if value == 2 || value == 3 { return true; }
-    if value % 2 == 0 || value % 3 == 0 { return false; }
+    if value < 2 {
+        return false;
+    }
+    if value == 2 || value == 3 {
+        return true;
+    }
+    if value % 2 == 0 || value % 3 == 0 {
+        return false;
+    }
     let mut divisor = 5_u64;
     while divisor <= value / divisor {
-        if value % divisor == 0 || value % (divisor + 2) == 0 { return false; }
+        if value % divisor == 0 || value % (divisor + 2) == 0 {
+            return false;
+        }
         divisor += 6;
     }
     true
@@ -307,9 +324,13 @@ pub fn is_prime_u64(value: u64) -> bool {
 pub fn pow_u128(mut base: u128, mut exponent: u32) -> Result<u128, MathError> {
     let mut result = 1_u128;
     while exponent > 0 {
-        if exponent & 1 == 1 { result = result.checked_mul(base).ok_or(MathError::Overflow)?; }
+        if exponent & 1 == 1 {
+            result = result.checked_mul(base).ok_or(MathError::Overflow)?;
+        }
         exponent >>= 1;
-        if exponent > 0 { base = base.checked_mul(base).ok_or(MathError::Overflow)?; }
+        if exponent > 0 {
+            base = base.checked_mul(base).ok_or(MathError::Overflow)?;
+        }
     }
     Ok(result)
 }
@@ -345,9 +366,18 @@ mod tests {
             Rational::integer(-1)
         );
         assert_eq!(Rational::new(0, u128::MAX).unwrap(), Rational::integer(0));
-        assert_eq!(half.checked_add(third).unwrap(), Rational::new(5, 6).unwrap());
-        assert_eq!(half.checked_mul(third).unwrap(), Rational::new(1, 6).unwrap());
-        assert_eq!(half.checked_div(third).unwrap(), Rational::new(3, 2).unwrap());
+        assert_eq!(
+            half.checked_add(third).unwrap(),
+            Rational::new(5, 6).unwrap()
+        );
+        assert_eq!(
+            half.checked_mul(third).unwrap(),
+            Rational::new(1, 6).unwrap()
+        );
+        assert_eq!(
+            half.checked_div(third).unwrap(),
+            Rational::new(3, 2).unwrap()
+        );
         assert_eq!(half.checked_cmp(third).unwrap(), Ordering::Greater);
     }
 
@@ -407,5 +437,4 @@ mod tests {
         assert_eq!(pow_u128(3, 20), Ok(3_486_784_401));
         assert_eq!(pow_u128(u128::MAX, 2), Err(MathError::Overflow));
     }
-
 }
