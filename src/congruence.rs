@@ -1,12 +1,12 @@
-use std::collections::{HashMap, VecDeque};
-
-use crate::symbols::SymbolId;
-
 //! Congruence abstract domain for integer divisibility and residue analysis.
 //!
 //! A value represents { residue + k * modulus | k ∈ Z }.
 //! Modulus 0 denotes one exact constant; modulus 1 denotes TOP.
 //! Arithmetic is conservative: host-integer overflow widens to TOP.
+
+use std::collections::{HashMap, VecDeque};
+
+use crate::symbols::SymbolId;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Congruence {
