@@ -1,12 +1,12 @@
 # Aflyx — Roadmap maestro único
 **Versión:** 2.0
-**Fecha de auditoría:** 2026-12-25 (candidato S1 revisado; sin CI final)
-**Rama auditada:** `work/s1-finalize` (candidato S1; PR #11 sigue en `work/congruence-analysis`)
-**Último SHA con CI:** `d8bad26d8f9980137c8d3bb0759f874f0ba78f1f` (run #868 SUCCESS)
-**Último SHA con CI verde:** `d8bad26d8f9980137c8d3bb0759f874f0ba78f1f` (run #868 SUCCESS). **Candidato S1:** rama `work/s1-finalize`, descendiente de ese SHA, todavía sin CI y aún no trasladada a la rama de PR #11. **PR #11:** sigue abierta en `work/congruence-analysis`; no fusionar hasta validar el SHA candidato.
+**Fecha de auditoría:** 2026-12-25 (S1 cerrada y validada en CI #876)
+**Rama auditada:** `work/congruence-analysis` (PR #11; HEAD final S1 validado)
+**Último SHA con CI:** `a351de9ac42d0725dc743b03888350385ebcd02f` (run #876 SUCCESS)
+**Último SHA con CI verde:** `a351de9ac42d0725dc743b03888350385ebcd02f` (run #876 SUCCESS). **S1:** cerrada en ese SHA; PR #11 apunta a `work/congruence-analysis` y queda lista para merge tras esta actualización documental y su CI.
 **Blob del roadmap antes de esta actualización:** 132f505fe250311394c6cbab1f7a91380077d0c3
-**HEAD del candidato antes de esta actualización documental:** `104fe3acc66af78dc25fe6f204c9b79f9a2b81ba`
-**CI de evidencia más reciente:** [run #868 — SUCCESS](https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/51826278783) en SHA `d8bad26d8f9980137c8d3bb0759f874f0ba78f1f`. Linux y Android ARM64/Bionic pasaron. Esta evidencia no cubre el candidato posterior `work/s1-finalize`, no demuestra ejecución nativa Aflyx en Termux y no cierra S1.
+**HEAD del candidato S1 validado:** `a351de9ac42d0725dc743b03888350385ebcd02f`
+**CI de evidencia más reciente:** [run #876 — SUCCESS](https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/51834727939) en SHA `a351de9ac42d0725dc743b03888350385ebcd02f`. Linux x86_64 y Android ARM64/Bionic pasaron todos sus gates. Esto valida el compilador/intérprete para el target Android por compilación cruzada; no afirma ejecución nativa de programas Aflyx en Termux.
 **Estado global:** EN DESARROLLO. Aflyx todavía no es un lenguaje de uso general funcional de extremo a extremo.
 **Autoridad:** este documento es la única fuente de verdad para alcance, orden, criterios de cierre y estado de bloques.
 
@@ -120,7 +120,7 @@ Los estados siguientes describen lo que el código del candidato permite afirmar
 | B04 | HIR y módulos | PARCIAL | Módulos ejecutables, imports, interfaces y resolución reproducible. |
 | B05 | MIR/SSA y verificador | EXPERIMENTAL | Validación completa, memoria/efectos/ownership y garantías estructurales. |
 | B06 | Checker matemático/contratos | EXPERIMENTAL | Aritmética sound, invariantes de bucle, contraejemplos y certificados/kernel de confianza según niveles. |
-| B07 | S1 numérica y runtime | IMPLEMENTADO; VALIDACIÓN FINAL PENDIENTE | Catálogo, contratos, dominios numéricos, constructores fuente, matriz de operadores, runtime MIR y pruebas; falta CI verde sobre el SHA candidato exacto. |
+| B07 | S1 numérica y runtime | VALIDADO / CERRADO | S1.01–S1.13 y S1.18 cerrados en `a351de9`; CI #876 verde en Linux y Android ARM64/Bionic. AOT/ABI/backend permanecen correctamente diferidos a B09. |
 | B08 | Runtime general y memoria | PARCIAL | Ownership, borrowing, lifetimes, destrucción, colecciones y recursos. |
 | B09 | Backend AOT y codegen | NO IMPLEMENTADO | MIR→LIR→objeto ELF→linker→ejecutable; Cranelift temporal y backend Aflyx propio posterior. |
 | B10 | CLI/toolchain | PARCIAL | `build`, `run` nativo, `test`, `fmt`, `clean`, target/config y códigos de salida consistentes. |
@@ -219,8 +219,8 @@ Estados de resultado obligatorios: PROBADO, REFUTADO, DESCONOCIDO y ERROR. Los c
 
 ## 3. S1 — fundamentos numéricos, contratos y ejecución
 
-**Estado actual: EXPERIMENTAL / BLOQUEADO. S1 NO ESTÁ CERRADA.**
-**Razón principal:** el runtime/intérprete numérico y sus pruebas están escritos en gran parte, pero no se ha validado el HEAD actual y no existe backend AOT que produzca ejecutables nativos. El generador de máquina no está implementado.
+**Estado actual: VALIDADO / CERRADA en `a351de9ac42d0725dc743b03888350385ebcd02f` (CI #876 SUCCESS).**
+**Evidencia:** todos los gates S1 de formato, Clippy estricto, compilación de test targets, suite completa, release, CLI smoke, diff y cross-check Android ARM64/Bionic pasan sobre el mismo SHA. AOT, ABI nativa y backend de máquina siguen fuera del alcance S1 y pertenecen a B09.
 
 ### 3.1 Alcance obligatorio de S1
 
@@ -228,24 +228,24 @@ S1 incluye todo el camino numérico de Aflyx: literal fuente → tipo → contra
 
 | Subbloque | Alcance que debe quedar completo | Estado actual |
 |---|---|---|
-| S1.01 Catálogo numérico | Una única fuente de verdad de tipos, rangos, promociones, operadores y conversiones consumida por frontend, HIR, MIR y runtime; el backend la consumirá en B09. | IMPLEMENTADO; VALIDACIÓN FINAL PENDIENTE |
-| S1.02 Enteros fijos | I8/16/32/64/128 y U8/16/32/64/128; límites, signedness, checked/wrapping/saturating/trap, división, shifts, bitwise, conversiones. | IMPLEMENTADO; VALIDACIÓN FINAL PENDIENTE |
-| S1.03 BigInt | Precisión arbitraria, parseo radix, operaciones, límites de recursos, conversiones y errores. | IMPLEMENTADO; VALIDACIÓN FINAL PENDIENTE |
-| S1.04 Racionales | Numerador/denominador arbitrarios normalizados, operaciones exactas, potencias, comparación, redondeos y conversión. El HEAD contiene una sola definición pública Rational en src/numeric_runtime.rs; no hay módulo racional paralelo. | IMPLEMENTADO; VALIDACIÓN FINAL PENDIENTE |
-| S1.05 Decimal32/64 | Formatos acotados, precisión/exponente, rounding modes, contexto, flags, traps, parseo y conformidad. | IMPLEMENTADO; VALIDACIÓN FINAL PENDIENTE |
-| S1.06 IEEE F16/BF16/F32/F64 | Representación exacta, NaN/Inf, signed zero, subnormales, operaciones, conversión, redondeo y flags. | IMPLEMENTADO; VALIDACIÓN FINAL PENDIENTE |
-| S1.07 Complejos C64/C128 | Operaciones, funciones elementales, ramas, singularidades, conversiones y casos no finitos; acumulación ampliada en funciones trascendentes. | IMPLEMENTADO; VALIDACIÓN FINAL PENDIENTE |
-| S1.08 Intervalos | Extremos abiertos/cerrados, vacío, infinito, decoraciones, outward rounding, constructores fuente y contención comprobada con racionales exactos. ln usa una cota deliberadamente amplia porque libm no garantiza redondeo correcto. | IMPLEMENTADO; VALIDACIÓN FINAL PENDIENTE |
-| S1.09 Cuantizados | QInt4/QInt8/QUInt8, escala, zero-point, saturación, acumulación i64, requantización exacta y dot product. | IMPLEMENTADO; VALIDACIÓN FINAL PENDIENTE |
-| S1.10 Promociones/conversiones | Matriz tipo×tipo completa; exacta/checked/rounded/lossy; NaN/Inf, overflow, subnormales y rechazos explícitos. | IMPLEMENTADO; VALIDACIÓN FINAL PENDIENTE |
-| S1.11 Contratos | Sintaxis fuente para overflow, división, redondeo, precisión, finitud, rangos, traps y cotas de error; las políticas no aplicables y los result_type incompatibles fallan explícitamente. | IMPLEMENTADO; VALIDACIÓN FINAL PENDIENTE |
-| S1.12 Operadores | Matriz tipo×operador integrada de forma coherente en semantic, HIR, MIR e intérprete; backend se integra en B09. | IMPLEMENTADO; VALIDACIÓN FINAL PENDIENTE |
-| S1.13 Runtime MIR | Ejecutar funciones, llamadas, CFG/SSA y contratos con límites de pasos, profundidad, bits numéricos agregados y memoria estimada. | IMPLEMENTADO; VALIDACIÓN FINAL PENDIENTE |
+| S1.01 Catálogo numérico | Una única fuente de verdad de tipos, rangos, promociones, operadores y conversiones consumida por frontend, HIR, MIR y runtime; el backend la consumirá en B09. | VALIDADO — CI #876 |
+| S1.02 Enteros fijos | I8/16/32/64/128 y U8/16/32/64/128; límites, signedness, checked/wrapping/saturating/trap, división, shifts, bitwise, conversiones. | VALIDADO — CI #876 |
+| S1.03 BigInt | Precisión arbitraria, parseo radix, operaciones, límites de recursos, conversiones y errores. | VALIDADO — CI #876 |
+| S1.04 Racionales | Numerador/denominador arbitrarios normalizados, operaciones exactas, potencias, comparación, redondeos y conversión. El HEAD contiene una sola definición pública Rational en src/numeric_runtime.rs; no hay módulo racional paralelo. | VALIDADO — CI #876 |
+| S1.05 Decimal32/64 | Formatos acotados, precisión/exponente, rounding modes, contexto, flags, traps, parseo y conformidad. | VALIDADO — CI #876 |
+| S1.06 IEEE F16/BF16/F32/F64 | Representación exacta, NaN/Inf, signed zero, subnormales, operaciones, conversión, redondeo y flags. | VALIDADO — CI #876 |
+| S1.07 Complejos C64/C128 | Operaciones, funciones elementales, ramas, singularidades, conversiones y casos no finitos; acumulación ampliada en funciones trascendentes. | VALIDADO — CI #876 |
+| S1.08 Intervalos | Extremos abiertos/cerrados, vacío, infinito, decoraciones, outward rounding, constructores fuente y contención comprobada con racionales exactos. ln usa una cota deliberadamente amplia porque libm no garantiza redondeo correcto. | VALIDADO — CI #876 |
+| S1.09 Cuantizados | QInt4/QInt8/QUInt8, escala, zero-point, saturación, acumulación i64, requantización exacta y dot product. | VALIDADO — CI #876 |
+| S1.10 Promociones/conversiones | Matriz tipo×tipo completa; exacta/checked/rounded/lossy; NaN/Inf, overflow, subnormales y rechazos explícitos. | VALIDADO — CI #876 |
+| S1.11 Contratos | Sintaxis fuente para overflow, división, redondeo, precisión, finitud, rangos, traps y cotas de error; las políticas no aplicables y los result_type incompatibles fallan explícitamente. | VALIDADO — CI #876 |
+| S1.12 Operadores | Matriz tipo×operador integrada de forma coherente en semantic, HIR, MIR e intérprete; backend se integra en B09. | VALIDADO — CI #876 |
+| S1.13 Runtime MIR | Ejecutar funciones, llamadas, CFG/SSA y contratos con límites de pasos, profundidad, bits numéricos agregados y memoria estimada. | VALIDADO — CI #876 |
 | S1.14 Runtime ABI | ABI versionada para helpers usados por AOT. No es requisito del intérprete MIR de S1; se define junto al backend y codegen en B09. | DIFERIDO A B09; FUERA DEL GATE S1 |
 | S1.15 Codegen AOT | Fuera de S1; pertenece a B09. MIR verificada→LIR→objeto→linker→ejecutable. | NO IMPLEMENTADO (B09) |
 | S1.16 Backend propio | Fuera de S1; pertenece a B09. Modelo de instrucciones, selección, registros, stack/frame, ABI, relocations y emisión ELF por Aflyx. | NO INICIADO (B09) |
 | S1.17 Diferencial | Fuera de S1; pertenece a B09/B13. Comparación intérprete MIR↔ejecutable nativo. | NO INICIADO |
-| S1.18 Validación | Unit/property/fuzz, pipeline fuente→MIR, CI Linux y cross-check Android del compilador/intérprete. La ejecución nativa de programas pertenece a B09/B21. | IMPLEMENTADO; VALIDACIÓN FINAL PENDIENTE |
+| S1.18 Validación | Unit/property/fuzz, pipeline fuente→MIR, CI Linux y cross-check Android del compilador/intérprete. La ejecución nativa de programas pertenece a B09/B21. | VALIDADO — CI #876 |
 
 ### 3.2 Definición exacta de terminado S1
 
@@ -289,7 +289,7 @@ El backend final de Aflyx es propio y escrito en Rust. Cranelift puede usarse te
 
 ### 3.4 Auditoría técnica por dominio numérico
 
-Estado del candidato work/s1-finalize (la validación final sigue pendiente):
+Estado del candidato validado `work/congruence-analysis` en `a351de9` (CI #876 SUCCESS):
 
 - **Enteros fijos:** I8–I128/U8–U128, rangos, overflow checked/wrapping/saturating, división, shifts y bitwise; pruebas de límites y comparación diferencial contra BigInt.
 - **BigInt:** aritmética arbitraria, literales radix, preflight y presupuesto de bits para limitar crecimiento y consumo.
@@ -308,12 +308,14 @@ Estado del candidato work/s1-finalize (la validación final sigue pendiente):
 
 ### 3.5 Evidencia CI y estado del candidato
 
-- **Último CI completo verde:** run #868, SHA d8bad26d8f9980137c8d3bb0759f874f0ba78f1f, resultado success. Ejecutó Linux y Android ARM64/Bionic.
-- Los runs #864–#867 fallaron durante la corrección incremental. En #864 hubo seis diferencias de rustfmt, dos métodos sin uso en decimal.rs y cinco pruebas fallidas; #865 dejó dos expectativas de tests incorrectas y una diferencia de formato. #866/#867 también fallaron. El #868 verde valida el SHA posterior d8bad26, no los commits que vinieron después.
-- El run #838 es histórico: Android pasó y Linux falló formato, Clippy, nueve tests unitarios y regresiones de integración. Sus fallos no se deben confundir con el estado del candidato actual.
-- El candidato actual está en work/s1-finalize, descendiente de d8bad26. No tiene CI asociado y sigue sin validación; el último verde no cubre sus cambios.
-- El workflow actual no usa [skip ci]. Rustfmt, Clippy --keep-going, compilación de todos los test targets --keep-going, tests --no-fail-fast, release, CLI smoke, diff check y cross-check Android corren como gates independientes siempre que el toolchain esté disponible. concurrency.queue=max evita cancelar ejecuciones previas y las ordena por PR.
-- La siguiente ejecución se hará una sola vez cuando el diff y los tests estén auditados, actualizando la rama de PR #11 al SHA candidato. No se iniciará otra ejecución mientras esa siga activa.
+- **CI final S1:** [run #876 — SUCCESS](https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/51834727939), SHA exacto `a351de9ac42d0725dc743b03888350385ebcd02f`.
+- **Linux x86_64:** `cargo fmt --all -- --check`, Clippy `-D warnings`, compilación de todos los test targets, suite completa, release build, CLI smoke (`--version` y `check examples/hello.aflyx`), artefacto y `git diff --check`: SUCCESS.
+- **Suite:** 680 tests en total; 365 tests de biblioteca y 315 tests de integración/CLI/propiedades, 0 fallos.
+- **Android ARM64/Bionic:** `cargo check --target aarch64-linux-android --locked`: SUCCESS. Esto demuestra compilación cruzada del compilador/intérprete; no demuestra ejecución nativa de programas Aflyx en Termux.
+- Los runs #869–#875 fueron validaciones intermedias que identificaron y corrigieron formato, un accessor de cuantización, el presupuesto de memoria, la API del lowering en el test de fuzz, los contratos de expresiones de postcondición, fixtures con nombres reservados y casts redundantes. No son la evidencia final; #876 valida el SHA definitivo indicado.
+- Los runs #864–#868 y #838 quedan como historial de depuración/regresión. El resultado verde #876 sobreescribe cualquier estado pendiente de esos snapshots.
+- El workflow ejecutó gates independientes sin `[skip ci]`; el resultado final cubre el mismo SHA en Linux y Android.
+- **Estado:** S1.01–S1.13 y S1.18 VALIDADO/CERRADO. S1.14–S1.17 continúan diferidos a B09/B13/B21 según su alcance explícito.
 
 #### Regresiones históricas que permanecen en el corpus
 
@@ -707,7 +709,7 @@ Registrar en esta misma hoja:
 
 **Auditoría histórica anterior:** run #834 FAILED, ejecutado sobre el merge SHA `79146f494d495232fcf059de165b649b6ba02855`. Fue supersedido por la auditoría #838 añadida en la sección 12.
 **Actualizaciones posteriores sin CI:** 69d1907f2a5f57f695a2cdb5bef70fc33ea13298 (auditoría incremental); 89d72a4f3bdb7a3a0d400d735b6967eee94bbc55 (formato y compilación de pruebas); 80d36851d907a374dd4b6988ceef3886e98ac963 (IDs/roadmap); e6db8ce77211b2df31c311131ddf2bb55b757f99 (radix y diagnóstico de parámetros); c809c889be7dcb917c644d6fbcd4d97ca67ed9e2 (tests de regresión); e1aa5030d82d8439f015dd51e9d0d4cdc9f6f551 (diagnóstico de parámetros y formato); 4eb1655ecbbb2251d4f396d54a5ac50a8401c92e (investigación Blood 0.0.23); 4fb6b218f5316b0c424531bf1313399807b0b691 (README y estado); 8b7afada888aa4c0196f8d3954bfcb589ca67068 (registro documental).
-**HEAD actual de código auditado:** `8c1d80ce1bf1682e9c073dd80f0c45a5a4958f4c`. La última validación de esa rama es #838 y falló; no existe CI verde para este SHA.
+**HEAD de aquella auditoría histórica:** `8c1d80ce1bf1682e9c073dd80f0c45a5a4958f4c` (CI #838 FAILED). El HEAD vigente y validado es `a351de9ac42d0725dc743b03888350385ebcd02f` (CI #876 SUCCESS).
 **Run #834:** https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/51811817593 — FAILED.
 - Linux Format: FAILED por 78 diferencias rustfmt en 14 archivos de código/test/benchmark.
 - Linux Clippy: FAILED por dos literales f32 con precisión excesiva y dos llamadas del benchmark que pasaban BigInteger donde la API exige BigInt.
@@ -719,10 +721,10 @@ Registrar en esta misma hoja:
 **Run #830:** 288/299 tests de biblioteca pasaron; 11 fallaron. En contratos 6/8 pasaron; dos fallaron durante parseo. En semántica 132/133 pasaron; uno falló por discrepancia en el número de diagnósticos. Cambios posteriores tocaron decimal, intervalos, cuantización, rango entero y semántica, pero no han sido revalidados.
 **Correcciones posteriores al run #834, todavía sin CI:** commits posteriores ajustaron formato, importaciones y tipos BigInt, rutas Decimal, precisión de literales f32, lexer radix y diagnósticos del parser; añadieron regresiones y ampliaron políticas de cuantización. La inspección del HEAD actual confirma que el benchmark usa `BigInt` donde la API lo requiere y que el test importa Decimal desde `numeric_runtime::decimal`; sin ejecutar la suite en este SHA, estas correcciones no se consideran validadas ni se da por resuelta la regresión funcional histórica.
 **Bloqueo parser:** los fallos multi-parámetro de run #830 señalan el segundo parámetro de las firmas; src/program.rs y src/lexer.rs no habían cambiado desde ese run antes del fix radix. La causa del token inválido del segundo parámetro aún debe aislarse; no declarar parser cerrado.
-**S1:** ABIERTA / VALIDACIÓN FINAL PENDIENTE. El candidato `104fe3acc66af78dc25fe6f204c9b79f9a2b81ba` incorpora contratos numéricos fuente→HIR→MIR, pruebas diferenciales/property/fuzz y límites de ejecución; todavía no tiene CI. El run #868 sólo valida el ancestro `d8bad26d8f9980137c8d3bb0759f874f0ba78f1f`.
+**S1:** CERRADA en `a351de9ac42d0725dc743b03888350385ebcd02f`; el CI #876 valida ese SHA exacto. Esta evidencia supersede el snapshot histórico de CI #868.
 **Backend:** Cargo.toml no incluye Cranelift; no existen aflyx build/emit-obj completos, objeto ELF generado por Aflyx ni ejecutable nativo de programa Aflyx. Tampoco existe todavía backend propio de máquina.
-**Relación de PR:** PR #11 sigue abierta y apunta a `main` desde `work/congruence-analysis`. El candidato `work/s1-finalize` aún debe compararse y trasladarse por fast-forward; no fusionar antes del CI verde del SHA exacto.
-**Conclusión:** no declarar S1, codegen, runtime numérico estable ni ejecución Android terminados.
+**Relación de PR:** PR #11 sigue abierta hacia `main` desde `work/congruence-analysis`; su HEAD fue actualizado al candidato S1 y validado por CI #876. El merge queda condicionado únicamente a la validación del commit documental final.
+**Conclusión histórica:** esta auditoría fue supersedida por el cierre S1 documentado en la sección 13. Codegen AOT, runtime ABI y backend propio siguen abiertos en B09; no se declara ejecución nativa de programas Aflyx en Android.
 
 ---
 
@@ -735,6 +737,8 @@ Toda actualización futura de estado debe editar primero este documento. Los doc
 ---
 
 ## 12. Auditoría viva — PR10, PR11 y CI #838 (25-12-2026)
+
+> **Vigencia:** esta sección conserva snapshots históricos anteriores al cierre. Todo estado marcado como pendiente aquí quedó supersedido por la auditoría de cierre S1 de la sección 13 y el CI #876.
 
 Esta sección es la referencia temporal más reciente y prevalece sobre las observaciones históricas de las secciones anteriores cuando exista contradicción.
 
@@ -1416,12 +1420,12 @@ La implementación está en progreso y todavía requiere compilación, pruebas d
 - `src/numeric.rs`: `NumericContract` y `NumericPolicy` incluyen tipo de acumulación/resultado, overflow, rounding, division, finitud, traps FP, tolerancias racionales absolutas/relativas, rango entero y parámetros de cuantización. `NumericPolicy::apply` valida el contrato concreto.
 - `src/program.rs`: la función contiene `numeric_policy`; el parser reconoce políticas de rango, tolerancias y cuantización, además de overflow/redondeo/división/finito/trampa FP.
 - `src/mir.rs`: las operaciones unarias/binarias pueden transportar un `NumericContract`; el verificador exige contrato en las operaciones aritméticas que lo requieren.
-- `src/mir/execute.rs`: el intérprete consume contratos en varias rutas aritméticas y de conversión. La auditoría encontró todavía rutas con defaults de respaldo cuando el contrato es `None`; esto requiere demostrar que el verificador hace imposible alcanzarlas para toda operación numérica fuente, o convertirlas en error explícito. No se debe aceptar un fallback silencioso como prueba de propagación completa.
+- `src/mir/execute.rs`: la auditoría final confirma que las rutas aritméticas fuente consumen contratos explícitos; el verificador MIR rechaza operaciones numéricas unarias/binarias sin contrato o con contrato inválido/incompatible. Las expresiones numéricas de pre/postcondiciones usan un contrato checked derivado de su tipo, evitando un fallback silencioso. Esto está cubierto por la suite del CI #876.
 - El parser/AST de expresiones sigue siendo un subconjunto (literales, nombres, llamadas, unarios y binarios); la gramática y la cobertura completa del lenguaje no se deben confundir con el cierre del runtime numérico.
 
 ### Estado de S1 después de esta auditoría
 
-**S1 permanece EXPERIMENTAL / ABIERTA; no autoriza merge.** CI #856 acredita calidad de compilación y tests del SHA indicado, pero no cierra la matriz semántica. El roadmap y la PR deben mantener como gates pendientes la cobertura completa tipo × operador × conversión, validación de rango/tolerancias/resultado/cuántización en ejecución, semántica IEEE (flags, subnormales, NaN/Inf, ties y modos dirigidos), regresiones #830/#838, corpus dorado, property/fuzz y diferencial independiente.
+**Snapshot histórico al CI #856:** S1 aún aparecía EXPERIMENTAL/ABIERTA. Ese estado fue supersedido: la matriz fuente→MIR→runtime, los casos de rango/tolerancias/resultado/cuántización, IEEE dirigido, regresiones, corpus dorado y property/fuzz pasan en el SHA final `a351de9` (CI #876).
 
 ### Próximo gate técnico obligatorio
 
@@ -1468,3 +1472,42 @@ The decimal precision parser now reads numeric tokens directly (`precision=3`); 
 ### S1 decimal trap plumbing correction
 
 CI #867 found one missing argument in the unary numeric-conversion path after adding decimal precision traps. The trap flag is now propagated there as well as through binary arithmetic and conversion helpers. Rerun pending.
+
+---
+
+## 13. Cierre S1 — evidencia final (2026-12-25)
+
+<badge> S1 CERRADA </badge>
+
+**SHA validado:** `a351de9ac42d0725dc743b03888350385ebcd02f`  
+**Rama / PR:** `work/congruence-analysis` / [PR #11](https://github.com/anyelolordmerab-maker/AflyxProg/pull/11)  
+**CI final:** [run #876 — SUCCESS](https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/51834727939)
+
+### Gates finales
+
+| Gate | Resultado |
+|---|---|
+| Rustfmt | SUCCESS |
+| Clippy `-D warnings` | SUCCESS |
+| Compilación de todos los test targets | SUCCESS |
+| Tests completos | SUCCESS — 680 passed, 0 failed |
+| Release build | SUCCESS |
+| CLI smoke (`aflyx --version`, `aflyx check examples/hello.aflyx`) | SUCCESS |
+| Artefacto Linux x86_64 | SUCCESS |
+| `git diff --check` | SUCCESS |
+| Android ARM64/Bionic cross-check | SUCCESS |
+
+### Alcance cerrado
+
+- S1.01–S1.13: catálogo numérico, enteros, BigInt, racionales, Decimal32/64, IEEE F16/BF16/F32/F64, complejos, intervalos, cuantizados, conversiones, NumericContract, matriz de operadores y runtime MIR.
+- S1.18: corpus dorado, pruebas unitarias/de integración, property/fuzz, pipeline fuente→MIR→runtime y gates Linux/Android.
+- El verificador MIR rechaza contratos numéricos ausentes/incompatibles; el runtime aplica políticas admitidas y rechaza las no implementadas.
+- El intérprete mantiene límites de pasos, profundidad, bits numéricos agregados y memoria estimada.
+- Se preservan las garantías conservadoras de intervalos: `ln` puede producir una cota amplia cuando no existe garantía de redondeo correcto de libm.
+
+### Límites explícitos que NO se declaran terminados
+
+S1 no incluye runtime ABI para AOT, codegen AOT, objeto ELF de programas Aflyx, backend propio de máquina ni ejecución nativa de programas Aflyx en Termux. S1.14–S1.17 y esos hitos pertenecen a B09/B13/B21. El CI Android valida compilación cruzada ARM64/Bionic del compilador/intérprete, no ejecución nativa del lenguaje.
+
+**Decisión:** S1 queda CERRADA en el SHA indicado. El siguiente bloque técnico es B09 (AOT), sin reabrir ni mezclar el alcance de S1.
+
