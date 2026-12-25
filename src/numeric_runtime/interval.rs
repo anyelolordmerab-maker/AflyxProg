@@ -630,7 +630,7 @@ impl Interval32 {
             if self.contains_zero() {
                 return Err(NumericRuntimeError::IntervalContainsZero);
             }
-            return Self::point(1.0)?.checked_div(self.checked_powi(-exponent)?);
+            return Self::point(1.0)?.checked_div(self)?.checked_powi(-exponent);
         }
         let mut power = exponent as u32;
         let mut base = self;

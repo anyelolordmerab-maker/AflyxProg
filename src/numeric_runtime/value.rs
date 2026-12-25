@@ -1988,7 +1988,8 @@ fn enforce_exact_error_bounds(
 
 fn interval32_exponent(value: Interval32) -> Result<i32, NumericRuntimeError> {
     let exponent = f64::from(value.lower());
-    if value.lower() != value.upper()
+    if value.is_empty()
+        || value.lower() != value.upper()
         || !exponent.is_finite()
         || exponent.fract() != 0.0
         || exponent < f64::from(i32::MIN)
@@ -2001,7 +2002,8 @@ fn interval32_exponent(value: Interval32) -> Result<i32, NumericRuntimeError> {
 
 fn interval64_exponent(value: Interval64) -> Result<i32, NumericRuntimeError> {
     let exponent = value.lower();
-    if value.lower() != value.upper()
+    if value.is_empty()
+        || value.lower() != value.upper()
         || !exponent.is_finite()
         || exponent.fract() != 0.0
         || exponent < f64::from(i32::MIN)
