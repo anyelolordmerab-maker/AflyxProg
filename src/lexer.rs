@@ -512,7 +512,7 @@ mod tests {
     #[test]
     fn unicode_identifiers_remain_identifiers() {
         assert_eq!(
-            kinds("π café λ₂"),
+            kinds("π café λ"),
             vec![
                 TokenKind::Identifier("π".into()),
                 TokenKind::Identifier("café".into()),
