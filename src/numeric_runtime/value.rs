@@ -131,15 +131,37 @@ impl NumericValue {
                     NumericOperator::Divide
                     | NumericOperator::Remainder
                     | NumericOperator::EuclideanRemainder => {
-                        let (q, r) = left.checked_div_rem(right)?;
+                        let (quotient, remainder) =
+                            left.as_inner().div_rem(right.as_inner());
                         if operator == NumericOperator::Divide {
-                            q
-                        } else if operator == NumericOperator::EuclideanRemainder {
-                            let modulus = right.abs();
-                            let rem = r.as_inner().mod_floor(modulus.as_inner());
+                            match contract.division {
+                                crate::numeric::DivisionMode::Truncating => {
+                                    BigInteger::parse(&quotient.to_str_radix(10), 10)?
+                                }
+                                crate::numeric::DivisionMode::Euclidean => {
+                                    let modulus = right.as_inner().abs();
+                                    let euclidean_remainder =
+                                        left.as_inner().mod_floor(&modulus);
+                                    let euclidean_quotient =
+                                        (left.as_inner() - euclidean_remainder) / right.as_inner();
+                                    BigInteger::parse(&euclidean_quotient.to_str_radix(10), 10)?
+                                }
+                                crate::numeric::DivisionMode::Exact => {
+                                    if !remainder.is_zero() {
+                                        return Err(NumericRuntimeError::InexactDivision);
+                                    }
+                                    BigInteger::parse(&quotient.to_str_radix(10), 10)?
+                                }
+                                _ => return Err(NumericRuntimeError::UnsupportedOperation),
+                            }
+                        } else if operator == NumericOperator::EuclideanRemainder
+                            || contract.division == crate::numeric::DivisionMode::Euclidean
+                        {
+                            let modulus = right.as_inner().abs();
+                            let rem = left.as_inner().mod_floor(&modulus);
                             BigInteger::parse(&rem.to_str_radix(10), 10)?
                         } else {
-                            r
+                            BigInteger::parse(&remainder.to_str_radix(10), 10)?
                         }
                     }
                     NumericOperator::Power => {
