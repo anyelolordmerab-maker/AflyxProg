@@ -1,5 +1,5 @@
 //! First Aflyx-owned machine-code encoder for a deliberately narrow, verified subset.
-//! It emits leaf-function bytes with patched intra-function CFG branches; unsupported ABI cases fail closed.
+//! It emits leaf-function bytes with patched intra-function CFG branches and ABI-preserving frames; unsupported cases fail closed.
 
 use crate::numeric::OverflowMode;
 use std::collections::HashMap;
@@ -918,8 +918,8 @@ fn encode_function(
 }
 
 /// Encodes a verified-selection subset into machine bytes. It supports intra-function
-/// jumps/branches but rejects calls, block arguments, spills, non-leaf frames and
-/// numeric domains without exact lowering.
+/// jumps/branches and callee-saved leaf frames, but rejects calls, block arguments,
+/// spills and numeric domains without exact lowering.
 pub fn encode_leaf_program(
     selected: &SelectedProgram,
     allocated: &AllocatedProgram,
