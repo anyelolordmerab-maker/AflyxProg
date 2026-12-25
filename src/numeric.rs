@@ -903,6 +903,11 @@ pub struct NumericPolicy {
     pub division: Option<DivisionMode>,
     pub require_finite: Option<bool>,
     pub trap_fp_exceptions: Option<bool>,
+    pub absolute_error: Option<RationalTolerance>,
+    pub relative_error: Option<RationalTolerance>,
+    pub integer_range: Option<IntegerRange>,
+    pub quantized_output_scale: Option<QuantizedOutputScale>,
+    pub quantized_output_zero_point: Option<i16>,
 }
 
 impl NumericPolicy {
@@ -925,6 +930,21 @@ impl NumericPolicy {
         }
         if let Some(trap_fp_exceptions) = self.trap_fp_exceptions {
             contract.trap_fp_exceptions = trap_fp_exceptions;
+        }
+        if let Some(absolute_error) = self.absolute_error {
+            contract.absolute_error = Some(absolute_error);
+        }
+        if let Some(relative_error) = self.relative_error {
+            contract.relative_error = Some(relative_error);
+        }
+        if let Some(integer_range) = self.integer_range {
+            contract.integer_range = Some(integer_range);
+        }
+        if let Some(scale) = self.quantized_output_scale {
+            contract.quantized_output_scale = Some(scale);
+        }
+        if let Some(zero_point) = self.quantized_output_zero_point {
+            contract.quantized_output_zero_point = Some(zero_point);
         }
         contract.validate()?;
         Ok(contract)
