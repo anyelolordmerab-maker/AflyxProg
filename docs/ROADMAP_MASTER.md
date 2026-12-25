@@ -1538,7 +1538,7 @@ S1 no incluye runtime ABI para AOT, codegen AOT, objeto ELF de programas Aflyx, 
 - El encoder falla de forma explícita ante operaciones/tipos, contratos, parámetros, CFG, calls, spills o frames que aún no puede preservar. No genera ejecutables generales ni enlaza runtime.
 - El allocator usa liveness por punto fijo y linear scan determinista con intervalos conservadores; no materializa un grafo de interferencias cuadrático ni crea buffers temporales por valor.
 - `benches/compiler_pipeline` y `benches/native_backend` miden fases separadas; aún no hay cifras oficiales comparativas.
-- Validación: CI #882 falló en formato/Clippy/build/tests/Android. Tras correcciones iniciales, CI #885 sobre SHA `6c00578bcbd88c0131cf98da6e9ae4e4c22d4d6e` pasó Android ARM64/Bionic, compilación de test targets, tests y release; falló formato, Clippy, CLI smoke y diff whitespace. Se corrigieron los hallazgos de #885 después de ese SHA; todavía no hay CI verde sobre el HEAD corregido. Ningún subbloque B09 puede marcarse VALIDADO hasta que el SHA exacto pase todos los gates.
+- Validación: CI #882 falló. CI #885 pasó Android ARM64/Bionic, compilación de test targets, tests y release, pero falló formato/Clippy/CLI/diff. CI #887 sobre SHA `e7ab63f3c391e2508306d667b89c01483d6e35c9` pasó Android, Clippy, build de test targets, tests, release, CLI y diff; sólo falló rustfmt por un arm AArch64 en `encode.rs`. La corrección final de formato ya está aplicada; se requiere otro run sobre el nuevo SHA. Ningún subbloque B09 puede marcarse VALIDADO hasta que el SHA exacto pase todos los gates.
 
 ## 22. B09 — ejecución y estado verificable
 
