@@ -8,6 +8,8 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
+use crate::logic::{Formula, SatResult};
+
 use super::{
     BlockId, MirContractExpr, MirContractExprKind, MirContractKind, MirFunction, MirOperation,
     MirProgram, MirTerminator, MirType, MirValidationError, ValueId,
@@ -423,6 +425,180 @@ pub fn generate(
         }
     }
     Ok(report)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VcProofStatus {
+    Proven,
+    Unknown,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VcDischarge {
+    pub status: VcProofStatus,
+    pub explanation: String,
+}
+
+fn contains_call(expression: &VcExpr) -> bool {
+    match &expression.kind {
+        VcExprKind::Call { .. } => true,
+        VcExprKind::Unary { operand, .. } => contains_call(operand),
+        VcExprKind::Binary { left, right, .. } => {
+            contains_call(left) || contains_call(right)
+        }
+        _ => false,
+    }
+}
+
+fn numeric_literal(expression: &VcExpr) -> Option<i128> {
+    match expression.kind {
+        VcExprKind::Integer(value) => Some(value),
+        VcExprKind::Natural(value) => i128::try_from(value).ok(),
+        _ => None,
+    }
+}
+
+fn constant_boolean(expression: &VcExpr) -> Option<bool> {
+    match &expression.kind {
+        VcExprKind::Boolean(value) => Some(*value),
+        VcExprKind::Unary { operator, operand } if operator == "!" => {
+            constant_boolean(operand).map(|value| !value)
+        }
+        VcExprKind::Binary {
+            left,
+            operator,
+            right,
+        } => match operator.as_str() {
+            "y" | "&&" => match (constant_boolean(left), constant_boolean(right)) {
+                (Some(false), _) | (_, Some(false)) => Some(false),
+                (Some(true), Some(true)) => Some(true),
+                _ => None,
+            },
+            "o" | "||" => match (constant_boolean(left), constant_boolean(right)) {
+                (Some(true), _) | (_, Some(true)) => Some(true),
+                (Some(false), Some(false)) => Some(false),
+                _ => None,
+            },
+            "=>" => match (constant_boolean(left), constant_boolean(right)) {
+                (Some(false), _) | (_, Some(true)) => Some(true),
+                (Some(true), Some(false)) => Some(false),
+                _ => None,
+            },
+            "==" | "!=" if left == right && !contains_call(left) => {
+                Some(operator == "==")
+            }
+            "==" | "!=" => {
+                let equal = if left.ty == MirType::Bool && right.ty == MirType::Bool {
+                    constant_boolean(left).zip(constant_boolean(right)).map(|(a, b)| a == b)
+                } else if left.ty.is_integer() && right.ty.is_integer() {
+                    numeric_literal(left).zip(numeric_literal(right)).map(|(a, b)| a == b)
+                } else {
+                    None
+                };
+                equal.map(|equal| if operator == "==" { equal } else { !equal })
+            }
+            ">" | ">=" | "<" | "<=" => numeric_literal(left)
+                .zip(numeric_literal(right))
+                .map(|(left, right)| match operator.as_str() {
+                    ">" => left > right,
+                    ">=" => left >= right,
+                    "<" => left < right,
+                    "<=" => left <= right,
+                    _ => unreachable!(),
+                }),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn proposition(expression: &VcExpr) -> Option<Formula> {
+    if let Some(value) = constant_boolean(expression) {
+        return Some(Formula::Constant(value));
+    }
+    match &expression.kind {
+        VcExprKind::Parameter(index) if expression.ty == MirType::Bool => {
+            Some(Formula::variable(format!("arg{index}")))
+        }
+        VcExprKind::SsaValue(id) if expression.ty == MirType::Bool => {
+            Some(Formula::variable(format!("ssa{}", id.0)))
+        }
+        VcExprKind::Unary { operator, operand } if operator == "!" => {
+            Some(Formula::negate(proposition(operand)?))
+        }
+        VcExprKind::Binary {
+            left,
+            operator,
+            right,
+        } => match operator.as_str() {
+            "y" | "&&" => Some(Formula::and([
+                proposition(left)?,
+                proposition(right)?,
+            ])),
+            "o" | "||" => Some(Formula::or([
+                proposition(left)?,
+                proposition(right)?,
+            ])),
+            "=>" => Some(Formula::implies(
+                proposition(left)?,
+                proposition(right)?,
+            )),
+            "==" if left.ty == MirType::Bool && right.ty == MirType::Bool => {
+                Some(Formula::iff(proposition(left)?, proposition(right)?))
+            }
+            "!=" if left.ty == MirType::Bool && right.ty == MirType::Bool => {
+                Some(Formula::negate(Formula::iff(
+                    proposition(left)?,
+                    proposition(right)?,
+                )))
+            }
+            _ if expression.ty == MirType::Bool => {
+                Some(Formula::variable(expression.to_string()))
+            }
+            _ => None,
+        },
+        _ if expression.ty == MirType::Bool => Some(Formula::variable(expression.to_string())),
+        _ => None,
+    }
+}
+
+/// Discharge only propositional tautologies of the generated VC.
+///
+/// Arithmetic comparisons are treated as independent Boolean atoms. This is
+/// a sound over-approximation for pure MIR terms: UNSAT of the negated
+/// abstraction proves the original formula. SAT and resource exhaustion are
+/// both UNKNOWN, never counterexamples. Calls are rejected because their
+/// purity/stability is not established by this generator.
+pub fn discharge_propositionally(
+    condition: &MirVerificationCondition,
+    decision_budget: usize,
+) -> VcDischarge {
+    if contains_call(&condition.formula) {
+        return VcDischarge {
+            status: VcProofStatus::Unknown,
+            explanation: "La obligación contiene llamadas opacas; no se presupone su pureza.".into(),
+        };
+    }
+    let Some(formula) = proposition(&condition.formula) else {
+        return VcDischarge {
+            status: VcProofStatus::Unknown,
+            explanation: "La fórmula no puede abstraerse con seguridad a lógica proposicional.".into(),
+        };
+    };
+    match crate::logic::solve(&Formula::negate(formula), decision_budget) {
+        SatResult::Unsat => VcDischarge {
+            status: VcProofStatus::Proven,
+            explanation: "La negación de la obligación es UNSAT en la abstracción proposicional conservadora.".into(),
+        },
+        SatResult::Sat(_) => VcDischarge {
+            status: VcProofStatus::Unknown,
+            explanation: "La abstracción proposicional admite un modelo; se requiere razonamiento de teoría.".into(),
+        },
+        SatResult::Unknown => VcDischarge {
+            status: VcProofStatus::Unknown,
+            explanation: "El presupuesto del solver proposicional se agotó.".into(),
+        },
+    }
 }
 
 impl std::fmt::Display for VcExpr {
