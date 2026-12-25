@@ -42,6 +42,7 @@ pub struct Quantized {
 pub struct QuantizationResult {
     pub value: Quantized,
     pub saturated: bool,
+    pub inexact: bool,
 }
 
 impl Quantized {
@@ -123,6 +124,7 @@ impl Quantized {
         let scaled = real
             .checked_div(&scale_exact)?
             .checked_add(&Rational::integer(BigInt::from(zero_point)));
+        let inexact = scaled.denominator() != &BigInt::one();
         let rounded = round_rational_to_integer(&scaled, rounding)?;
         let lower = BigInt::from(minimum);
         let upper = BigInt::from(maximum);
@@ -140,6 +142,7 @@ impl Quantized {
         Ok(QuantizationResult {
             value: Self::new(dtype, raw, scale_value, zero_point)?,
             saturated,
+            inexact,
         })
     }
 
