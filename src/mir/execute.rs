@@ -1082,7 +1082,7 @@ mod tests {
         use crate::numeric_runtime::{
             Rational,
             decimal::{DecimalContext, DecimalFormat, DecimalValue},
-            float::BinaryFloat,
+            float::{BinaryFloat, FloatFormat},
             interval::Interval64,
             quantized::{Quantized, QuantizedDType},
         };
