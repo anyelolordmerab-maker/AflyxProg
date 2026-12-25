@@ -4,7 +4,9 @@ use aflyx::numeric::{
     parse_integer_literal,
 };
 use aflyx::numeric_runtime::float::{BinaryFloat, FloatFormat};
+use aflyx::numeric_runtime::interval::{Interval32, Interval64};
 use aflyx::numeric_runtime::{NumericOperator, NumericRuntimeError, NumericValue};
+use std::cmp::Ordering;
 use aflyx::program::parse_program;
 use num_bigint::BigInt;
 
@@ -483,5 +485,205 @@ fn ieee_rounding_modes_cover_signed_ties_in_every_binary_format() {
             RoundingMode::TowardNegative,
             next_down,
         );
+    }
+}
+
+
+#[derive(Clone, Debug)]
+struct ExactRational {
+    numerator: BigInt,
+    denominator: BigInt,
+}
+
+impl ExactRational {
+    fn from_f64(value: f64) -> Self {
+        assert!(value.is_finite());
+        let bits = value.to_bits();
+        let negative = bits >> 63 != 0;
+        let exponent = ((bits >> 52) & 0x7ff) as i32;
+        let fraction = bits & ((1_u64 << 52) - 1);
+        if exponent == 0 && fraction == 0 {
+            return Self {
+                numerator: BigInt::from(0_u8),
+                denominator: BigInt::from(1_u8),
+            };
+        }
+        let (mantissa, power) = if exponent == 0 {
+            (fraction, -1022 - 52)
+        } else {
+            ((1_u64 << 52) | fraction, exponent - 1023 - 52)
+        };
+        let mut numerator = BigInt::from(mantissa);
+        if negative {
+            numerator = -numerator;
+        }
+        let denominator = if power >= 0 {
+            numerator <<= power as usize;
+            BigInt::from(1_u8)
+        } else {
+            BigInt::from(1_u8) << (-power as usize)
+        };
+        Self {
+            numerator,
+            denominator,
+        }
+    }
+
+    fn add(&self, rhs: &Self) -> Self {
+        Self {
+            numerator: &self.numerator * &rhs.denominator
+                + &rhs.numerator * &self.denominator,
+            denominator: &self.denominator * &rhs.denominator,
+        }
+    }
+
+    fn sub(&self, rhs: &Self) -> Self {
+        Self {
+            numerator: &self.numerator * &rhs.denominator
+                - &rhs.numerator * &self.denominator,
+            denominator: &self.denominator * &rhs.denominator,
+        }
+    }
+
+    fn mul(&self, rhs: &Self) -> Self {
+        Self {
+            numerator: &self.numerator * &rhs.numerator,
+            denominator: &self.denominator * &rhs.denominator,
+        }
+    }
+
+    fn div(&self, rhs: &Self) -> Option<Self> {
+        if rhs.numerator == BigInt::from(0_u8) {
+            return None;
+        }
+        let mut numerator = &self.numerator * &rhs.denominator;
+        let mut denominator = &self.denominator * &rhs.numerator;
+        if denominator.sign() == num_bigint::Sign::Minus {
+            numerator = -numerator;
+            denominator = -denominator;
+        }
+        Some(Self {
+            numerator,
+            denominator,
+        })
+    }
+
+    fn cmp(&self, rhs: &Self) -> Ordering {
+        (&self.numerator * &rhs.denominator)
+            .cmp(&(&rhs.numerator * &self.denominator))
+    }
+}
+
+fn random_finite_f64(rng: &mut SeededRng) -> f64 {
+    let bits = rng.next_u64();
+    let sign = bits & (1_u64 << 63);
+    let exponent = ((bits >> 32) % 2046 + 1) << 52;
+    let fraction = bits & ((1_u64 << 52) - 1);
+    f64::from_bits(sign | exponent | fraction)
+}
+
+fn random_finite_f32(rng: &mut SeededRng) -> f32 {
+    let bits = rng.next_u64();
+    let sign = (bits as u32) & (1_u32 << 31);
+    let exponent = (((bits >> 32) % 254 + 1) as u32) << 23;
+    let fraction = (bits as u32) & ((1_u32 << 23) - 1);
+    f32::from_bits(sign | exponent | fraction)
+}
+
+fn assert_interval64_encloses(interval: Interval64, exact: &ExactRational) {
+    assert!(!interval.is_empty());
+    if interval.lower().is_finite() {
+        let lower = ExactRational::from_f64(interval.lower());
+        let ordering = lower.cmp(exact);
+        assert_ne!(ordering, Ordering::Greater, "lower bound excludes exact result");
+        if ordering == Ordering::Equal {
+            assert!(!interval.lower_open(), "exact lower endpoint must be closed");
+        }
+    }
+    if interval.upper().is_finite() {
+        let upper = ExactRational::from_f64(interval.upper());
+        let ordering = exact.cmp(&upper);
+        assert_ne!(ordering, Ordering::Greater, "upper bound excludes exact result");
+        if ordering == Ordering::Equal {
+            assert!(!interval.upper_open(), "exact upper endpoint must be closed");
+        }
+    }
+}
+
+fn assert_interval32_encloses(interval: Interval32, exact: &ExactRational) {
+    assert!(!interval.is_empty());
+    if interval.lower().is_finite() {
+        let lower = ExactRational::from_f64(f64::from(interval.lower()));
+        let ordering = lower.cmp(exact);
+        assert_ne!(ordering, Ordering::Greater, "f32 lower bound excludes exact result");
+        if ordering == Ordering::Equal {
+            assert!(!interval.lower_open(), "exact f32 lower endpoint must be closed");
+        }
+    }
+    if interval.upper().is_finite() {
+        let upper = ExactRational::from_f64(f64::from(interval.upper()));
+        let ordering = exact.cmp(&upper);
+        assert_ne!(ordering, Ordering::Greater, "f32 upper bound excludes exact result");
+        if ordering == Ordering::Equal {
+            assert!(!interval.upper_open(), "exact f32 upper endpoint must be closed");
+        }
+    }
+}
+
+#[test]
+fn interval32_and_interval64_arithmetic_enclose_seeded_exact_rational_results() {
+    let mut rng = SeededRng(0x1A7E_2026_1225_0001);
+    for _ in 0..96 {
+        let left = random_finite_f64(&mut rng);
+        let right = random_finite_f64(&mut rng);
+        let exact_left = ExactRational::from_f64(left);
+        let exact_right = ExactRational::from_f64(right);
+        let left_interval = Interval64::point(left).unwrap();
+        let right_interval = Interval64::point(right).unwrap();
+
+        assert_interval64_encloses(
+            left_interval.checked_add(right_interval).unwrap(),
+            &exact_left.add(&exact_right),
+        );
+        assert_interval64_encloses(
+            left_interval.checked_sub(right_interval).unwrap(),
+            &exact_left.sub(&exact_right),
+        );
+        assert_interval64_encloses(
+            left_interval.checked_mul(right_interval).unwrap(),
+            &exact_left.mul(&exact_right),
+        );
+        if let Some(exact) = exact_left.div(&exact_right) {
+            assert_interval64_encloses(
+                left_interval.checked_div(right_interval).unwrap(),
+                &exact,
+            );
+        }
+
+        let left32 = random_finite_f32(&mut rng);
+        let right32 = random_finite_f32(&mut rng);
+        let exact_left32 = ExactRational::from_f64(f64::from(left32));
+        let exact_right32 = ExactRational::from_f64(f64::from(right32));
+        let left_interval32 = Interval32::point(left32).unwrap();
+        let right_interval32 = Interval32::point(right32).unwrap();
+
+        assert_interval32_encloses(
+            left_interval32.checked_add(right_interval32).unwrap(),
+            &exact_left32.add(&exact_right32),
+        );
+        assert_interval32_encloses(
+            left_interval32.checked_sub(right_interval32).unwrap(),
+            &exact_left32.sub(&exact_right32),
+        );
+        assert_interval32_encloses(
+            left_interval32.checked_mul(right_interval32).unwrap(),
+            &exact_left32.mul(&exact_right32),
+        );
+        if let Some(exact) = exact_left32.div(&exact_right32) {
+            assert_interval32_encloses(
+                left_interval32.checked_div(right_interval32).unwrap(),
+                &exact,
+            );
+        }
     }
 }
