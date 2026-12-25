@@ -508,7 +508,7 @@ impl DecimalValue {
     ) -> Result<DecimalResult, NumericRuntimeError> {
         let mut negated = rhs.clone();
         negated.negative = !negated.negative;
-        self.add(&negated, context)
+        self.checked_add(&negated, context)
     }
 
     pub fn checked_mul(
@@ -716,7 +716,7 @@ mod tests {
         let context = DecimalContext::decimal64();
         let a = DecimalValue::parse("0.1", context).unwrap().value;
         let b = DecimalValue::parse("0.2", context).unwrap().value;
-        let result = a.add(&b, context).unwrap();
+        let result = a.checked_add(&b, context).unwrap();
         assert_eq!(result.value.to_string(), "0.3");
         assert!(!result.status.inexact);
     }
@@ -726,11 +726,11 @@ mod tests {
         let context = DecimalContext::decimal32();
         let a = DecimalValue::parse("1", context).unwrap().value;
         let b = DecimalValue::parse("3", context).unwrap().value;
-        let result = a.div(&b, context).unwrap();
+        let result = a.checked_div(&b, context).unwrap();
         assert_eq!(result.value.to_string(), "0.3333333");
         assert!(result.status.inexact);
         assert_eq!(
-            a.div(&DecimalValue::zero(false, context), context),
+            a.checked_div(&DecimalValue::zero(false, context), context),
             Err(NumericRuntimeError::DivisionByZero)
         );
     }
