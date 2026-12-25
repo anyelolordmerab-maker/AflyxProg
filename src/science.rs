@@ -200,6 +200,7 @@ fn broadcast_dim(a: Option<u64>, b: Option<u64>) -> Result<Option<u64>, ShapeErr
 
 fn conv_output(input: Option<u64>, kernel: Option<u64>, stride: u64, padding: u64, dilation: u64) -> Result<Option<u64>, ShapeError> {
     let (Some(input), Some(kernel)) = (input, kernel) else { return Ok(None); };
+    if kernel == 0 { return Err(ShapeError::InvalidConvolutionParameter); }
     let effective = dilation.checked_mul(kernel.saturating_sub(1)).and_then(|v| v.checked_add(1)).ok_or(ShapeError::DimensionOverflow)?;
     let padded = input.checked_add(padding.checked_mul(2).ok_or(ShapeError::DimensionOverflow)?).ok_or(ShapeError::DimensionOverflow)?;
     if padded < effective { return Err(ShapeError::ConvolutionKernelTooLarge); }
@@ -213,6 +214,11 @@ pub enum ShapeError {
     ConvRank, ConvolutionChannels, ConvolutionKernelTooLarge,
     InvalidConvolutionParameter, AxisOutOfBounds, TargetMismatch,
     UnsafeNumericPromotion, DimensionOverflow,
+    ReshapeElementCount { old: u64, new: u64 },
+    InvalidPermutation,
+    EmptyConcatenation,
+    ConcatenationRank,
+    ConcatenationDimension,
 }
 impl fmt::Display for ShapeError { fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { write!(f, "{self:?}") } }
 impl std::error::Error for ShapeError {}
