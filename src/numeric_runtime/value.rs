@@ -661,7 +661,9 @@ impl NumericValue {
             enforce_error_bounds(self, rhs, &result, operator, contract)?;
         }
         if let Some(range) = contract.integer_range {
-            if result.numeric_type() == contract.value_type && !integer_value_in_range(&result, range) {
+            if result.numeric_type() == contract.value_type
+                && !integer_value_in_range(&result, range)
+            {
                 return Err(NumericRuntimeError::InvalidContract);
             }
         }
@@ -1821,6 +1823,11 @@ mod tests {
             eleven.binary(&five, NumericOperator::Add, bounded),
             Err(NumericRuntimeError::InvalidContract)
         );
+        let eight = NumericValue::integer(NumericType::I8, BigInt::from(8)).unwrap();
+        assert_eq!(
+            eight.binary(&five, NumericOperator::Add, bounded),
+            Err(NumericRuntimeError::InvalidContract)
+        );
     }
 
     #[test]
@@ -2448,6 +2455,12 @@ mod tests {
         let minimum = NumericValue::Quantized(
             Quantized::new(QuantizedDType::QInt8, -128, 1.0, 0).unwrap(),
         );
+        let offset_negative =
+            NumericValue::Quantized(Quantized::new(QuantizedDType::QInt8, 8, 1.0, 10).unwrap());
+        assert!(matches!(
+            offset_negative.abs(OverflowMode::Checked, RoundingMode::TiesToEven).unwrap(),
+            NumericValue::Quantized(value) if value.raw() == 12 && value.zero_point() == 10
+        ));
         assert!(matches!(
             minimum.negate(OverflowMode::Saturating).unwrap(),
             NumericValue::Quantized(value) if value.raw() == 127
