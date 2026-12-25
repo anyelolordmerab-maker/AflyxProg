@@ -791,7 +791,7 @@ impl NumericValue {
             (Self::Complex128(a), Self::Complex128(b)) => if a == b { Some(Ordering::Equal) } else { None },
             (Self::Interval32(a), Self::Interval32(b)) => if a == b { Some(Ordering::Equal) } else { None },
             (Self::Interval64(a), Self::Interval64(b)) => if a == b { Some(Ordering::Equal) } else { None },
-            (Self::Quantized(a), Self::Quantized(b)) if a.dtype == b.dtype => a.dequantize().partial_cmp(&b.dequantize()),
+            (Self::Quantized(a), Self::Quantized(b)) if a.dtype() == b.dtype() => a.dequantize().partial_cmp(&b.dequantize()),
             _ => return Err(NumericRuntimeError::UnsupportedOperation),
         })
     }
