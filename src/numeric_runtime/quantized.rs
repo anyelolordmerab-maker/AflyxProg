@@ -133,7 +133,7 @@ impl Quantized {
         )
     }
 
-    pub fn multiply(
+    pub fn checked_mul(
         self,
         rhs: Self,
         output_scale: f32,
