@@ -138,7 +138,7 @@ impl NumericValue {
         let mut status = FloatStatus::default();
         let target = result.numeric_type();
         if target.is_float() || target.is_complex() {
-            match operation_is_inexact(self, rhs, operator, &result) {
+            match operation_is_inexact(self, rhs, &result, operator) {
                 Ok(inexact) => {
                     status.inexact = inexact;
                     status.rounded = inexact;
