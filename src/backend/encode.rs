@@ -5,6 +5,7 @@ use crate::numeric::OverflowMode;
 use std::collections::HashMap;
 
 use super::lir::{LirBlockId, LirType, LirValueId};
+use super::frame::{plan_stack_frames, FrameError, StackFramePlan};
 use super::regalloc::{allocate_registers, AllocatedProgram, AllocationError, FunctionAllocation, Location};
 use super::select::{
     select_verified, SelectedBlock, SelectedFunction, SelectedInstruction, SelectedOperand, SelectedProgram,
@@ -43,6 +44,9 @@ pub enum EncodingError {
     MissingBlock { function: String, block: LirBlockId },
     BranchOutOfRange { function: String },
     InvalidBranchAlignment { function: String },
+    Frame(FrameError),
+    FrameImmediateOutOfRange { function: String, bytes: u32 },
+    FrameDisplacementOutOfRange { function: String, offset: i32 },
 }
 
 fn register_index(architecture: Architecture, register: &'static str) -> Option<u8> {
@@ -644,9 +648,119 @@ fn patch_branches(
     Ok(())
 }
 
+
+fn emit_x86_frame_store(bytes: &mut Vec<u8>, register: u8, offset: i32) {
+    x86_rex(bytes, true, register, 5);
+    bytes.push(0x89);
+    bytes.push(0x80 | ((register & 7) << 3) | 5);
+    bytes.extend_from_slice(&offset.to_le_bytes());
+}
+
+fn emit_x86_frame_load(bytes: &mut Vec<u8>, register: u8, offset: i32) {
+    x86_rex(bytes, true, register, 5);
+    bytes.push(0x8B);
+    bytes.push(0x80 | ((register & 7) << 3) | 5);
+    bytes.extend_from_slice(&offset.to_le_bytes());
+}
+
+fn emit_x86_frame_prologue(
+    function: &str, bytes: &mut Vec<u8>, frame: &StackFramePlan,
+    allocation: &FunctionAllocation,
+) -> Result<(), EncodingError> {
+    if frame.frame_size == 0 && allocation.callee_saved_used.is_empty() { return Ok(()); }
+    bytes.push(0x55);
+    bytes.extend_from_slice(&[0x48, 0x89, 0xE5]);
+    if frame.frame_size != 0 {
+        bytes.extend_from_slice(&[0x48, 0x81, 0xEC]);
+        bytes.extend_from_slice(&frame.frame_size.to_le_bytes());
+    }
+    for register in &allocation.callee_saved_used {
+        let offset = *frame.saved_register_offsets.get(register).ok_or_else(|| EncodingError::UnsupportedFunctionShape {
+            function: function.into(), reason: format!("missing frame slot for preserved register {register}"),
+        })?;
+        let index = register_index(Architecture::X86_64, register)
+            .ok_or(EncodingError::InvalidRegister { function: function.into(), register })?;
+        emit_x86_frame_store(bytes, index, offset);
+    }
+    Ok(())
+}
+
+fn emit_x86_frame_epilogue(
+    function: &str, bytes: &mut Vec<u8>, frame: &StackFramePlan,
+    allocation: &FunctionAllocation,
+) -> Result<(), EncodingError> {
+    if frame.frame_size == 0 && allocation.callee_saved_used.is_empty() { return Ok(()); }
+    for register in allocation.callee_saved_used.iter().rev() {
+        let offset = *frame.saved_register_offsets.get(register).ok_or_else(|| EncodingError::UnsupportedFunctionShape {
+            function: function.into(), reason: format!("missing frame slot for preserved register {register}"),
+        })?;
+        let index = register_index(Architecture::X86_64, register)
+            .ok_or(EncodingError::InvalidRegister { function: function.into(), register })?;
+        emit_x86_frame_load(bytes, index, offset);
+    }
+    bytes.extend_from_slice(&[0x48, 0x89, 0xEC, 0x5D]);
+    Ok(())
+}
+
+fn arm_frame_memory_word(load: bool, register: u8, offset: i32) -> Option<u32> {
+    if !(-256..=255).contains(&offset) || register > 30 { return None; }
+    let base = if load { 0xF8400000 } else { 0xF8000000 };
+    Some(base | (((offset as u32) & 0x1FF) << 12) | (29 << 5) | u32::from(register))
+}
+
+fn emit_arm_frame_prologue(
+    function: &str, bytes: &mut Vec<u8>, frame: &StackFramePlan,
+    allocation: &FunctionAllocation,
+) -> Result<(), EncodingError> {
+    if frame.frame_size == 0 && allocation.callee_saved_used.is_empty() { return Ok(()); }
+    if frame.frame_size > 4095 {
+        return Err(EncodingError::FrameImmediateOutOfRange { function: function.into(), bytes: frame.frame_size });
+    }
+    arm_word(bytes, 0xA9BF7BFD);
+    arm_word(bytes, 0x910003FD);
+    if frame.frame_size != 0 { arm_word(bytes, 0xD10003FF | (frame.frame_size << 10)); }
+    for register in &allocation.callee_saved_used {
+        let offset = *frame.saved_register_offsets.get(register).ok_or_else(|| EncodingError::UnsupportedFunctionShape {
+            function: function.into(), reason: format!("missing frame slot for preserved register {register}"),
+        })?;
+        let index = register_index(Architecture::Aarch64, register)
+            .ok_or(EncodingError::InvalidRegister { function: function.into(), register })?;
+        let word = arm_frame_memory_word(false, index, offset)
+            .ok_or(EncodingError::FrameDisplacementOutOfRange { function: function.into(), offset })?;
+        arm_word(bytes, word);
+    }
+    Ok(())
+}
+
+fn emit_arm_frame_epilogue(
+    function: &str, bytes: &mut Vec<u8>, frame: &StackFramePlan,
+    allocation: &FunctionAllocation,
+) -> Result<(), EncodingError> {
+    if frame.frame_size == 0 && allocation.callee_saved_used.is_empty() { return Ok(()); }
+    for register in allocation.callee_saved_used.iter().rev() {
+        let offset = *frame.saved_register_offsets.get(register).ok_or_else(|| EncodingError::UnsupportedFunctionShape {
+            function: function.into(), reason: format!("missing frame slot for preserved register {register}"),
+        })?;
+        let index = register_index(Architecture::Aarch64, register)
+            .ok_or(EncodingError::InvalidRegister { function: function.into(), register })?;
+        let word = arm_frame_memory_word(true, index, offset)
+            .ok_or(EncodingError::FrameDisplacementOutOfRange { function: function.into(), offset })?;
+        arm_word(bytes, word);
+    }
+    if frame.frame_size != 0 {
+        if frame.frame_size > 4095 {
+            return Err(EncodingError::FrameImmediateOutOfRange { function: function.into(), bytes: frame.frame_size });
+        }
+        arm_word(bytes, 0x910003FF | (frame.frame_size << 10));
+    }
+    arm_word(bytes, 0xA8C17BFD);
+    Ok(())
+}
+
 fn encode_function(
     function: &SelectedFunction,
     allocation: &FunctionAllocation,
+    frame: &StackFramePlan,
     architecture: Architecture,
 ) -> Result<EncodedFunction, EncodingError> {
     if function.name != allocation.function {
@@ -676,10 +790,10 @@ fn encode_function(
             reason: "block parameters require parallel-copy lowering".into(),
         });
     }
-    if allocation.spill_slots != 0 || !allocation.callee_saved_used.is_empty() {
+    if allocation.spill_slots != 0 {
         return Err(EncodingError::UnsupportedFunctionShape {
             function: function.name.clone(),
-            reason: "spills/callee-saved registers require frame emission".into(),
+            reason: "spill slots are planned but spill/reload instruction insertion is not implemented".into(),
         });
     }
 
@@ -691,6 +805,10 @@ fn encode_function(
         .filter_map(|(index, block)| (index != entry).then_some(block)));
 
     let mut bytes = Vec::new();
+    match architecture {
+        Architecture::X86_64 => emit_x86_frame_prologue(&function.name, &mut bytes, frame, allocation)?,
+        Architecture::Aarch64 => emit_arm_frame_prologue(&function.name, &mut bytes, frame, allocation)?,
+    }
     let mut block_offsets = HashMap::with_capacity(ordered_blocks.len());
     let mut patches = Vec::new();
     for block in ordered_blocks {
@@ -770,8 +888,14 @@ fn encode_function(
                     }
                 }
                 match architecture {
-                    Architecture::X86_64 => bytes.push(0xC3),
-                    Architecture::Aarch64 => arm_word(&mut bytes, 0xD65F03C0),
+                    Architecture::X86_64 => {
+                        emit_x86_frame_epilogue(&function.name, &mut bytes, frame, allocation)?;
+                        bytes.push(0xC3);
+                    }
+                    Architecture::Aarch64 => {
+                        emit_arm_frame_epilogue(&function.name, &mut bytes, frame, allocation)?;
+                        arm_word(&mut bytes, 0xD65F03C0);
+                    }
                 }
             }
             SelectedTerminator::Unreachable { .. } => match architecture {
@@ -807,8 +931,9 @@ pub fn encode_leaf_program(
     {
         return Err(EncodingError::TargetMismatch);
     }
-    let functions = selected.functions.iter().zip(&allocated.functions)
-        .map(|(function, allocation)| encode_function(function, allocation, target.architecture))
+    let frames = plan_stack_frames(allocated, target).map_err(EncodingError::Frame)?;
+    let functions = selected.functions.iter().zip(&allocated.functions).zip(&frames)
+        .map(|((function, allocation), frame)| encode_function(function, allocation, frame, target.architecture))
         .collect::<Result<Vec<_>, _>>()?;
     Ok(EncodedProgram {
         target_triple: target.triple.clone(),
