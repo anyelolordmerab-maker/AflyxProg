@@ -253,6 +253,9 @@ impl Rational {
 
     pub fn checked_pow(&self, exponent: i32) -> Result<Self, NumericRuntimeError> {
         let power = exponent.unsigned_abs();
+        if power > 100_000 {
+            return Err(NumericRuntimeError::InvalidPrecision);
+        }
         if exponent < 0 && self.numerator.is_zero() {
             return Err(NumericRuntimeError::DivisionByZero);
         }
