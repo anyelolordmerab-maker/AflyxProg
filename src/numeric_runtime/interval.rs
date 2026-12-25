@@ -258,8 +258,16 @@ impl Interval64 {
             lower = 0.0;
             upper = 0.0;
         }
-        let lower = if lower == 0.0 { 0.0 } else { next_down_f64(lower) };
-        let upper = if upper == 0.0 { 0.0 } else { next_up_f64(upper) };
+        let lower = if lower == 0.0 {
+            0.0
+        } else {
+            next_down_f64(lower)
+        };
+        let upper = if upper == 0.0 {
+            0.0
+        } else {
+            next_up_f64(upper)
+        };
         Ok(Self::new(lower, upper)?.with_decoration(self.decoration.combine(rhs.decoration)))
     }
 
