@@ -5,9 +5,9 @@ use super::{
     BlockId, MirBlock, MirFunction, MirInstruction, MirOperation, MirProgram, MirSignature,
     MirTerminator, MirType, ValueId,
 };
+use crate::Span;
 use crate::hir::{HirBlock, HirExpr, HirExprKind, HirFunction, HirProgram, HirStatement, HirType};
 use crate::symbols::SymbolId;
-use crate::Span;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MirLoweringError {
@@ -33,6 +33,13 @@ struct LoopTargets {
     variables: Vec<(SymbolId, MirType)>,
 }
 
+struct IfBranches<'a> {
+    condition: &'a HirExpr,
+    then_branch: &'a HirBlock,
+    else_if: &'a [(HirExpr, HirBlock)],
+    else_branch: Option<&'a HirBlock>,
+}
+
 struct Builder<'a> {
     name: String,
     result: MirType,
@@ -54,13 +61,19 @@ impl Builder<'_> {
 
     fn value(&mut self) -> ValueId {
         let id = ValueId(self.next_value);
-        self.next_value = self.next_value.checked_add(1).expect("MIR value id overflow");
+        self.next_value = self
+            .next_value
+            .checked_add(1)
+            .expect("MIR value id overflow");
         id
     }
 
     fn block(&mut self, parameter_types: &[MirType]) -> (BlockId, Vec<ValueId>) {
         let id = BlockId(self.blocks.len() as u32);
-        let parameters = parameter_types.iter().map(|ty| (self.value(), *ty)).collect::<Vec<_>>();
+        let parameters = parameter_types
+            .iter()
+            .map(|ty| (self.value(), *ty))
+            .collect::<Vec<_>>();
         let values = parameters.iter().map(|(id, _)| *id).collect();
         self.blocks.push(MirBlock {
             id,
@@ -73,16 +86,29 @@ impl Builder<'_> {
 
     fn emit(&mut self, ty: MirType, operation: MirOperation) -> ValueId {
         let result = self.value();
-        if let Some(block) = self.current.and_then(|id| self.blocks.get_mut(id.0 as usize)) {
-            block.instructions.push(MirInstruction { result, ty, operation });
+        if let Some(block) = self
+            .current
+            .and_then(|id| self.blocks.get_mut(id.0 as usize))
+        {
+            block.instructions.push(MirInstruction {
+                result,
+                ty,
+                operation,
+            });
         } else {
-            self.error(Span::new(0, 0), "instrucción generada fuera de un bloque activo");
+            self.error(
+                Span::new(0, 0),
+                "instrucción generada fuera de un bloque activo",
+            );
         }
         result
     }
 
     fn terminate(&mut self, terminator: MirTerminator) {
-        if let Some(block) = self.current.and_then(|id| self.blocks.get_mut(id.0 as usize)) {
+        if let Some(block) = self
+            .current
+            .and_then(|id| self.blocks.get_mut(id.0 as usize))
+        {
             block.terminator = terminator;
             self.current = None;
         }
@@ -98,9 +124,12 @@ impl Builder<'_> {
         types: &HashMap<SymbolId, MirType>,
         span: Span,
     ) -> Vec<(SymbolId, MirType, ValueId)> {
-        let mut values = env.iter().filter_map(|(symbol, value)| {
-            types.get(symbol).copied().map(|ty| (*symbol, ty, *value))
-        }).collect::<Vec<_>>();
+        let mut values = env
+            .iter()
+            .filter_map(|(symbol, value)| {
+                types.get(symbol).copied().map(|ty| (*symbol, ty, *value))
+            })
+            .collect::<Vec<_>>();
         values.sort_by_key(|(symbol, _, _)| symbol.0);
         if values.len() != env.len() {
             self.error(span, "estado SSA local sin tipo asociado");
@@ -117,7 +146,10 @@ impl Builder<'_> {
         let result_type = match lower_type(expression.ty) {
             Some(ty) => ty,
             None => {
-                self.error(expression.span, "tipo HIR desconocido; no se puede generar MIR");
+                self.error(
+                    expression.span,
+                    "tipo HIR desconocido; no se puede generar MIR",
+                );
                 return None;
             }
         };
@@ -126,7 +158,10 @@ impl Builder<'_> {
                 MirType::Integer { signed: true, .. } => match value.parse::<i128>() {
                     Ok(value) => MirOperation::Integer(value),
                     Err(_) => {
-                        self.error(expression.span, "literal entero con signo fuera del rango MIR");
+                        self.error(
+                            expression.span,
+                            "literal entero con signo fuera del rango MIR",
+                        );
                         return None;
                     }
                 },
@@ -146,35 +181,69 @@ impl Builder<'_> {
             HirExprKind::Bool(value) => MirOperation::Boolean(*value),
             HirExprKind::Local(symbol) => {
                 let Some(value) = env.get(symbol).copied() else {
-                    self.error(expression.span, "lectura local sin definición SSA (posible variable no inicializada)");
+                    self.error(
+                        expression.span,
+                        "lectura local sin definición SSA (posible variable no inicializada)",
+                    );
                     return None;
                 };
                 if local_types.get(symbol).copied() != Some(result_type) {
-                    self.error(expression.span, "tipo de local inconsistente durante lowering MIR");
+                    self.error(
+                        expression.span,
+                        "tipo de local inconsistente durante lowering MIR",
+                    );
                     return None;
                 }
                 MirOperation::Copy(value)
             }
-            HirExprKind::Call { function, arguments } => {
+            HirExprKind::Call {
+                function,
+                arguments,
+            } => {
                 let Some(name) = self.functions.get(function).cloned() else {
-                    self.error(expression.span, "llamada a SymbolId de función no representado en MIR");
+                    self.error(
+                        expression.span,
+                        "llamada a SymbolId de función no representado en MIR",
+                    );
                     return None;
                 };
                 let mut lowered = Vec::with_capacity(arguments.len());
                 for argument in arguments {
-                    let Some(value) = self.expression(argument, env, local_types) else { return None };
+                    let Some(value) = self.expression(argument, env, local_types) else {
+                        return None;
+                    };
                     lowered.push(value);
                 }
-                MirOperation::Call { function: name, arguments: lowered }
+                MirOperation::Call {
+                    function: name,
+                    arguments: lowered,
+                }
             }
             HirExprKind::Unary { operator, operand } => {
-                let Some(operand) = self.expression(operand, env, local_types) else { return None };
-                MirOperation::Unary { operator: operator.clone(), operand }
+                let Some(operand) = self.expression(operand, env, local_types) else {
+                    return None;
+                };
+                MirOperation::Unary {
+                    operator: operator.clone(),
+                    operand,
+                }
             }
-            HirExprKind::Binary { left, operator, right } => {
-                let Some(left) = self.expression(left, env, local_types) else { return None };
-                let Some(right) = self.expression(right, env, local_types) else { return None };
-                MirOperation::Binary { operator: operator.clone(), left, right }
+            HirExprKind::Binary {
+                left,
+                operator,
+                right,
+            } => {
+                let Some(left) = self.expression(left, env, local_types) else {
+                    return None;
+                };
+                let Some(right) = self.expression(right, env, local_types) else {
+                    return None;
+                };
+                MirOperation::Binary {
+                    operator: operator.clone(),
+                    left,
+                    right,
+                }
             }
             HirExprKind::Error => {
                 self.error(expression.span, "la HIR contiene una expresión errónea");
@@ -192,10 +261,21 @@ impl Builder<'_> {
         loops: &mut Vec<LoopTargets>,
     ) {
         for statement in &block.statements {
-            if self.current.is_none() { break; }
+            if self.current.is_none() {
+                break;
+            }
             match statement {
-                HirStatement::Let { symbol, ty: hir_ty, value, span, .. } => {
-                    let Some(value) = self.expression(value, env, local_types) else { self.current = None; continue };
+                HirStatement::Let {
+                    symbol,
+                    ty: hir_ty,
+                    value,
+                    span,
+                    ..
+                } => {
+                    let Some(value) = self.expression(value, env, local_types) else {
+                        self.current = None;
+                        continue;
+                    };
                     let Some(value_ty) = lower_type(*hir_ty) else {
                         self.error(*span, "tipo local desconocido durante lowering MIR");
                         self.current = None;
@@ -204,16 +284,30 @@ impl Builder<'_> {
                     env.insert(*symbol, value);
                     local_types.insert(*symbol, value_ty);
                 }
-                HirStatement::Declare { symbol, ty: hir_ty, span } => {
+                HirStatement::Declare {
+                    symbol,
+                    ty: hir_ty,
+                    span,
+                } => {
                     let Some(value_ty) = lower_type(*hir_ty) else {
-                        self.error(*span, "tipo de declaración desconocido durante lowering MIR");
+                        self.error(
+                            *span,
+                            "tipo de declaración desconocido durante lowering MIR",
+                        );
                         self.current = None;
                         continue;
                     };
                     local_types.insert(*symbol, value_ty);
                 }
-                HirStatement::Assign { target, value, span } => {
-                    let Some(value) = self.expression(value, env, local_types) else { self.current = None; continue };
+                HirStatement::Assign {
+                    target,
+                    value,
+                    span,
+                } => {
+                    let Some(value) = self.expression(value, env, local_types) else {
+                        self.current = None;
+                        continue;
+                    };
                     let Some(value_ty) = self.find_value_type(value) else {
                         self.error(*span, "asignación con tipo SSA desconocido");
                         self.current = None;
@@ -234,7 +328,10 @@ impl Builder<'_> {
                     let value = match value {
                         Some(expression) => match self.expression(expression, env, local_types) {
                             Some(value) => Some(value),
-                            None => { self.current = None; continue; }
+                            None => {
+                                self.current = None;
+                                continue;
+                            }
                         },
                         None => None,
                     };
@@ -245,10 +342,31 @@ impl Builder<'_> {
                     }
                     self.terminate(MirTerminator::Return(value));
                 }
-                HirStatement::If { condition, then_branch, else_if_branches, else_branch, span } => {
-                    self.compile_if(condition, then_branch, else_if_branches, else_branch.as_ref(), *span, env, local_types, loops);
+                HirStatement::If {
+                    condition,
+                    then_branch,
+                    else_if_branches,
+                    else_branch,
+                    span,
+                } => {
+                    self.compile_if(
+                        IfBranches {
+                            condition,
+                            then_branch,
+                            else_if: else_if_branches,
+                            else_branch: else_branch.as_ref(),
+                        },
+                        *span,
+                        env,
+                        local_types,
+                        loops,
+                    );
                 }
-                HirStatement::While { condition, body, span } => {
+                HirStatement::While {
+                    condition,
+                    body,
+                    span,
+                } => {
                     self.compile_while(condition, body, *span, env, local_types, loops);
                 }
                 HirStatement::Break { span } => {
@@ -256,18 +374,37 @@ impl Builder<'_> {
                         self.error(*span, "romper fuera de un bucle");
                         continue;
                     };
-                    let args = targets.variables.iter().map(|(symbol, _)| env.get(symbol).copied()).collect::<Option<Vec<_>>>();
-                    if let Some(args) = args { self.jump(targets.exit, args); }
-                    else { self.error(*span, "variable del bucle sin valor SSA al ejecutar romper"); self.current = None; }
+                    let args = targets
+                        .variables
+                        .iter()
+                        .map(|(symbol, _)| env.get(symbol).copied())
+                        .collect::<Option<Vec<_>>>();
+                    if let Some(args) = args {
+                        self.jump(targets.exit, args);
+                    } else {
+                        self.error(*span, "variable del bucle sin valor SSA al ejecutar romper");
+                        self.current = None;
+                    }
                 }
                 HirStatement::Continue { span } => {
                     let Some(targets) = loops.last().cloned() else {
                         self.error(*span, "continuar fuera de un bucle");
                         continue;
                     };
-                    let args = targets.variables.iter().map(|(symbol, _)| env.get(symbol).copied()).collect::<Option<Vec<_>>>();
-                    if let Some(args) = args { self.jump(targets.header, args); }
-                    else { self.error(*span, "variable del bucle sin valor SSA al ejecutar continuar"); self.current = None; }
+                    let args = targets
+                        .variables
+                        .iter()
+                        .map(|(symbol, _)| env.get(symbol).copied())
+                        .collect::<Option<Vec<_>>>();
+                    if let Some(args) = args {
+                        self.jump(targets.header, args);
+                    } else {
+                        self.error(
+                            *span,
+                            "variable del bucle sin valor SSA al ejecutar continuar",
+                        );
+                        self.current = None;
+                    }
                 }
             }
         }
@@ -275,18 +412,23 @@ impl Builder<'_> {
 
     fn find_value_type(&self, value: ValueId) -> Option<MirType> {
         for block in &self.blocks {
-            if let Some((_, ty)) = block.parameters.iter().find(|(id, _)| *id == value) { return Some(*ty); }
-            if let Some(instruction) = block.instructions.iter().find(|instruction| instruction.result == value) { return Some(instruction.ty); }
+            if let Some((_, ty)) = block.parameters.iter().find(|(id, _)| *id == value) {
+                return Some(*ty);
+            }
+            if let Some(instruction) = block
+                .instructions
+                .iter()
+                .find(|instruction| instruction.result == value)
+            {
+                return Some(instruction.ty);
+            }
         }
         None
     }
 
     fn compile_if(
         &mut self,
-        condition: &HirExpr,
-        then_branch: &HirBlock,
-        else_if: &[(HirExpr, HirBlock)],
-        else_branch: Option<&HirBlock>,
+        branches: IfBranches<'_>,
         span: Span,
         env: &mut HashMap<SymbolId, ValueId>,
         local_types: &mut HashMap<SymbolId, MirType>,
@@ -294,12 +436,12 @@ impl Builder<'_> {
     ) {
         let base_env = env.clone();
         let base_types = local_types.clone();
-        let mut branches = Vec::with_capacity(else_if.len() + 1);
-        branches.push((condition, then_branch));
-        branches.extend(else_if.iter().map(|(c, b)| (c, b)));
+        let mut tests = Vec::with_capacity(branches.else_if.len() + 1);
+        tests.push((branches.condition, branches.then_branch));
+        tests.extend(branches.else_if.iter().map(|(c, b)| (c, b)));
         let mut incoming = Vec::<(BlockId, HashMap<SymbolId, ValueId>)>::new();
 
-        for (test, branch) in branches {
+        for (test, branch) in tests {
             let Some(test_value) = self.expression(test, &base_env, &base_types) else {
                 self.current = None;
                 return;
@@ -323,7 +465,7 @@ impl Builder<'_> {
             self.current = Some(next_test);
         }
 
-        if let Some(branch) = else_branch {
+        if let Some(branch) = branches.else_branch {
             let mut branch_env = base_env.clone();
             let mut branch_types = base_types.clone();
             self.compile_block(branch, &mut branch_env, &mut branch_types, loops);
@@ -341,10 +483,14 @@ impl Builder<'_> {
 
         // Only symbols declared in the enclosing scope may cross this merge.
         // Keep a value only when every surviving predecessor defines it.
-        let mut merge = base_types.keys().copied()
+        let mut merge = base_types
+            .keys()
+            .copied()
             .filter_map(|symbol| {
                 let value = incoming.first()?.1.get(&symbol).copied()?;
-                incoming.iter().all(|(_, state)| state.contains_key(&symbol))
+                incoming
+                    .iter()
+                    .all(|(_, state)| state.contains_key(&symbol))
                     .then_some((symbol, base_types[&symbol], value))
             })
             .collect::<Vec<_>>();
@@ -358,7 +504,9 @@ impl Builder<'_> {
                 arguments,
             };
         }
-        *env = merge.iter().zip(&join_values)
+        *env = merge
+            .iter()
+            .zip(&join_values)
             .map(|((symbol, _, _), value)| (*symbol, *value))
             .collect();
         *local_types = base_types;
@@ -377,14 +525,21 @@ impl Builder<'_> {
     ) {
         let layout = self.variable_layout(env, local_types, span);
         let types = layout.iter().map(|(_, ty, _)| *ty).collect::<Vec<_>>();
-        let initial = layout.iter().map(|(_, _, value)| *value).collect::<Vec<_>>();
+        let initial = layout
+            .iter()
+            .map(|(_, _, value)| *value)
+            .collect::<Vec<_>>();
         let (header, header_values) = self.block(&types);
         let (body_id, _) = self.block(&[]);
         let (exit, exit_values) = self.block(&types);
         self.jump(header, initial);
 
         self.current = Some(header);
-        let header_env = layout.iter().zip(&header_values).map(|((symbol, _, _), value)| (*symbol, *value)).collect::<HashMap<_, _>>();
+        let header_env = layout
+            .iter()
+            .zip(&header_values)
+            .map(|((symbol, _, _), value)| (*symbol, *value))
+            .collect::<HashMap<_, _>>();
         let header_types = local_types.clone();
         let Some(test) = self.expression(condition, &header_env, &header_types) else {
             self.current = None;
@@ -398,20 +553,41 @@ impl Builder<'_> {
             else_arguments: header_values.clone(),
         });
 
-        let variables = layout.iter().map(|(symbol, ty, _)| (*symbol, *ty)).collect();
-        loops.push(LoopTargets { header, exit, variables });
+        let variables = layout
+            .iter()
+            .map(|(symbol, ty, _)| (*symbol, *ty))
+            .collect();
+        loops.push(LoopTargets {
+            header,
+            exit,
+            variables,
+        });
         self.current = Some(body_id);
         let mut body_env = header_env;
         let mut body_types = header_types.clone();
         self.compile_block(body, &mut body_env, &mut body_types, loops);
         if self.current.is_some() {
-            let args = layout.iter().map(|(symbol, _, _)| body_env.get(symbol).copied()).collect::<Option<Vec<_>>>();
-            if let Some(args) = args { self.jump(header, args); }
-            else { self.error(span, "el cuerpo no proporciona todos los valores SSA del backedge"); self.current = None; }
+            let args = layout
+                .iter()
+                .map(|(symbol, _, _)| body_env.get(symbol).copied())
+                .collect::<Option<Vec<_>>>();
+            if let Some(args) = args {
+                self.jump(header, args);
+            } else {
+                self.error(
+                    span,
+                    "el cuerpo no proporciona todos los valores SSA del backedge",
+                );
+                self.current = None;
+            }
         }
         loops.pop();
 
-        *env = layout.iter().zip(&exit_values).map(|((symbol, _, _), value)| (*symbol, *value)).collect();
+        *env = layout
+            .iter()
+            .zip(&exit_values)
+            .map(|((symbol, _, _), value)| (*symbol, *value))
+            .collect();
         *local_types = header_types;
         self.current = Some(exit);
     }
@@ -422,10 +598,23 @@ fn lower_function(
     functions: &HashMap<SymbolId, String>,
 ) -> Result<MirFunction, Vec<MirLoweringError>> {
     let Some(result) = function.return_type.and_then(lower_type) else {
-        return Err(vec![MirLoweringError { function: function.name.clone(), span: function.span, message: "tipo de retorno HIR no soportado por MIR".into() }]);
+        return Err(vec![MirLoweringError {
+            function: function.name.clone(),
+            span: function.span,
+            message: "tipo de retorno HIR no soportado por MIR".into(),
+        }]);
     };
-    let Some(parameters) = function.parameters.iter().map(|p| lower_type(p.ty)).collect::<Option<Vec<_>>>() else {
-        return Err(vec![MirLoweringError { function: function.name.clone(), span: function.span, message: "tipo de parámetro HIR no soportado por MIR".into() }]);
+    let Some(parameters) = function
+        .parameters
+        .iter()
+        .map(|p| lower_type(p.ty))
+        .collect::<Option<Vec<_>>>()
+    else {
+        return Err(vec![MirLoweringError {
+            function: function.name.clone(),
+            span: function.span,
+            message: "tipo de parámetro HIR no soportado por MIR".into(),
+        }]);
     };
     let mut builder = Builder {
         name: function.name.clone(),
@@ -442,12 +631,18 @@ fn lower_function(
     let mut local_types = HashMap::new();
     for (parameter, value) in function.parameters.iter().zip(parameter_values) {
         env.insert(parameter.symbol, value);
-        local_types.insert(parameter.symbol, lower_type(parameter.ty).expect("checked parameter type"));
+        local_types.insert(
+            parameter.symbol,
+            lower_type(parameter.ty).expect("checked parameter type"),
+        );
     }
     builder.compile_block(&function.body, &mut env, &mut local_types, &mut Vec::new());
     if builder.current.is_some() {
-        if result == MirType::Unit { builder.terminate(MirTerminator::Return(None)); }
-        else { builder.error(function.span, "la función no termina en retorno MIR"); }
+        if result == MirType::Unit {
+            builder.terminate(MirTerminator::Return(None));
+        } else {
+            builder.error(function.span, "la función no termina en retorno MIR");
+        }
     }
     let lowered = MirFunction {
         name: function.name.clone(),
@@ -455,18 +650,31 @@ fn lower_function(
         entry,
         blocks: builder.blocks,
     };
-    if builder.errors.is_empty() { Ok(lowered) } else { Err(builder.errors) }
+    if builder.errors.is_empty() {
+        Ok(lowered)
+    } else {
+        Err(builder.errors)
+    }
 }
 
 /// Lowers validated HIR into typed MIR with explicit CFG and SSA block parameters.
 /// The principal block, when present, becomes a synthetic zero-argument Unit function.
 pub fn lower(program: &HirProgram) -> Result<MirProgram, Vec<MirLoweringError>> {
     if let Err(errors) = program.validate() {
-        return Err(errors.into_iter().map(|error| MirLoweringError {
-            function: "<HIR>".into(), span: error.span, message: error.message,
-        }).collect());
+        return Err(errors
+            .into_iter()
+            .map(|error| MirLoweringError {
+                function: "<HIR>".into(),
+                span: error.span,
+                message: error.message,
+            })
+            .collect());
     }
-    let names = program.functions.iter().map(|function| (function.symbol, function.name.clone())).collect::<HashMap<_, _>>();
+    let names = program
+        .functions
+        .iter()
+        .map(|function| (function.symbol, function.name.clone()))
+        .collect::<HashMap<_, _>>();
     let mut lowered = Vec::new();
     let mut errors = Vec::new();
     for function in &program.functions {
@@ -491,17 +699,31 @@ pub fn lower(program: &HirProgram) -> Result<MirProgram, Vec<MirLoweringError>> 
             Err(mut found) => errors.append(&mut found),
         }
     }
-    if !errors.is_empty() { return Err(errors); }
+    if !errors.is_empty() {
+        return Err(errors);
+    }
     let result = MirProgram { functions: lowered };
     if let Err(errors) = result.verify() {
-        return Err(errors.into_iter().map(|error| MirLoweringError {
-            span: program.functions.iter().find(|f| f.name == error.function).map_or_else(
-                || program.principal.as_ref().map_or(Span::new(0, 0), |p| p.span),
-                |f| f.span,
-            ),
-            function: error.function,
-            message: error.message,
-        }).collect());
+        return Err(errors
+            .into_iter()
+            .map(|error| MirLoweringError {
+                span: program
+                    .functions
+                    .iter()
+                    .find(|f| f.name == error.function)
+                    .map_or_else(
+                        || {
+                            program
+                                .principal
+                                .as_ref()
+                                .map_or(Span::new(0, 0), |p| p.span)
+                        },
+                        |f| f.span,
+                    ),
+                function: error.function,
+                message: error.message,
+            })
+            .collect());
     }
     Ok(result)
 }
