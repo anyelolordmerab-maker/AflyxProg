@@ -202,7 +202,7 @@ impl NumericValue {
     pub fn negate(&self, overflow: OverflowMode) -> Result<Self, NumericRuntimeError> {
         Ok(match self {
             Self::Integer { ty, value } => Self::integer(*ty, apply_overflow(-value, *ty, overflow)?)?,
-            Self::BigInt(value) => Self::BigInt(BigInteger::from(-value.as_inner().clone())),
+            Self::BigInt(value) => Self::BigInt(BigInteger::parse(&(-value.as_inner().clone()).to_str_radix(10), 10)?),
             Self::Rational(value) => Self::Rational(Rational::new(
                 -value.numerator().clone(),
                 value.denominator().clone(),
