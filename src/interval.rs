@@ -855,13 +855,19 @@ fn propagate_state(
     }
 }
 
-fn combine_proofs(left: Option<bool>, right: Option<bool>) -> Option<bool> {
-    match (left, right) {
-        (Some(a), Some(b)) if a == b => Some(a),
-        (Some(_), Some(_)) => None,
-        (Some(value), None) | (None, Some(value)) => Some(value),
-        (None, None) => None,
+fn combine_proofs(
+    left: Option<bool>,
+    relational: Option<bool>,
+    congruence: Option<bool>,
+) -> (Option<bool>, bool) {
+    let mut result = None;
+    for proof in [left, relational, congruence].into_iter().flatten() {
+        if result.is_some_and(|previous| previous != proof) {
+            return (None, true);
+        }
+        result = Some(proof);
     }
+    (result, false)
 }
 
 fn refine_environment_with_dbm(
@@ -881,12 +887,29 @@ fn refine_environment_with_dbm(
     }
 }
 
+fn refine_environment_with_congruence(
+    environment: &mut SymbolEnvironment,
+    congruence: &crate::congruence::CongruenceEnvironment,
+) {
+    for (symbol, value) in congruence {
+        if value.is_constant() {
+            let exact = Interval::new(Some(value.residue()), Some(value.residue()));
+            let current = environment
+                .get(symbol)
+                .copied()
+                .unwrap_or_else(Interval::top);
+            environment.insert(*symbol, current.meet(exact));
+        }
+    }
+}
+
 fn analyze_cfg(
     cfg: &crate::cfg::ControlFlowGraph,
     resolution: &crate::symbols::Resolution,
     ranges: &SymbolEnvironment,
     initial: SymbolEnvironment,
     relational: &crate::relational::RelationalAnalysis,
+    congruence: &crate::congruence::CongruenceAnalysis,
 ) -> IntervalAnalysis {
     let count = cfg.blocks.len();
     let mut in_states = vec![None; count];
@@ -911,6 +934,11 @@ fn analyze_cfg(
         {
             refine_environment_with_dbm(&mut output, relational_input);
         }
+        if let Some(congruence_input) =
+            congruence.in_states.get(block_id).and_then(Option::as_ref)
+        {
+            refine_environment_with_congruence(&mut output, congruence_input);
+        }
         if !environment_reachable(&output) {
             continue;
         }
@@ -923,6 +951,11 @@ fn analyze_cfg(
             relational.out_states.get(block_id).and_then(Option::as_ref)
         {
             refine_environment_with_dbm(&mut output, relational_output);
+        }
+        if let Some(congruence_output) =
+            congruence.out_states.get(block_id).and_then(Option::as_ref)
+        {
+            refine_environment_with_congruence(&mut output, congruence_output);
         }
         out_states[block_id] = Some(output.clone());
 
@@ -940,15 +973,15 @@ fn analyze_cfg(
                     .and_then(|state| {
                         crate::relational::prove_condition(condition, resolution, state)
                     });
-                let conflict = matches!(
-                    (interval_proven, relational_proven),
-                    (Some(left), Some(right)) if left != right
-                );
-                let proven = if conflict {
-                    None
-                } else {
-                    combine_proofs(interval_proven, relational_proven)
-                };
+                let congruence_proven = congruence
+                    .out_states
+                    .get(block_id)
+                    .and_then(Option::as_ref)
+                    .and_then(|state| {
+                        crate::congruence::prove_condition(condition, resolution, state)
+                    });
+                let (proven, conflict) =
+                    combine_proofs(interval_proven, relational_proven, congruence_proven);
                 if proven != Some(false) {
                     let mut then_state = output.clone();
                     assume_condition_result_with_symbols(
@@ -957,13 +990,24 @@ fn analyze_cfg(
                         resolution,
                         &mut then_state,
                     );
-                    if !conflict
-                        && let Some(relational_then) = relational
+                    if !conflict {
+                        if let Some(relational_then) = relational
                             .in_states
                             .get(*then_block)
                             .and_then(Option::as_ref)
-                    {
-                        refine_environment_with_dbm(&mut then_state, relational_then);
+                        {
+                            refine_environment_with_dbm(&mut then_state, relational_then);
+                        }
+                        if let Some(congruence_then) = congruence
+                            .in_states
+                            .get(*then_block)
+                            .and_then(Option::as_ref)
+                        {
+                            refine_environment_with_congruence(
+                                &mut then_state,
+                                congruence_then,
+                            );
+                        }
                     }
                     propagate_state(
                         block_id,
@@ -984,13 +1028,24 @@ fn analyze_cfg(
                         resolution,
                         &mut else_state,
                     );
-                    if !conflict
-                        && let Some(relational_else) = relational
+                    if !conflict {
+                        if let Some(relational_else) = relational
                             .in_states
                             .get(*else_block)
                             .and_then(Option::as_ref)
-                    {
-                        refine_environment_with_dbm(&mut else_state, relational_else);
+                        {
+                            refine_environment_with_dbm(&mut else_state, relational_else);
+                        }
+                        if let Some(congruence_else) = congruence
+                            .in_states
+                            .get(*else_block)
+                            .and_then(Option::as_ref)
+                        {
+                            refine_environment_with_congruence(
+                                &mut else_state,
+                                congruence_else,
+                            );
+                        }
                     }
                     propagate_state(
                         block_id,
@@ -1011,6 +1066,11 @@ fn analyze_cfg(
                         relational.in_states.get(target).and_then(Option::as_ref)
                     {
                         refine_environment_with_dbm(&mut next, relational_target);
+                    }
+                    if let Some(congruence_target) =
+                        congruence.in_states.get(target).and_then(Option::as_ref)
+                    {
+                        refine_environment_with_congruence(&mut next, congruence_target);
                     }
                     propagate_state(
                         block_id,
@@ -1044,10 +1104,12 @@ pub fn analyze_program(
 ) -> Vec<IntervalAnalysis> {
     let ranges = declared_ranges(program, resolution);
     let relational = crate::relational::analyze_program(program, resolution);
+    let congruence = crate::congruence::analyze_program(program, resolution);
     crate::cfg::build_program(program)
         .into_iter()
         .zip(relational)
-        .map(|(cfg, relational)| {
+        .zip(congruence)
+        .map(|((cfg, relational), congruence)| {
             let initial = if cfg.parameters.is_empty() {
                 SymbolEnvironment::new()
             } else {
@@ -1057,7 +1119,7 @@ pub fn analyze_program(
                     .map(|id| (id, ranges.get(&id).copied().unwrap_or_else(Interval::top)))
                     .collect()
             };
-            analyze_cfg(&cfg, resolution, &ranges, initial, &relational)
+            analyze_cfg(&cfg, resolution, &ranges, initial, &relational, &congruence)
         })
         .collect()
 }
