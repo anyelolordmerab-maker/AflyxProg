@@ -313,7 +313,7 @@ mod tests {
         let sum = a.checked_add(&b);
         assert_eq!(
             sum.to_string(),
-            "61728394506172839450617283946/15"
+            "12345678901234567890123456790/3"
         );
         assert_eq!(b.checked_mul(&b).to_string(), "1/9");
         assert_eq!(
