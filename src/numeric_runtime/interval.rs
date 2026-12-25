@@ -135,7 +135,7 @@ impl Interval64 {
     }
 
     pub fn width(self) -> f64 {
-        self.upper - self.lower
+        if self.is_empty() { 0.0 } else { self.upper - self.lower }
     }
 
     pub fn checked_powi(self, exponent: i32) -> Result<Self, NumericRuntimeError> {
@@ -242,8 +242,8 @@ impl Interval64 {
         if self.is_empty() || self.upper < 0.0 {
             return Ok(Self::empty());
         }
-        let lower = if self.lower <= 0.0 { 0.0 } else { next_down_f32(self.lower.sqrt()) };
-        let upper = next_up_f32(self.upper.sqrt());
+        let lower = if self.lower <= 0.0 { 0.0 } else { next_down_f64(self.lower.sqrt()) };
+        let upper = next_up_f64(self.upper.sqrt());
         let decoration = if self.lower < 0.0 {
             self.decoration.combine(Decoration::Trv)
         } else {
@@ -256,11 +256,11 @@ impl Interval64 {
         if self.is_empty() {
             return Ok(Self::empty());
         }
-        let lower = f64::from(self.lower).exp();
-        let upper = f64::from(self.upper).exp();
+        let lower = self.lower.exp();
+        let upper = self.upper.exp();
         Ok(Self::new(
-            if lower == 0.0 { 0.0 } else { next_down_f32(lower as f32) },
-            next_up_f32(upper as f32),
+            if lower == 0.0 { 0.0 } else { next_down_f64(lower) },
+            next_up_f64(upper),
         )?.with_decoration(self.decoration))
     }
 
@@ -269,11 +269,11 @@ impl Interval64 {
             return Ok(Self::empty());
         }
         let lower = if self.lower <= 0.0 {
-            f32::NEG_INFINITY
+            f64::NEG_INFINITY
         } else {
-            next_down_f32(self.lower.ln())
+            next_down_f64(self.lower.ln())
         };
-        let upper = next_up_f32(self.upper.ln());
+        let upper = next_up_f64(self.upper.ln());
         let decoration = if self.lower <= 0.0 {
             self.decoration.combine(Decoration::Trv)
         } else {
@@ -282,6 +282,7 @@ impl Interval64 {
         Ok(Self::new(lower, upper)?.with_decoration(decoration))
     }
 
+    /// Conservative enclosure valid for every real interval, including unbounded inputs.
     pub fn checked_sin(self) -> Result<Self, NumericRuntimeError> {
         if self.is_empty() {
             return Ok(Self::empty());
@@ -289,6 +290,7 @@ impl Interval64 {
         Ok(Self::new(-1.0, 1.0)?.with_decoration(self.decoration))
     }
 
+    /// Conservative enclosure valid for every real interval, including unbounded inputs.
     pub fn checked_cos(self) -> Result<Self, NumericRuntimeError> {
         self.checked_sin()
     }
@@ -415,7 +417,7 @@ impl Interval32 {
     }
 
     pub fn width(self) -> f32 {
-        self.upper - self.lower
+        if self.is_empty() { 0.0 } else { self.upper - self.lower }
     }
 
     pub fn intersect(self, rhs: Self) -> Option<Self> {
@@ -545,6 +547,61 @@ impl Interval32 {
             .with_decoration(self.decoration.combine(rhs.decoration)))
     }
 
+    pub fn checked_sqrt(self) -> Result<Self, NumericRuntimeError> {
+        if self.is_empty() || self.upper < 0.0 {
+            return Ok(Self::empty());
+        }
+        let lower = if self.lower <= 0.0 { 0.0 } else { next_down_f32(self.lower.sqrt()) };
+        let upper = next_up_f32(self.upper.sqrt());
+        let decoration = if self.lower < 0.0 {
+            self.decoration.combine(Decoration::Trv)
+        } else {
+            self.decoration
+        };
+        Ok(Self::new(lower, upper)?.with_decoration(decoration))
+    }
+
+    pub fn checked_exp(self) -> Result<Self, NumericRuntimeError> {
+        if self.is_empty() {
+            return Ok(Self::empty());
+        }
+        let lower = f64::from(self.lower).exp();
+        let upper = f64::from(self.upper).exp();
+        Ok(Self::new(
+            if lower == 0.0 { 0.0 } else { next_down_f32(lower as f32) },
+            next_up_f32(upper as f32),
+        )?.with_decoration(self.decoration))
+    }
+
+    pub fn checked_ln(self) -> Result<Self, NumericRuntimeError> {
+        if self.is_empty() || self.upper <= 0.0 {
+            return Ok(Self::empty());
+        }
+        let lower = if self.lower <= 0.0 {
+            f32::NEG_INFINITY
+        } else {
+            next_down_f32(self.lower.ln())
+        };
+        let upper = next_up_f32(self.upper.ln());
+        let decoration = if self.lower <= 0.0 {
+            self.decoration.combine(Decoration::Trv)
+        } else {
+            self.decoration
+        };
+        Ok(Self::new(lower, upper)?.with_decoration(decoration))
+    }
+
+    pub fn checked_sin(self) -> Result<Self, NumericRuntimeError> {
+        if self.is_empty() {
+            return Ok(Self::empty());
+        }
+        Ok(Self::new(-1.0, 1.0)?.with_decoration(self.decoration))
+    }
+
+    pub fn checked_cos(self) -> Result<Self, NumericRuntimeError> {
+        self.checked_sin()
+    }
+
     pub fn checked_div(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
         if self.is_empty() || rhs.is_empty() {
             return Ok(Self::empty());
@@ -555,7 +612,7 @@ impl Interval32 {
         let reciprocal = Self::new(
             next_down_f32((1.0_f64 / f64::from(rhs.upper)) as f32),
             next_up_f32((1.0_f64 / f64::from(rhs.lower)) as f32),
-        )?;
+        )?.with_decoration(rhs.decoration);
         self.checked_mul(reciprocal)
     }
 }
