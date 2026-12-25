@@ -650,3 +650,12 @@ Este bloque completa y conecta capacidades que ya existían parcialmente; no int
 - Run #51713108177 (#564) PASS completo sobre `5c146444d34649d45e06c6b53de48f481756e1ee`; fue una sincronización documental posterior a #562, sin cambios de código.
 - Run #51713221707 (#566) PASS completo sobre `5a4785c114804114e18106aba4b7aba7daf2945c`; valida la documentación final del bloque 1.22 y todo el código previo.
 - **Estado: implementado y validado en GitHub Actions #562 sobre el SHA exacto `3c5a7db292fa41930a33175637392082cf962505`.**
+
+## Bloque 1.23 — Fundamentos matemáticos y ampliación léxica (CI pendiente)
+
+- Se añade src/math.rs, exportado como aflyx::math: racionales exactos normalizados con operaciones checked; conjuntos finitos genéricos con unión/intersección/diferencia/pertenencia/subconjunto; divisibilidad entera; congruencia modular; cuantificadores forall/exists sobre dominios finitos.
+- Los racionales no pasan a f64: si una operación excede la representación i128/u128, devuelve MathError::Overflow; la división por cero es explícita. Comparación exacta también falla explícitamente si el producto cruzado no cabe.
+- Se amplía el lexer con tokens para potencia, desplazamientos, rangos, flecha de match, separador de ruta, operadores bitwise y notación matemática Unicode: cuantificadores, pertenencia, subconjuntos, unión/intersección, conectivos, implicación/equivalencia, desigualdad y operadores de multiplicación/división.
+- Se añaden pruebas unitarias de operadores, Unicode, racionales, conjuntos, divisibilidad, congruencia y leyes de cuantificadores finitos.
+- Límite importante: estos son fundamentos de biblioteca/lexer. Los nuevos tokens matemáticos todavía no están integrados como expresiones Aflyx en parser, AST, HIR, checker o MIR; los cuantificadores finitos no demuestran propiedades sobre dominios infinitos. No anunciar racionales, teoría de conjuntos ni lógica de primer orden como características disponibles en programas fuente.
+- Estado: código añadido en commits 258bc33, 75564de, b3baad7, 357d534, 8ce112f, 577e30d, 0a79494 y 4a47ea9. CI del HEAD exacto pendiente; no se declara validado hasta que pasen rustfmt, Clippy, tests, release, CLI y Android cross-check.
