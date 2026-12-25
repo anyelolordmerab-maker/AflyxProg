@@ -2925,8 +2925,8 @@ mod tests {
 
     #[test]
     fn floating_binary_operations_honor_directed_rounding_modes() {
-        let one = NumericValue::Float(BinaryFloat::from_f64(1.0, FloatFormat::F32));
-        let ten = NumericValue::Float(BinaryFloat::from_f64(10.0, FloatFormat::F32));
+        let one = NumericValue::Float(BinaryFloat::from_f64(1.0, super::float::FloatFormat::F32));
+        let ten = NumericValue::Float(BinaryFloat::from_f64(10.0, super::float::FloatFormat::F32));
 
         let mut toward_zero = contract(NumericType::F32);
         toward_zero.rounding = RoundingMode::TowardZero;
@@ -2950,7 +2950,7 @@ mod tests {
         assert!(rounded_down.to_f64() < rounded_up.to_f64());
 
         let positive_one = NumericValue::Float(BinaryFloat::from_f64(1.0, FloatFormat::F32));
-        let negative_one = NumericValue::Float(BinaryFloat::from_f64(-1.0, FloatFormat::F32));
+        let negative_one = NumericValue::Float(BinaryFloat::from_f64(-1.0, super::float::FloatFormat::F32));
         let mut toward_negative = contract(NumericType::F32);
         toward_negative.rounding = RoundingMode::TowardNegative;
         let zero = positive_one
