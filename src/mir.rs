@@ -4,6 +4,7 @@
 //! (the SSA equivalent of phi nodes), making predecessor/value correspondence
 //! explicit and independently verifiable before backend lowering.
 
+pub mod execute;
 pub mod lower;
 pub mod vc;
 

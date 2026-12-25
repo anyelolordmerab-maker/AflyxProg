@@ -1,0 +1,878 @@
+//! Bounded interpreter for verified MIR.
+//!
+//! The interpreter is the executable semantic reference for the numeric runtime.
+//! It deliberately rejects unsupported operations instead of silently coercing
+//! values or invoking host-language undefined behaviour.
+use std::collections::HashMap;
+
+use num_bigint::BigInt;
+use num_traits::ToPrimitive;
+
+use super::{
+    BlockId, MirContract, MirContractExpr, MirContractExprKind, MirContractKind, MirFunction,
+    MirOperation, MirProgram, MirTerminator, MirType, ValueId,
+};
+use crate::numeric::{NumericContract, NumericType, OverflowMode, RoundingMode};
+use crate::numeric_runtime::{
+    BigInteger, NumericOperator, NumericRuntimeError, NumericValue,
+    complex::{Complex64, Complex128},
+    decimal::{DecimalContext, DecimalFormat, DecimalValue},
+    float::{BinaryFloat, FloatFormat},
+    quantized::{Quantized, QuantizedDType},
+};
+use crate::Span;
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum RuntimeValue {
+    Unit,
+    Boolean(bool),
+    Text(String),
+    Numeric(NumericValue),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ExecutionLimits {
+    pub max_steps: u64,
+    pub max_call_depth: usize,
+}
+
+impl Default for ExecutionLimits {
+    fn default() -> Self {
+        Self {
+            max_steps: 1_000_000,
+            max_call_depth: 128,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExecutionError {
+    pub function: String,
+    pub block: Option<BlockId>,
+    pub span: Span,
+    pub message: String,
+}
+
+impl std::fmt::Display for ExecutionError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            formatter,
+            "runtime error in {} at {}..{}: {}",
+            self.function, self.span.start, self.span.end, self.message
+        )
+    }
+}
+
+impl std::error::Error for ExecutionError {}
+
+struct Interpreter<'a> {
+    program: &'a MirProgram,
+    remaining_steps: u64,
+    limits: ExecutionLimits,
+}
+
+impl<'a> Interpreter<'a> {
+    fn error(
+        function: &str,
+        block: Option<BlockId>,
+        span: Span,
+        message: impl Into<String>,
+    ) -> ExecutionError {
+        ExecutionError {
+            function: function.to_owned(),
+            block,
+            span,
+            message: message.into(),
+        }
+    }
+
+    fn tick(
+        &mut self,
+        function: &str,
+        block: BlockId,
+        span: Span,
+    ) -> Result<(), ExecutionError> {
+        if self.remaining_steps == 0 {
+            return Err(Self::error(
+                function,
+                Some(block),
+                span,
+                "execution step budget exhausted",
+            ));
+        }
+        self.remaining_steps -= 1;
+        Ok(())
+    }
+
+    fn execute_function(
+        &mut self,
+        name: &str,
+        arguments: Vec<RuntimeValue>,
+        depth: usize,
+    ) -> Result<RuntimeValue, ExecutionError> {
+        if depth >= self.limits.max_call_depth {
+            return Err(Self::error(
+                name,
+                None,
+                Span::new(0, 0),
+                "maximum call depth exceeded",
+            ));
+        }
+        let function = self
+            .program
+            .functions
+            .iter()
+            .find(|candidate| candidate.name == name)
+            .cloned()
+            .ok_or_else(|| {
+                Self::error(name, None, Span::new(0, 0), "MIR function not found")
+            })?;
+
+        if arguments.len() != function.signature.parameters.len() {
+            return Err(Self::error(
+                name,
+                None,
+                Span::new(0, 0),
+                "argument count does not match MIR signature",
+            ));
+        }
+        for (argument, expected) in arguments.iter().zip(&function.signature.parameters) {
+            if !value_matches_type(argument, *expected) {
+                return Err(Self::error(
+                    name,
+                    None,
+                    Span::new(0, 0),
+                    "argument type does not match MIR signature",
+                ));
+            }
+        }
+
+        for contract in function
+            .contracts
+            .iter()
+            .filter(|contract| contract.kind == MirContractKind::Precondition)
+        {
+            let passed = self.eval_contract(
+                &function,
+                &contract.expression,
+                &arguments,
+                None,
+                depth,
+            )?;
+            if !matches!(passed, RuntimeValue::Boolean(true)) {
+                return Err(Self::error(
+                    name,
+                    None,
+                    contract.expression.span,
+                    format!("precondition {} failed", contract.clause_index + 1),
+                ));
+            }
+        }
+
+        let entry = function
+            .blocks
+            .get(function.entry.0 as usize)
+            .ok_or_else(|| {
+                Self::error(
+                    name,
+                    Some(function.entry),
+                    Span::new(0, 0),
+                    "entry block does not exist",
+                )
+            })?;
+        let mut values = HashMap::<ValueId, RuntimeValue>::new();
+        for ((id, _), argument) in entry.parameters.iter().zip(arguments.iter()) {
+            values.insert(*id, argument.clone());
+        }
+
+        let mut block_id = function.entry;
+        let mut incoming = Vec::<RuntimeValue>::new();
+        loop {
+            let block = function
+                .blocks
+                .get(block_id.0 as usize)
+                .cloned()
+                .ok_or_else(|| {
+                    Self::error(
+                        name,
+                        Some(block_id),
+                        Span::new(0, 0),
+                        "control flow reached a missing block",
+                    )
+                })?;
+
+            if !incoming.is_empty() || !block.parameters.is_empty() {
+                if incoming.len() != block.parameters.len() {
+                    return Err(Self::error(
+                        name,
+                        Some(block_id),
+                        Span::new(0, 0),
+                        "block argument count mismatch",
+                    ));
+                }
+                for ((id, ty), value) in block.parameters.iter().zip(incoming.drain(..)) {
+                    if !value_matches_type(&value, *ty) {
+                        return Err(Self::error(
+                            name,
+                            Some(block_id),
+                            Span::new(0, 0),
+                            "block argument type mismatch",
+                        ));
+                    }
+                    values.insert(*id, value);
+                }
+            }
+
+            for instruction in &block.instructions {
+                self.tick(name, block_id, instruction.span)?;
+                let result = self.eval_operation(
+                    &function,
+                    block_id,
+                    instruction.span,
+                    instruction.ty,
+                    &instruction.operation,
+                    &values,
+                    depth,
+                )?;
+                if !value_matches_type(&result, instruction.ty) {
+                    return Err(Self::error(
+                        name,
+                        Some(block_id),
+                        instruction.span,
+                        "operation produced a value with an unexpected MIR type",
+                    ));
+                }
+                values.insert(instruction.result, result);
+            }
+
+            let terminator_span = block
+                .instructions
+                .last()
+                .map_or(Span::new(0, 0), |instruction| instruction.span);
+            self.tick(name, block_id, terminator_span)?;
+            match block.terminator {
+                MirTerminator::Jump { target, arguments: ids } => {
+                    incoming = lookup_values(&values, &ids).map_err(|message| {
+                        Self::error(name, Some(block_id), terminator_span, message)
+                    })?;
+                    block_id = target;
+                }
+                MirTerminator::Branch {
+                    condition,
+                    then_target,
+                    then_arguments,
+                    else_target,
+                    else_arguments,
+                } => {
+                    let condition = values.get(&condition).ok_or_else(|| {
+                        Self::error(
+                            name,
+                            Some(block_id),
+                            terminator_span,
+                            "branch condition is undefined",
+                        )
+                    })?;
+                    let (target, ids) = match condition {
+                        RuntimeValue::Boolean(true) => (then_target, then_arguments),
+                        RuntimeValue::Boolean(false) => (else_target, else_arguments),
+                        _ => {
+                            return Err(Self::error(
+                                name,
+                                Some(block_id),
+                                terminator_span,
+                                "branch condition is not Boolean",
+                            ));
+                        }
+                    };
+                    incoming = lookup_values(&values, &ids).map_err(|message| {
+                        Self::error(name, Some(block_id), terminator_span, message)
+                    })?;
+                    block_id = target;
+                }
+                MirTerminator::Return(value_id) => {
+                    let result = match value_id {
+                        Some(id) => values.get(&id).cloned().ok_or_else(|| {
+                            Self::error(
+                                name,
+                                Some(block_id),
+                                terminator_span,
+                                "return value is undefined",
+                            )
+                        })?,
+                        None => RuntimeValue::Unit,
+                    };
+                    if !value_matches_type(&result, function.signature.result) {
+                        return Err(Self::error(
+                            name,
+                            Some(block_id),
+                            terminator_span,
+                            "return value does not match MIR signature",
+                        ));
+                    }
+                    for contract in function
+                        .contracts
+                        .iter()
+                        .filter(|contract| contract.kind == MirContractKind::Postcondition)
+                    {
+                        let passed = self.eval_contract(
+                            &function,
+                            &contract.expression,
+                            &arguments,
+                            Some(&result),
+                            depth,
+                        )?;
+                        if !matches!(passed, RuntimeValue::Boolean(true)) {
+                            return Err(Self::error(
+                                name,
+                                Some(block_id),
+                                contract.expression.span,
+                                format!("postcondition {} failed", contract.clause_index + 1),
+                            ));
+                        }
+                    }
+                    return Ok(result);
+                }
+                MirTerminator::Unreachable => {
+                    return Err(Self::error(
+                        name,
+                        Some(block_id),
+                        terminator_span,
+                        "execution reached an unreachable MIR terminator",
+                    ));
+                }
+            }
+        }
+    }
+
+    fn lookup(
+        values: &HashMap<ValueId, RuntimeValue>,
+        id: ValueId,
+        function: &str,
+        block: BlockId,
+        span: Span,
+    ) -> Result<RuntimeValue, ExecutionError> {
+        values.get(&id).cloned().ok_or_else(|| {
+            Self::error(
+                function,
+                Some(block),
+                span,
+                format!("SSA value {} is undefined", id.0),
+            )
+        })
+    }
+
+    fn eval_operation(
+        &mut self,
+        function: &MirFunction,
+        block: BlockId,
+        span: Span,
+        result_type: MirType,
+        operation: &MirOperation,
+        values: &HashMap<ValueId, RuntimeValue>,
+        depth: usize,
+    ) -> Result<RuntimeValue, ExecutionError> {
+        let name = &function.name;
+        let numeric_type = result_type.numeric_type();
+        let numeric_error = |error: NumericRuntimeError| {
+            Self::error(name, Some(block), span, error.to_string())
+        };
+        match operation {
+            MirOperation::Integer(value) => {
+                let ty = numeric_type.ok_or_else(|| {
+                    Self::error(name, Some(block), span, "integer literal has non-numeric type")
+                })?;
+                Ok(RuntimeValue::Numeric(
+                    NumericValue::integer(ty, BigInt::from(*value)).map_err(numeric_error)?,
+                ))
+            }
+            MirOperation::Natural(value) => {
+                let ty = numeric_type.ok_or_else(|| {
+                    Self::error(name, Some(block), span, "Natural literal has non-numeric type")
+                })?;
+                Ok(RuntimeValue::Numeric(
+                    NumericValue::integer(ty, BigInt::from(*value)).map_err(numeric_error)?,
+                ))
+            }
+            MirOperation::BigInteger(value) => Ok(RuntimeValue::Numeric(NumericValue::BigInt(
+                BigInteger::parse(value, 10).map_err(numeric_error)?,
+            ))),
+            MirOperation::Decimal { ty, value } => {
+                let format = decimal_format(*ty).ok_or_else(|| {
+                    Self::error(name, Some(block), span, "invalid Decimal MIR type")
+                })?;
+                let context = match format {
+                    DecimalFormat::Decimal32 => DecimalContext::decimal32(),
+                    DecimalFormat::Decimal64 => DecimalContext::decimal64(),
+                };
+                let parsed = DecimalValue::parse(value, context).map_err(numeric_error)?;
+                Ok(RuntimeValue::Numeric(NumericValue::Decimal {
+                    format,
+                    value: parsed.value,
+                }))
+            }
+            MirOperation::Quantized {
+                ty,
+                raw,
+                scale,
+                zero_point,
+            } => {
+                let dtype = QuantizedDType::from_numeric_type(*ty).ok_or_else(|| {
+                    Self::error(name, Some(block), span, "invalid quantized MIR type")
+                })?;
+                let raw = numeric_i64(&Self::lookup(values, *raw, name, block, span)?)
+                    .and_then(|value| i16::try_from(value).ok())
+                    .ok_or_else(|| {
+                        Self::error(name, Some(block), span, "quantized raw value is not i16")
+                    })?;
+                let scale = numeric_f64(&Self::lookup(values, *scale, name, block, span)?)
+                    .map(|value| value as f32)
+                    .ok_or_else(|| {
+                        Self::error(name, Some(block), span, "quantized scale is not numeric")
+                    })?;
+                let zero_point = numeric_i64(&Self::lookup(values, *zero_point, name, block, span)?)
+                    .and_then(|value| i16::try_from(value).ok())
+                    .ok_or_else(|| {
+                        Self::error(name, Some(block), span, "quantized zero-point is not i16")
+                    })?;
+                let value = Quantized::new(dtype, raw, scale, zero_point).map_err(numeric_error)?;
+                Ok(RuntimeValue::Numeric(NumericValue::Quantized(value)))
+            }
+            MirOperation::Float32(bits) => Ok(RuntimeValue::Numeric(NumericValue::Float(
+                BinaryFloat::F32(*bits),
+            ))),
+            MirOperation::Float64(bits) => Ok(RuntimeValue::Numeric(NumericValue::Float(
+                BinaryFloat::F64(*bits),
+            ))),
+            MirOperation::Boolean(value) => Ok(RuntimeValue::Boolean(*value)),
+            MirOperation::Text(value) => Ok(RuntimeValue::Text(value.clone())),
+            MirOperation::Copy(id) => Self::lookup(values, *id, name, block, span),
+            MirOperation::Unary { operator, operand } => {
+                let operand = Self::lookup(values, *operand, name, block, span)?;
+                eval_unary(operand, operator, result_type).map_err(numeric_error)
+            }
+            MirOperation::Binary {
+                operator,
+                left,
+                right,
+            } => {
+                let left = Self::lookup(values, *left, name, block, span)?;
+                let right = Self::lookup(values, *right, name, block, span)?;
+                eval_binary(left, right, operator, result_type).map_err(numeric_error)
+            }
+            MirOperation::Call {
+                function: callee,
+                arguments,
+            } => {
+                let arguments = lookup_values(values, arguments).map_err(|message| {
+                    Self::error(name, Some(block), span, message)
+                })?;
+                self.execute_function(callee, arguments, depth + 1)
+            }
+        }
+    }
+
+    fn eval_contract(
+        &mut self,
+        function: &MirFunction,
+        expression: &MirContractExpr,
+        arguments: &[RuntimeValue],
+        result: Option<&RuntimeValue>,
+        depth: usize,
+    ) -> Result<RuntimeValue, ExecutionError> {
+        let name = &function.name;
+        let span = expression.span;
+        let numeric_error = |error: NumericRuntimeError| {
+            Self::error(name, None, span, error.to_string())
+        };
+        match &expression.kind {
+            MirContractExprKind::Integer(value) => {
+                let ty = expression.ty.numeric_type().ok_or_else(|| {
+                    Self::error(name, None, span, "contract integer has non-numeric type")
+                })?;
+                Ok(RuntimeValue::Numeric(
+                    NumericValue::integer(ty, BigInt::from(*value)).map_err(numeric_error)?,
+                ))
+            }
+            MirContractExprKind::Natural(value) => {
+                let ty = expression.ty.numeric_type().ok_or_else(|| {
+                    Self::error(name, None, span, "contract Natural has non-numeric type")
+                })?;
+                Ok(RuntimeValue::Numeric(
+                    NumericValue::integer(ty, BigInt::from(*value)).map_err(numeric_error)?,
+                ))
+            }
+            MirContractExprKind::BigInteger(value) => Ok(RuntimeValue::Numeric(
+                NumericValue::BigInt(BigInteger::parse(value, 10).map_err(numeric_error)?),
+            )),
+            MirContractExprKind::Decimal { ty, value } => {
+                let format = decimal_format(*ty).ok_or_else(|| {
+                    Self::error(name, None, span, "invalid Decimal contract type")
+                })?;
+                let context = match format {
+                    DecimalFormat::Decimal32 => DecimalContext::decimal32(),
+                    DecimalFormat::Decimal64 => DecimalContext::decimal64(),
+                };
+                let parsed = DecimalValue::parse(value, context).map_err(numeric_error)?;
+                Ok(RuntimeValue::Numeric(NumericValue::Decimal {
+                    format,
+                    value: parsed.value,
+                }))
+            }
+            MirContractExprKind::Float32(bits) => Ok(RuntimeValue::Numeric(
+                NumericValue::Float(BinaryFloat::F32(*bits)),
+            )),
+            MirContractExprKind::Float64(bits) => Ok(RuntimeValue::Numeric(
+                NumericValue::Float(BinaryFloat::F64(*bits)),
+            )),
+            MirContractExprKind::Boolean(value) => Ok(RuntimeValue::Boolean(*value)),
+            MirContractExprKind::Text(value) => Ok(RuntimeValue::Text(value.clone())),
+            MirContractExprKind::Parameter(index) => arguments.get(*index).cloned().ok_or_else(|| {
+                Self::error(name, None, span, "contract parameter index out of bounds")
+            }),
+            MirContractExprKind::Result => result.cloned().ok_or_else(|| {
+                Self::error(name, None, span, "result is unavailable in this contract")
+            }),
+            MirContractExprKind::Unary { operator, operand } => {
+                let operand = self.eval_contract(function, operand, arguments, result, depth)?;
+                eval_unary(operand, operator, expression.ty).map_err(numeric_error)
+            }
+            MirContractExprKind::Binary { left, operator, right } => {
+                let left = self.eval_contract(function, left, arguments, result, depth)?;
+                let right = self.eval_contract(function, right, arguments, result, depth)?;
+                eval_binary(left, right, operator, expression.ty).map_err(numeric_error)
+            }
+            MirContractExprKind::Call { function: callee, arguments: call_args } => {
+                let call_args = call_args.iter()
+                    .map(|argument| self.eval_contract(function, argument, arguments, result, depth))
+                    .collect::<Result<Vec<_>, _>>()?;
+                self.execute_function(callee, call_args, depth + 1)
+            }
+        }
+    }
+}
+
+fn lookup_values(
+    values: &HashMap<ValueId, RuntimeValue>,
+    ids: &[ValueId],
+) -> Result<Vec<RuntimeValue>, String> {
+    ids.iter()
+        .map(|id| {
+            values
+                .get(id)
+                .cloned()
+                .ok_or_else(|| format!("SSA value {} is undefined", id.0))
+        })
+        .collect()
+}
+
+fn decimal_format(ty: NumericType) -> Option<DecimalFormat> {
+    match ty {
+        NumericType::Decimal32 => Some(DecimalFormat::Decimal32),
+        NumericType::Decimal64 => Some(DecimalFormat::Decimal64),
+        _ => None,
+    }
+}
+
+fn value_matches_type(value: &RuntimeValue, ty: MirType) -> bool {
+    match (value, ty) {
+        (RuntimeValue::Unit, MirType::Unit)
+        | (RuntimeValue::Boolean(_), MirType::Bool)
+        | (RuntimeValue::Text(_), MirType::Text) => true,
+        (RuntimeValue::Numeric(value), MirType::Integer { .. } | MirType::Numeric(_)) => {
+            ty.numeric_type() == Some(value.numeric_type())
+        }
+        _ => false,
+    }
+}
+
+fn numeric_value(value: RuntimeValue) -> Result<NumericValue, NumericRuntimeError> {
+    match value {
+        RuntimeValue::Numeric(value) => Ok(value),
+        _ => Err(NumericRuntimeError::UnsupportedOperation),
+    }
+}
+
+fn numeric_i64(value: &RuntimeValue) -> Option<i64> {
+    let RuntimeValue::Numeric(value) = value else {
+        return None;
+    };
+    let converted = value.convert_to(
+        NumericType::I64,
+        RoundingMode::TiesToEven,
+        OverflowMode::Checked,
+    ).ok()?;
+    match converted {
+        NumericValue::Integer { value, .. } => value.to_i64(),
+        _ => None,
+    }
+}
+
+fn numeric_f64(value: &RuntimeValue) -> Option<f64> {
+    let RuntimeValue::Numeric(value) = value else {
+        return None;
+    };
+    let converted = value.convert_to(
+        NumericType::F64,
+        RoundingMode::TiesToEven,
+        OverflowMode::Checked,
+    ).ok()?;
+    match converted {
+        NumericValue::Float(value) => Some(value.to_f64()),
+        _ => None,
+    }
+}
+
+fn convert_numeric(
+    value: NumericValue,
+    target: NumericType,
+) -> Result<NumericValue, NumericRuntimeError> {
+    value.convert_to(target, RoundingMode::TiesToEven, OverflowMode::Checked)
+}
+
+fn eval_unary(
+    operand: RuntimeValue,
+    operator: &str,
+    result_type: MirType,
+) -> Result<RuntimeValue, NumericRuntimeError> {
+    match operator {
+        "!" => match operand {
+            RuntimeValue::Boolean(value) => Ok(RuntimeValue::Boolean(!value)),
+            _ => Err(NumericRuntimeError::UnsupportedOperation),
+        },
+        "finito" => match operand {
+            RuntimeValue::Numeric(value) => Ok(RuntimeValue::Boolean(value.is_finite())),
+            _ => Err(NumericRuntimeError::UnsupportedOperation),
+        },
+        "-" => {
+            let value = numeric_value(operand)?;
+            let overflow = result_type.numeric_contract()
+                .map_or(OverflowMode::Checked, |contract| contract.overflow);
+            Ok(RuntimeValue::Numeric(value.negate(overflow)?))
+        }
+        "abs" => {
+            let value = numeric_value(operand)?;
+            Ok(RuntimeValue::Numeric(value.abs(
+                OverflowMode::Checked,
+                RoundingMode::TiesToEven,
+            )?))
+        }
+        "cast" => {
+            let target = result_type.numeric_type().ok_or(NumericRuntimeError::UnsupportedOperation)?;
+            Ok(RuntimeValue::Numeric(convert_numeric(numeric_value(operand)?, target)?))
+        }
+        _ => Err(NumericRuntimeError::UnsupportedOperation),
+    }
+}
+
+fn eval_binary(
+    left: RuntimeValue,
+    right: RuntimeValue,
+    operator: &str,
+    result_type: MirType,
+) -> Result<RuntimeValue, NumericRuntimeError> {
+    match operator {
+        "y" | "o" => match (left, right) {
+            (RuntimeValue::Boolean(a), RuntimeValue::Boolean(b)) => {
+                Ok(RuntimeValue::Boolean(if operator == "y" { a && b } else { a || b }))
+            }
+            _ => Err(NumericRuntimeError::UnsupportedOperation),
+        },
+        "==" | "!=" => {
+            let equal = match (&left, &right) {
+                (RuntimeValue::Unit, RuntimeValue::Unit) => true,
+                (RuntimeValue::Boolean(a), RuntimeValue::Boolean(b)) => a == b,
+                (RuntimeValue::Text(a), RuntimeValue::Text(b)) => a == b,
+                (RuntimeValue::Numeric(a), RuntimeValue::Numeric(b)) => a == b,
+                _ => return Err(NumericRuntimeError::UnsupportedOperation),
+            };
+            Ok(RuntimeValue::Boolean(if operator == "==" { equal } else { !equal }))
+        }
+        "<" | "<=" | ">" | ">=" => {
+            let (RuntimeValue::Numeric(left), RuntimeValue::Numeric(right)) = (left, right) else {
+                return Err(NumericRuntimeError::UnsupportedOperation);
+            };
+            let target = left.numeric_type().promote(right.numeric_type())
+                .map_err(|_| NumericRuntimeError::UnsupportedOperation)?;
+            let left = convert_numeric(left, target)?;
+            let right = convert_numeric(right, target)?;
+            let ordering = left.compare(&right)?;
+            let result = match (operator, ordering) {
+                (_, None) => false,
+                ("<", Some(ordering)) => ordering.is_lt(),
+                ("<=", Some(ordering)) => !ordering.is_gt(),
+                (">", Some(ordering)) => ordering.is_gt(),
+                (">=", Some(ordering)) => !ordering.is_lt(),
+                _ => false,
+            };
+            Ok(RuntimeValue::Boolean(result))
+        }
+        "rational" => {
+            let (RuntimeValue::Numeric(left), RuntimeValue::Numeric(right)) = (left, right) else {
+                return Err(NumericRuntimeError::UnsupportedOperation);
+            };
+            let left = convert_numeric(left, NumericType::BigInt)?;
+            let right = convert_numeric(right, NumericType::BigInt)?;
+            let (NumericValue::BigInt(left), NumericValue::BigInt(right)) = (left, right) else {
+                return Err(NumericRuntimeError::UnsupportedOperation);
+            };
+            let rational = crate::numeric_runtime::Rational::new(
+                left.into_inner(),
+                right.into_inner(),
+            )?;
+            Ok(RuntimeValue::Numeric(NumericValue::Rational(rational)))
+        }
+        "complex" => {
+            let (RuntimeValue::Numeric(left), RuntimeValue::Numeric(right)) = (left, right) else {
+                return Err(NumericRuntimeError::UnsupportedOperation);
+            };
+            let (re, im) = (numeric_to_f64(left)?, numeric_to_f64(right)?);
+            match result_type.numeric_type() {
+                Some(NumericType::C64) => Ok(RuntimeValue::Numeric(NumericValue::Complex64(
+                    Complex64::new(re as f32, im as f32),
+                ))),
+                Some(NumericType::C128) => Ok(RuntimeValue::Numeric(NumericValue::Complex128(
+                    Complex128::new(re, im),
+                ))),
+                _ => Err(NumericRuntimeError::UnsupportedOperation),
+            }
+        }
+        _ => {
+            let operator = NumericOperator::from_source(operator)
+                .ok_or(NumericRuntimeError::UnsupportedOperation)?;
+            let (RuntimeValue::Numeric(left), RuntimeValue::Numeric(right)) = (left, right) else {
+                if operator == NumericOperator::Add {
+                    if let (RuntimeValue::Text(mut left), RuntimeValue::Text(right)) = (left, right) {
+                        left.push_str(&right);
+                        return Ok(RuntimeValue::Text(left));
+                    }
+                }
+                return Err(NumericRuntimeError::UnsupportedOperation);
+            };
+            let target = result_type.numeric_type().ok_or(NumericRuntimeError::UnsupportedOperation)?;
+            let left = convert_numeric(left, target)?;
+            let right = convert_numeric(right, target)?;
+            let mut contract = NumericContract::checked(target);
+            contract.overflow = OverflowMode::Checked;
+            contract.rounding = if target.is_interval() { RoundingMode::Outward } else { RoundingMode::TiesToEven };
+            Ok(RuntimeValue::Numeric(left.binary(&right, operator, contract)?))
+        }
+    }
+}
+
+fn numeric_to_f64(value: NumericValue) -> Result<f64, NumericRuntimeError> {
+    let converted = convert_numeric(value, NumericType::F64)?;
+    match converted {
+        NumericValue::Float(value) => Ok(value.to_f64()),
+        _ => Err(NumericRuntimeError::UnsupportedOperation),
+    }
+}
+
+/// Executes one named MIR function after structural verification.
+pub fn execute(
+    program: &MirProgram,
+    function: &str,
+    arguments: Vec<RuntimeValue>,
+    limits: ExecutionLimits,
+) -> Result<RuntimeValue, ExecutionError> {
+    program.verify().map_err(|errors| {
+        let first = &errors[0];
+        ExecutionError {
+            function: first.function.clone(),
+            block: first.block,
+            span: Span::new(0, 0),
+            message: format!("invalid MIR: {}", first.message),
+        }
+    })?;
+    let mut interpreter = Interpreter {
+        program,
+        remaining_steps: limits.max_steps,
+        limits,
+    };
+    interpreter.execute_function(function, arguments, 0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::numeric::NumericType;
+
+    fn add_program() -> MirProgram {
+        MirProgram {
+            functions: vec![MirFunction {
+                name: "sumar".into(),
+                signature: super::super::MirSignature {
+                    parameters: vec![
+                        MirType::Integer { bits: 64, signed: true },
+                        MirType::Integer { bits: 64, signed: true },
+                    ],
+                    result: MirType::Integer { bits: 64, signed: true },
+                },
+                entry: BlockId(0),
+                blocks: vec![super::super::MirBlock {
+                    id: BlockId(0),
+                    parameters: vec![
+                        (ValueId(0), MirType::Integer { bits: 64, signed: true }),
+                        (ValueId(1), MirType::Integer { bits: 64, signed: true }),
+                    ],
+                    instructions: vec![super::super::MirInstruction {
+                        result: ValueId(2),
+                        ty: MirType::Integer { bits: 64, signed: true },
+                        operation: MirOperation::Binary {
+                            operator: "+".into(),
+                            left: ValueId(0),
+                            right: ValueId(1),
+                        },
+                        span: Span::new(4, 9),
+                    }],
+                    terminator: MirTerminator::Return(Some(ValueId(2))),
+                }],
+                contracts: Vec::new(),
+            }],
+        }
+    }
+
+    fn i64_value(value: i64) -> RuntimeValue {
+        RuntimeValue::Numeric(
+            NumericValue::integer(NumericType::I64, BigInt::from(value)).unwrap(),
+        )
+    }
+
+    #[test]
+    fn executes_numeric_mir_function() {
+        let result = execute(
+            &add_program(),
+            "sumar",
+            vec![i64_value(20), i64_value(22)],
+            ExecutionLimits::default(),
+        ).unwrap();
+        assert_eq!(result, i64_value(42));
+    }
+
+    #[test]
+    fn rejects_wrong_argument_type() {
+        let result = execute(
+            &add_program(),
+            "sumar",
+            vec![RuntimeValue::Boolean(true), i64_value(22)],
+            ExecutionLimits::default(),
+        );
+        assert!(result.unwrap_err().message.contains("argument type"));
+    }
+
+    #[test]
+    fn checks_instruction_budget() {
+        let mut program = add_program();
+        program.functions[0].blocks[0].instructions.clear();
+        program.functions[0].blocks[0].terminator = MirTerminator::Jump {
+            target: BlockId(0),
+            arguments: vec![ValueId(0), ValueId(1)],
+        };
+        let result = execute(
+            &program,
+            "sumar",
+            vec![i64_value(20), i64_value(22)],
+            ExecutionLimits { max_steps: 3, max_call_depth: 8 },
+        );
+        assert!(result.unwrap_err().message.contains("budget"));
+    }
+}
