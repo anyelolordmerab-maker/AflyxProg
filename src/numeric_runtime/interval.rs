@@ -312,6 +312,18 @@ mod tests {
     }
 
     #[test]
+    fn interval_multiplication_handles_zero_and_unbounded_endpoints() {
+        let zero = Interval64::point(0.0).unwrap();
+        let unbounded = Interval64::new(f64::NEG_INFINITY, f64::INFINITY).unwrap();
+        assert_eq!(zero.checked_mul(unbounded), Ok(zero));
+        let positive = Interval64::new(0.0, 1.0).unwrap();
+        let half_line = Interval64::new(1.0, f64::INFINITY).unwrap();
+        let product = positive.checked_mul(half_line).unwrap();
+        assert_eq!(product.lower(), 0.0);
+        assert_eq!(product.upper(), f64::INFINITY);
+    }
+
+    #[test]
     fn interval_division_rejects_zero_in_denominator() {
         let a = Interval64::new(1.0, 2.0).unwrap();
         let b = Interval64::new(-1.0, 1.0).unwrap();
