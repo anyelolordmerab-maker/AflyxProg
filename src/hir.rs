@@ -11,231 +11,7 @@ use crate::program::{Block, Function, Item, Program, Statement};
 use crate::symbols::{Resolution, Symbol, SymbolId, SymbolKind};
 use crate::{Diagnostic, Span};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum HirType {
-    Unit,
-    Bool,
-    Integer { bits: u16, signed: bool },
-    Numeric(crate::numeric::NumericType),
-    Text,
-    Unknown,
-}
-
-impl HirType {
-    pub fn from_name(name: &str) -> Option<Self> {
-        Some(match name {
-            "Unidad" => Self::Unit,
-            "Booleano" => Self::Bool,
-            "Cadena" | "Texto" => Self::Text,
-            "Entero8" => Self::Integer {
-                bits: 8,
-                signed: true,
-            },
-            "Entero16" => Self::Integer {
-                bits: 16,
-                signed: true,
-            },
-            "Entero32" => Self::Integer {
-                bits: 32,
-                signed: true,
-            },
-            "Entero64" => Self::Integer {
-                bits: 64,
-                signed: true,
-            },
-            "Entero128" => Self::Integer {
-                bits: 128,
-                signed: true,
-            },
-            "Natural" | "U128" => Self::Integer {
-                bits: 128,
-                signed: false,
-            },
-            "U8" | "Natural8" => Self::Integer {
-                bits: 8,
-                signed: false,
-            },
-            "U16" | "Natural16" => Self::Integer {
-                bits: 16,
-                signed: false,
-            },
-            "U32" | "Natural32" => Self::Integer {
-                bits: 32,
-                signed: false,
-            },
-            "U64" | "Natural64" => Self::Integer {
-                bits: 64,
-                signed: false,
-            },
-            _ => Self::Numeric(crate::numeric::NumericType::from_source_name(name)?),
-        })
-    }
-
-    fn name(self) -> String {
-        match self {
-            Self::Unit => "Unidad".into(),
-            Self::Bool => "Booleano".into(),
-            Self::Integer {
-                bits: 128,
-                signed: false,
-            } => "Natural".into(),
-            Self::Integer { bits, signed: true } => format!("Entero{bits}"),
-            Self::Integer {
-                bits,
-                signed: false,
-            } => format!("Natural{bits}"),
-            Self::Numeric(ty) => ty.source_name().into(),
-            Self::Text => "Cadena".into(),
-            Self::Unknown => "desconocido".into(),
-        }
-    }
-
-    pub fn is_integer(self) -> bool {
-        self.numeric_type()
-            .is_some_and(crate::numeric::NumericType::is_integer)
-    }
-
-    pub fn is_signed_integer(self) -> bool {
-        self.numeric_type()
-            .is_some_and(crate::numeric::NumericType::is_signed_integer)
-    }
-
-    pub fn numeric_type(self) -> Option<crate::numeric::NumericType> {
-        use crate::numeric::NumericType as N;
-        match self {
-            Self::Numeric(ty) => Some(ty),
-            Self::Integer {
-                bits: 8,
-                signed: true,
-            } => Some(N::I8),
-            Self::Integer {
-                bits: 16,
-                signed: true,
-            } => Some(N::I16),
-            Self::Integer {
-                bits: 32,
-                signed: true,
-            } => Some(N::I32),
-            Self::Integer {
-                bits: 64,
-                signed: true,
-            } => Some(N::I64),
-            Self::Integer {
-                bits: 128,
-                signed: true,
-            } => Some(N::I128),
-            Self::Integer {
-                bits: 8,
-                signed: false,
-            } => Some(N::U8),
-            Self::Integer {
-                bits: 16,
-                signed: false,
-            } => Some(N::U16),
-            Self::Integer {
-                bits: 32,
-                signed: false,
-            } => Some(N::U32),
-            Self::Integer {
-                bits: 64,
-                signed: false,
-            } => Some(N::U64),
-            Self::Integer {
-                bits: 128,
-                signed: false,
-            } => Some(N::U128),
-            _ => None,
-        }
-    }
-
-    pub fn numeric_contract(self) -> Option<crate::numeric::NumericContract> {
-        self.numeric_type()
-            .filter(|ty| *ty != crate::numeric::NumericType::Bool && !ty.is_quantized())
-            .map(crate::numeric::NumericContract::checked)
-    }
-
-    pub fn from_numeric_type(ty: crate::numeric::NumericType) -> Self {
-        use crate::numeric::NumericType as N;
-        match ty {
-            N::I8 => Self::Integer {
-                bits: 8,
-                signed: true,
-            },
-            N::I16 => Self::Integer {
-                bits: 16,
-                signed: true,
-            },
-            N::I32 => Self::Integer {
-                bits: 32,
-                signed: true,
-            },
-            N::I64 => Self::Integer {
-                bits: 64,
-                signed: true,
-            },
-            N::I128 => Self::Integer {
-                bits: 128,
-                signed: true,
-            },
-            N::U8 => Self::Integer {
-                bits: 8,
-                signed: false,
-            },
-            N::U16 => Self::Integer {
-                bits: 16,
-                signed: false,
-            },
-            N::U32 => Self::Integer {
-                bits: 32,
-                signed: false,
-            },
-            N::U64 => Self::Integer {
-                bits: 64,
-                signed: false,
-            },
-            N::U128 => Self::Integer {
-                bits: 128,
-                signed: false,
-            },
-            N::Bool => Self::Bool,
-            _ => Self::Numeric(ty),
-        }
-    }
-
-    fn accepts_integer(self, literal: &str) -> bool {
-        let Some(ty) = self.numeric_type() else {
-            return false;
-        };
-        let Some(bits) = ty.integer_bits() else {
-            return false;
-        };
-        if !ty.is_integer() {
-            return false;
-        }
-        let signed = ty.is_signed_integer();
-        let Some(value) = crate::numeric::parse_integer_literal(literal) else {
-            return false;
-        };
-        crate::numeric::integer_bounds(bits, signed).is_some_and(|(_, maximum)| value <= maximum)
-    }
-
-    fn accepts_negative_integer(self, magnitude: &str) -> bool {
-        let Some(ty) = self.numeric_type() else {
-            return false;
-        };
-        let Some(bits) = ty.integer_bits() else {
-            return false;
-        };
-        if !ty.is_signed_integer() {
-            return false;
-        }
-        let Some(value) = crate::numeric::parse_integer_literal(magnitude) else {
-            return false;
-        };
-        crate::numeric::integer_bounds(bits, true)
-            .is_some_and(|(minimum, _)| value <= minimum.unsigned_abs())
-    }
-}
+pub use crate::types::Type as HirType;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct HirProgram {
@@ -3144,6 +2920,140 @@ impl HirLowerer<'_> {
 }
 
 /// Lower a parsed program after lexical resolution. Unknown types remain explicit.
+pub fn lower_program_with_semantic_model(
+    program: &Program,
+    semantic: &crate::semantic::SemanticModel,
+) -> Result<HirProgram, Vec<Diagnostic>> {
+    let hir = lower_program(program, &semantic.resolution)?;
+    let mut diagnostics = Vec::new();
+
+    for function in &hir.functions {
+        let Some(signature) = semantic.function_signature(function.symbol) else {
+            diagnostics.push(Diagnostic {
+                message: format!(
+                    "SemanticModel no contiene la firma del símbolo {:?}",
+                    function.symbol
+                ),
+                span: function.span,
+            });
+            continue;
+        };
+
+        if signature.parameters.len() != function.parameters.len() {
+            diagnostics.push(Diagnostic {
+                message: format!(
+                    "La firma semántica y HIR discrepan en el número de parámetros de {}",
+                    function.name
+                ),
+                span: function.span,
+            });
+        }
+        for (parameter, expected) in function.parameters.iter().zip(&signature.parameters) {
+            verify_symbol_type(
+                semantic,
+                parameter.symbol,
+                parameter.ty,
+                parameter.span,
+                &mut diagnostics,
+            );
+            if parameter.ty != *expected {
+                diagnostics.push(Diagnostic {
+                    message: format!(
+                        "Tipo de parámetro inconsistente para {}: semantic {}, HIR {}",
+                        parameter.name,
+                        expected.name(),
+                        parameter.ty.name()
+                    ),
+                    span: parameter.span,
+                });
+            }
+        }
+        if signature.return_type != function.return_type {
+            diagnostics.push(Diagnostic {
+                message: format!(
+                    "Tipo de retorno inconsistente para {}: semantic {:?}, HIR {:?}",
+                    function.name, signature.return_type, function.return_type
+                ),
+                span: function.span,
+            });
+        }
+        verify_semantic_block_types(semantic, &function.body, &mut diagnostics);
+    }
+
+    if let Some(principal) = &hir.principal {
+        verify_semantic_block_types(semantic, principal, &mut diagnostics);
+    }
+
+    if diagnostics.is_empty() {
+        Ok(hir)
+    } else {
+        Err(diagnostics)
+    }
+}
+
+fn verify_semantic_block_types(
+    semantic: &crate::semantic::SemanticModel,
+    block: &HirBlock,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    for statement in &block.statements {
+        match statement {
+            HirStatement::Let {
+                symbol, ty, span, ..
+            }
+            | HirStatement::Declare { symbol, ty, span } => {
+                verify_symbol_type(semantic, *symbol, *ty, *span, diagnostics);
+            }
+            HirStatement::If {
+                then_branch,
+                else_if_branches,
+                else_branch,
+                ..
+            } => {
+                verify_semantic_block_types(semantic, then_branch, diagnostics);
+                for (_, branch) in else_if_branches {
+                    verify_semantic_block_types(semantic, branch, diagnostics);
+                }
+                if let Some(branch) = else_branch {
+                    verify_semantic_block_types(semantic, branch, diagnostics);
+                }
+            }
+            HirStatement::While { body, .. } => {
+                verify_semantic_block_types(semantic, body, diagnostics);
+            }
+            HirStatement::Assign { .. }
+            | HirStatement::Return { .. }
+            | HirStatement::Break { .. }
+            | HirStatement::Continue { .. } => {}
+        }
+    }
+}
+
+fn verify_symbol_type(
+    semantic: &crate::semantic::SemanticModel,
+    symbol: SymbolId,
+    hir_type: HirType,
+    span: Span,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    match semantic.type_of_symbol(symbol) {
+        Some(semantic_type) if semantic_type == hir_type => {}
+        Some(semantic_type) => diagnostics.push(Diagnostic {
+            message: format!(
+                "Tipo inconsistente para símbolo {:?}: semantic {}, HIR {}",
+                symbol,
+                semantic_type.name(),
+                hir_type.name()
+            ),
+            span,
+        }),
+        None => diagnostics.push(Diagnostic {
+            message: format!("SemanticModel no contiene el tipo del símbolo {:?}", symbol),
+            span,
+        }),
+    }
+}
+
 pub fn lower_program(
     program: &Program,
     resolution: &Resolution,

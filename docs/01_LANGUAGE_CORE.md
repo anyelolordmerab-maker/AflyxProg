@@ -1,6 +1,6 @@
 # Aflyx v6 — Núcleo del lenguaje
 
-**Estado:** especificación de diseño; la gramática y semántica finales se validan con parser, checker y pruebas. La especificación maestra `00_MASTER_SPEC.md` prevalece ante contradicciones.
+**Estado:** especificación de diseño; la gramática del subconjunto implementado está en [`02_LANGUAGE_GRAMMAR.md`](02_LANGUAGE_GRAMMAR.md). La semántica y las features futuras siguen sujetas a parser, checker y pruebas. La especificación maestra `00_MASTER_SPEC.md` prevalece ante contradicciones.
 
 ## Convenciones
 
@@ -8,7 +8,8 @@
 - Indentación significativa en bloques normales; `:` abre bloque.
 - No se exige `hacer` ni `fin` para cada bloque; `; ` no es obligatorio.
 - Comentario de línea con `#`.
-- Identificadores Unicode requieren reglas de normalización. La primera implementación puede restringirlos a ASCII con diagnóstico claro.
+- Cadenas entre comillas dobles; escapes definidos inicialmente: `\0`, `\n`, `\r`, `\t`, `\"`, `\\` y `\u{HEX}` (1–6 dígitos, escalar Unicode válido).
+- Identificadores: Unicode XID_Start/XID_Continue (UAX #31), `_` permitido al inicio y normalización NFC para comparación/resolución. Los spans conservan offsets UTF-8 de la grafía original. No se admiten controles bidi/invisibles ni whitespace Unicode como separador de código; la política de confusables visuales y seguridad de comentarios sigue pendiente.
 
 Ejemplo:
 

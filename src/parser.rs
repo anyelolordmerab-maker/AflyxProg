@@ -183,7 +183,9 @@ impl Parser {
                 } else {
                     "!"
                 };
-                let operand = self.expression(7)?;
+                // Power binds more tightly than unary operators; multiplication and
+                // lower-precedence operators bind less tightly.
+                let operand = self.expression(11)?;
                 let span = Span::new(token.span.start, operand.span().end);
                 Some(Expr::Unary {
                     operator: operator.to_owned(),
@@ -237,6 +239,9 @@ impl Parser {
 
                         if matches!(self.peek().kind, TokenKind::Comma) {
                             self.advance();
+                            if matches!(self.peek().kind, TokenKind::RightParen) {
+                                break;
+                            }
                             continue;
                         }
                         break;
@@ -335,6 +340,63 @@ mod extended_operator_tests {
         };
         assert_eq!(operator, "//");
         assert!(matches!(*left, Expr::Binary { ref operator, .. } if operator == "**"));
+    }
+
+    #[test]
+    fn accepts_trailing_commas_in_call_arguments() {
+        let (expr, diagnostics) = parse_expression("f(1, 2,)");
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert!(matches!(
+            expr,
+            Some(Expr::Call { arguments, .. }) if arguments.len() == 2
+        ));
+    }
+
+    #[test]
+    fn parses_spanish_logical_negation() {
+        let (expr, diagnostics) = parse_expression("no verdadero");
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert!(matches!(
+            expr,
+            Some(Expr::Unary { operator, operand, .. })
+                if operator == "!" && matches!(operand.as_ref(), Expr::Bool(true, _))
+        ));
+    }
+
+    #[test]
+    fn malformed_and_truncated_expressions_never_panic() {
+        for source in [
+            "", "-", "(", "foo(", "foo(1,", "1 +", "2 **", "!!", "1 + (2 *",
+        ] {
+            let _ = parse_expression(source);
+        }
+    }
+
+    #[test]
+    fn unary_operators_bind_below_power_but_above_multiplication() {
+        let (expr, diagnostics) = parse_expression("-2 * 3");
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert!(matches!(
+            expr,
+            Some(Expr::Binary { ref operator, ref left, .. })
+                if operator == "*" && matches!(left.as_ref(), Expr::Unary { .. })
+        ));
+
+        let (expr, diagnostics) = parse_expression("-2 ** 3");
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert!(matches!(
+            expr,
+            Some(Expr::Unary { ref operand, .. })
+                if matches!(operand.as_ref(), Expr::Binary { operator, .. } if operator == "**")
+        ));
+
+        let (expr, diagnostics) = parse_expression("2 ** -3");
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert!(matches!(
+            expr,
+            Some(Expr::Binary { ref operator, ref right, .. })
+                if operator == "**" && matches!(right.as_ref(), Expr::Unary { .. })
+        ));
     }
 
     #[test]

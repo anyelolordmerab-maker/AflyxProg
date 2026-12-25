@@ -120,6 +120,7 @@ fn apply_layout(source: &str, tokens: Vec<Token>) -> (Vec<Token>, Vec<Diagnostic
     let mut diagnostics = Vec::new();
     let mut levels = vec![0usize];
     let mut previous_line = 0usize;
+    let mut saw_code_line = false;
     let mut source_cursor = 0usize;
     let mut current_line = 1usize;
 
@@ -154,7 +155,19 @@ fn apply_layout(source: &str, tokens: Vec<Token>) -> (Vec<Token>, Vec<Diagnostic
 
         if line != previous_line {
             previous_line = line;
-            let (width, has_tab) = indentation(source, token.span.start);
+            let (mut width, has_tab) = indentation(source, token.span.start);
+
+            if !saw_code_line {
+                saw_code_line = true;
+                if width != 0 {
+                    diagnostics.push(Diagnostic {
+                        message: "El primer elemento del archivo no puede tener indentación".into(),
+                        span: token.span,
+                    });
+                    // Recover as a top-level line so the parser can continue.
+                    width = 0;
+                }
+            }
 
             if has_tab {
                 diagnostics.push(Diagnostic {
@@ -186,13 +199,6 @@ fn apply_layout(source: &str, tokens: Vec<Token>) -> (Vec<Token>, Vec<Diagnostic
                         span: token.span,
                     });
                 }
-            }
-
-            if line == 1 && width != 0 {
-                diagnostics.push(Diagnostic {
-                    message: "El archivo no puede comenzar con indentación".into(),
-                    span: token.span,
-                });
             }
         }
 
@@ -421,7 +427,7 @@ impl<'a> ProgramParser<'a> {
             }
             "retornar" => {
                 let value = if line.len() > 1 {
-                    self.expression_from(line[1].span.start, line.last()?.span.end)
+                    Some(self.expression_from(line[1].span.start, line.last()?.span.end)?)
                 } else {
                     None
                 };
@@ -1353,6 +1359,29 @@ mod layout_tests {
     }
 
     #[test]
+    fn layout_rejects_indentation_on_first_code_line_after_blank_lines() {
+        let source = "\n\n    principal:\n        decir(1)\n";
+        let (tokens, lexical_errors) = Lexer::new(source).tokenize();
+        assert!(lexical_errors.is_empty(), "{lexical_errors:#?}");
+
+        let (tokens, layout_errors) = apply_layout(source, tokens);
+        assert_eq!(layout_errors.len(), 1, "{layout_errors:#?}");
+        assert!(layout_errors[0].message.contains("primer elemento"));
+
+        // Recovery keeps the top-level declaration parseable.
+        assert!(!matches!(
+            tokens
+                .iter()
+                .find(|token| !matches!(token.kind, TokenKind::Newline))
+                .map(|token| &token.kind),
+            Some(TokenKind::Indent)
+        ));
+        assert!(tokens.iter().any(
+            |token| matches!(token.kind, TokenKind::Identifier(ref name) if name == "principal")
+        ));
+    }
+
+    #[test]
     fn layout_preserves_nested_indentation_transitions() {
         let source = "principal:\n    si verdadero:\n        let valor = 1\n    let final = 2\n";
         let (tokens, lexical_errors) = Lexer::new(source).tokenize();
@@ -1390,5 +1419,51 @@ mod token_ownership_tests {
         };
         assert_eq!(function.name, "eco");
         assert_eq!(function.parameters[0].name, "valor");
+    }
+}
+
+#[cfg(test)]
+mod parser_recovery_tests {
+    use super::{Item, parse_program};
+
+    #[test]
+    fn truncated_program_prefixes_never_panic() {
+        let source = r#"modulo demo
+
+funcion calcular(x: Entero64) -> Entero64 necesita Fs falla IoError:
+    requiere x >= 0
+    garantiza resultado >= 0
+    si x > 0:
+        retornar x * 2
+    sino:
+        retornar 0
+
+principal:
+    let valor = calcular(4)
+"#;
+        for end in source
+            .char_indices()
+            .map(|(index, ch)| index + ch.len_utf8())
+            .chain(std::iter::once(0))
+        {
+            let _ = parse_program(&source[..end]);
+        }
+    }
+
+    #[test]
+    fn malformed_return_expression_does_not_create_a_valid_return_node() {
+        let (program, diagnostics) = parse_program("principal:\n    retornar (\n");
+        assert!(!diagnostics.is_empty());
+        let Some(Item::Principal(block)) = program.items.first() else {
+            panic!("expected principal block");
+        };
+        assert!(block.statements.is_empty());
+    }
+
+    #[test]
+    fn independent_statement_errors_are_reported_together() {
+        let source = "principal:\n    let primero =\n    let segundo = 1 +\n    retornar (\n";
+        let (_, diagnostics) = parse_program(source);
+        assert!(diagnostics.len() >= 3, "{diagnostics:#?}");
     }
 }

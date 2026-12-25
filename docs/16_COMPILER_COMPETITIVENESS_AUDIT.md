@@ -1,7 +1,7 @@
 # Aflyx v6 — auditoría comparativa de competitividad del compilador
 
 **Fecha de investigación:** 2026-12-25.
-**Rama auditada:** work/b09-foundation.
+**Rama de auditoría actualizada:** work/frontend-foundation (derivada de work/b09-professional); base de comparación histórica: work/b09-foundation.
 **Relación con main al iniciar esta auditoría:** 24 commits por delante, sin divergencia; base 970697ebeb88bdfa9623f194c593f28a6afbc483.
 **Estado:** auditoría estática de fuentes y documentación; NO equivale a cargo test, Clippy, build ni CI del HEAD.
 **Propiedad:** Aflyx y este diseño pertenecen al proyecto Aflyx.
@@ -18,7 +18,7 @@ No se atribuyen a Aflyx garantías de ownership/borrowing, seguridad de memoria 
 
 | Referencia | Práctica documentada | Decisión para Aflyx | Brecha actual |
 |---|---|---|---|
-| Rust / rustc | Lexer desacoplado de diagnósticos; parser/AST con spans; resolución antes de HIR; THIR post-type-checking, plenamente tipada y desazucarada; MIR para borrow checking; queries con caché e invalidación incremental. | Mantener fronteras explícitas, THIR por body sólo cuando aporte valor, MIR como base de análisis y queries por unidad semántica. | Tipos/identidades duplicados en semántica y HIR; sin Place/borrow checker completo; sin query engine incremental de producto. |
+| Rust / rustc | Lexer desacoplado de diagnósticos; parser/AST con spans; resolución antes de HIR; THIR post-type-checking, plenamente tipada y desazucarada; MIR para borrow checking; queries con caché e invalidación incremental. | Mantener fronteras explícitas, THIR por body sólo cuando aporte valor, MIR como base de análisis y queries por unidad semántica. | Tipo source-level unificado en `types.rs`; falta integrar SymbolId/TypeckResults en todo el checker, Place/borrow checker y query engine incremental. |
 | Swift / SIL / OSSA | SIL conserva semántica de Swift; estados raw/canonical; optimizaciones obligatorias detectan errores de flujo; OSSA impone ownership verificable sobre valores SSA. | Separar IR semántica de IR low-level; introducir estados verificables y ownership SSA cuando Aflyx defina moves/borrows/drops. | MIR no representa ownership; no hay fases raw/canonical ni verifier de lifetime/consumo. |
 | Go | Gramática EBNF pública; reglas léxicas precisas; AST/IR separados; SSA con IDs compactos, reglas y pases machine-independent. | Una gramática normativa versionada, AST separado, MIR y pases con contratos. | La gramática implementada no cubre el lenguaje objetivo; catálogo del lexer supera lo que AST/parser/semántica aceptan. |
 | Clang | Lexer de alto rendimiento sobre buffers; parser recursivo; AST inmutable/canonicalizable; diagnósticos con rangos, notas y fix-it. | Diagnósticos como datos, source manager y AST estable; no acoplar análisis con salida CLI. | Diagnostic aún es básico (message + span); faltan labels, notes, help, códigos, severidad, fix-its y source IDs. |
@@ -36,6 +36,8 @@ No se atribuyen a Aflyx garantías de ownership/borrowing, seguridad de memoria 
 
 ## 3. Auditoría por subsistema Aflyx
 
+La gramática del subset implementado se ha separado de la visión completa en [`docs/02_LANGUAGE_GRAMMAR.md`](02_LANGUAGE_GRAMMAR.md), para impedir que el catálogo del lexer se confunda con soporte semántico.
+
 ### 3.1 Lexer — competente para el subconjunto, no líder
 
 **Implementado observado**
@@ -45,10 +47,10 @@ No se atribuyen a Aflyx garantías de ownership/borrowing, seguridad de memoria 
 - Tokens de layout y tests de casos léxicos.
 
 **Bloqueadores de madurez**
-- Sustituir is_alphabetic/is_alphanumeric por reglas Unicode versionadas basadas en XID_Start/XID_Continue, con decisión explícita de NFC.
-- Detectar/rechazar controles bidi, caracteres invisibles peligrosos y confusables según política documentada.
+- XID_Start/XID_Continue y NFC ya implementados mediante unicode-ident 1.0.27 y unicode-normalization 0.1.26; falta documentar exactamente la versión Unicode de las tablas y verificar en CI.
+- Rechazo inicial de controles bidi, ZWNJ/ZWJ y whitespace Unicode fuera de strings; falta escanear comentarios y política de confusables/homoglifos.
 - Preservar spelling original, valor cocinado y subspans de escapes.
-- Definir de forma completa CRLF, tabs, whitespace, comentarios, EOF, strings raw/multilínea y errores.
+- Añadidos escapes `\0` y `\u{HEX}` con validación de escalares; faltan raw/multiline strings, subspans de escapes y política de bidi en comentarios.
 - Alinear tokens con gramática y AST: token reconocido no significa feature soportada.
 - Fuzz/property tests con garantía de progreso, spans UTF-8 válidos y cero panic.
 
@@ -61,8 +63,8 @@ No se atribuyen a Aflyx garantías de ownership/borrowing, seguridad de memoria 
 
 **Bloqueadores**
 - Publicar una gramática EBNF/PEG normativa para el subset realmente implementado.
-- Unificar la tabla de precedencia con operadores del lexer y semántica.
-- Recuperación probada por punto de sincronización, con múltiples errores sin AST falso válido.
+- Corregida precedencia unaria respecto a potencia/multiplicación y añadidas pruebas; sigue pendiente una tabla declarativa única compartida por lexer/parser/semántica.
+- Añadidos tests de prefijos truncados y acumulación multi-error; falta cobertura exhaustiva de puntos de sincronización y garantizar que ningún AST parcial alcance semántica como válido.
 - Añadir AST sólo cuando existan reglas semánticas y lowering: structs/enums, genéricos, patrones, indexing/fields, closures, módulos, async, etc.
 - Golden tests de AST/diagnósticos y fuzzing de fuentes truncadas/adversarias.
 
@@ -73,8 +75,8 @@ No se atribuyen a Aflyx garantías de ownership/borrowing, seguridad de memoria 
 - HIR vuelve a validar símbolos, tipos, flujo, contratos y efectos.
 
 **Brechas críticas**
-- semantic.rs mantiene un tipo propio mientras hir.rs declara HirType; crear un modelo canónico de tipos o una conversión única exhaustiva.
-- Resolver usa SymbolId, pero partes del checker vuelven a usar HashMap<String, Binding>; la semántica debe operar sobre identidades resueltas.
+- `semantic.rs` y HIR comparten `types::Type`; `SemanticModel` publica firmas/tipos de declaraciones por SymbolId y HIR los verifica. Falta TypeContext/TypeId, lookup interno por SymbolId y tipos de expresiones.
+- Resolver usa SymbolId y HIR/SemanticModel lo consumen; los scopes internos del checker aún usan `HashMap<String, Binding>` y deben migrar a identidad resuelta.
 - Diferenciar ErrorType, inferencia pendiente y tipo dinámico; nunca permitir que Unknown funcione como comodín de compatibilidad en una frontera aceptada.
 - Convertir el análisis estructurado de flujo a análisis CFG para inicialización definitiva, retornos, break/continue y loops.
 - Especificar conversiones, inferencia, subtipado, nulabilidad, ADTs, genéricos, traits, closures y overloads antes de implementarlos.
@@ -82,6 +84,7 @@ No se atribuyen a Aflyx garantías de ownership/borrowing, seguridad de memoria 
 - Formalizar el lenguaje de contratos: ámbito, evaluación, llamadas, overflow, cuantificación y estados de prueba.
 
 ### 3.4 HIR — frontera válida para el subset
+- `src/types.rs` es el modelo source-level canónico compartido por semantic/HIR; la duplicación de enums está cerrada en `work/frontend-foundation`.
 
 **Fortalezas**
 - AST separado; símbolos resueltos a IDs; tipos por expresión; spans, módulos, efectos, contratos y política numérica.
@@ -95,6 +98,7 @@ No se atribuyen a Aflyx garantías de ownership/borrowing, seguridad de memoria 
 - Validación de módulos/visibilidad completa y pruebas independientes del lowerer.
 
 ### 3.5 THIR — preparar interfaces, no crear un clon vacío
+- Arquitectura y criterios de aceptación: [`docs/19_CANONICAL_TYPES_AND_THIR.md`](19_CANONICAL_TYPES_AND_THIR.md).
 
 La decisión de no añadir THIR por moda se mantiene. Crear THIR por body cuando patrones/exhaustividad, coerciones, métodos/overloads, autoref/autoderef, closures/capturas, temporales/drop o async/await necesiten una representación totalmente tipada y desazucarada.
 
@@ -167,7 +171,7 @@ No se asignan umbrales de rendimiento absolutos sin baseline medido. No se convi
 1. Definir SourceMap/SourceId y diagnósticos estructurados.
 2. Formalizar Unicode XID/NFC/security y fidelidad de literales.
 3. Congelar gramática del subset y alinear lexer/parser/AST.
-4. Unificar SymbolId y tipos canónicos entre resolver, semántica y HIR.
+4. Integrar SymbolId/Resolution en todo el type checker y publicar TypeckResults por body; los tipos canónicos semantic/HIR ya están unificados.
 5. Ampliar resolución multiarchivo/imports antes de ampliar sintaxis.
 
 ### Track B — MIR / ownership
@@ -233,7 +237,14 @@ Los tracks comparten contratos de tipos, spans, efectos, source mapping y prueba
 - Rust/Swift/LLVM/MLIR son proyectos de escala y madurez muy superiores; Aflyx debe adoptar sus invariantes por etapas, no copiar sus volúmenes o complejidad.
 - Esta auditoría es estática. La validación ejecutable del HEAD de la rama sigue pendiente de toolchain Rust y CI.
 
-## 8. Historial de validación de B09
+## 8. Estado de validación del frontend
+
+- CI #902 validó el SHA `0915eea2198f539494e4b02c0e01f582d8e00dcb`: fmt, Clippy estricto, 297 tests, release, CLI smoke, diff y Android ARM64/Bionic pasaron.
+- Ese run cubre lexer XID/NFC, escapes, precedencia, recuperación y las reparaciones B09 de esa revisión.
+- CI #910 también validó la unificación de `src/types.rs` en semantic/HIR. `SemanticModel` y el verificador cruzado HIR añadidos después de ese SHA quedan pendientes de CI actual.
+- La existencia de tests nuevos no constituye evidencia hasta que el SHA exacto complete todos los jobs.
+
+## 9. Historial de validación de B09
 
 - SHA inicial de la PR: 278bfad7bc1f9767cc87eeb28bc32edfa24aceac.
 - Run #882: FAILURE en formato, Clippy, compilación/tests y Android ARM64/Bionic.

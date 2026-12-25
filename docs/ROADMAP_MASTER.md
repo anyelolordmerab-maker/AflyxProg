@@ -6,9 +6,13 @@
 **Merge S1:** PR #11 fusionada en `970697ebeb88bdfa9623f194c593f28a6afbc483`.
 **Evidencia S1:** CI #880 SUCCESS en PR head `2ea6f739a1fe7d356e61d33afe1387291d9598b6`; tree del PR head y del merge idéntico (`c78cca97221ba698ed2d692739c2df059d65a534`). CI post-merge #881 SUCCESS en main. https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/51835409238
 **S1:** CERRADA e integrada. 680 tests; Rustfmt, Clippy estricto, compilación de test targets, release, CLI smoke, diff y Android ARM64/Bionic cross-check SUCCESS. El cross-check Android valida el compilador, no ejecución nativa de programas Aflyx.
-**Rama de trabajo B09:** `work/b09-foundation`.
+**Rama base B09:** `work/b09-professional`.
+**Rama activa de frontend/base:** `work/frontend-foundation` (derivada de la rama B09; no fusionada).
 **Estado global:** EN DESARROLLO. Aflyx todavía no es un lenguaje de uso general funcional de extremo a extremo.
 **Autoridad:** este documento es la única fuente de verdad para alcance, orden, criterios de cierre y estado de bloques.
+
+**Gramática del subset implementado:** [docs/02_LANGUAGE_GRAMMAR.md](02_LANGUAGE_GRAMMAR.md).
+**Tipos canónicos y THIR:** [docs/19_CANONICAL_TYPES_AND_THIR.md](19_CANONICAL_TYPES_AND_THIR.md).
 
 **Auditoría comparativa vigente:** [docs/16_COMPILER_COMPETITIVENESS_AUDIT.md](16_COMPILER_COMPETITIVENESS_AUDIT.md) registra la comparación externa de lexer, parser, semántica, HIR/THIR/MIR/LIR y B09. Sus dictámenes son auditoría estática; no sustituyen la validación del SHA por Rust/CI.
 
@@ -211,12 +215,12 @@ La evaluación técnica y las brechas de diseño están desarrolladas en [docs/1
 - B04/HIR: tipos algebraicos, genéricos, módulos, nodos estables/internados y lowering completo pendientes.
 - B05/MIR: place/projection, moves, borrowing/loans, drops/storage, memoria agregada, calls con control de errores/unwind y operaciones atómicas pendientes; no afirmar borrow checker.
 - B09/LIR: ya existe LirProgram::verify mediante adaptador exhaustivo al verificador MIR; sigue pendiente reemplazar operadores textuales por opcodes tipados/legalizables, definir memoria/layout/calls/control explícitos y separar LIR neutral de machine IR.
-- THIR no se añadirá por imitación: se incorporará cuando pattern matching exhaustivo, coerciones, closures, async o desugaring complejo necesiten una frontera tipada intermedia verificable.
+- THIR no se añadirá por imitación: su arquitectura/aceptación está en `docs/19_CANONICAL_TYPES_AND_THIR.md`; se incorporará cuando pattern matching exhaustivo, coerciones, closures, async o desugaring complejo necesiten una frontera tipada intermedia verificable.
 
 ### 2.1 Frontend, semántica e IR
 
 - Lexer/parser: existen archivos y gramática funcional para un subconjunto del lenguaje; faltan construcciones de la especificación final. Los tokens matemáticos reconocidos no implican que tengan gramática o semántica fuente.
-- Símbolos y semántica: resolución léxica, SymbolId, scopes, tipos base, inicialización definida, efectos básicos y diagnósticos; genéricos/traits/structs/enums completos no están cerrados.
+- Símbolos y semántica: resolución léxica/SymbolId, tipos canónicos y primer `TypeckResults` por body desde HIR con verifier independiente; el checker aún conserva scopes/lookups por nombre y faltan IDs de expresión persistentes, coerciones, genéricos/traits/structs/enums.
 - CFG/dataflow: CFG, dominadores, liveness, reaching definitions e inicialización definida existen parcialmente; no prueban ownership ni ausencia de data races.
 - HIR: lowering y verificador estructural/semántico existen; resolución y ejecución integral de módulos faltan.
 - MIR/SSA: MIR tipada, lowering HIR→MIR, CFG explícito, parámetros de bloque SSA y verificador existen en el alcance S1 validado; el intérprete MIR pasa CI #880/#881, pero no equivale a AOT. LIR posterior incorpora verify semántico antes de selección.
@@ -968,7 +972,7 @@ Cada subbloque debe entregar: (a) especificación normativa, (b) código integra
 - Dependencias: B01/B02. Cierre: análisis coherente con HIR/MIR.
 
 ### B04 — HIR y módulos
-- B04.1 HIR tipada, símbolos, efectos, contratos y origen.
+- B04.1 HIR tipada, símbolos, efectos, contratos y origen; usa el tipo canónico `src/types.rs`.
 - B04.2 Regla de lowering por nodo.
 - B04.3 Namespace, imports, alias, visibilidad y reexports.
 - B04.4 Ciclos e inicialización.
@@ -1635,11 +1639,11 @@ Documentos normativos añadidos:
 
 | Componente | Dictamen | Brecha prioritaria |
 |---|---|---|
-| Lexer | Base competente del subconjunto; no nivel líder todavía. | Unicode XID/NFC, caracteres invisibles/bidi/confusables, fidelidad raw/cooked, fuzzing y límites. |
-| Parser | Base manual de expresiones/programa; no gramática general completa. | Alinear tokens con AST/gramática, recuperación probada, golden AST/diagnósticos y fuzzing. |
+| Lexer | Base Unicode XID/NFC y escapes validados en CI #902; no nivel líder todavía. | Seguridad de comentarios/confusables, fidelidad raw/cooked, fuzzing y límites. |
+| Parser | Precedencia unaria corregida, comas finales y recuperación básica validadas en CI #902; gramática general incompleta. | Alinear tokens con AST/gramática completa, recuperación por categorías, golden AST/diagnósticos y fuzzing. |
 | Diagnósticos | Spans y mensajes básicos disponibles. | SourceId, labels, notes/help, codes, fix-its y columnas Unicode/display correctas. |
-| Semántica | Checker real con tipos numéricos, flujo, efectos y contratos. | Canonicalizar tipos; módulos, genéricos, ADTs, coerciones, CFG global y reglas composicionales. |
-| HIR | Tipada y resuelta por SymbolId para el subset. | Tipos completos, módulos, error/inference types separados y verifier de frontera. |
+| Semántica | Type canónico; SemanticModel publica firmas/tipos de declaraciones por SymbolId y el checker/HIR ya tienen una frontera de verificación. | Migrar todos los scopes/lookups internos a SymbolId; publicar tipos/ajustes directamente desde el checker; módulos, genéricos, ADTs y reglas composicionales. |
+| HIR | Tipada/resuelta por SymbolId; `TypeckResults` indexa expresiones por body con IDs ordinales locales y verifier independiente antes de MIR. | IDs owner-local persistentes en nodos HIR, mapeo completo de tipos/ajustes desde el checker, módulos, ErrorType/InferVar y coerciones. |
 | MIR | CFG/SSA y verifier existente. | Places, memoria, inicialización, ownership/moves/borrows/drops, efectos y calls con edges de error. |
 | LIR | Todavía espejo de MIR; verify reutiliza MIR verifier mediante adaptador. | LIR primitiva tipada, verifier propio, legalizer y separación Machine IR. |
 | THIR | No implementada; no necesaria para el subset actual. | Crear sólo al introducir patrones/coerciones/métodos/closures/async que exijan typed desugaring. |
@@ -1649,8 +1653,8 @@ Documentos normativos añadidos:
 1. **B09:** mantener B09.1–B09.6 y avanzar primero spill/reload real, parallel copies, ABI calls/relocations y validación de frames. B09.7–B09.8 siguen posteriores según dependencias.
 2. **LIR:** definir opcodes tipados y etapas neutral/legalized; retirar el espejo de MIR sin perder NumericContract, efectos ni source provenance.
 3. **MIR:** diseñar Places/projections y operaciones de memoria/ownership antes de añadir borrow checker; construir verifier y dataflow analyses en incrementos independientes.
-4. **HIR:** unificar tipos y símbolos; completar módulo/type model y mantener control estructurado y spans.
-5. **THIR:** preparar traits/interfaces de lowering por body y source mapping, pero no añadir representación redundante hasta que una feature concreta lo requiera.
+4. **HIR/Typeck:** migrar lookup semántico a SymbolId, hacer que el checker emita TypeckResults con IDs owner-local de expresión y ajustes explícitos; ampliar tipos compuestos manteniendo control estructurado y spans.
+5. **THIR:** preparar interfaces de lowering por body y source mapping; diseño/aceptación en `docs/19_CANONICAL_TYPES_AND_THIR.md`, sin añadir representación redundante hasta que una feature concreta lo requiera.
 6. **Frontend:** gates de Unicode, recuperación, diagnósticos, gramática y fuzzing antes de ampliar sintaxis.
 
 ### Regla de aceptación

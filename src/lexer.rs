@@ -1,4 +1,5 @@
 use crate::{Diagnostic, Span};
+use unicode_normalization::UnicodeNormalization;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TokenKind {
@@ -143,11 +144,12 @@ impl<'a> Lexer<'a> {
     }
 
     fn identifier_start(ch: char) -> bool {
-        ch == '_' || (ch.is_alphabetic() && !matches!(ch, 'ℝ' | 'ℤ' | 'ℕ' | 'ℚ' | 'ℂ' | 'ℙ'))
+        ch == '_'
+            || (unicode_ident::is_xid_start(ch) && !matches!(ch, 'ℝ' | 'ℤ' | 'ℕ' | 'ℚ' | 'ℂ' | 'ℙ'))
     }
 
     fn identifier_continue(ch: char) -> bool {
-        ch == '_' || ch.is_alphanumeric()
+        !Self::is_forbidden_format_control(ch) && unicode_ident::is_xid_continue(ch)
     }
 
     fn scan_identifier(&mut self, start: usize) {
@@ -155,15 +157,31 @@ impl<'a> Lexer<'a> {
             self.advance();
         }
 
-        let value = &self.source[start..self.position];
-        let kind = match value {
+        // Aflyx compares identifiers by their NFC form while spans continue to
+        // point at the exact original UTF-8 spelling in the source file.
+        let normalized: String = self.source[start..self.position].nfc().collect();
+        let kind = match normalized.as_str() {
             "verdadero" => TokenKind::True,
             "falso" => TokenKind::False,
             "y" => TokenKind::And,
             "o" => TokenKind::Or,
-            _ => TokenKind::Identifier(value.to_owned()),
+            "no" => TokenKind::Bang,
+            _ => TokenKind::Identifier(normalized),
         };
         self.emit(kind, start);
+    }
+
+    fn is_forbidden_format_control(ch: char) -> bool {
+        matches!(
+            ch,
+            '\u{061C}'
+                | '\u{200E}'
+                | '\u{200F}'
+                | '\u{202A}'..='\u{202E}'
+                | '\u{2066}'..='\u{2069}'
+                | '\u{200C}'
+                | '\u{200D}'
+        )
     }
 
     fn scan_number(&mut self, start: usize) {
@@ -261,6 +279,67 @@ impl<'a> Lexer<'a> {
         self.emit(TokenKind::Number(literal.to_owned()), start);
     }
 
+    fn scan_unicode_escape(&mut self, escape_start: usize) -> Option<char> {
+        if self.peek() != Some('{') {
+            self.error(
+                "Escape Unicode inválido; se esperaba `\\u{...`}",
+                escape_start,
+            );
+            return None;
+        }
+        self.advance();
+
+        let digits_start = self.position;
+        while self.peek().is_some_and(|ch| ch.is_ascii_hexdigit()) {
+            self.advance();
+        }
+        let digits_end = self.position;
+        let digits = self.source[digits_start..digits_end].to_owned();
+
+        let has_invalid_tail = self
+            .peek()
+            .is_some_and(|ch| !matches!(ch, '}' | '"' | '\n' | '\r'));
+        let closed = if self.peek() == Some('}') {
+            self.advance();
+            true
+        } else {
+            while self
+                .peek()
+                .is_some_and(|ch| !matches!(ch, '}' | '"' | '\n' | '\r'))
+            {
+                self.advance();
+            }
+            if self.peek() == Some('}') {
+                self.advance();
+                true
+            } else {
+                false
+            }
+        };
+
+        if !closed || has_invalid_tail || digits.is_empty() || digits.len() > 6 {
+            self.error(
+                "Escape Unicode inválido; utiliza entre 1 y 6 dígitos hexadecimales",
+                escape_start,
+            );
+            return None;
+        }
+
+        match u32::from_str_radix(&digits, 16)
+            .ok()
+            .and_then(char::from_u32)
+        {
+            Some(character) => Some(character),
+            None => {
+                self.error(
+                    "El escape Unicode no representa un escalar Unicode válido",
+                    escape_start,
+                );
+                None
+            }
+        }
+    }
+
     fn scan_string(&mut self, start: usize) {
         let mut value = String::new();
 
@@ -279,11 +358,18 @@ impl<'a> Lexer<'a> {
                     return;
                 }
                 Some('\\') => match self.advance() {
+                    Some('0') => value.push('\0'),
                     Some('n') => value.push('\n'),
                     Some('r') => value.push('\r'),
                     Some('t') => value.push('\t'),
                     Some('"') => value.push('"'),
                     Some('\\') => value.push('\\'),
+                    Some('u') => {
+                        let escape_start = self.position - 2;
+                        if let Some(character) = self.scan_unicode_escape(escape_start) {
+                            value.push(character);
+                        }
+                    }
                     Some(other) => {
                         self.error(
                             format!("Escape no reconocido: \\{other}"),
@@ -665,7 +751,20 @@ impl<'a> Lexer<'a> {
                 }
                 other => {
                     self.advance();
-                    self.error(format!("Carácter no válido: {other}"), start);
+                    let message = if Self::is_forbidden_format_control(other) {
+                        format!(
+                            "Carácter de control invisible o bidireccional no permitido: U+{:04X}",
+                            other as u32
+                        )
+                    } else if other.is_whitespace() {
+                        format!(
+                            "Espacio Unicode no permitido en código fuente; utiliza espacio ASCII: U+{:04X}",
+                            other as u32
+                        )
+                    } else {
+                        format!("Carácter no válido: {other}")
+                    };
+                    self.error(message, start);
                 }
             }
         }
@@ -819,6 +918,78 @@ mod tests {
                 TokenKind::Eof,
             ]
         );
+    }
+
+    #[test]
+    fn string_literals_support_null_and_unicode_scalar_escapes() {
+        assert_eq!(
+            kinds(r#""A\u{1F600}\0\n""#),
+            vec![TokenKind::String("A😀\0\n".into()), TokenKind::Eof]
+        );
+    }
+
+    #[test]
+    fn malformed_unicode_escapes_report_diagnostics_and_recover() {
+        let (tokens, diagnostics) = Lexer::new(r#""\u{}" "\u{110000}" "\u{1G}" "ok""#).tokenize();
+        assert_eq!(diagnostics.len(), 3, "{diagnostics:?}");
+        assert!(matches!(
+            tokens.last().map(|token| &token.kind),
+            Some(TokenKind::Eof)
+        ));
+        assert!(
+            tokens
+                .iter()
+                .any(|token| matches!(&token.kind, TokenKind::String(value) if value == "ok"))
+        );
+    }
+
+    #[test]
+    fn recognizes_spanish_logical_negation_keyword() {
+        assert_eq!(
+            kinds("no verdadero"),
+            vec![TokenKind::Bang, TokenKind::True, TokenKind::Eof]
+        );
+    }
+
+    #[test]
+    fn identifiers_follow_unicode_xid_and_are_normalized_to_nfc() {
+        let source = "cafe\u{301} café π 東京";
+        let (tokens, diagnostics) = Lexer::new(source).tokenize();
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+
+        assert_eq!(
+            tokens
+                .iter()
+                .filter_map(|token| match &token.kind {
+                    TokenKind::Identifier(name) => Some(name.as_str()),
+                    _ => None,
+                })
+                .collect::<Vec<_>>(),
+            vec!["café", "café", "π", "東京"]
+        );
+
+        // Normalization must not rewrite source coordinates or token spans.
+        assert_eq!(
+            &source[tokens[0].span.start..tokens[0].span.end],
+            "cafe\u{301}"
+        );
+        assert_eq!(tokens[0].span.end - tokens[0].span.start, 6);
+    }
+
+    #[test]
+    fn rejects_invisible_controls_and_non_ascii_whitespace_outside_literals() {
+        let (_, diagnostics) = Lexer::new("a\u{200D}b\u{00A0}c\u{202E}d").tokenize();
+        assert_eq!(diagnostics.len(), 3, "{diagnostics:?}");
+        assert!(diagnostics[0].message.contains("invisible"));
+        assert!(diagnostics[1].message.contains("Espacio Unicode"));
+        assert!(diagnostics[2].message.contains("bidireccional"));
+    }
+
+    #[test]
+    fn rejects_non_xid_identifier_starts_without_panicking() {
+        let (_, diagnostics) = Lexer::new("\u{301}nombre").tokenize();
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+        assert!(diagnostics[0].span.end > diagnostics[0].span.start);
     }
 
     #[test]

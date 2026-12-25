@@ -1,10 +1,12 @@
 # Aflyx v6 — auditoría y arquitectura profesional del frontend
 
 **Propiedad:** Aflyx y sus especificaciones pertenecen al proyecto Aflyx.
-**Estado:** auditoría de código en `work/b09-foundation`, HEAD inspeccionado `db2cee4e23ff74a36a489b607d53d83e9bf0fd20`. No implica validación Rust/CI de ese SHA.
+**Estado:** auditoría estática ampliada en `work/frontend-foundation`, derivada de `work/b09-professional`. Cambios del frontend implementados en esta rama; pendientes de `cargo fmt`, Clippy, tests, release y CI del SHA final.
 **Autoridad:** `docs/ROADMAP_MASTER.md` define el estado y el orden del trabajo.
 
 ## 1. Objetivo
+
+La gramática verificable del subconjunto actual está publicada en [`02_LANGUAGE_GRAMMAR.md`](02_LANGUAGE_GRAMMAR.md). La unificación de tipos y el contrato THIR están en [`19_CANONICAL_TYPES_AND_THIR.md`](19_CANONICAL_TYPES_AND_THIR.md). Es deliberadamente más pequeña que la visión de Aflyx v6; no se documentan como implementadas construcciones que sólo estén reconocidas por el lexer o planeadas.
 
 Construir un frontend con garantías comparables en sus fundamentos a los compiladores de referencia, sin copiar ciegamente su complejidad. Cada etapa debe tener entradas/salidas explícitas, spans exactos, diagnósticos estructurados, recuperación segura, invariantes verificables, pruebas adversarias y costes medibles.
 
@@ -62,34 +64,34 @@ La inspección se hizo sobre los archivos del SHA indicado, no sólo sobre nombr
 **Fortalezas observadas**
 - Cursor UTF-8 que avanza por longitud de bytes de cada carácter; los spans usan offsets de bytes.
 - Tokens con spans y diagnósticos independientes del AST.
-- Identificadores Unicode mediante `is_alphabetic`/`is_alphanumeric`, con exclusión explícita de símbolos matemáticos que deben tener tokens propios.
+- Identificadores Unicode con `unicode-ident` XID_Start/XID_Continue, exclusión explícita de símbolos matemáticos con tokens propios y normalización NFC mediante `unicode-normalization`; el span conserva la grafía fuente original.
 - Escaneo de enteros en bases 2/8/10/16, separadores, decimales, exponentes y sufijos decimales.
-- Cadenas con escapes reconocidos y errores para escapes desconocidos/incompletos y cadenas sin cerrar.
+- Cadenas con escapes `\0`, `\n`, `\r`, `\t`, `\"`, `\\` y `\u{HEX}`; escapes inválidos/incompletos y cadenas sin cerrar producen diagnósticos.
 - Catálogo amplio de operadores, símbolos de conjuntos, lógica, cálculo y álgebra.
 - Tests para operadores extendidos, notación Unicode, literales malformados y Unicode en identificadores.
 
 **Brechas que impiden llamarlo de nivel líder**
-- La regla actual de identificadores usa propiedades generales de caracteres, no una política normativa Unicode XID_Start/XID_Continue ni normalización NFC. Debe definirse explícitamente qué equivalencias se aceptan y cómo se evitan identificadores visualmente engañosos.
-- No está demostrada una política completa de caracteres invisibles, controles bidireccionales, homoglifos, whitespace Unicode ni seguridad de texto.
-- El token `String` almacena valor cocinado; falta una representación que conserve simultáneamente spelling/raw source, valor decodificado y errores por subrango para herramientas y fix-its.
+- XID y NFC ya están implementados en `work/frontend-foundation`, con versiones fijadas en Cargo.toml/lock. Falta fijar explícitamente la versión Unicode exacta publicada por la tabla del crate y definir política de confusables/homoglifos por scripts.
+- El lexer ahora rechaza controles bidi, ZWNJ/ZWJ y whitespace Unicode fuera de strings; la política todavía no inspecciona el contenido de comentarios y no calcula confusable skeletons. Los strings permiten expresar caracteres Unicode mediante escapes.
+- El token `String` almacena valor cocinado y su span cubre la grafía original; falta exponer raw spelling, subspans de escapes y mapa de origen para herramientas/fix-its.
 - La gran familia matemática del lexer excede la gramática del parser actual. Un token reconocido no significa que la construcción esté soportada por AST, semántica, MIR o runtime.
 - No hay evidencia en este audit de fuzzing sostenido, propiedades de progreso/terminación ni límites configurables de recursos para fuentes adversarias.
 - Debe verificarse la semántica de CRLF, tabulación, EOF, nesting y tokens de error en todo el corpus, no sólo casos aislados.
 
-**Dictamen:** lexer competente como base del subconjunto actual, pero todavía no al nivel de rustc/Clang. La siguiente mejora no es añadir más símbolos; es cerrar Unicode, seguridad, fidelidad de fuente, errores recuperables y fuzzing.
+**Dictamen:** mejorado con XID/NFC y escapes Unicode en esta rama, aún no al nivel de rustc/Clang. Pendientes: raw spans de escapes, Unicode security completa, fuzz/property tests y validación ejecutable del SHA.
 
 ### 3.2 Parser — `src/parser.rs` y `src/program.rs`
 
 **Fortalezas observadas**
-- Parser de expresiones por precedencia (Pratt/precedence climbing), con asociatividad derecha para potencia.
+- Parser de expresiones por precedencia (Pratt/precedence climbing), con asociatividad derecha para potencia; se corrigió la precedencia unaria para que potencia ligue más fuerte que el signo y multiplicación más débil.
 - Preserva spans y construye AST explícito para literales, nombres, llamadas y operadores.
 - Limita profundidad de expresiones y de bloques.
 - `program.rs` implementa parser de programa con layout/indentación, bloques, funciones, declaraciones, efectos, contratos y políticas numéricas.
-- El layout calcula transiciones en un recorrido monotónico y existen tests para líneas vacías, indentación anidada y movimiento de tokens.
+- El layout calcula transiciones en un recorrido monotónico; ahora detecta indentación inicial incluso después de líneas vacías y recupera la línea como top-level. Se agregaron tests de prefijos truncados y acumulación de errores.
 
 **Brechas**
 - `src/parser.rs` es un parser de expresiones; no representa por sí solo el parser completo del lenguaje. La gramática de programa reside en `program.rs` y debe documentarse en una única gramática normativa.
-- La recuperación debe probarse por categorías: delimitadores, expresiones incompletas, bloques truncados, indentación inconsistente, errores en listas y errores dentro de contratos. La capacidad de acumular diagnósticos no demuestra por sí sola que el parser pueda continuar sin cascadas o pérdida de nodos.
+- La recuperación se prueba inicialmente con prefijos truncados de programas, expresiones incompletas y múltiples errores de sentencias; faltan corpus por delimitadores/listas/contratos, snapshots de cascadas y garantía de nodos recuperados.
 - La AST actual de expresiones es pequeña frente al catálogo de tokens: faltan nodos explícitos para muchas familias matemáticas, rangos, acceso/indexado, agregados, patrones, lambdas, tipos compuestos y otras construcciones objetivo.
 - Se debe fijar una política de precedencia/associatividad exhaustiva y generada desde una tabla declarativa; cada operador necesita tests de pares y combinaciones.
 - La gramática necesita tests de ambigüedad, golden AST, snapshots de errores y pruebas de no-panic sobre entradas truncadas y malformadas.
@@ -108,7 +110,7 @@ El compilador ya tiene `Span` byte-based y `Diagnostic { message, span }`, y `ma
 - Tests golden multilingües, tabs, combining marks, emoji, CRLF y múltiples archivos.
 - La fase de análisis debe devolver datos; CLI, IDE y JSON renderer los presentan por separado.
 
-### 3.4 Resolución y semántica — `src/symbols.rs`, `src/semantic.rs`, `src/hir.rs`
+### 3.4 Resolución y semántica — `src/symbols.rs`, `src/semantic.rs`, `src/types.rs`, `src/hir.rs`
 
 **Fortalezas observadas**
 - Resolución a `SymbolId` con referencias y declaraciones asociadas a offsets.
@@ -118,8 +120,8 @@ El compilador ya tiene `Span` byte-based y `Diagnostic { message, span }`, y `ma
 - HIR vuelve a validar símbolos, tipos, flujo, contratos y efectos; `Unknown` no es tipo válido en HIR validada.
 
 **Brechas**
-- `semantic.rs` conserva un tipo interno propio y `hir.rs` define `HirType`; esta duplicación puede divergir.
-- El resolver `symbols.rs` produce `SymbolId`, pero el checker de tipos/flujo también mantiene scopes basados en `HashMap<String, Binding>`. La semántica debe consumir identidades resueltas de forma consistente, o demostrar formalmente por qué ambas tablas no pueden divergir. La ruta de HIR ya consume `Resolution`, por lo que hay actualmente más de una representación de entorno. Debe existir una representación canónica de tipos/identidades o conversiones explícitas y exhaustivamente verificadas.
+- `src/types.rs` ahora define el tipo canónico compartido; `hir::HirType` es un re-export y `semantic.rs` consume el mismo tipo. La duplicación de enums quedó eliminada en esta rama.
+- El resolver `symbols.rs` produce `SymbolId`; `semantic.rs` publica firmas y tipos de declaraciones por identidad, y `hir::lower_program_with_semantic_model` verifica que HIR no diverja. Los scopes internos del checker aún usan `HashMap<String, Binding>` y funciones por nombre; falta migrar cada lookup y publicar tipos por expresión/HIR ID.
 - `Unknown` es útil para recuperación, pero debe distinguirse de error, inferencia pendiente y tipo dinámico. Nunca debe atravesar una frontera validada como si fuera un tipo normal.
 - La resolución actual no equivale a un sistema completo de módulos, imports, visibilidad, namespaces, reexports, interfaces o ciclos de dependencia.
 - Faltan tipos algebraicos/compuestos, genéricos, traits/interfaces, funciones como valores, closures, referencias, lifetimes, coerciones, overload resolution y un algoritmo de inferencia especificado.
@@ -128,7 +130,7 @@ El compilador ya tiene `Span` byte-based y `Diagnostic { message, span }`, y `ma
 - Contratos deben especificar lógica, ámbito de variables, orden de evaluación, overflow de la propia expresión, llamadas permitidas, cuantificación y estados PROVEN/REFUTED/UNKNOWN.
 - Deben probarse errores en cascada, límites de complejidad y estabilidad de diagnósticos.
 
-**Dictamen:** la semántica tiene más que un checker de juguete, pero sigue siendo un sistema de tipos y lenguaje parcial. No se debe anunciar ownership, borrow checking, traits, genéricos ni módulos completos hasta que existan sus reglas y verificadores.
+**Dictamen:** la semántica tiene más que un checker de juguete; el modelo de tipos ya es único entre semántica/HIR, pero la resolución por identidad todavía no atraviesa todo el checker y el lenguaje sigue siendo parcial. No se debe anunciar ownership, borrow checking, traits, genéricos ni módulos completos hasta que existan sus reglas y verificadores.
 
 ## 4. Contrato normativo del frontend
 

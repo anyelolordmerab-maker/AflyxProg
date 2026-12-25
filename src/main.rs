@@ -6,10 +6,10 @@ use aflyx::{
     Diagnostic,
     cfg::build_program,
     contracts::{ContractObligationKind, ContractStatus, verify_contracts},
-    hir::lower_program,
+    hir::lower_program_with_semantic_model,
     parser::parse_expression,
     program::parse_program,
-    semantic::analyze_with_resolution,
+    semantic::analyze_with_results,
     symbols::resolve,
 };
 
@@ -113,6 +113,7 @@ fn fail(message: impl std::fmt::Display, code: i32) -> ! {
 }
 
 struct AnalyzedProgram {
+    typeck: aflyx::typeck::TypeckResults,
     hir: aflyx::hir::HirProgram,
     mir: aflyx::mir::MirProgram,
 }
@@ -124,7 +125,7 @@ fn analyze_source(source: &str) -> Result<AnalyzedProgram, Vec<Diagnostic>> {
     }
 
     let resolution = resolve(&program);
-    let mut diagnostics = analyze_with_resolution(&program, &resolution);
+    let (semantic_model, mut diagnostics) = analyze_with_results(&program, &resolution);
     let mut seen_diagnostics = diagnostics
         .iter()
         .map(|diagnostic| {
@@ -146,12 +147,28 @@ fn analyze_source(source: &str) -> Result<AnalyzedProgram, Vec<Diagnostic>> {
     }
 
     let hir = if diagnostics.is_empty() {
-        match lower_program(&program, &resolution) {
+        match lower_program_with_semantic_model(&program, &semantic_model) {
             Ok(hir) => Some(hir),
             Err(hir_diagnostics) => {
                 diagnostics.extend(hir_diagnostics);
                 None
             }
+        }
+    } else {
+        None
+    };
+
+    let typeck = if diagnostics.is_empty() {
+        if let Some(hir) = hir.as_ref() {
+            match aflyx::typeck::TypeckResults::from_hir(hir, &semantic_model) {
+                Ok(results) => Some(results),
+                Err(typeck_diagnostics) => {
+                    diagnostics.extend(typeck_diagnostics);
+                    None
+                }
+            }
+        } else {
+            None
         }
     } else {
         None
@@ -189,6 +206,7 @@ fn analyze_source(source: &str) -> Result<AnalyzedProgram, Vec<Diagnostic>> {
 
     if diagnostics.is_empty() {
         Ok(AnalyzedProgram {
+            typeck: typeck.expect("validated TypeckResults must exist"),
             hir: hir.expect("validated HIR must exist"),
             mir: mir.expect("validated MIR must exist"),
         })
@@ -286,7 +304,10 @@ fn main() {
             }
         }
         Command::Check => match analyze_source(&source) {
-            Ok(_) => println!("Aflyx: sintaxis, semántica, efectos, HIR, MIR y CFG válidos"),
+            Ok(analyzed) => println!(
+                "Aflyx: sintaxis, semántica, TypeckResults ({} expresiones), HIR, MIR y CFG válidos",
+                analyzed.typeck.expression_count()
+            ),
             Err(diagnostics) => {
                 print_diagnostics(&source, &diagnostics);
                 process::exit(1);
