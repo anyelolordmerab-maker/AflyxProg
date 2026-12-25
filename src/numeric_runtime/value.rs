@@ -44,7 +44,6 @@ impl FloatStatus {
             || self.overflow
             || self.underflow
             || self.inexact
-            || self.rounded
             || self.uncertain
     }
 }
