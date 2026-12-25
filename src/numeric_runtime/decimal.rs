@@ -34,7 +34,6 @@ impl DecimalFormat {
             Self::Decimal64 => 384,
         }
     }
-
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
