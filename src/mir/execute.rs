@@ -3171,18 +3171,21 @@ mod tests {
     #[test]
     fn enforces_total_numeric_bit_budget_across_live_values() {
         let program = numeric_binary_program(NumericType::U64, "+");
-        let value = RuntimeValue::Numeric(
+        let maximum = RuntimeValue::Numeric(
             NumericValue::integer(NumericType::U64, BigInt::from(u64::MAX)).unwrap(),
+        );
+        let zero = RuntimeValue::Numeric(
+            NumericValue::integer(NumericType::U64, BigInt::from(0)).unwrap(),
         );
         let result = execute(
             &program,
             "operar",
-            vec![value.clone(), value],
+            vec![maximum, zero],
             ExecutionLimits {
                 max_steps: 100,
                 max_call_depth: 8,
                 max_numeric_bits: 1024,
-                max_total_numeric_bits: 300,
+                max_total_numeric_bits: 150,
             },
         );
         assert!(
@@ -3233,7 +3236,7 @@ mod tests {
                 max_steps: 3,
                 max_call_depth: 8,
                 max_numeric_bits: 1024,
-                max_total_numeric_bits: 400,
+                max_total_numeric_bits: 35,
             },
         );
         assert!(
