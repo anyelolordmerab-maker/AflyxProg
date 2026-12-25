@@ -983,13 +983,13 @@ fn analyze_cfg(
                     combine_proofs(interval_proven, relational_proven, congruence_proven);
                 if proven != Some(false) {
                     let mut then_state = output.clone();
-                    assume_condition_result_with_symbols(
-                        condition,
-                        true,
-                        resolution,
-                        &mut then_state,
-                    );
                     if !conflict {
+                        assume_condition_result_with_symbols(
+                            condition,
+                            true,
+                            resolution,
+                            &mut then_state,
+                        );
                         if let Some(relational_then) = relational
                             .in_states
                             .get(*then_block)
@@ -1018,13 +1018,13 @@ fn analyze_cfg(
                 }
                 if proven != Some(true) {
                     let mut else_state = output.clone();
-                    assume_condition_result_with_symbols(
-                        condition,
-                        false,
-                        resolution,
-                        &mut else_state,
-                    );
                     if !conflict {
+                        assume_condition_result_with_symbols(
+                            condition,
+                            false,
+                            resolution,
+                            &mut else_state,
+                        );
                         if let Some(relational_else) = relational
                             .in_states
                             .get(*else_block)
@@ -1807,5 +1807,16 @@ mod tests {
             })
             .expect("modulo comparison branch must exist");
         assert!(!analysis.reachable[else_block]);
+    }
+    #[test]
+    fn conflicting_abstract_proofs_disable_branch_refinement() {
+        assert_eq!(
+            combine_proofs(Some(true), Some(false), None),
+            (None, true)
+        );
+        assert_eq!(
+            combine_proofs(Some(true), None, Some(true)),
+            (Some(true), false)
+        );
     }
 }
