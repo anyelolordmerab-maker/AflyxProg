@@ -142,48 +142,34 @@ impl Interval64 {
         if self.is_empty() {
             return Ok(Self::empty());
         }
-        if exponent == 0 {
-            return Self::point(1.0);
-        }
         if exponent.unsigned_abs() > 100_000 {
             return Err(NumericRuntimeError::InvalidPrecision);
+        }
+        if exponent == 0 {
+            return Ok(Self::point(1.0)?.with_decoration(self.decoration));
         }
         if exponent < 0 {
             if self.contains_zero() {
                 return Err(NumericRuntimeError::IntervalContainsZero);
             }
-            let positive = self.checked_powi(
-                exponent
-                    .checked_neg()
-                    .ok_or(NumericRuntimeError::InvalidPrecision)?,
-            )?;
-            return Self::point(1.0)?.checked_div(positive);
+            return Self::point(1.0)?.checked_div(self.checked_powi(-exponent)?);
         }
-        if self.lower == 0.0 && self.upper == 0.0 {
-            return Self::point(0.0);
+        let mut power = exponent as u32;
+        let mut base = self;
+        let mut result = Self::point(1.0)?.with_decoration(self.decoration);
+        while power > 0 {
+            if power & 1 == 1 {
+                result = result.checked_mul(base)?;
+            }
+            power >>= 1;
+            if power > 0 {
+                base = base.checked_mul(base)?;
+            }
         }
-        let lower_power = self.lower.powi(exponent);
-        let upper_power = self.upper.powi(exponent);
-        let (lower, upper) = if exponent % 2 == 0 {
-            (
-                if self.contains_zero() {
-                    0.0
-                } else {
-                    lower_power.min(upper_power)
-                },
-                lower_power.max(upper_power),
-            )
-        } else {
-            (lower_power, upper_power)
-        };
-        Ok(Self::new(
-            if lower == 0.0 {
-                0.0
-            } else {
-                next_down_f64(lower)
-            },
-            next_up_f64(upper),
-        )?.with_decoration(self.decoration))
+        if exponent % 2 == 0 && self.contains_zero() {
+            result = Self::new(0.0, result.upper)?.with_decoration(result.decoration);
+        }
+        Ok(result)
     }
 
     pub fn checked_add(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
@@ -256,30 +242,19 @@ impl Interval64 {
         if self.is_empty() {
             return Ok(Self::empty());
         }
-        let lower = self.lower.exp();
-        let upper = self.upper.exp();
-        Ok(Self::new(
-            if lower == 0.0 { 0.0 } else { next_down_f64(lower) },
-            next_up_f64(upper),
-        )?.with_decoration(self.decoration))
+        Ok(Self::new(0.0, f64::INFINITY)?.with_decoration(self.decoration))
     }
 
     pub fn checked_ln(self) -> Result<Self, NumericRuntimeError> {
         if self.is_empty() || self.upper <= 0.0 {
             return Ok(Self::empty());
         }
-        let lower = if self.lower <= 0.0 {
-            f64::NEG_INFINITY
-        } else {
-            next_down_f64(self.lower.ln())
-        };
-        let upper = next_up_f64(self.upper.ln());
         let decoration = if self.lower <= 0.0 {
             self.decoration.combine(Decoration::Trv)
         } else {
             self.decoration
         };
-        Ok(Self::new(lower, upper)?.with_decoration(decoration))
+        Ok(Self::new(f64::NEG_INFINITY, f64::INFINITY)?.with_decoration(decoration))
     }
 
     /// Conservative enclosure valid for every real interval, including unbounded inputs.
@@ -451,48 +426,34 @@ impl Interval32 {
         if self.is_empty() {
             return Ok(Self::empty());
         }
-        if exponent == 0 {
-            return Self::point(1.0);
-        }
         if exponent.unsigned_abs() > 100_000 {
             return Err(NumericRuntimeError::InvalidPrecision);
+        }
+        if exponent == 0 {
+            return Ok(Self::point(1.0)?.with_decoration(self.decoration));
         }
         if exponent < 0 {
             if self.contains_zero() {
                 return Err(NumericRuntimeError::IntervalContainsZero);
             }
-            let positive = self.checked_powi(
-                exponent
-                    .checked_neg()
-                    .ok_or(NumericRuntimeError::InvalidPrecision)?,
-            )?;
-            return Self::point(1.0)?.checked_div(positive);
+            return Self::point(1.0)?.checked_div(self.checked_powi(-exponent)?);
         }
-        if self.lower == 0.0 && self.upper == 0.0 {
-            return Self::point(0.0);
+        let mut power = exponent as u32;
+        let mut base = self;
+        let mut result = Self::point(1.0)?.with_decoration(self.decoration);
+        while power > 0 {
+            if power & 1 == 1 {
+                result = result.checked_mul(base)?;
+            }
+            power >>= 1;
+            if power > 0 {
+                base = base.checked_mul(base)?;
+            }
         }
-        let lower_power = f64::from(self.lower).powi(exponent);
-        let upper_power = f64::from(self.upper).powi(exponent);
-        let (lower, upper) = if exponent % 2 == 0 {
-            (
-                if self.contains_zero() {
-                    0.0
-                } else {
-                    lower_power.min(upper_power)
-                },
-                lower_power.max(upper_power),
-            )
-        } else {
-            (lower_power, upper_power)
-        };
-        Ok(Self::new(
-            if lower == 0.0 {
-                0.0
-            } else {
-                next_down_f32(lower as f32)
-            },
-            next_up_f32(upper as f32),
-        )?.with_decoration(self.decoration))
+        if exponent % 2 == 0 && self.contains_zero() {
+            result = Self::new(0.0, result.upper)?.with_decoration(result.decoration);
+        }
+        Ok(result)
     }
 
     pub fn checked_add(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
@@ -565,30 +526,19 @@ impl Interval32 {
         if self.is_empty() {
             return Ok(Self::empty());
         }
-        let lower = f64::from(self.lower).exp();
-        let upper = f64::from(self.upper).exp();
-        Ok(Self::new(
-            if lower == 0.0 { 0.0 } else { next_down_f32(lower as f32) },
-            next_up_f32(upper as f32),
-        )?.with_decoration(self.decoration))
+        Ok(Self::new(0.0, f32::INFINITY)?.with_decoration(self.decoration))
     }
 
     pub fn checked_ln(self) -> Result<Self, NumericRuntimeError> {
         if self.is_empty() || self.upper <= 0.0 {
             return Ok(Self::empty());
         }
-        let lower = if self.lower <= 0.0 {
-            f32::NEG_INFINITY
-        } else {
-            next_down_f32(self.lower.ln())
-        };
-        let upper = next_up_f32(self.upper.ln());
         let decoration = if self.lower <= 0.0 {
             self.decoration.combine(Decoration::Trv)
         } else {
             self.decoration
         };
-        Ok(Self::new(lower, upper)?.with_decoration(decoration))
+        Ok(Self::new(f32::NEG_INFINITY, f32::INFINITY)?.with_decoration(decoration))
     }
 
     pub fn checked_sin(self) -> Result<Self, NumericRuntimeError> {
