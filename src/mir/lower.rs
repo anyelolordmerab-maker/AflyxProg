@@ -1282,7 +1282,7 @@ mod tests {
     #[test]
     fn source_numeric_policy_reaches_verified_mir() {
         let program = lower_source(concat!(
-            "funcion sumar(x: Entero8, y: Entero8) -> Entero8 numerico overflow=wrapping:\n",
+            "funcion sumar(x: Entero8, y: Entero8) -> Entero8 numerico overflow=wrapping division=truncating:\n",
             "    retornar x + y\n",
             "principal:\n",
             "    let dummy = 0\n",
@@ -1302,6 +1302,40 @@ mod tests {
         };
         assert_eq!(contract.overflow, crate::numeric::OverflowMode::Wrapping);
         assert!(contract.validate().is_ok());
+
+        let real_program = lower_source(concat!(
+            "funcion sumar_real(x: Real32, y: Real32) -> Real32 numerico rounding=toward_positive finito=verdadero trampa_fp=verdadero:\n",
+            "    retornar x + y\n",
+            "principal:\n",
+            "    let dummy = 0\n",
+        ));
+        let real_instruction = real_program.functions
+            .iter()
+            .find(|function| function.name == "sumar_real")
+            .expect("real function must be lowered")
+            .blocks
+            .iter()
+            .flat_map(|block| &block.instructions)
+            .find(|instruction| matches!(&instruction.operation, MirOperation::Binary { .. }))
+            .expect("real operation must be lowered");
+        let MirOperation::Binary { contract: Some(contract), .. } = &real_instruction.operation else {
+            panic!("real operation must carry its source contract");
+        };
+        assert_eq!(contract.rounding, crate::numeric::RoundingMode::TowardPositive);
+        assert!(contract.require_finite && contract.trap_fp_exceptions);
+
+        let (invalid, diagnostics) = parse_program(concat!(
+            "funcion invalida(x: Real32, y: Real32) -> Real32 numerico overflow=wrapping:\n",
+            "    retornar x + y\n",
+            "principal:\n",
+            "    let dummy = 0\n",
+        ));
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+        let resolution = resolve(&invalid);
+        assert!(resolution.is_valid(), "{:#?}", resolution.diagnostics);
+        let hir = lower_program(&invalid, &resolution).expect("syntax should lower to HIR");
+        let errors = lower(&hir).expect_err("wrapping is invalid for floating-point results");
+        assert!(errors.iter().any(|error| error.message.contains("política numérica incompatible")));
     }
 
     #[test]
