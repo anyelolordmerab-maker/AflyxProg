@@ -1416,6 +1416,8 @@ mod tests {
         let range_program = lower_source(concat!(
             "funcion sumar_en_rango(x: Entero8, z: Entero8) -> Entero8 numerico rango=-10..10:\n",
             "    retornar x + z\n",
+            "funcion sumar_en_rango_negativo(x: Entero8, z: Entero8) -> Entero8 numerico rango=-10..-1:\n",
+            "    retornar x + z\n",
             "principal:\n",
             "    let dummy = 0\n",
         ));
@@ -1444,6 +1446,57 @@ mod tests {
             range_result.is_err(),
             "integer range must be enforced at runtime"
         );
+
+        let negative_range_result = crate::mir::execute::execute(
+            &range_program,
+            "sumar_en_rango_negativo",
+            vec![
+                crate::mir::execute::RuntimeValue::Numeric(
+                    crate::numeric_runtime::NumericValue::integer(
+                        crate::numeric::NumericType::I8,
+                        num_bigint::BigInt::from(-5),
+                    )
+                    .unwrap(),
+                ),
+                crate::mir::execute::RuntimeValue::Numeric(
+                    crate::numeric_runtime::NumericValue::integer(
+                        crate::numeric::NumericType::I8,
+                        num_bigint::BigInt::from(2),
+                    )
+                    .unwrap(),
+                ),
+            ],
+            crate::mir::execute::ExecutionLimits::default(),
+        )
+        .expect("negative upper range should execute");
+        assert!(matches!(
+            negative_range_result,
+            crate::mir::execute::RuntimeValue::Numeric(
+                crate::numeric_runtime::NumericValue::Integer { ref value, .. }
+            ) if value.to_string() == "-3"
+        ));
+        let negative_range_violation = crate::mir::execute::execute(
+            &range_program,
+            "sumar_en_rango_negativo",
+            vec![
+                crate::mir::execute::RuntimeValue::Numeric(
+                    crate::numeric_runtime::NumericValue::integer(
+                        crate::numeric::NumericType::I8,
+                        num_bigint::BigInt::from(0),
+                    )
+                    .unwrap(),
+                ),
+                crate::mir::execute::RuntimeValue::Numeric(
+                    crate::numeric_runtime::NumericValue::integer(
+                        crate::numeric::NumericType::I8,
+                        num_bigint::BigInt::from(0),
+                    )
+                    .unwrap(),
+                ),
+            ],
+            crate::mir::execute::ExecutionLimits::default(),
+        );
+        assert!(negative_range_violation.is_err());
 
         let tolerance_program = lower_source(concat!(
             "funcion sumar_con_tolerancia(x: Entero8, z: Entero8) -> Entero8 numerico error_abs=1/100 error_rel=1/200:\n",

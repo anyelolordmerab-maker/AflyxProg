@@ -1513,6 +1513,14 @@ mod tests {
         });
         assert_eq!(contract.validate(), Err(ContractError::InvalidIntegerRange));
 
+        contract.value_type = NumericType::I8;
+        contract.integer_range = Some(IntegerRange::signed(-10, -1));
+        assert!(contract.validate().is_ok());
+
+        let mut unsigned_wide = NumericContract::checked(NumericType::U128);
+        unsigned_wide.integer_range = Some(IntegerRange::unsigned(0, u128::MAX));
+        assert!(unsigned_wide.validate().is_ok());
+
         let mut unsigned = NumericContract::checked(NumericType::U8);
         unsigned.integer_range = Some(IntegerRange {
             minimum: IntegerBound::Unsigned(0),
