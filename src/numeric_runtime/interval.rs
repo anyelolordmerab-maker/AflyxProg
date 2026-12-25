@@ -951,6 +951,59 @@ mod tests {
     }
 
     #[test]
+    fn open_and_closed_endpoints_control_membership_intersection_and_hull() {
+        let open = Interval64::new_with_bounds(0.0, 1.0, true, false).unwrap();
+        assert!(!open.contains(0.0));
+        assert!(open.contains(1.0));
+        assert!(!open.contains_zero());
+
+        let clipped = open
+            .intersect(Interval64::new(0.0, 0.5).unwrap())
+            .unwrap();
+        assert!(clipped.lower_open());
+        assert!(!clipped.upper_open());
+
+        let touching = Interval64::new_with_bounds(1.0, 2.0, true, false).unwrap();
+        assert!(open.intersect(touching).is_none());
+
+        let hull = open.hull(Interval64::point(0.0).unwrap());
+        assert!(!hull.lower_open());
+        assert!(!hull.upper_open());
+
+        assert!(
+            Interval64::new_with_bounds(1.0, 1.0, true, false)
+                .unwrap()
+                .is_empty()
+        );
+
+        let open32 = Interval32::new_with_bounds(0.0, 1.0, true, false).unwrap();
+        assert!(!open32.contains(0.0));
+        assert!(open32.contains(1.0));
+        assert!(!open32.contains_zero());
+    }
+
+    #[test]
+    fn open_zero_boundary_allows_reciprocal_and_negative_power() {
+        let positive64 = Interval64::new_with_bounds(0.0, 1.0, true, false).unwrap();
+        let reciprocal64 = Interval64::point(1.0)
+            .unwrap()
+            .checked_div(positive64)
+            .unwrap();
+        assert!(reciprocal64.upper().is_infinite());
+        assert!(!reciprocal64.contains_zero());
+        let inverse_power64 = positive64.checked_powi(-1).unwrap();
+        assert!(inverse_power64.upper().is_infinite());
+        assert!(!inverse_power64.contains_zero());
+        assert!(!positive64.checked_ln().unwrap().is_empty());
+
+        let positive32 = Interval32::new_with_bounds(0.0, 1.0, true, false).unwrap();
+        let inverse_power32 = positive32.checked_powi(-1).unwrap();
+        assert!(inverse_power32.upper().is_infinite());
+        assert!(!inverse_power32.contains_zero());
+        assert!(!positive32.checked_ln().unwrap().is_empty());
+    }
+
+    #[test]
     fn invalid_and_nan_intervals_are_rejected() {
         assert_eq!(
             Interval32::new(2.0, 1.0),
