@@ -1409,6 +1409,30 @@ mod tests {
             }
         );
 
+        let binary_tenth = NumericValue::Float(BinaryFloat::from_f64(
+            0.1,
+            super::super::float::FloatFormat::F64,
+        ));
+        let decimal64 = binary_tenth
+            .convert_to(
+                NumericType::Decimal64,
+                RoundingMode::TiesToEven,
+                OverflowMode::Checked,
+            )
+            .unwrap();
+        assert_eq!(
+            decimal64,
+            NumericValue::Decimal {
+                format: DecimalFormat::Decimal64,
+                value: DecimalValue::parse(
+                    "0.1000000000000000",
+                    DecimalContext::decimal64(),
+                )
+                .unwrap()
+                .value,
+            }
+        );
+
         let real = NumericValue::Float(BinaryFloat::from_f64(
             1.6,
             super::super::float::FloatFormat::F64,
