@@ -862,6 +862,19 @@ mod tests {
     }
 
     #[test]
+    fn extreme_decimal_exponents_do_not_trigger_unbounded_scaling() {
+        let context = DecimalContext::decimal32();
+        let tiny = DecimalValue::parse("1e-1000000000", context).unwrap();
+        assert!(tiny.value.is_zero());
+        assert!(tiny.status.underflow);
+        assert!(tiny.status.inexact);
+        assert_eq!(
+            DecimalValue::parse("1e1000000000", context),
+            Err(NumericRuntimeError::Overflow)
+        );
+    }
+
+    #[test]
     fn decimal_division_uses_exact_remainder_for_directed_rounding() {
         let context = DecimalContext::decimal32();
         let one = DecimalValue::parse("1", context).unwrap().value;
