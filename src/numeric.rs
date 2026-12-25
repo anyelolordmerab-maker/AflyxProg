@@ -730,6 +730,9 @@ impl NumericContract {
         if self.accumulation_type.is_interval() && self.rounding != RoundingMode::Outward {
             return Err(ContractError::RoundingPolicyNotApplicable);
         }
+        if self.accumulation_type.is_complex() && self.rounding != RoundingMode::TiesToEven {
+            return Err(ContractError::RoundingPolicyNotApplicable);
+        }
         if !self.accumulation_type.is_interval() && self.rounding == RoundingMode::Outward {
             return Err(ContractError::RoundingPolicyNotApplicable);
         }
@@ -1404,4 +1407,14 @@ mod tests {
         assert!(NumericType::QInt8.supports_negation());
         assert!(!NumericType::QUInt8.supports_negation());
     }
+    #[test]
+    fn complex_contract_rejects_rounding_modes_not_applied_by_complex_arithmetic() {
+        let mut contract = NumericContract::checked(NumericType::C128);
+        contract.rounding = RoundingMode::TowardPositive;
+        assert_eq!(
+            contract.validate(),
+            Err(ContractError::RoundingPolicyNotApplicable)
+        );
+    }
+
 }
