@@ -14,7 +14,7 @@ use super::{
 };
 use crate::numeric::{NumericContract, NumericType, OverflowMode, RoundingMode};
 use crate::numeric_runtime::{
-    BigInteger, NumericOperator, NumericRuntimeError, NumericValue,
+    BigInteger, NumericOperator, NumericRuntimeError, NumericValue, Rational,
     complex::{Complex64, Complex128},
     decimal::{DecimalContext, DecimalFormat, DecimalRounding, DecimalStatus, DecimalValue},
     float::BinaryFloat,
@@ -492,7 +492,7 @@ impl<'a> Interpreter<'a> {
             MirOperation::Copy(id) => Self::lookup(values, *id, name, block, span),
             MirOperation::Unary { operator, operand } => {
                 let operand = Self::lookup(values, *operand, name, block, span)?;
-                eval_unary(operand, operator, result_type).map_err(numeric_error)
+                self.eval_unary_with_status(operand, operator, result_type).map_err(numeric_error)
             }
             MirOperation::Binary {
                 operator,
@@ -523,6 +523,40 @@ impl<'a> Interpreter<'a> {
         self.decimal_status.inexact |= status.inexact;
         self.decimal_status.rounded |= status.rounded;
         self.decimal_status.subnormal |= status.subnormal;
+    }
+
+    fn eval_unary_with_status(
+        &mut self,
+        operand: RuntimeValue,
+        operator: &str,
+        result_type: MirType,
+    ) -> Result<RuntimeValue, NumericRuntimeError> {
+        if operator == "cast"
+            && let Some(target) = result_type.numeric_type()
+            && let Some(format) = decimal_format(target)
+            && let RuntimeValue::Numeric(source) = &operand
+            && source.is_finite()
+        {
+            let exact = source.convert_to(
+                NumericType::Rational,
+                RoundingMode::TiesToEven,
+                OverflowMode::Checked,
+            )?;
+            let NumericValue::Rational(exact) = exact else {
+                return Err(NumericRuntimeError::UnsupportedOperation);
+            };
+            let context = match format {
+                DecimalFormat::Decimal32 => DecimalContext::decimal32(),
+                DecimalFormat::Decimal64 => DecimalContext::decimal64(),
+            };
+            let converted = DecimalValue::from_ratio(
+                exact.numerator(),
+                exact.denominator(),
+                context,
+            )?;
+            self.record_decimal_status(converted.status);
+        }
+        eval_unary(operand, operator, result_type)
     }
 
     fn eval_binary(
@@ -662,7 +696,7 @@ impl<'a> Interpreter<'a> {
             }),
             MirContractExprKind::Unary { operator, operand } => {
                 let operand = self.eval_contract(function, operand, arguments, result, depth)?;
-                eval_unary(operand, operator, expression.ty).map_err(numeric_error)
+                self.eval_unary_with_status(operand, operator, expression.ty).map_err(numeric_error)
             }
             MirContractExprKind::Binary { left, operator, right } => {
                 let left = self.eval_contract(function, left, arguments, result, depth)?;
@@ -1634,6 +1668,24 @@ mod tests {
         ).unwrap();
         assert!(matches!(real_sqrt, RuntimeValue::Numeric(NumericValue::Float(value))
             if value.to_f64() == 3.0));
+    }
+
+    #[test]
+    fn decimal_casts_preserve_rounding_status_flags() {
+        let program = lower_source(concat!(
+            "funcion decimalizar() -> Decimal32:\n",
+            "    retornar Decimal32(1.0 / 3.0)\n",
+            "principal:\n",
+            "    let resultado = decimalizar()\n",
+        ));
+        let report = execute_detailed(
+            &program,
+            "decimalizar",
+            Vec::new(),
+            ExecutionLimits::default(),
+        ).unwrap();
+        assert!(report.decimal_status.inexact);
+        assert!(report.decimal_status.rounded);
     }
 
     #[test]
