@@ -237,6 +237,13 @@ impl Builder<'_> {
                     right,
                 }
             }
+            HirExprKind::Result => {
+                self.error(
+                    expression.span,
+                    "resultado de contrato no es una expresión ejecutable MIR",
+                );
+                return None;
+            }
             HirExprKind::Error => {
                 self.error(expression.span, "la HIR contiene una expresión errónea");
                 return None;
