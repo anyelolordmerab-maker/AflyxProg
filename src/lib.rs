@@ -36,6 +36,7 @@ pub mod linear_algebra;
 pub mod logic;
 pub mod math;
 pub mod numeric;
+pub mod numeric_runtime;
 pub mod optimization;
 pub mod symbols;
 
