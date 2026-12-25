@@ -1,3 +1,11 @@
+use num_bigint::BigInt;
+use num_integer::Integer;
+use num_traits::{One, Signed, ToPrimitive, Zero};
+
+use crate::numeric::RoundingMode;
+
+use super::{NumericRuntimeError, Rational};
+
 //! IEEE-style binary floating-point storage and conversion primitives.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BinaryFloat {
@@ -27,6 +35,20 @@ impl BinaryFloat {
             FloatFormat::F32 => Self::F32((value as f32).to_bits()),
             FloatFormat::F64 => Self::F64(value.to_bits()),
         }
+    }
+
+    pub fn from_rational(
+        value: &Rational,
+        format: FloatFormat,
+        rounding: RoundingMode,
+    ) -> Result<Self, NumericRuntimeError> {
+        let bits = rational_to_binary_bits(value, format, rounding)?;
+        Ok(match format {
+            FloatFormat::F16 => Self::F16(bits as u16),
+            FloatFormat::BF16 => Self::BF16(bits as u16),
+            FloatFormat::F32 => Self::F32(bits as u32),
+            FloatFormat::F64 => Self::F64(bits),
+        })
     }
 
     pub fn format(self) -> FloatFormat {
@@ -126,6 +148,152 @@ pub enum FloatFormat {
     BF16,
     F32,
     F64,
+}
+
+fn rational_to_binary_bits(
+    value: &Rational,
+    format: FloatFormat,
+    rounding: RoundingMode,
+) -> Result<u64, NumericRuntimeError> {
+    let numerator = value.numerator().abs();
+    let denominator = value.denominator().clone();
+    if numerator.is_zero() {
+        return Ok(0);
+    }
+    let negative = value.numerator().is_negative();
+    let (precision, exponent_bits, bias, minimum_exponent, maximum_exponent) = match format {
+        FloatFormat::F16 => (11_i64, 5_i64, 15_i64, -14_i64, 15_i64),
+        FloatFormat::BF16 => (8, 8, 127, -126, 127),
+        FloatFormat::F32 => (24, 8, 127, -126, 127),
+        FloatFormat::F64 => (53, 11, 1023, -1022, 1023),
+    };
+    let fraction_bits = precision - 1;
+    let sign_bit = if negative {
+        1_u64 << (exponent_bits + fraction_bits)
+    } else {
+        0
+    };
+    let infinity_exponent = (1_u64 << exponent_bits) - 1;
+    let fraction_mask = (1_u64 << fraction_bits) - 1;
+
+    let mut exponent = numerator.bits() as i64 - denominator.bits() as i64;
+    let comparison = if exponent >= 0 {
+        numerator.cmp(&(&denominator << exponent as usize))
+    } else {
+        (&numerator << (-exponent) as usize).cmp(&denominator)
+    };
+    if comparison == std::cmp::Ordering::Less {
+        exponent -= 1;
+    }
+
+    if exponent > maximum_exponent {
+        return Ok(overflow_binary_bits(
+            sign_bit,
+            infinity_exponent,
+            fraction_bits,
+            fraction_mask,
+            negative,
+            rounding,
+        ));
+    }
+
+    if exponent >= minimum_exponent {
+        let shift = fraction_bits - exponent;
+        let (scaled_numerator, scaled_denominator) = if shift >= 0 {
+            (&numerator << shift as usize, denominator.clone())
+        } else {
+            (numerator.clone(), &denominator << (-shift) as usize)
+        };
+        let (quotient, remainder) = scaled_numerator.div_rem(&scaled_denominator);
+        let mut significand =
+            round_rational_quotient(quotient, remainder, &scaled_denominator, negative, rounding);
+        let carry = BigInt::one() << precision as usize;
+        if significand >= carry {
+            significand >>= 1_usize;
+            exponent += 1;
+        }
+        if exponent > maximum_exponent {
+            return Ok(overflow_binary_bits(
+                sign_bit,
+                infinity_exponent,
+                fraction_bits,
+                fraction_mask,
+                negative,
+                rounding,
+            ));
+        }
+        let hidden_bit = BigInt::one() << fraction_bits as usize;
+        let fraction = (significand - hidden_bit)
+            .to_u64()
+            .ok_or(NumericRuntimeError::InvalidPrecision)?;
+        let exponent_field = (exponent + bias) as u64;
+        return Ok(sign_bit | (exponent_field << fraction_bits) | (fraction & fraction_mask));
+    }
+
+    let shift = fraction_bits - minimum_exponent;
+    let scaled_numerator = &numerator << shift as usize;
+    let (quotient, remainder) = scaled_numerator.div_rem(&denominator);
+    let significand =
+        round_rational_quotient(quotient, remainder, &denominator, negative, rounding);
+    let normal_threshold = BigInt::one() << fraction_bits as usize;
+    if significand >= normal_threshold {
+        Ok(sign_bit | (1_u64 << fraction_bits))
+    } else {
+        let fraction = significand
+            .to_u64()
+            .ok_or(NumericRuntimeError::InvalidPrecision)?;
+        Ok(sign_bit | (fraction & fraction_mask))
+    }
+}
+
+fn round_rational_quotient(
+    quotient: BigInt,
+    remainder: BigInt,
+    denominator: &BigInt,
+    negative: bool,
+    rounding: RoundingMode,
+) -> BigInt {
+    if remainder.is_zero() {
+        return quotient;
+    }
+    let comparison = (&remainder << 1_usize).cmp(denominator);
+    let increment = match rounding {
+        RoundingMode::TiesToEven => {
+            comparison == std::cmp::Ordering::Greater
+                || (comparison == std::cmp::Ordering::Equal && quotient.is_odd())
+        }
+        RoundingMode::TiesAway => comparison != std::cmp::Ordering::Less,
+        RoundingMode::TowardZero => false,
+        RoundingMode::TowardPositive => !negative,
+        RoundingMode::TowardNegative => negative,
+        RoundingMode::Outward => true,
+    };
+    if increment {
+        quotient + BigInt::one()
+    } else {
+        quotient
+    }
+}
+
+fn overflow_binary_bits(
+    sign_bit: u64,
+    infinity_exponent: u64,
+    fraction_bits: i64,
+    fraction_mask: u64,
+    negative: bool,
+    rounding: RoundingMode,
+) -> u64 {
+    let to_infinity = match rounding {
+        RoundingMode::TowardZero => false,
+        RoundingMode::TowardPositive => !negative,
+        RoundingMode::TowardNegative => negative,
+        RoundingMode::Outward | RoundingMode::TiesToEven | RoundingMode::TiesAway => true,
+    };
+    if to_infinity {
+        sign_bit | (infinity_exponent << fraction_bits)
+    } else {
+        sign_bit | ((infinity_exponent - 1) << fraction_bits) | fraction_mask
+    }
 }
 
 /// Converts binary64 directly to IEEE binary16 with one ties-to-even rounding.
