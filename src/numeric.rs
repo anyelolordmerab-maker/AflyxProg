@@ -1503,5 +1503,4 @@ mod tests {
         assert!(N::I8.supports_binary_operator("<<"));
         assert!(!N::F64.supports_binary_operator("<<"));
     }
-
 }
