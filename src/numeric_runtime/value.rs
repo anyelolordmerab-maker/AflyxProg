@@ -326,6 +326,9 @@ impl NumericValue {
                     NumericOperator::Subtract => left.checked_sub(right, context)?,
                     NumericOperator::Multiply => left.checked_mul(right, context)?,
                     NumericOperator::Divide => left.checked_div(right, context)?,
+                    NumericOperator::Power => {
+                        left.checked_pow(right.to_i32_exact()?, context)?
+                    }
                     _ => return Err(NumericRuntimeError::UnsupportedOperation),
                 };
                 Self::Decimal {
