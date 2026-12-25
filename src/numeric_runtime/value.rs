@@ -460,7 +460,12 @@ impl NumericValue {
                             ) => (*format, left, right),
                             _ => return Err(NumericRuntimeError::UnsupportedOperation),
                         };
-                    let context = decimal_context(accumulated_format, contract.rounding)?;
+                    let mut context =
+                        decimal_context(accumulated_format, contract.rounding)?;
+                    if contract.trap_fp_exceptions {
+                        context.traps.underflow = true;
+                        context.traps.inexact = true;
+                    }
                     let result = match operator {
                         NumericOperator::Add => left.checked_add(right, context)?,
                         NumericOperator::Subtract => left.checked_sub(right, context)?,
@@ -3549,6 +3554,27 @@ mod tests {
             ),
             Ok(NumericValue::Float(value)) if value.is_infinite()
         ));
+    }
+
+    #[test]
+    fn decimal_inexact_trap_policy_is_applied_by_the_runtime_context() {
+        let one = NumericValue::Decimal {
+            format: DecimalFormat::Decimal64,
+            value: DecimalValue::parse("1", DecimalContext::decimal64())
+                .unwrap()
+                .value,
+        };
+        let three = NumericValue::Decimal {
+            format: DecimalFormat::Decimal64,
+            value: DecimalValue::parse("3", DecimalContext::decimal64())
+                .unwrap()
+                .value,
+        };
+        let mut contract = contract(NumericType::Decimal64);
+        contract.trap_fp_exceptions = true;
+        assert!(one
+            .binary(&three, NumericOperator::Divide, contract)
+            .is_err());
     }
 
 }
