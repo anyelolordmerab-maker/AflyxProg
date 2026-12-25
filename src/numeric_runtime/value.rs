@@ -1,7 +1,7 @@
 //! Runtime values and arithmetic dispatch using the shared numeric catalog.
 use num_bigint::BigInt;
 use num_integer::Integer;
-use num_traits::{One, Zero};
+use num_traits::{One, ToPrimitive, Zero};
 
 use crate::numeric::{NumericContract, NumericType, OverflowMode, RoundingMode};
 
