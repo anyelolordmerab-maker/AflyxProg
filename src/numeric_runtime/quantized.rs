@@ -98,7 +98,7 @@ impl Quantized {
         })
     }
 
-    pub fn add(
+    pub fn checked_add(
         self,
         rhs: Self,
         output_scale: f32,
