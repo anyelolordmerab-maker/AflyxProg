@@ -25,11 +25,22 @@ impl NumericType {
         if self == Bool { return Ok(other); }
         if other == Bool { return Ok(self); }
         if self == C128 || other == C128 { return Ok(C128); }
-        if self == C64 || other == C64 { return Ok(if self == F64 || other == F64 { C128 } else { C64 }); }
+        if self == C64 || other == C64 {
+            let other = if self == C64 { other } else { self };
+            return Ok(if matches!(other, F64 | I32 | I64 | U32 | U64) { C128 } else { C64 });
+        }
         if self == F64 || other == F64 { return Ok(F64); }
-        if self == F32 || other == F32 { return Ok(F32); }
+        if self == F32 || other == F32 {
+            let other = if self == F32 { other } else { self };
+            if matches!(other, I64 | U64) { return Err(ShapeError::UnsafeNumericPromotion); }
+            return Ok(F32);
+        }
         if self.is_float() || other.is_float() { return Ok(F32); }
-        if (self == I64 && other == U64) || (self == U64 && other == I64) { return Err(ShapeError::UnsafeNumericPromotion); }
+        if (self == U64 && matches!(other, I8 | I16 | I32 | I64))
+            || (other == U64 && matches!(self, I8 | I16 | I32 | I64))
+        {
+            return Err(ShapeError::UnsafeNumericPromotion);
+        }
         if self == U64 || other == U64 { return Ok(U64); }
         if self == I64 || other == I64 { return Ok(I64); }
         if self == U32 || other == U32 { return Ok(I64); }
@@ -69,8 +80,8 @@ impl TensorType {
         let rank = self.rank().max(other.rank());
         let mut shape = Vec::with_capacity(rank);
         for axis in 0..rank {
-            let a = self.shape.get(self.rank().wrapping_sub(1 + axis)).copied().unwrap_or(Some(1));
-            let b = other.shape.get(other.rank().wrapping_sub(1 + axis)).copied().unwrap_or(Some(1));
+            let a = self.shape.iter().rev().nth(axis).copied().unwrap_or(Some(1));
+            let b = other.shape.iter().rev().nth(axis).copied().unwrap_or(Some(1));
             shape.push(broadcast_dim(a, b)?);
         }
         shape.reverse();
@@ -154,11 +165,11 @@ impl TensorType {
             if tensor.rank() != first.rank() { return Err(ShapeError::ConcatenationRank); }
             if tensor.target != first.target { return Err(ShapeError::TargetMismatch); }
             element = element.promote(tensor.element)?;
-            for dim in 0..first.rank() {
+            for (dim, output_dimension) in shape.iter_mut().enumerate() {
                 if dim != axis {
-                    match (shape[dim], tensor.shape[dim]) {
+                    match (*output_dimension, tensor.shape[dim]) {
                         (Some(a), Some(b)) if a != b => return Err(ShapeError::ConcatenationDimension),
-                        (None, _) | (_, None) => shape[dim] = None,
+                        (None, _) | (_, None) => *output_dimension = None,
                         _ => {}
                     }
                 }
@@ -339,6 +350,8 @@ mod tests {
     #[test]
     fn unsafe_integer_promotion_requires_explicit_cast() {
         assert_eq!(NumericType::I64.promote(NumericType::U64), Err(ShapeError::UnsafeNumericPromotion));
+        assert_eq!(NumericType::I32.promote(NumericType::U64), Err(ShapeError::UnsafeNumericPromotion));
+        assert_eq!(NumericType::C64.promote(NumericType::I64), Ok(NumericType::C128));
     }
 
     #[test]
