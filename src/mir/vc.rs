@@ -9,7 +9,7 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use super::{
-    BlockId, MirContract, MirContractExpr, MirContractExprKind, MirContractKind, MirFunction,
+    BlockId, MirContractExpr, MirContractExprKind, MirContractKind, MirFunction,
     MirOperation, MirProgram, MirTerminator, MirType, MirValidationError, ValueId,
 };
 
@@ -209,7 +209,10 @@ fn operation_expression(
         MirOperation::Boolean(value) => VcExprKind::Boolean(*value),
         MirOperation::Text(value) => VcExprKind::Text(value.clone()),
         MirOperation::Copy(id) => return operand(*id),
-        MirOperation::Unary { operator, operand: id } => VcExprKind::Unary {
+        MirOperation::Unary {
+            operator,
+            operand: id,
+        } => VcExprKind::Unary {
             operator: operator.clone(),
             operand: Box::new(operand(*id)),
         },
@@ -265,11 +268,7 @@ fn bind_edge(
     }
 }
 
-fn generate_function(
-    function: &MirFunction,
-    max_paths: usize,
-    report: &mut MirVcReport,
-) {
+fn generate_function(function: &MirFunction, max_paths: usize, report: &mut MirVcReport) {
     let Some(entry) = function.blocks.get(function.entry.0 as usize) else {
         return;
     };
@@ -386,10 +385,8 @@ fn generate_function(
                     .iter()
                     .filter(|contract| contract.kind == MirContractKind::Postcondition)
                 {
-                    let postcondition = substitute_result(
-                        contract_expression(&contract.expression),
-                        &result,
-                    );
+                    let postcondition =
+                        substitute_result(contract_expression(&contract.expression), &result);
                     report.conditions.push(MirVerificationCondition {
                         function: function.name.clone(),
                         return_block: block.id,
