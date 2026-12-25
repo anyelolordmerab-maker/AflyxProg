@@ -344,3 +344,555 @@ mod tests {
         );
     }
 }
+
+
+pub type CongruenceEnvironment = HashMap<SymbolId, Congruence>;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CongruenceAnalysis {
+    pub name: String,
+    pub in_states: Vec<Option<CongruenceEnvironment>>,
+    pub out_states: Vec<Option<CongruenceEnvironment>>,
+    pub reachable: Vec<bool>,
+    pub predecessors: Vec<Vec<usize>>,
+}
+
+fn integer_constant(expression: &crate::parser::Expr) -> Option<i128> {
+    use crate::parser::Expr;
+
+    match expression {
+        Expr::Number(value, _) => value.replace('_', "").parse().ok(),
+        Expr::Unary {
+            operator, operand, ..
+        } if operator == "-" => integer_constant(operand)?.checked_neg(),
+        _ => None,
+    }
+}
+
+fn variable_symbol(
+    expression: &crate::parser::Expr,
+    resolution: &crate::symbols::Resolution,
+) -> Option<SymbolId> {
+    match expression {
+        crate::parser::Expr::Name(_, span) => resolution.reference_at(span.start),
+        _ => None,
+    }
+}
+
+fn modulo_divisor(
+    expression: &crate::parser::Expr,
+) -> Option<(SymbolId, i128)> {
+    use crate::parser::Expr;
+
+    let Expr::Binary {
+        left,
+        operator,
+        right,
+        ..
+    } = expression
+    else {
+        return None;
+    };
+    if operator != "%" {
+        return None;
+    }
+    let symbol = match left.as_ref() {
+        Expr::Name(_, _) => None,
+        _ => None,
+    };
+    let _ = symbol;
+    let variable = match left.as_ref() {
+        Expr::Name(_, _) => left.as_ref(),
+        _ => return None,
+    };
+    let divisor = integer_constant(right)?.checked_abs()?;
+    if divisor == 0 {
+        return None;
+    }
+    // The SymbolId is resolved by the caller using the left expression.
+    let _ = variable;
+    Some((SymbolId(usize::MAX), divisor))
+}
+
+fn evaluate(
+    expression: &crate::parser::Expr,
+    resolution: &crate::symbols::Resolution,
+    environment: &CongruenceEnvironment,
+) -> Congruence {
+    use crate::parser::Expr;
+
+    match expression {
+        Expr::Number(value, _) => value
+            .replace('_', "")
+            .parse::<i128>()
+            .map_or_else(|_| Congruence::top(), Congruence::constant),
+        Expr::Name(_, span) => resolution
+            .reference_at(span.start)
+            .and_then(|symbol| environment.get(&symbol).copied())
+            .unwrap_or_else(Congruence::top),
+        Expr::Unary {
+            operator, operand, ..
+        } if operator == "-" => evaluate(operand, resolution, environment).negate(),
+        Expr::Binary {
+            left,
+            operator,
+            right,
+            ..
+        } => {
+            let left = evaluate(left, resolution, environment);
+            match operator.as_str() {
+                "+" => left.add(evaluate(right, resolution, environment)),
+                "-" => left.sub(evaluate(right, resolution, environment)),
+                "*" => left.mul(evaluate(right, resolution, environment)),
+                "%" => {
+                    let Some(divisor) = integer_constant(right).and_then(i128::checked_abs)
+                    else {
+                        return Congruence::top();
+                    };
+                    if divisor == 0 {
+                        return Congruence::top();
+                    }
+                    if left.is_constant() {
+                        Congruence::constant(left.residue() % divisor)
+                    } else if let Some(true) = left.is_multiple_of(divisor) {
+                        Congruence::constant(0)
+                    } else if left.modulus() > 0 && left.modulus() % divisor == 0 {
+                        Congruence::new(left.residue(), divisor)
+                    } else {
+                        Congruence::top()
+                    }
+                }
+                _ => Congruence::top(),
+            }
+        }
+        _ => Congruence::top(),
+    }
+}
+
+fn prove_equality(
+    left: &crate::parser::Expr,
+    right: &crate::parser::Expr,
+    resolution: &crate::symbols::Resolution,
+    environment: &CongruenceEnvironment,
+) -> Option<bool> {
+    if let Some((symbol, divisor)) = modulo_divisor(left) {
+        let actual = variable_symbol(
+            match left {
+                crate::parser::Expr::Binary { left, .. } => left,
+                _ => unreachable!(),
+            },
+            resolution,
+        )?;
+        let _ = symbol;
+        if integer_constant(right)? != 0 {
+            return None;
+        }
+        return environment
+            .get(&actual)
+            .copied()
+            .unwrap_or_else(Congruence::top)
+            .is_multiple_of(divisor);
+    }
+    if let Some((symbol, divisor)) = modulo_divisor(right) {
+        let actual = variable_symbol(
+            match right {
+                crate::parser::Expr::Binary { left, .. } => left,
+                _ => unreachable!(),
+            },
+            resolution,
+        )?;
+        let _ = symbol;
+        if integer_constant(left)? != 0 {
+            return None;
+        }
+        return environment
+            .get(&actual)
+            .copied()
+            .unwrap_or_else(Congruence::top)
+            .is_multiple_of(divisor);
+    }
+
+    if let (Some(symbol), Some(constant)) = (
+        variable_symbol(left, resolution),
+        integer_constant(right),
+    ) {
+        let value = environment
+            .get(&symbol)
+            .copied()
+            .unwrap_or_else(Congruence::top);
+        if value.is_constant() {
+            return Some(value.residue() == constant);
+        }
+        return (!value.contains(constant)).then_some(false);
+    }
+    if let (Some(constant), Some(symbol)) = (
+        integer_constant(left),
+        variable_symbol(right, resolution),
+    ) {
+        let value = environment
+            .get(&symbol)
+            .copied()
+            .unwrap_or_else(Congruence::top);
+        if value.is_constant() {
+            return Some(value.residue() == constant);
+        }
+        return (!value.contains(constant)).then_some(false);
+    }
+
+    let left = evaluate(left, resolution, environment);
+    let right = evaluate(right, resolution, environment);
+    if left.is_constant() && right.is_constant() {
+        Some(left.residue() == right.residue())
+    } else {
+        None
+    }
+}
+
+fn invert_comparison(operator: &str) -> Option<&'static str> {
+    match operator {
+        "==" => Some("!="),
+        "!=" => Some("=="),
+        _ => None,
+    }
+}
+
+pub fn prove_condition(
+    expression: &crate::parser::Expr,
+    resolution: &crate::symbols::Resolution,
+    environment: &CongruenceEnvironment,
+) -> Option<bool> {
+    use crate::parser::Expr;
+
+    match expression {
+        Expr::Bool(value, _) => Some(*value),
+        Expr::Unary {
+            operator, operand, ..
+        } if operator == "!" => {
+            prove_condition(operand, resolution, environment).map(|value| !value)
+        }
+        Expr::Binary {
+            left,
+            operator,
+            right,
+            ..
+        } if operator == "y" => {
+            match (
+                prove_condition(left, resolution, environment),
+                prove_condition(right, resolution, environment),
+            ) {
+                (Some(false), _) | (_, Some(false)) => Some(false),
+                (Some(true), Some(true)) => Some(true),
+                _ => None,
+            }
+        }
+        Expr::Binary {
+            left,
+            operator,
+            right,
+            ..
+        } if operator == "o" => {
+            match (
+                prove_condition(left, resolution, environment),
+                prove_condition(right, resolution, environment),
+            ) {
+                (Some(true), _) | (_, Some(true)) => Some(true),
+                (Some(false), Some(false)) => Some(false),
+                _ => None,
+            }
+        }
+        Expr::Binary {
+            left,
+            operator,
+            right,
+            ..
+        } if operator == "==" || operator == "!=" => {
+            let equality = prove_equality(left, right, resolution, environment);
+            if operator == "==" {
+                equality
+            } else {
+                equality.map(|value| !value)
+            }
+        }
+        _ => None,
+    }
+}
+
+fn assume_condition(
+    expression: &crate::parser::Expr,
+    truth: bool,
+    resolution: &crate::symbols::Resolution,
+    environment: &mut CongruenceEnvironment,
+) -> bool {
+    use crate::parser::Expr;
+
+    match expression {
+        Expr::Bool(value, _) => *value == truth,
+        Expr::Unary {
+            operator, operand, ..
+        } if operator == "!" => assume_condition(operand, !truth, resolution, environment),
+        Expr::Binary {
+            left,
+            operator,
+            right,
+            ..
+        } if (operator == "y" && truth) || (operator == "o" && !truth) => {
+            assume_condition(left, truth, resolution, environment)
+                && assume_condition(right, truth, resolution, environment)
+        }
+        Expr::Binary {
+            left,
+            operator,
+            right,
+            ..
+        } if operator == "==" || operator == "!=" => {
+            let equality_truth = if operator == "==" { truth } else { !truth };
+            if let Some((symbol, constant)) = variable_symbol(left, resolution)
+                .zip(integer_constant(right))
+            {
+                if equality_truth {
+                    let current = environment
+                        .get(&symbol)
+                        .copied()
+                        .unwrap_or_else(Congruence::top);
+                    let Some(refined) = current.meet(Congruence::constant(constant)) else {
+                        return false;
+                    };
+                    environment.insert(symbol, refined);
+                } else if environment
+                    .get(&symbol)
+                    .copied()
+                    .unwrap_or_else(Congruence::top)
+                    .is_constant_and_equal(constant)
+                {
+                    return false;
+                }
+                return true;
+            }
+            if let Some((symbol, constant)) = integer_constant(left)
+                .zip(variable_symbol(right, resolution))
+            {
+                if equality_truth {
+                    let current = environment
+                        .get(&symbol)
+                        .copied()
+                        .unwrap_or_else(Congruence::top);
+                    let Some(refined) = current.meet(Congruence::constant(constant)) else {
+                        return false;
+                    };
+                    environment.insert(symbol, refined);
+                } else if environment
+                    .get(&symbol)
+                    .copied()
+                    .unwrap_or_else(Congruence::top)
+                    .is_constant_and_equal(constant)
+                {
+                    return false;
+                }
+                return true;
+            }
+            if let Some((symbol, divisor)) = modulo_divisor(left) {
+                let actual = match left.as_ref() {
+                    Expr::Binary { left, .. } => variable_symbol(left, resolution),
+                    _ => None,
+                };
+                if let Some(actual) = actual {
+                    if integer_constant(right) != Some(0) {
+                        return true;
+                    }
+                    let current = environment
+                        .get(&actual)
+                        .copied()
+                        .unwrap_or_else(Congruence::top);
+                    let constraint = Congruence::new(0, divisor);
+                    if equality_truth {
+                        let Some(refined) = current.meet(constraint) else {
+                            return false;
+                        };
+                        environment.insert(actual, refined);
+                    } else if current.is_multiple_of(divisor) == Some(true) {
+                        return false;
+                    }
+                    return true;
+                }
+                let _ = symbol;
+            }
+            true
+        }
+        _ => true,
+    }
+}
+
+fn join_environments(
+    left: &CongruenceEnvironment,
+    right: &CongruenceEnvironment,
+) -> CongruenceEnvironment {
+    let mut result = HashMap::new();
+    for symbol in left.keys().chain(right.keys()) {
+        let a = left.get(symbol).copied().unwrap_or_else(Congruence::top);
+        let b = right.get(symbol).copied().unwrap_or_else(Congruence::top);
+        result.insert(*symbol, a.join(b));
+    }
+    result
+}
+
+fn transfer_statement(
+    statement: &crate::program::Statement,
+    resolution: &crate::symbols::Resolution,
+    environment: &mut CongruenceEnvironment,
+) {
+    match statement {
+        crate::program::Statement::Let { value, span, .. } => {
+            if let Some(target) = resolution.declaration_at(span.start) {
+                environment.insert(target, evaluate(value, resolution, environment));
+            }
+        }
+        crate::program::Statement::Declare { span, .. } => {
+            if let Some(target) = resolution.declaration_at(span.start) {
+                environment.insert(target, Congruence::top());
+            }
+        }
+        crate::program::Statement::Assign { value, span, .. } => {
+            if let Some(target) = resolution.reference_at(span.start) {
+                environment.insert(target, evaluate(value, resolution, environment));
+            }
+        }
+        _ => {}
+    }
+}
+
+fn propagate_state(
+    source: usize,
+    target: usize,
+    incoming: CongruenceEnvironment,
+    states: &mut [Option<CongruenceEnvironment>],
+    queue: &mut VecDeque<usize>,
+    queued: &mut [bool],
+    predecessors: &mut [Vec<usize>],
+) {
+    if target >= states.len() {
+        return;
+    }
+    if !predecessors[target].contains(&source) {
+        predecessors[target].push(source);
+    }
+    let next = match states[target].as_ref() {
+        Some(current) => join_environments(current, &incoming),
+        None => incoming,
+    };
+    if states[target].as_ref() != Some(&next) {
+        states[target] = Some(next);
+        if !queued[target] {
+            queue.push_back(target);
+            queued[target] = true;
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)] // explicit CFG worklist state
+fn analyze_cfg(
+    cfg: &crate::cfg::ControlFlowGraph,
+    resolution: &crate::symbols::Resolution,
+    initial: CongruenceEnvironment,
+) -> CongruenceAnalysis {
+    let count = cfg.blocks.len();
+    let mut in_states = vec![None; count];
+    let mut out_states = vec![None; count];
+    let mut queue = VecDeque::new();
+    let mut queued = vec![false; count];
+    let mut predecessors = vec![Vec::new(); count];
+
+    if cfg.entry < count {
+        in_states[cfg.entry] = Some(initial);
+        queue.push_back(cfg.entry);
+        queued[cfg.entry] = true;
+    }
+
+    while let Some(block_id) = queue.pop_front() {
+        queued[block_id] = false;
+        let Some(mut output) = in_states[block_id].clone() else {
+            continue;
+        };
+        let block = &cfg.blocks[block_id];
+        for statement in &block.statements {
+            transfer_statement(statement, resolution, &mut output);
+        }
+        out_states[block_id] = Some(output.clone());
+
+        match &block.terminator {
+            crate::cfg::Terminator::Branch {
+                condition,
+                then_block,
+                else_block,
+            } => {
+                let proven = prove_condition(condition, resolution, &output);
+                if proven != Some(false) {
+                    let mut then_state = output.clone();
+                    if assume_condition(condition, true, resolution, &mut then_state) {
+                        propagate_state(
+                            block_id,
+                            *then_block,
+                            then_state,
+                            &mut in_states,
+                            &mut queue,
+                            &mut queued,
+                            &mut predecessors,
+                        );
+                    }
+                }
+                if proven != Some(true) {
+                    let mut else_state = output.clone();
+                    if assume_condition(condition, false, resolution, &mut else_state) {
+                        propagate_state(
+                            block_id,
+                            *else_block,
+                            else_state,
+                            &mut in_states,
+                            &mut queue,
+                            &mut queued,
+                            &mut predecessors,
+                        );
+                    }
+                }
+            }
+            terminator => {
+                for target in terminator.successors() {
+                    propagate_state(
+                        block_id,
+                        target,
+                        output.clone(),
+                        &mut in_states,
+                        &mut queue,
+                        &mut queued,
+                        &mut predecessors,
+                    );
+                }
+            }
+        }
+    }
+
+    let reachable = in_states.iter().map(Option::is_some).collect();
+    CongruenceAnalysis {
+        name: cfg.name.clone(),
+        in_states,
+        out_states,
+        reachable,
+        predecessors,
+    }
+}
+
+/// Runs congruence dataflow analysis over every function and the principal CFG.
+pub fn analyze_program(
+    program: &crate::program::Program,
+    resolution: &crate::symbols::Resolution,
+) -> Vec<CongruenceAnalysis> {
+    crate::cfg::build_program(program)
+        .into_iter()
+        .map(|cfg| {
+            let mut initial = CongruenceEnvironment::new();
+            for symbol in resolution.parameter_symbols(&cfg.name) {
+                initial.insert(symbol, Congruence::top());
+            }
+            analyze_cfg(&cfg, resolution, initial)
+        })
+        .collect()
+}
