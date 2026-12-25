@@ -77,4 +77,6 @@ Un run anterior nunca valida un commit posterior.
 | Checker matemático | Intervalos + DBM + congruencias sobre CFG; SAT proposicional como fallback conservador | No es SMT; no hay producto reducido completo, contratos, VCs, certificados ni kernel |
 | CLI/CI | `aflyx check` ejecuta semántica, HIR, MIR y CFG; Linux y Android ARM64/Bionic cross-check | Cross-check Android no demuestra ejecución nativa Termux |
 
+**Validación vigente:** GitHub Actions #51699863996 pasó Linux x86_64 y Android ARM64/Bionic sobre `aabb229570015ddb00237acce58e9c70bb3c66aa` (incluye la integración de congruencias con CFG). Android sigue siendo cross-check de compilación, no ejecución nativa Termux.
+
 Un gate solo cambia a **Validado** cuando CI pasa sobre el SHA exacto. MIR/SSA ya está implementada y conectada al CLI; su validación debe seguir ligada al SHA. Siguen pendientes contratos verificables completos, ownership/borrowing/lifetimes, backend/runtime C, módulos/paquetes ejecutables, concurrencia, optimizador, UI-IR/IDE y auto-hospedaje. El estudio bibliográfico por bloque está en [docs/09_REFERENCE_STUDY.md](09_REFERENCE_STUDY.md).

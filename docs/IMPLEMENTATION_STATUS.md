@@ -138,7 +138,7 @@ Límites: la HIR todavía conserva expresiones estructuradas; no es MIR, no intr
 - **SAT:** solver proposicional Tseitin/DPLL integrado como fallback conservador para condiciones booleanas puras. `UNKNOWN` no prueba una propiedad.
 - **Congruencias:** dominio abstracto de residuos/divisibilidad y análisis por CFG. Sus estados y pruebas de condiciones participan ahora en el análisis combinado de factibilidad de ramas con intervalos y DBM; las constantes demostradas también refinan intervalos.
 - **Límite:** no existe todavía un producto reducido completo y simétrico de intervalos+DBM+congruencias. No hay SMT aritmético, contratos demostrados, VCs completas, certificados ni kernel de confianza.
-- **Validación:** el run #51699568287 pasó Linux y Android ARM64/Bionic sobre `9478b2ad...`, antes de la integración de congruencias. La integración y su regresión están en `14a369efbd23f5d2768dcb8e84fd27fb587049ae`; CI de ese SHA pendiente. Los runs anteriores no validan este cambio.
+- **Validación:** run #51699863996 PASS en Linux x86_64 y Android ARM64/Bionic sobre el SHA exacto `aabb229570015ddb00237acce58e9c70bb3c66aa`. Linux pasó rustfmt, Clippy estricto, tests, release build, CLI smoke, artefacto y diff whitespace. Android pasó el cross-check ARM64/Bionic; no demuestra ejecución nativa Termux.
 
 ## Safety and guarantees
 
@@ -497,7 +497,7 @@ Este bloque completa y conecta capacidades que ya existían parcialmente; no int
 
 ## Bloque 1.14 — Congruencias conectadas al análisis combinado del CFG
 
-**Implementado en código; CI del SHA actual pendiente.**
+**Implementado y validado en GitHub Actions #51699863996 sobre `aabb229570015ddb00237acce58e9c70bb3c66aa`.**
 
 - El análisis de congruencias por CFG se ejecuta junto con DBM e intervalos.
 - En cada bifurcación, el checker combina pruebas de los tres dominios. Una rama se poda solo cuando una prueba conservadora la demuestra imposible y no existe una prueba contradictoria.
