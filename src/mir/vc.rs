@@ -542,6 +542,91 @@ mod tests {
     }
 
     #[test]
+    fn substitutes_ssa_block_parameters_on_each_predecessor_edge() {
+        let function = MirFunction {
+            name: "select".into(),
+            signature: super::super::MirSignature {
+                parameters: vec![MirType::Bool, int_type(), int_type()],
+                result: int_type(),
+            },
+            entry: BlockId(0),
+            blocks: vec![
+                super::super::MirBlock {
+                    id: BlockId(0),
+                    parameters: vec![
+                        (ValueId(0), MirType::Bool),
+                        (ValueId(1), int_type()),
+                        (ValueId(2), int_type()),
+                    ],
+                    instructions: vec![],
+                    terminator: MirTerminator::Branch {
+                        condition: ValueId(0),
+                        then_target: BlockId(1),
+                        then_arguments: vec![],
+                        else_target: BlockId(2),
+                        else_arguments: vec![],
+                    },
+                },
+                super::super::MirBlock {
+                    id: BlockId(1),
+                    parameters: vec![],
+                    instructions: vec![],
+                    terminator: MirTerminator::Jump {
+                        target: BlockId(3),
+                        arguments: vec![ValueId(1)],
+                    },
+                },
+                super::super::MirBlock {
+                    id: BlockId(2),
+                    parameters: vec![],
+                    instructions: vec![],
+                    terminator: MirTerminator::Jump {
+                        target: BlockId(3),
+                        arguments: vec![ValueId(2)],
+                    },
+                },
+                super::super::MirBlock {
+                    id: BlockId(3),
+                    parameters: vec![(ValueId(3), int_type())],
+                    instructions: vec![],
+                    terminator: MirTerminator::Return(Some(ValueId(3))),
+                },
+            ],
+            contracts: vec![postcondition()],
+        };
+        let report = generate(
+            &MirProgram {
+                functions: vec![function],
+            },
+            16,
+        )
+        .expect("valid MIR");
+        assert_eq!(report.conditions.len(), 2);
+        let returned_parameters = report
+            .conditions
+            .iter()
+            .map(|condition| {
+                let VcExprKind::Binary {
+                    right: postcondition,
+                    ..
+                } = &condition.formula.kind
+                else {
+                    panic!("expected implication formula");
+                };
+                let VcExprKind::Binary { left, .. } = &postcondition.kind else {
+                    panic!("expected postcondition comparison");
+                };
+                match left.kind {
+                    VcExprKind::Parameter(index) => index,
+                    _ => panic!("expected incoming function parameter"),
+                }
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(returned_parameters, vec![1, 2]);
+        assert!(report.incomplete_paths.is_empty());
+    }
+
+    #[test]
     fn reports_loops_as_incomplete_instead_of_assuming_them_proven() {
         let function = MirFunction {
             name: "looping".into(),
