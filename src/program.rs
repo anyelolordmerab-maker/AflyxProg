@@ -748,6 +748,28 @@ impl<'a> ProgramParser<'a> {
 
             let value_token = &line[*index];
             let value = Self::identifier(value_token);
+            let mut consumed = 1;
+            let parse_signed_integer = |tokens: &[Token], start: usize| {
+                let (negative, number_index) = if matches!(tokens.get(start)?.kind, TokenKind::Minus) {
+                    (true, start + 1)
+                } else {
+                    (false, start)
+                };
+                let TokenKind::Number(raw) = &tokens.get(number_index)?.kind else {
+                    return None;
+                };
+                let magnitude = crate::numeric::parse_integer_literal(raw)?;
+                let value = if negative {
+                    if magnitude == (1_u128 << 127) {
+                        i128::MIN
+                    } else {
+                        -i128::try_from(magnitude).ok()?
+                    }
+                } else {
+                    i128::try_from(magnitude).ok()?
+                };
+                Some((value, number_index - start + 1))
+            };
             let parsed = match (key, value) {
                 ("overflow", Some("checked")) => Some(
                     policy
@@ -849,6 +871,87 @@ impl<'a> ProgramParser<'a> {
                         .replace(crate::numeric::DivisionMode::Directed)
                         .is_none(),
                 ),
+                ("error_abs", _) | ("absolute_error", _) | ("error_rel", _) | ("relative_error", _) => {
+                    let numerator = match &value_token.kind {
+                        TokenKind::Number(raw) => crate::numeric::parse_integer_literal(raw),
+                        _ => None,
+                    };
+                    if let Some(numerator) = numerator {
+                        let denominator = if matches!(
+                            line.get(*index + 1).map(|token| &token.kind),
+                            Some(TokenKind::Slash)
+                        ) {
+                            consumed = 3;
+                            match line.get(*index + 2).map(|token| &token.kind) {
+                                Some(TokenKind::Number(raw)) => crate::numeric::parse_integer_literal(raw),
+                                _ => None,
+                            }
+                        } else {
+                            Some(1)
+                        };
+                        if let Some(tolerance) = denominator.and_then(|denominator| {
+                            crate::numeric::RationalTolerance::new(numerator, denominator)
+                        }) {
+                            if key == "error_abs" || key == "absolute_error" {
+                                Some(policy.absolute_error.replace(tolerance).is_none())
+                            } else {
+                                Some(policy.relative_error.replace(tolerance).is_none())
+                            }
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    }
+                }
+                ("rango", _) | ("range", _) => {
+                    let Some((minimum, minimum_tokens)) = parse_signed_integer(line, *index) else {
+                        return self.error("Rango numérico inválido", value_token.span);
+                    };
+                    let range_index = *index + minimum_tokens;
+                    if !matches!(
+                        line.get(range_index).map(|token| &token.kind),
+                        Some(TokenKind::Range | TokenKind::RangeInclusive)
+                    ) {
+                        None
+                    } else {
+                        let maximum_index = range_index + 1;
+                        let maximum = match line.get(maximum_index).map(|token| &token.kind) {
+                            Some(TokenKind::Number(raw)) => crate::numeric::parse_integer_literal(raw),
+                            _ => None,
+                        };
+                        if let Some(maximum) = maximum {
+                            consumed = minimum_tokens + 2;
+                            Some(
+                                policy
+                                    .integer_range
+                                    .replace(crate::numeric::IntegerRange { minimum, maximum })
+                                    .is_none(),
+                            )
+                        } else {
+                            None
+                        }
+                    }
+                }
+                ("escala_salida", _) | ("quantized_scale", _) => {
+                    let scale = match &value_token.kind {
+                        TokenKind::Number(raw) => raw.parse::<f32>().ok(),
+                        _ => None,
+                    };
+                    scale.and_then(|scale| {
+                        crate::numeric::QuantizedOutputScale::new(scale)
+                            .ok()
+                            .map(|scale| policy.quantized_output_scale.replace(scale).is_none())
+                    })
+                }
+                ("punto_cero", _) | ("zero_point", _) => {
+                    parse_signed_integer(line, *index).and_then(|(value, token_count)| {
+                        consumed = token_count;
+                        i16::try_from(value)
+                            .ok()
+                            .map(|value| policy.quantized_output_zero_point.replace(value).is_none())
+                    })
+                }
                 ("finito", _) | ("trampa_fp", _) => {
                     let boolean = match &value_token.kind {
                         TokenKind::True => Some(true),
@@ -876,7 +979,7 @@ impl<'a> ProgramParser<'a> {
                     value_token.span,
                 ),
             }
-            *index += 1;
+            *index += consumed;
         }
 
         if *index == start_index {
