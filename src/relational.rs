@@ -4,7 +4,7 @@
 //! zero variable. Overflow while closing the matrix drops a derived path bound,
 //! weakening the analysis rather than manufacturing a proof.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use crate::symbols::SymbolId;
 
@@ -398,4 +398,589 @@ mod tests {
         assert!(dbm.entails_difference(Some(X), Some(Y), i128::MIN));
         assert!(!dbm.entails_difference(Some(Y), Some(X), i128::MAX));
     }
+}
+
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RelationalAnalysis {
+    pub name: String,
+    pub in_states: Vec<Option<DifferenceBounds>>,
+    pub out_states: Vec<Option<DifferenceBounds>>,
+    pub reachable: Vec<bool>,
+    pub predecessors: Vec<Vec<usize>>,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct DifferenceForm {
+    positive: Option<SymbolId>,
+    negative: Option<SymbolId>,
+    constant: i128,
+}
+
+impl DifferenceForm {
+    fn constant(value: i128) -> Self {
+        Self {
+            positive: None,
+            negative: None,
+            constant: value,
+        }
+    }
+
+    fn variable(value: SymbolId) -> Self {
+        Self {
+            positive: Some(value),
+            negative: None,
+            constant: 0,
+        }
+    }
+
+    fn add(self, other: Self) -> Option<Self> {
+        let positive = combine_coefficient(self.positive, other.positive)?;
+        let negative = combine_coefficient(self.negative, other.negative)?;
+        let constant = self.constant.checked_add(other.constant)?;
+        if positive.is_some() && positive == negative {
+            return Some(Self::constant(constant));
+        }
+        Some(Self {
+            positive,
+            negative,
+            constant,
+        })
+    }
+
+    fn negate(self) -> Option<Self> {
+        Some(Self {
+            positive: self.negative,
+            negative: self.positive,
+            constant: self.constant.checked_neg()?,
+        })
+    }
+}
+
+fn combine_coefficient(
+    left: Option<SymbolId>,
+    right: Option<SymbolId>,
+) -> Option<Option<SymbolId>> {
+    match (left, right) {
+        (None, value) | (value, None) => Some(value),
+        (Some(_), Some(_)) => None,
+    }
+}
+
+fn difference_form(
+    expression: &crate::parser::Expr,
+    resolution: &crate::symbols::Resolution,
+) -> Option<DifferenceForm> {
+    use crate::parser::Expr;
+
+    match expression {
+        Expr::Number(value, _) => value
+            .replace('_', "")
+            .parse::<i128>()
+            .ok()
+            .map(DifferenceForm::constant),
+        Expr::Name(_, span) => resolution
+            .reference_at(span.start)
+            .map(DifferenceForm::variable),
+        Expr::Unary {
+            operator, operand, ..
+        } if operator == "-" => difference_form(operand, resolution)?.negate(),
+        Expr::Binary {
+            left,
+            operator,
+            right,
+            ..
+        } if operator == "+" => {
+            difference_form(left, resolution)?.add(difference_form(right, resolution)?)
+        }
+        Expr::Binary {
+            left,
+            operator,
+            right,
+            ..
+        } if operator == "-" => difference_form(left, resolution)?
+            .add(difference_form(right, resolution)?.negate()?),
+        _ => None,
+    }
+}
+
+fn condition_difference(
+    left: &crate::parser::Expr,
+    right: &crate::parser::Expr,
+    resolution: &crate::symbols::Resolution,
+) -> Option<DifferenceForm> {
+    difference_form(left, resolution)?.add(difference_form(right, resolution)?.negate()?)
+}
+
+fn form_bound(form: DifferenceForm, strict: bool) -> Option<i128> {
+    let bound = form.constant.checked_neg()?;
+    if strict {
+        bound.checked_sub(1)
+    } else {
+        Some(bound)
+    }
+}
+
+fn constrain_form(state: &mut DifferenceBounds, form: DifferenceForm, strict: bool) {
+    let Some(bound) = form_bound(form, strict) else {
+        state.bottom = true;
+        return;
+    };
+    if form.positive.is_none() && form.negative.is_none() {
+        if bound < 0 {
+            state.bottom = true;
+        }
+    } else {
+        state.constrain_difference(form.positive, form.negative, bound);
+    }
+}
+
+fn entails_form(state: &DifferenceBounds, form: DifferenceForm, strict: bool) -> bool {
+    let Some(bound) = form_bound(form, strict) else {
+        return false;
+    };
+    if form.positive.is_none() && form.negative.is_none() {
+        return bound >= 0;
+    }
+    state.entails_difference(form.positive, form.negative, bound)
+}
+
+fn invert_comparison(operator: &str) -> Option<&'static str> {
+    match operator {
+        "==" => Some("!="),
+        "!=" => Some("=="),
+        "<" => Some(">="),
+        "<=" => Some(">"),
+        ">" => Some("<="),
+        ">=" => Some("<"),
+        _ => None,
+    }
+}
+
+fn entails_operator(
+    state: &DifferenceBounds,
+    operator: &str,
+    forward: DifferenceForm,
+    reverse: DifferenceForm,
+) -> bool {
+    match operator {
+        "<" => entails_form(state, forward, true),
+        "<=" => entails_form(state, forward, false),
+        ">" => entails_form(state, reverse, true),
+        ">=" => entails_form(state, reverse, false),
+        "==" => {
+            entails_form(state, forward, false) && entails_form(state, reverse, false)
+        }
+        "!=" => {
+            entails_form(state, forward, true) || entails_form(state, reverse, true)
+        }
+        _ => false,
+    }
+}
+
+/// Proves integer comparisons using only difference constraints.
+/// Unsupported expressions remain unknown.
+pub fn prove_condition(
+    expression: &crate::parser::Expr,
+    resolution: &crate::symbols::Resolution,
+    state: &DifferenceBounds,
+) -> Option<bool> {
+    use crate::parser::Expr;
+
+    if state.is_bottom() {
+        return Some(true);
+    }
+    match expression {
+        Expr::Bool(value, _) => Some(*value),
+        Expr::Unary {
+            operator, operand, ..
+        } if operator == "!" => {
+            prove_condition(operand, resolution, state).map(|value| !value)
+        }
+        Expr::Binary {
+            left,
+            operator,
+            right,
+            ..
+        } if operator == "y" => {
+            match (
+                prove_condition(left, resolution, state),
+                prove_condition(right, resolution, state),
+            ) {
+                (Some(false), _) | (_, Some(false)) => Some(false),
+                (Some(true), Some(true)) => Some(true),
+                _ => None,
+            }
+        }
+        Expr::Binary {
+            left,
+            operator,
+            right,
+            ..
+        } if operator == "o" => {
+            match (
+                prove_condition(left, resolution, state),
+                prove_condition(right, resolution, state),
+            ) {
+                (Some(true), _) | (_, Some(true)) => Some(true),
+                (Some(false), Some(false)) => Some(false),
+                _ => None,
+            }
+        }
+        Expr::Binary {
+            left,
+            operator,
+            right,
+            ..
+        } if matches!(operator.as_str(), "==" | "!=" | "<" | "<=" | ">" | ">=") => {
+            let forward = condition_difference(left, right, resolution)?;
+            let reverse = forward.negate()?;
+            if entails_operator(state, operator, forward, reverse) {
+                Some(true)
+            } else if invert_comparison(operator)
+                .is_some_and(|inverse| entails_operator(state, inverse, forward, reverse))
+            {
+                Some(false)
+            } else {
+                None
+            }
+        }
+        _ => None,
+    }
+}
+
+/// Refines a DBM state under a branch assumption when it is representable.
+pub fn assume_condition(
+    expression: &crate::parser::Expr,
+    truth: bool,
+    resolution: &crate::symbols::Resolution,
+    state: &mut DifferenceBounds,
+) {
+    use crate::parser::Expr;
+
+    match expression {
+        Expr::Bool(..) => {}
+        Expr::Unary {
+            operator, operand, ..
+        } if operator == "!" => {
+            assume_condition(operand, !truth, resolution, state);
+        }
+        Expr::Binary {
+            left,
+            operator,
+            right,
+            ..
+        } if (operator == "y" && truth) || (operator == "o" && !truth) => {
+            assume_condition(left, truth, resolution, state);
+            assume_condition(right, truth, resolution, state);
+        }
+        Expr::Binary {
+            left,
+            operator,
+            right,
+            ..
+        } if matches!(operator.as_str(), "==" | "!=" | "<" | "<=" | ">" | ">=") => {
+            let Some(operator) = (if truth {
+                Some(operator.as_str())
+            } else {
+                invert_comparison(operator)
+            }) else {
+                return;
+            };
+            let Some(forward) = condition_difference(left, right, resolution) else {
+                return;
+            };
+            let Some(reverse) = forward.negate() else {
+                return;
+            };
+            match operator {
+                "<" => constrain_form(state, forward, true),
+                "<=" => constrain_form(state, forward, false),
+                ">" => constrain_form(state, reverse, true),
+                ">=" => constrain_form(state, reverse, false),
+                "==" => {
+                    constrain_form(state, forward, false);
+                    constrain_form(state, reverse, false);
+                }
+                // A disequality is a non-convex union; do not choose one side.
+                "!=" => {}
+                _ => {}
+            }
+        }
+        _ => {}
+    }
+}
+
+fn assign_expression(
+    state: &mut DifferenceBounds,
+    target: SymbolId,
+    expression: &crate::parser::Expr,
+    resolution: &crate::symbols::Resolution,
+) {
+    let Some(form) = difference_form(expression, resolution) else {
+        state.forget(target);
+        return;
+    };
+    if form.negative.is_some() {
+        state.forget(target);
+        return;
+    }
+    if let Some(source) = form.positive {
+        if source == target {
+            // Self-updates need a full DBM row/column shift; forget safely for now.
+            state.forget(target);
+            return;
+        }
+        state.forget(target);
+        state.constrain_equal(Some(target), Some(source), form.constant);
+    } else {
+        state.forget(target);
+        state.constrain_equal(Some(target), None, form.constant);
+    }
+}
+
+fn transfer_statement(
+    statement: &crate::program::Statement,
+    resolution: &crate::symbols::Resolution,
+    state: &mut DifferenceBounds,
+) {
+    match statement {
+        crate::program::Statement::Let { value, span, .. } => {
+            if let Some(target) = resolution.declaration_at(span.start) {
+                assign_expression(state, target, value, resolution);
+            }
+        }
+        crate::program::Statement::Declare { span, .. } => {
+            if let Some(target) = resolution.declaration_at(span.start) {
+                state.forget(target);
+            }
+        }
+        crate::program::Statement::Assign { value, span, .. } => {
+            if let Some(target) = resolution.reference_at(span.start) {
+                assign_expression(state, target, value, resolution);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn propagate_state(
+    source: usize,
+    target: usize,
+    incoming: DifferenceBounds,
+    states: &mut [Option<DifferenceBounds>],
+    updates: &mut [usize],
+    queue: &mut VecDeque<usize>,
+    queued: &mut [bool],
+    predecessors: &mut [Vec<usize>],
+) {
+    if incoming.is_bottom() || target >= states.len() {
+        return;
+    }
+    if !predecessors[target].contains(&source) {
+        predecessors[target].push(source);
+    }
+    let next = match states[target].as_ref() {
+        Some(current) if updates[target] >= 3 => current.widen(&incoming),
+        Some(current) => current.join(&incoming),
+        None => incoming,
+    };
+    if states[target].as_ref() != Some(&next) {
+        states[target] = Some(next);
+        updates[target] += 1;
+        if !queued[target] {
+            queue.push_back(target);
+            queued[target] = true;
+        }
+    }
+}
+
+fn analyze_cfg(
+    cfg: &crate::cfg::ControlFlowGraph,
+    resolution: &crate::symbols::Resolution,
+    initial: DifferenceBounds,
+) -> RelationalAnalysis {
+    let count = cfg.blocks.len();
+    let mut in_states = vec![None; count];
+    let mut out_states = vec![None; count];
+    let mut updates = vec![0; count];
+    let mut queue = VecDeque::new();
+    let mut queued = vec![false; count];
+    let mut predecessors = vec![Vec::new(); count];
+
+    if cfg.entry < count {
+        in_states[cfg.entry] = Some(initial);
+        queue.push_back(cfg.entry);
+        queued[cfg.entry] = true;
+    }
+
+    while let Some(block_id) = queue.pop_front() {
+        queued[block_id] = false;
+        let Some(mut output) = in_states[block_id].clone() else {
+            continue;
+        };
+        if output.is_bottom() {
+            continue;
+        }
+        let block = &cfg.blocks[block_id];
+        for statement in &block.statements {
+            transfer_statement(statement, resolution, &mut output);
+        }
+        out_states[block_id] = Some(output.clone());
+
+        match &block.terminator {
+            crate::cfg::Terminator::Branch {
+                condition,
+                then_block,
+                else_block,
+            } => {
+                let proven = prove_condition(condition, resolution, &output);
+                if proven != Some(false) {
+                    let mut then_state = output.clone();
+                    assume_condition(condition, true, resolution, &mut then_state);
+                    propagate_state(
+                        block_id,
+                        *then_block,
+                        then_state,
+                        &mut in_states,
+                        &mut updates,
+                        &mut queue,
+                        &mut queued,
+                        &mut predecessors,
+                    );
+                }
+                if proven != Some(true) {
+                    let mut else_state = output.clone();
+                    assume_condition(condition, false, resolution, &mut else_state);
+                    propagate_state(
+                        block_id,
+                        *else_block,
+                        else_state,
+                        &mut in_states,
+                        &mut updates,
+                        &mut queue,
+                        &mut queued,
+                        &mut predecessors,
+                    );
+                }
+            }
+            terminator => {
+                for target in terminator.successors() {
+                    propagate_state(
+                        block_id,
+                        target,
+                        output.clone(),
+                        &mut in_states,
+                        &mut updates,
+                        &mut queue,
+                        &mut queued,
+                        &mut predecessors,
+                    );
+                }
+            }
+        }
+    }
+
+    let reachable = in_states
+        .iter()
+        .map(|state| state.as_ref().is_some_and(|state| !state.is_bottom()))
+        .collect();
+    RelationalAnalysis {
+        name: cfg.name.clone(),
+        in_states,
+        out_states,
+        reachable,
+        predecessors,
+    }
+}
+
+fn type_bounds(name: &str) -> (Option<i128>, Option<i128>) {
+    match name {
+        "Entero8" => (Some(i8::MIN as i128), Some(i8::MAX as i128)),
+        "Entero16" => (Some(i16::MIN as i128), Some(i16::MAX as i128)),
+        "Entero32" => (Some(i32::MIN as i128), Some(i32::MAX as i128)),
+        "Entero64" => (Some(i64::MIN as i128), Some(i64::MAX as i128)),
+        "Entero128" => (Some(i128::MIN), Some(i128::MAX)),
+        "Natural" => (Some(0), None),
+        _ => (None, None),
+    }
+}
+
+fn collect_type_bounds(
+    block: &crate::program::Block,
+    resolution: &crate::symbols::Resolution,
+    bounds: &mut BTreeMap<SymbolId, (Option<i128>, Option<i128>)>,
+) {
+    for statement in &block.statements {
+        match statement {
+            crate::program::Statement::Let {
+                type_name: Some(name),
+                span,
+                ..
+            }
+            | crate::program::Statement::Declare {
+                type_name: name,
+                span,
+                ..
+            } => {
+                if let Some(id) = resolution.declaration_at(span.start) {
+                    bounds.insert(id, type_bounds(name));
+                }
+            }
+            crate::program::Statement::If {
+                then_branch,
+                else_if_branches,
+                else_branch,
+                ..
+            } => {
+                collect_type_bounds(then_branch, resolution, bounds);
+                for (_, branch) in else_if_branches {
+                    collect_type_bounds(branch, resolution, bounds);
+                }
+                if let Some(branch) = else_branch {
+                    collect_type_bounds(branch, resolution, bounds);
+                }
+            }
+            crate::program::Statement::While { body, .. } => {
+                collect_type_bounds(body, resolution, bounds);
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Runs DBM dataflow analysis over every function and the principal CFG.
+pub fn analyze_program(
+    program: &crate::program::Program,
+    resolution: &crate::symbols::Resolution,
+) -> Vec<RelationalAnalysis> {
+    let mut ranges = BTreeMap::new();
+    for item in &program.items {
+        match item {
+            crate::program::Item::Function(function) => {
+                for parameter in &function.parameters {
+                    if let Some(id) = resolution.declaration_at(parameter.span.start) {
+                        ranges.insert(id, type_bounds(&parameter.type_name));
+                    }
+                }
+                collect_type_bounds(&function.body, resolution, &mut ranges);
+            }
+            crate::program::Item::Principal(block) => {
+                collect_type_bounds(block, resolution, &mut ranges);
+            }
+        }
+    }
+
+    crate::cfg::build_program(program)
+        .into_iter()
+        .map(|cfg| {
+            let mut initial = DifferenceBounds::new();
+            for id in resolution.parameter_symbols(&cfg.name) {
+                if let Some((lower, upper)) = ranges.get(&id).copied() {
+                    initial.constrain_interval(id, lower, upper);
+                }
+            }
+            analyze_cfg(&cfg, resolution, initial)
+        })
+        .collect()
 }
