@@ -1129,6 +1129,13 @@ fn verify_operation(
                 .and_then(MirType::numeric_type)
                 .zip(r.and_then(MirType::numeric_type))
                 .and_then(|(left, right)| left.promote(right).ok());
+            // Fixed-width integer operations may keep their declared result type:
+            // overflow is checked by the numeric runtime contract at execution.
+            let same_fixed_integer = l == r
+                && l == Some(i.ty)
+                && l.and_then(MirType::numeric_type).is_some_and(|numeric| {
+                    numeric.is_fixed_integer() && numeric.supports_binary_operator(operator)
+                });
             let valid = match operator.as_str() {
                 "complex" => match i.ty.numeric_type() {
                     Some(crate::numeric::NumericType::C64) => {
@@ -1163,14 +1170,18 @@ fn verify_operation(
                 }
                 "+" => {
                     (l == Some(MirType::Text) && r == l && i.ty == MirType::Text)
+                        || same_fixed_integer
                         || promoted.is_some_and(|ty| {
                             ty.supports_binary_operator(operator)
                                 && i.ty == MirType::from_numeric_type(ty)
                         })
                 }
-                "-" | "*" | "/" | "//" | "%" | "**" => promoted
-                    .filter(|ty| ty.supports_binary_operator(operator))
-                    .is_some_and(|ty| i.ty == MirType::from_numeric_type(ty)),
+                "-" | "*" | "/" | "//" | "%" | "**" => {
+                    same_fixed_integer
+                        || promoted
+                            .filter(|ty| ty.supports_binary_operator(operator))
+                            .is_some_and(|ty| i.ty == MirType::from_numeric_type(ty))
+                }
                 "&" | "|" | "^" | "<<" | ">>" => {
                     l.is_some_and(MirType::is_integer) && l == r && l == Some(i.ty)
                 }
