@@ -46,6 +46,6 @@ pub mod relational;
 pub mod science;
 pub mod statistics;
 pub mod symbolic;
-pub mod types;
 pub mod typeck;
+pub mod types;
 pub mod units;
