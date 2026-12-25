@@ -191,7 +191,8 @@ impl NumericValue {
             return Err(NumericRuntimeError::UnsupportedOperation);
         }
         if let Some(range) = contract.integer_range
-            && (!integer_value_in_range(self, contract.value_type, range) || !integer_value_in_range(rhs, contract.value_type, range))
+            && (!integer_value_in_range(self, contract.value_type, range)
+                || !integer_value_in_range(rhs, contract.value_type, range))
         {
             return Err(NumericRuntimeError::InvalidContract);
         }
@@ -505,7 +506,12 @@ impl NumericValue {
                         NumericOperator::Power => FloatOperation::Power,
                         _ => return Err(NumericRuntimeError::UnsupportedOperation),
                     };
-                    Self::Float(binary_float_with_rounding(*left, *right, operation, contract.rounding)?)
+                    Self::Float(binary_float_with_rounding(
+                        *left,
+                        *right,
+                        operation,
+                        contract.rounding,
+                    )?)
                 }
                 (Self::Complex64(left), Self::Complex64(right)) => {
                     let left_accumulated = Self::Complex64(*left).convert_to(
@@ -3035,8 +3041,14 @@ mod tests {
         assert!(rounded_up.to_f64() > 0.1);
         assert!(rounded_down.to_f64() < rounded_up.to_f64());
 
-        let positive_one = NumericValue::Float(BinaryFloat::from_f64(1.0, super::float::FloatFormat::F32));
-        let negative_one = NumericValue::Float(BinaryFloat::from_f64(-1.0, super::float::FloatFormat::F32));
+        let positive_one = NumericValue::Float(BinaryFloat::from_f64(
+            1.0,
+            super::float::FloatFormat::F32,
+        ));
+        let negative_one = NumericValue::Float(BinaryFloat::from_f64(
+            -1.0,
+            super::float::FloatFormat::F32,
+        ));
         let mut toward_negative = contract(NumericType::F32);
         toward_negative.rounding = RoundingMode::TowardNegative;
         let zero = positive_one
