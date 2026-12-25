@@ -1597,8 +1597,8 @@ fn analyze_expr_expected(
                     let required = expected
                         .filter(|ty| ty.is_signed_integer())
                         .unwrap_or(Type::Int64);
-                    match value.parse::<u128>() {
-                        Ok(magnitude) => {
+                    match parse_u128_literal(value) {
+                        Some(magnitude) => {
                             let minimum = required.integer_range().map(|range| range.0);
                             if minimum.is_some_and(|minimum| magnitude <= minimum.unsigned_abs()) {
                                 validate_constant_integer_negation(
