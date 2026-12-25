@@ -1594,6 +1594,68 @@ mod tests {
             "nonzero floating-point error must violate zero tolerance"
         );
 
+        let precision_program = lower_source(concat!(
+            "funcion tercio_decimal(x: Decimal32, z: Decimal32) -> Decimal32 numerico precision=3:\n",
+            "    retornar x / z\n",
+            "principal:\n",
+            "    let dummy = 0\n",
+        ));
+        let precision_contract = precision_program
+            .functions
+            .iter()
+            .find(|function| function.name == "tercio_decimal")
+            .expect("decimal precision function must be lowered")
+            .blocks
+            .iter()
+            .flat_map(|block| &block.instructions)
+            .find_map(|instruction| match &instruction.operation {
+                MirOperation::Binary {
+                    contract: Some(contract),
+                    ..
+                } => Some(contract),
+                _ => None,
+            })
+            .expect("decimal operation must carry its precision contract");
+        assert_eq!(precision_contract.decimal_precision, Some(3));
+        let decimal_one = crate::numeric_runtime::decimal::DecimalValue::parse(
+            "1",
+            crate::numeric_runtime::decimal::DecimalContext::decimal32(),
+        )
+        .unwrap()
+        .value;
+        let decimal_three = crate::numeric_runtime::decimal::DecimalValue::parse(
+            "3",
+            crate::numeric_runtime::decimal::DecimalContext::decimal32(),
+        )
+        .unwrap()
+        .value;
+        let precision_result = crate::mir::execute::execute(
+            &precision_program,
+            "tercio_decimal",
+            vec![
+                crate::mir::execute::RuntimeValue::Numeric(
+                    crate::numeric_runtime::NumericValue::Decimal {
+                        format: crate::numeric_runtime::decimal::DecimalFormat::Decimal32,
+                        value: decimal_one,
+                    },
+                ),
+                crate::mir::execute::RuntimeValue::Numeric(
+                    crate::numeric_runtime::NumericValue::Decimal {
+                        format: crate::numeric_runtime::decimal::DecimalFormat::Decimal32,
+                        value: decimal_three,
+                    },
+                ),
+            ],
+            crate::mir::execute::ExecutionLimits::default(),
+        )
+        .expect("decimal precision contract should execute");
+        assert!(matches!(
+            precision_result,
+            crate::mir::execute::RuntimeValue::Numeric(
+                crate::numeric_runtime::NumericValue::Decimal { value, .. }
+            ) if value.to_string() == "0.333"
+        ));
+
         let quantized_program = lower_source(concat!(
             "funcion sumar_cuantizado(a: CuantizadoInt8, b: CuantizadoInt8) -> CuantizadoInt8 numerico escala_salida=0.25 punto_cero=0:\n",
             "    retornar a + b\n",
