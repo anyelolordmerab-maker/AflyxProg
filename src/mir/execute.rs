@@ -554,6 +554,8 @@ impl<'a> Interpreter<'a> {
             if let NumericValue::Float(value) = &converted {
                 if value.to_f64().is_infinite() {
                     status.overflow = true;
+                    status.inexact = true;
+                    status.rounded = true;
                 } else if let Ok(actual) = converted.convert_to(
                     NumericType::Rational,
                     RoundingMode::TiesToEven,
