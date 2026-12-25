@@ -175,10 +175,57 @@ impl Complex128 {
     }
 
     pub fn sqrt(self) -> Self {
+        if self.re == 0.0 && self.im == 0.0 {
+            return Self::new(0.0, self.im);
+        }
         let magnitude = self.abs();
-        let re = ((magnitude + self.re) / 2.0).sqrt();
-        let im = ((magnitude - self.re) / 2.0).sqrt().copysign(self.im);
-        Self::new(re, im)
+        if self.re >= 0.0 {
+            let re = (0.5 * magnitude + 0.5 * self.re).sqrt();
+            Self::new(re, self.im / (2.0 * re))
+        } else {
+            let im = (0.5 * magnitude - 0.5 * self.re).sqrt();
+            Self::new(self.im.abs() / (2.0 * im), im.copysign(self.im))
+        }
+    }
+
+    pub fn tan(self) -> Result<Self, NumericRuntimeError> {
+        self.sin().checked_div(self.cos())
+    }
+
+    pub fn sinh(self) -> Self {
+        let negative = Self::new(-self.re, -self.im).exp();
+        let positive = self.exp();
+        Self::new(
+            (positive.re - negative.re) / 2.0,
+            (positive.im - negative.im) / 2.0,
+        )
+    }
+
+    pub fn cosh(self) -> Self {
+        let negative = Self::new(-self.re, -self.im).exp();
+        let positive = self.exp();
+        Self::new(
+            (positive.re + negative.re) / 2.0,
+            (positive.im + negative.im) / 2.0,
+        )
+    }
+
+    pub fn tanh(self) -> Result<Self, NumericRuntimeError> {
+        self.sinh().checked_div(self.cosh())
+    }
+
+    pub fn powf(self, exponent: f64) -> Self {
+        let logarithm = self.ln();
+        Self::new(logarithm.re * exponent, logarithm.im * exponent).exp()
+    }
+
+    pub fn powc(self, exponent: Self) -> Self {
+        let logarithm = self.ln();
+        exponent.checked_mul(logarithm).exp()
+    }
+
+    pub fn is_finite(self) -> bool {
+        self.re.is_finite() && self.im.is_finite()
     }
 
     pub fn sin(self) -> Self {
@@ -242,6 +289,15 @@ mod tests {
             a.checked_div(Complex128::new(0.0, 0.0)),
             Err(NumericRuntimeError::DivisionByZero)
         );
+    }
+
+    #[test]
+    fn complex_square_root_is_stable_for_large_values_and_branch_cuts() {
+        let large = Complex128::new(1.0e308, 1.0e308).sqrt();
+        assert!(large.is_finite());
+        assert!((large.re - 1.09868411346781e154).abs() / large.re < 1.0e-14);
+        assert!(Complex128::new(-4.0, 0.0).sqrt().im > 0.0);
+        assert!(Complex128::new(-4.0, -0.0).sqrt().im.is_sign_negative());
     }
 
     #[test]
