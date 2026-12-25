@@ -1,6 +1,6 @@
 # Aflyx v6 — Núcleo del lenguaje
 
-**Estado:** especificación de diseño; la gramática y semántica finales se validan con parser, checker y pruebas. La especificación maestra `00_MASTER_SPEC.md` prevalece ante contradicciones.
+**Estado:** especificación de diseño; la gramática del subconjunto implementado está en [`02_LANGUAGE_GRAMMAR.md`](02_LANGUAGE_GRAMMAR.md). La semántica y las features futuras siguen sujetas a parser, checker y pruebas. La especificación maestra `00_MASTER_SPEC.md` prevalece ante contradicciones.
 
 ## Convenciones
 
