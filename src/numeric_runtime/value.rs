@@ -3702,4 +3702,50 @@ mod tests {
         ));
     }
 
+    #[test]
+    fn quantized_contract_selects_explicit_output_scale_and_zero_point() {
+        let left = NumericValue::Quantized(
+            Quantized::new(QuantizedDType::QInt8, 4, 0.5, 0).unwrap(),
+        );
+        let right = NumericValue::Quantized(
+            Quantized::new(QuantizedDType::QInt8, 2, 0.5, 0).unwrap(),
+        );
+        let mut contract = contract(NumericType::QInt8);
+        contract.quantized_output_scale =
+            Some(crate::numeric::QuantizedOutputScale::new(0.25).unwrap());
+        contract.quantized_output_zero_point = Some(10);
+
+        let result = left
+            .binary(&right, NumericOperator::Add, contract)
+            .unwrap();
+        let NumericValue::Quantized(result) = result else {
+            panic!("expected quantized result");
+        };
+        assert_eq!(result.raw(), 22);
+        assert_eq!(result.zero_point(), 10);
+        assert_eq!(result.scale(), 0.25);
+        assert_eq!(result.dequantize(), 3.0);
+    }
+
+    #[test]
+    fn quantized_output_policy_rejects_invalid_scale_zero_point_and_domain() {
+        assert!(crate::numeric::QuantizedOutputScale::new(0.0).is_err());
+        assert!(crate::numeric::QuantizedOutputScale::new(f32::INFINITY).is_err());
+
+        let mut invalid_zero_point = contract(NumericType::QInt8);
+        invalid_zero_point.quantized_output_zero_point = Some(128);
+        assert_eq!(
+            invalid_zero_point.validate(),
+            Err(crate::numeric::ContractError::InvalidQuantizedOutputZeroPoint)
+        );
+
+        let mut non_quantized = contract(NumericType::F64);
+        non_quantized.quantized_output_scale =
+            Some(crate::numeric::QuantizedOutputScale::new(1.0).unwrap());
+        assert_eq!(
+            non_quantized.validate(),
+            Err(crate::numeric::ContractError::QuantizationPolicyNotApplicable)
+        );
+    }
+
 }
