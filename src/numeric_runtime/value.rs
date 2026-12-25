@@ -823,7 +823,7 @@ fn integer_operation(
         NumericOperator::Add => left + right,
         NumericOperator::Subtract => left - right,
         NumericOperator::Multiply => left * right,
-        NumericOperator::Divide => {
+        NumericOperator::Divide | NumericOperator::FloorDivide => {
             if right.is_zero() {
                 return Err(NumericRuntimeError::DivisionByZero);
             }
