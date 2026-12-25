@@ -907,7 +907,8 @@ fn analyze_cfg(
         let Some(mut output) = in_states[block_id].clone() else {
             continue;
         };
-        let Some(relational_input) = relational.in_states.get(block_id).and_then(Option::as_ref) else {
+        let Some(relational_input) = relational.in_states.get(block_id).and_then(Option::as_ref)
+        else {
             continue;
         };
         refine_environment_with_dbm(&mut output, relational_input);
@@ -919,7 +920,9 @@ fn analyze_cfg(
         for statement in &block.statements {
             transfer_statement(statement, resolution, ranges, &mut output);
         }
-        if let Some(relational_output) = relational.out_states.get(block_id).and_then(Option::as_ref) {
+        if let Some(relational_output) =
+            relational.out_states.get(block_id).and_then(Option::as_ref)
+        {
             refine_environment_with_dbm(&mut output, relational_output);
         }
         out_states[block_id] = Some(output.clone());
@@ -935,7 +938,9 @@ fn analyze_cfg(
                     .out_states
                     .get(block_id)
                     .and_then(Option::as_ref)
-                    .and_then(|state| crate::relational::prove_condition(condition, resolution, state));
+                    .and_then(|state| {
+                        crate::relational::prove_condition(condition, resolution, state)
+                    });
                 let proven = combine_proofs(interval_proven, relational_proven);
                 if proven != Some(false)
                     && let Some(relational_then) = relational
@@ -990,10 +995,8 @@ fn analyze_cfg(
             }
             terminator => {
                 for target in terminator.successors() {
-                    let Some(relational_target) = relational
-                        .in_states
-                        .get(target)
-                        .and_then(Option::as_ref)
+                    let Some(relational_target) =
+                        relational.in_states.get(target).and_then(Option::as_ref)
                     else {
                         continue;
                     };
