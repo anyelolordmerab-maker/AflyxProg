@@ -260,8 +260,7 @@ S1 solo se declara CERRADA cuando se cumplen todos estos gates:
 7. Intervalos demuestran inclusión outward; una cota amplia puede ser sound, pero no se llama precisa ni certificada sin prueba.
 8. Cuantizados pasan pruebas de escalas, zero-points, overflow, acumulación, saturación y requantización contra referencia independiente.
 9. Checker y contratos conservan soundness; UNKNOWN no elimina checks.
-10. El pipeline de fuente a MIR runtime pasa todo el corpus.
-11. El pipeline fuente→AST→símbolos/semántica→HIR→MIR→intérprete ejecuta todo el corpus numérico con valores, errores y flags esperados.
+10. El pipeline fuente→AST→símbolos/semántica→HIR→MIR→intérprete ejecuta todo el corpus numérico con valores, errores y flags esperados.
 12. No existe política de NumericContract aceptada pero ignorada; las no aplicables fallan explícitamente.
 13. Unit, integración, compile-fail, property y fuzz pertinentes pasan; las pruebas diferenciales numéricas usan referencias independientes.
 14. El intérprete respeta límites de pasos, profundidad, bits y memoria, y propaga errores/flags sin pérdida.
@@ -283,7 +282,7 @@ S1 solo se declara CERRADA cuando se cumplen todos estos gates:
 - S1-K: registrar SHA, toolchain, targets, conteos y resultados. Cualquier gate S1 abierto mantiene S1 abierta.
 - S1-L: después de cerrar S1, iniciar B09 AOT como bloque independiente y obligatorio para el MVP compilado; no mezclar codegen con el cierre numérico.
 
-El backend final de Aflyx es propio y escrito en Rust. Cranelift puede usarse temporalmente para obtener una primera ruta AOT y como referencia diferencial, pero no cuenta como backend Aflyx terminado. S1.16 es requisito de cierre de S1, no una tarea opcional que pueda darse por completada delegando la emisión de instrucciones.
+El backend final de Aflyx es propio y escrito en Rust. Cranelift puede usarse temporalmente para obtener una primera ruta AOT y como referencia diferencial, pero no cuenta como backend Aflyx terminado. La generación de código máquina se implementa en B09, con su propio gate de cierre; no forma parte del cierre de S1 numérica.
 
 ---
 
