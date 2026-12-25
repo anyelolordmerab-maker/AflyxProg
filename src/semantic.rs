@@ -2144,11 +2144,7 @@ fn analyze_expr_expected(
                     );
                     return Type::Unknown;
                 };
-                if !numeric.supports_arithmetic()
-                    || numeric.is_complex()
-                    || numeric.is_interval()
-                    || numeric.is_quantized()
-                {
+                if !numeric.supports_arithmetic() {
                     diagnostic(
                         diagnostics,
                         "abs(valor) no está definido para este dominio numérico",
@@ -2156,7 +2152,15 @@ fn analyze_expr_expected(
                     );
                     return Type::Unknown;
                 }
-                return value;
+                return match numeric {
+                    crate::numeric::NumericType::C64 => {
+                        Type::from_numeric_type(crate::numeric::NumericType::F32)
+                    }
+                    crate::numeric::NumericType::C128 => {
+                        Type::from_numeric_type(crate::numeric::NumericType::F64)
+                    }
+                    _ => value,
+                };
             }
             if let Expr::Name(name, _) = callee.as_ref() {
                 if let Some(target) = Type::from_name(name).filter(|ty| ty.numeric_type().is_some())
