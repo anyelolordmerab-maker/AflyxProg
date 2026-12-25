@@ -3,7 +3,9 @@
 use std::{collections::HashSet, env, fs, path::Path, process};
 
 use aflyx::{
-    Diagnostic, cfg::build_program, hir::lower_program, parser::parse_expression,
+    Diagnostic, cfg::build_program,
+    contracts::{ContractObligationKind, ContractStatus, verify_contracts},
+    hir::lower_program, parser::parse_expression,
     program::parse_program, semantic::analyze_with_resolution, symbols::resolve,
 };
 
@@ -99,7 +101,6 @@ fn fail(message: impl std::fmt::Display, code: i32) -> ! {
     eprintln!("{message}");
     process::exit(code);
 }
-
 
 fn analyze_source(source: &str) -> Result<aflyx::hir::HirProgram, Vec<Diagnostic>> {
     let (program, parse_diagnostics) = parse_program(source);
