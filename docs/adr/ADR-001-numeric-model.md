@@ -10,7 +10,7 @@ Un dominio numérico no se considera implementado por existir en el catálogo, e
 
 ## Dominios
 
-Aflyx mantiene un catálogo único en `src/numeric.rs`: enteros fijos con y sin signo I/U8–128, BigInt, racionales, Decimal32/64, IEEE-754 F16/BF16/F32/F64, complejos C64/C128, intervalos y dtypes cuantizados QInt4/QInt8/QUInt8.
+Aflyx mantiene un catálogo único en `src/numeric.rs`: enteros fijos con y sin signo I/U8–128 (en fuente, `Entero8/16/32/64/128`, `U8/U16/U32/U64/U128` y alias `Natural*`), BigInt, racionales, Decimal32/64, IEEE-754 F16/BF16/F32/F64, complejos C64/C128, intervalos y dtypes cuantizados QInt4/QInt8/QUInt8.
 
 ### Requisitos por dominio
 
