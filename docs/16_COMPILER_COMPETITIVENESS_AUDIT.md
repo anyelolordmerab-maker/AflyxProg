@@ -45,12 +45,21 @@ No se atribuyen a Aflyx garantías de ownership/borrowing, seguridad de memoria 
 - Tokens de layout y tests de casos léxicos.
 
 **Bloqueadores de madurez**
-- Sustituir is_alphabetic/is_alphanumeric por reglas Unicode versionadas basadas en XID_Start/XID_Continue, con decisión explícita de NFC.
-- Detectar/rechazar controles bidi, caracteres invisibles peligrosos y confusables según política documentada.
+- Sustituir is_alphabetic/is_alphanumeric por XID_Start/XID_Continue según UAX #31, permitiendo underscore como inicio si la gramática lo decide.
+- Fijar una versión Unicode explícita (la recomendación actual es Unicode 18.0.0) y comprobar en compile time que todas las tablas de identificadores, normalización, scripts y seguridad usan la misma versión. Rustc aplica esta clase de aserción entre unicode-ident y unicode-properties.
+- Usar NFC para equivalencia de identificadores y conservar el spelling original para source maps, diagnósticos y pretty-printing.
+- Implementar detección global de confusables por skeleton y diagnósticos de mixed-script según UTS #39/UTS #55. No emitir advertencias ingenuas por cada carácter no ASCII: UTS #55 advierte de falsos positivos para scripts legítimos.
+- No prohibir en bloque todos los caracteres bidi: UTS #55 recomienda permitir directional formatting cuando la sintaxis lo necesite, advertir sobre usos que cruzan átomos y ofrecer conversión segura a plain text. Rechazar únicamente secuencias inválidas según el perfil léxico elegido.
 - Preservar spelling original, valor cocinado y subspans de escapes.
 - Definir de forma completa CRLF, tabs, whitespace, comentarios, EOF, strings raw/multilínea y errores.
 - Alinear tokens con gramática y AST: token reconocido no significa feature soportada.
 - Fuzz/property tests con garantía de progreso, spans UTF-8 válidos y cero panic.
+
+**Perfil Unicode propuesto y criterios de aceptación**
+- Referencia normativa: UAX #31 (Unicode 18.0.0) para XID_Start/XID_Continue y normalización; UTS #39 para skeleton/confusables; UTS #55 para fuente Unicode, bidi y diagnósticos.
+- Dependencias candidatas: unicode-ident 1.0.27 (expone UNICODE_VERSION y propiedades XID), unicode-normalization 0.1.26, unicode-script 0.5.9 y unicode-security 0.1.3. Deben fijarse y comprobarse sus versiones Unicode en compile time; no asumir que versiones semver compatibles usan la misma tabla.
+- Tests obligatorios: XID start/continue por tabla Unicode; underscore; NFC compuesto/descompuesto; scripts mixtos; confusables de alcance de crate/módulo; caracteres bidi y default-ignorable; spans UTF-8 que preserven la grafía original; fuzzing de UTF-8 y progreso del cursor.
+- Perfil de referencia: rustc publica su versión Unicode y valida en compile time que unicode-ident y unicode-properties coincidan; Aflyx debe adoptar el control de versión, no sólo añadir una dependencia.
 
 ### 3.2 Parser — buena base manual, no lenguaje completo
 
@@ -219,6 +228,12 @@ Los tracks comparten contratos de tipos, spans, efectos, source mapping y prueba
 - Haskell 2010 Report: https://haskell.foundation/haskell-2010-revised-report/introduction.html
 - OCaml pattern matching diagnostics: https://ocaml.org/docs/common-errors
 - Python lexical analysis: https://docs.python.org/3/reference/lexical_analysis.html
+- Unicode UAX #31, Unicode Identifiers and Syntax: https://www.unicode.org/reports/tr31/
+- Unicode UTS #39, Unicode Security Mechanisms: https://www.unicode.org/reports/tr39/
+- Unicode UTS #55, Unicode Source Code Handling: https://www.unicode.org/reports/tr55/
+- unicode-ident 1.0.27: https://docs.rs/unicode-ident/1.0.27/
+- rustc lexer implementation and Unicode-version consistency assertion: https://github.com/rust-lang/rust/blob/main/compiler/rustc_lexer/src/lib.rs
+- rustc Unicode 18 lexer update: https://github.com/rust-lang/rust/pull/165289
 - Blood language: https://github.com/anomalyco/blood/blob/dev/docs/guide/language.md
 - Blood ownership: https://github.com/anomalyco/blood/blob/dev/docs/guide/ownership.md
 - Blood effects: https://github.com/anomalyco/blood/blob/dev/docs/guide/effects.md
@@ -237,6 +252,7 @@ Los tracks comparten contratos de tipos, spans, efectos, source mapping y prueba
 
 - SHA inicial de la PR: 278bfad7bc1f9767cc87eeb28bc32edfa24aceac.
 - Run #882: FAILURE en formato, Clippy, compilación/tests y Android ARM64/Bionic.
-- Causas confirmadas en logs: formato pendiente en benches/backend, patrón de operands con tipo Option incorrecto en el encoder, variable no utilizada en TargetError y whitespace introducido en documentos.
-- Correcciones aplicadas en work/b09-foundation: formato Rust de los archivos reportados, extracción correcta de SelectedOperand::Value, uso del campo de InvalidCpuFeature y limpieza de trailing whitespace/EOF en documentación.
-- La corrección no se considera validada hasta que un nuevo run complete todos los jobs sobre el nuevo HEAD. El primer run no se reutiliza como evidencia de éxito.
+- Run #885 sobre SHA 6c00578bcbd88c0131cf98da6e9ae4e4c22d4d6e: Android ARM64/Bionic, compilación de test targets, tests y release pasaron; formato, Clippy, CLI smoke y diff whitespace fallaron.
+- Causas confirmadas en #885: formato pendiente en encode/program/main; lints manual_filter, identity_op, unnecessary_lazy_evaluations, clone_on_copy y chunks_exact_to_as_chunks; el ejemplo native_branch usaba retornar fuera de una función; docs/ROADMAP_MASTER.md tenía trailing whitespace/blank line final.
+- Correcciones aplicadas después de ese SHA: formato, lints, ejemplo con función explícita, actualización de estado B09 y limpieza del roadmap. El nuevo HEAD todavía requiere un run completo.
+- Ningún run anterior se reutiliza como evidencia de éxito; sólo cuenta un run verde sobre el SHA exacto final.
