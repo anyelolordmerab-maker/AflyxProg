@@ -160,15 +160,13 @@ impl NumericValue {
                         }
                         let (quotient, remainder) =
                             left.as_inner().div_rem(right.as_inner());
-                        if operator == NumericOperator::Divide
-                            || operator == NumericOperator::FloorDivide
-                        {
-                            let division = if operator == NumericOperator::FloorDivide {
-                                crate::numeric::DivisionMode::Euclidean
-                            } else {
-                                contract.division
-                            };
-                            match division {
+                        if operator == NumericOperator::FloorDivide {
+                            BigInteger::parse(
+                                &left.as_inner().div_floor(right.as_inner()).to_str_radix(10),
+                                10,
+                            )?
+                        } else if operator == NumericOperator::Divide {
+                            match contract.division {
                                 crate::numeric::DivisionMode::Truncating => {
                                     BigInteger::parse(&quotient.to_str_radix(10), 10)?
                                 }
@@ -1179,15 +1177,16 @@ fn integer_operation(
         NumericOperator::Add => left + right,
         NumericOperator::Subtract => left - right,
         NumericOperator::Multiply => left * right,
-        NumericOperator::Divide | NumericOperator::FloorDivide => {
+        NumericOperator::FloorDivide => {
             if right.is_zero() {
                 return Err(NumericRuntimeError::DivisionByZero);
             }
-            let division = if operator == NumericOperator::FloorDivide {
-                crate::numeric::DivisionMode::Euclidean
-            } else {
-                division
-            };
+            left.div_floor(right)
+        }
+        NumericOperator::Divide => {
+            if right.is_zero() {
+                return Err(NumericRuntimeError::DivisionByZero);
+            }
             match division {
                 crate::numeric::DivisionMode::Truncating => left / right,
                 crate::numeric::DivisionMode::Euclidean => {
