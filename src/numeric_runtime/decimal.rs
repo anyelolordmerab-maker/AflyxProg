@@ -259,6 +259,30 @@ impl DecimalValue {
         }
     }
 
+    /// Converts an exact integer ratio directly, without rounding either operand first.
+    pub fn from_ratio(
+        numerator: &BigInt,
+        denominator: &BigInt,
+        context: DecimalContext,
+    ) -> Result<DecimalResult, NumericRuntimeError> {
+        if denominator.is_zero() {
+            return Err(NumericRuntimeError::DivisionByZero);
+        }
+        let left = Self {
+            negative: numerator.is_negative(),
+            coefficient: numerator.abs(),
+            exponent: 0,
+            special: DecimalSpecial::Finite,
+        };
+        let right = Self {
+            negative: denominator.is_negative(),
+            coefficient: denominator.abs(),
+            exponent: 0,
+            special: DecimalSpecial::Finite,
+        };
+        left.checked_div(&right, context)
+    }
+
     pub fn negated(&self) -> Self {
         let mut value = self.clone();
         value.negative = !value.negative;
