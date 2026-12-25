@@ -118,9 +118,10 @@ impl Quantized {
         {
             return Err(NumericRuntimeError::InvalidQuantization);
         }
-        let scale = rational_from_f32_exact(scale)?;
+        let scale_value = scale;
+        let scale_exact = rational_from_f32_exact(scale_value)?;
         let scaled = real
-            .checked_div(&scale)?
+            .checked_div(&scale_exact)?
             .checked_add(&Rational::integer(BigInt::from(zero_point)));
         let rounded = round_rational_to_integer(&scaled, rounding)?;
         let lower = BigInt::from(minimum);
@@ -137,7 +138,7 @@ impl Quantized {
             .to_i16()
             .ok_or(NumericRuntimeError::InvalidQuantization)?;
         Ok(QuantizationResult {
-            value: Self::new(dtype, raw, scale_to_f32(&scale)?, zero_point)?,
+            value: Self::new(dtype, raw, scale_value, zero_point)?,
             saturated,
         })
     }
@@ -339,15 +340,6 @@ fn round_rational_to_integer(
     })
 }
 
-fn scale_to_f32(scale: &Rational) -> Result<f32, NumericRuntimeError> {
-    let numerator = scale.numerator().to_f64().ok_or(NumericRuntimeError::InvalidQuantization)?;
-    let denominator = scale.denominator().to_f64().ok_or(NumericRuntimeError::InvalidQuantization)?;
-    let value = (numerator / denominator) as f32;
-    if !value.is_finite() || value <= 0.0 {
-        return Err(NumericRuntimeError::InvalidQuantization);
-    }
-    Ok(value)
-}
 
 fn round_value(value: f64, mode: RoundingMode) -> Result<f64, NumericRuntimeError> {
     Ok(match mode {
