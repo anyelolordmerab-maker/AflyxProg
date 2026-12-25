@@ -1587,7 +1587,7 @@ fn validate_expr(
                 "+" if left.ty == HirType::Text && right.ty == HirType::Text => {
                     expression.ty == HirType::Text
                 }
-                "+" | "-" | "*" | "/" => left
+                "+" | "-" | "*" | "/" | "//" | "%" | "**" => left
                     .ty
                     .numeric_type()
                     .zip(right.ty.numeric_type())
@@ -1595,8 +1595,9 @@ fn validate_expr(
                         left.supports_arithmetic() && right.supports_arithmetic()
                     })
                     .and_then(|(left, right)| left.promote(right).ok())
+                    .filter(|promoted| promoted.supports_binary_operator(operator))
                     .is_some_and(|promoted| expression.ty == HirType::from_numeric_type(promoted)),
-                "%" | "//" | "**" | "&" | "|" | "^" | "<<" | ">>" => {
+                "&" | "|" | "^" | "<<" | ">>" => {
                     left.ty.is_integer() && left.ty == right.ty && expression.ty == left.ty
                 }
                 "<" | "<=" | ">" | ">=" => left
@@ -2743,7 +2744,7 @@ impl HirLowerer<'_> {
                 };
                 let ty = match operator.as_str() {
                     "+" if lhs.ty == HirType::Text && rhs.ty == HirType::Text => HirType::Text,
-                    "+" | "-" | "*" | "/" => {
+                    "+" | "-" | "*" | "/" | "//" | "%" | "**" => {
                         let promoted = lhs
                             .ty
                             .numeric_type()
@@ -2751,20 +2752,23 @@ impl HirLowerer<'_> {
                             .filter(|(left, right)| {
                                 left.supports_arithmetic() && right.supports_arithmetic()
                             })
-                            .and_then(|(left, right)| left.promote(right).ok());
+                            .and_then(|(left, right)| left.promote(right).ok())
+                            .filter(|promoted| promoted.supports_binary_operator(operator));
                         if let Some(promoted) = promoted {
                             HirType::from_numeric_type(promoted)
                         } else {
                             self.error(
                                 format!(
-                                    "El operador '{operator}' requiere dominios compatibles y promoción numérica segura"
+                                    "El operador '{operator}' no está soportado para {} y {}",
+                                    lhs.ty.name(),
+                                    rhs.ty.name()
                                 ),
                                 span,
                             );
                             HirType::Unknown
                         }
                     }
-                    "%" | "//" | "**" | "&" | "|" | "^" | "<<" | ">>" => {
+                    "&" | "|" | "^" | "<<" | ">>" => {
                         if lhs.ty.is_integer() && lhs.ty == rhs.ty {
                             lhs.ty
                         } else {
