@@ -6,10 +6,10 @@ use aflyx::{
     Diagnostic,
     cfg::build_program,
     contracts::{ContractObligationKind, ContractStatus, verify_contracts},
-    hir::lower_program,
+    hir::lower_program_with_semantic_model,
     parser::parse_expression,
     program::parse_program,
-    semantic::analyze_with_resolution,
+    semantic::analyze_with_results,
     symbols::resolve,
 };
 
@@ -124,7 +124,7 @@ fn analyze_source(source: &str) -> Result<AnalyzedProgram, Vec<Diagnostic>> {
     }
 
     let resolution = resolve(&program);
-    let mut diagnostics = analyze_with_resolution(&program, &resolution);
+    let (semantic_model, mut diagnostics) = analyze_with_results(&program, &resolution);
     let mut seen_diagnostics = diagnostics
         .iter()
         .map(|diagnostic| {
@@ -146,7 +146,7 @@ fn analyze_source(source: &str) -> Result<AnalyzedProgram, Vec<Diagnostic>> {
     }
 
     let hir = if diagnostics.is_empty() {
-        match lower_program(&program, &resolution) {
+        match lower_program_with_semantic_model(&program, &semantic_model) {
             Ok(hir) => Some(hir),
             Err(hir_diagnostics) => {
                 diagnostics.extend(hir_diagnostics);
