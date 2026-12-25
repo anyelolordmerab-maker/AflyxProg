@@ -9,6 +9,8 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use crate::logic::{Formula, SatResult};
+use crate::relational::DifferenceBounds;
+use crate::symbols::SymbolId;
 
 use super::{
     BlockId, MirContractExpr, MirContractExprKind, MirContractKind, MirFunction, MirOperation,
@@ -581,6 +583,415 @@ fn proposition(expression: &VcExpr) -> Option<Formula> {
     }
 }
 
+#[derive(Debug, Clone, Copy)]
+struct VcDifferenceForm {
+    positive: Option<SymbolId>,
+    negative: Option<SymbolId>,
+    constant: i128,
+}
+
+impl VcDifferenceForm {
+    fn constant(value: i128) -> Self {
+        Self {
+            positive: None,
+            negative: None,
+            constant: value,
+        }
+    }
+
+    fn variable(value: SymbolId) -> Self {
+        Self {
+            positive: Some(value),
+            negative: None,
+            constant: 0,
+        }
+    }
+
+    fn add(self, rhs: Self) -> Option<Self> {
+        let mut positives = Vec::new();
+        let mut negatives = Vec::new();
+        positives.extend(self.positive);
+        positives.extend(rhs.positive);
+        negatives.extend(self.negative);
+        negatives.extend(rhs.negative);
+        let mut index = 0;
+        while index < positives.len() {
+            if let Some(found) = negatives.iter().position(|value| *value == positives[index]) {
+                positives.remove(index);
+                negatives.remove(found);
+            } else {
+                index += 1;
+            }
+        }
+        if positives.len() > 1 || negatives.len() > 1 {
+            return None;
+        }
+        Some(Self {
+            positive: positives.first().copied(),
+            negative: negatives.first().copied(),
+            constant: self.constant.checked_add(rhs.constant)?,
+        })
+    }
+
+    fn negate(self) -> Option<Self> {
+        Some(Self {
+            positive: self.negative,
+            negative: self.positive,
+            constant: self.constant.checked_neg()?,
+        })
+    }
+
+    fn subtract(self, rhs: Self) -> Option<Self> {
+        self.add(rhs.negate()?)
+    }
+}
+
+fn vc_symbol(expression: &VcExpr) -> Option<SymbolId> {
+    match expression.kind {
+        VcExprKind::Parameter(index) => Some(SymbolId(index)),
+        VcExprKind::SsaValue(id) => {
+            Some(SymbolId(usize::MAX.checked_sub(id.0)?))
+        }
+        _ => None,
+    }
+}
+
+fn vc_type_bounds(ty: MirType) -> Option<(i128, i128)> {
+    let (bits, signed) = match ty {
+        MirType::Integer { bits, signed } => (bits, signed),
+        MirType::Numeric(numeric) if numeric.is_fixed_integer() => {
+            (numeric.integer_bits()?, numeric.is_signed_integer())
+        }
+        _ => return None,
+    };
+    if bits == 0 || bits > 128 || (!signed && bits == 128) {
+        return None;
+    }
+    if signed {
+        if bits == 128 {
+            Some((i128::MIN, i128::MAX))
+        } else {
+            let limit = 1_i128 << (bits - 1);
+            Some((-limit, limit - 1))
+        }
+    } else {
+        Some((0, (1_i128 << bits) - 1))
+    }
+}
+
+fn vc_difference_form(expression: &VcExpr) -> Option<VcDifferenceForm> {
+    match &expression.kind {
+        VcExprKind::Integer(value) => Some(VcDifferenceForm::constant(*value)),
+        VcExprKind::Natural(value) => {
+            i128::try_from(*value).ok().map(VcDifferenceForm::constant)
+        }
+        VcExprKind::BigInteger(value) => value
+            .parse::<i128>()
+            .ok()
+            .map(VcDifferenceForm::constant),
+        VcExprKind::Parameter(_) | VcExprKind::SsaValue(_) => {
+            Some(VcDifferenceForm::variable(vc_symbol(expression)?))
+        }
+        VcExprKind::Unary { operator, operand } if operator == "+" => {
+            vc_difference_form(operand)
+        }
+        VcExprKind::Unary { operator, operand } if operator == "-" => {
+            vc_difference_form(operand)?.negate()
+        }
+        VcExprKind::Binary {
+            left,
+            operator,
+            right,
+        } if operator == "+" => {
+            vc_difference_form(left)?.add(vc_difference_form(right)?)
+        }
+        VcExprKind::Binary {
+            left,
+            operator,
+            right,
+        } if operator == "-" => {
+            vc_difference_form(left)?.subtract(vc_difference_form(right)?)
+        }
+        _ => None,
+    }
+}
+
+fn vc_form_bounds(
+    state: &DifferenceBounds,
+    form: VcDifferenceForm,
+) -> Option<(i128, i128)> {
+    let upper = state
+        .difference_bound(form.positive, form.negative)?
+        .checked_add(form.constant)?;
+    let lower = state
+        .difference_bound(form.negative, form.positive)?
+        .checked_neg()?
+        .checked_add(form.constant)?;
+    Some((lower, upper))
+}
+
+fn vc_form_is_safe(expression: &VcExpr, state: &DifferenceBounds) -> bool {
+    let (Some(form), Some((type_lower, type_upper))) =
+        (vc_difference_form(expression), vc_type_bounds(expression.ty))
+    else {
+        return false;
+    };
+    vc_form_bounds(state, form)
+        .is_some_and(|(lower, upper)| lower >= type_lower && upper <= type_upper)
+}
+
+fn vc_form_le(state: &DifferenceBounds, form: VcDifferenceForm, strict: bool) -> bool {
+    let Some(mut bound) = form.constant.checked_neg() else {
+        return false;
+    };
+    if strict {
+        let Some(value) = bound.checked_sub(1) else {
+            return false;
+        };
+        bound = value;
+    }
+    state.entails_difference(form.positive, form.negative, bound)
+}
+
+fn vc_prove_comparison(
+    state: &DifferenceBounds,
+    operator: &str,
+    form: VcDifferenceForm,
+) -> Option<bool> {
+    if form.positive.is_none() && form.negative.is_none() {
+        return Some(match operator {
+            "==" => form.constant == 0,
+            "!=" => form.constant != 0,
+            "<" => form.constant < 0,
+            "<=" => form.constant <= 0,
+            ">" => form.constant > 0,
+            ">=" => form.constant >= 0,
+            _ => return None,
+        });
+    }
+    let reverse = form.negate()?;
+    let less = vc_form_le(state, form, true);
+    let less_or_equal = vc_form_le(state, form, false);
+    let greater = vc_form_le(state, reverse, true);
+    let greater_or_equal = vc_form_le(state, reverse, false);
+    match operator {
+        "<" if less => Some(true),
+        "<" if greater_or_equal => Some(false),
+        "<=" if less_or_equal => Some(true),
+        "<=" if greater => Some(false),
+        ">" if greater => Some(true),
+        ">" if less_or_equal => Some(false),
+        ">=" if greater_or_equal => Some(true),
+        ">=" if less => Some(false),
+        "==" if less || greater => Some(false),
+        "==" if less_or_equal && greater_or_equal => Some(true),
+        "!=" if less || greater => Some(true),
+        "!=" if less_or_equal && greater_or_equal => Some(false),
+        _ => None,
+    }
+}
+
+fn vc_prove_condition(expression: &VcExpr, state: &DifferenceBounds) -> Option<bool> {
+    match &expression.kind {
+        VcExprKind::Boolean(value) => Some(*value),
+        VcExprKind::Unary { operator, operand } if operator == "!" => {
+            vc_prove_condition(operand, state).map(|value| !value)
+        }
+        VcExprKind::Binary {
+            left,
+            operator,
+            right,
+        } if operator == "y" || operator == "&&" => {
+            match (
+                vc_prove_condition(left, state),
+                vc_prove_condition(right, state),
+            ) {
+                (Some(false), _) | (_, Some(false)) => Some(false),
+                (Some(true), Some(true)) => Some(true),
+                _ => None,
+            }
+        }
+        VcExprKind::Binary {
+            left,
+            operator,
+            right,
+        } if operator == "o" || operator == "||" => {
+            match (
+                vc_prove_condition(left, state),
+                vc_prove_condition(right, state),
+            ) {
+                (Some(true), _) | (_, Some(true)) => Some(true),
+                (Some(false), Some(false)) => Some(false),
+                _ => None,
+            }
+        }
+        VcExprKind::Binary {
+            left,
+            operator,
+            right,
+        } if operator == "=>" => {
+            match (vc_prove_condition(left, state), vc_prove_condition(right, state)) {
+                (Some(false), _) | (_, Some(true)) => Some(true),
+                (Some(true), Some(false)) => Some(false),
+                _ => None,
+            }
+        }
+        VcExprKind::Binary {
+            left,
+            operator,
+            right,
+        } if matches!(operator.as_str(), "==" | "!=" | "<" | "<=" | ">" | ">=") => {
+            if !vc_form_is_safe(left, state) || !vc_form_is_safe(right, state) {
+                return None;
+            }
+            let form = vc_difference_form(left)?.subtract(vc_difference_form(right)?)?;
+            vc_prove_comparison(state, operator, form)
+        }
+        _ => None,
+    }
+}
+
+fn vc_assume_condition(
+    expression: &VcExpr,
+    truth: bool,
+    state: &mut DifferenceBounds,
+) {
+    match &expression.kind {
+        VcExprKind::Boolean(value) => {
+            if *value != truth {
+                *state = DifferenceBounds::bottom();
+            }
+        }
+        VcExprKind::Unary { operator, operand } if operator == "!" => {
+            vc_assume_condition(operand, !truth, state);
+        }
+        VcExprKind::Binary {
+            left,
+            operator,
+            right,
+        } if ((operator == "y" || operator == "&&") && truth)
+            || ((operator == "o" || operator == "||") && !truth) =>
+        {
+            vc_assume_condition(left, truth, state);
+            vc_assume_condition(right, truth, state);
+        }
+        VcExprKind::Binary {
+            left,
+            operator,
+            right,
+        } if operator == "=>" && !truth => {
+            vc_assume_condition(left, true, state);
+            vc_assume_condition(right, false, state);
+        }
+        VcExprKind::Binary {
+            left,
+            operator,
+            right,
+        } if matches!(operator.as_str(), "==" | "!=" | "<" | "<=" | ">" | ">=") => {
+            if !vc_form_is_safe(left, state) || !vc_form_is_safe(right, state) {
+                return;
+            }
+            let operator = if truth {
+                operator.as_str()
+            } else {
+                match operator.as_str() {
+                    "==" => "!=",
+                    "!=" => "==",
+                    "<" => ">=",
+                    "<=" => ">",
+                    ">" => "<=",
+                    ">=" => "<",
+                    _ => return,
+                }
+            };
+            let Some(form) = vc_difference_form(left)
+                .and_then(|left| vc_difference_form(right).and_then(|right| left.subtract(right)))
+            else {
+                return;
+            };
+            match operator {
+                "<" => {
+                    if let Some(bound) = form.constant.checked_neg().and_then(|value| value.checked_sub(1)) {
+                        state.constrain_difference(form.positive, form.negative, bound);
+                    }
+                }
+                "<=" => {
+                    if let Some(bound) = form.constant.checked_neg() {
+                        state.constrain_difference(form.positive, form.negative, bound);
+                    }
+                }
+                ">" => {
+                    if let Some(bound) = form.constant.checked_sub(1) {
+                        state.constrain_difference(form.negative, form.positive, bound);
+                    }
+                }
+                ">=" => {
+                    state.constrain_difference(form.negative, form.positive, form.constant);
+                }
+                "==" => {
+                    if let Some(bound) = form.constant.checked_neg() {
+                        state.constrain_difference(form.positive, form.negative, bound);
+                        state.constrain_difference(form.negative, form.positive, form.constant);
+                    }
+                }
+                _ => {}
+            }
+        }
+        _ => {}
+    }
+}
+
+fn vc_collect_bounds(expression: &VcExpr, state: &mut DifferenceBounds) {
+    if let Some(symbol) = vc_symbol(expression)
+        && let Some((lower, upper)) = vc_type_bounds(expression.ty)
+    {
+        state.constrain_interval(symbol, Some(lower), Some(upper));
+    }
+    match &expression.kind {
+        VcExprKind::Unary { operand, .. } => vc_collect_bounds(operand, state),
+        VcExprKind::Binary { left, right, .. } => {
+            vc_collect_bounds(left, state);
+            vc_collect_bounds(right, state);
+        }
+        VcExprKind::Call { arguments, .. } => {
+            for argument in arguments {
+                vc_collect_bounds(argument, state);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn discharge_difference_arithmetic(condition: &MirVerificationCondition) -> Option<VcDischarge> {
+    if contains_call(&condition.formula) {
+        return None;
+    }
+    let mut state = DifferenceBounds::new();
+    vc_collect_bounds(&condition.formula, &mut state);
+    let conclusion = match &condition.formula.kind {
+        VcExprKind::Binary {
+            left,
+            operator,
+            right,
+        } if operator == "=>" => {
+            vc_assume_condition(left, true, &mut state);
+            right.as_ref()
+        }
+        _ => &condition.formula,
+    };
+    if state.is_bottom() {
+        return None;
+    }
+    if vc_prove_condition(conclusion, &state) == Some(true) {
+        Some(VcDischarge {
+            status: VcProofStatus::Proven,
+            explanation: "La obligación se demuestra con cotas enteras relacionales y aritmética afín sin desbordamiento.".into(),
+        })
+    } else {
+        None
+    }
+}
+
 /// Discharge only propositional tautologies of the generated VC.
 ///
 /// Arithmetic comparisons are treated as independent Boolean atoms. This is
@@ -592,6 +1003,9 @@ pub fn discharge_propositionally(
     condition: &MirVerificationCondition,
     decision_budget: usize,
 ) -> VcDischarge {
+    if let Some(discharge) = discharge_difference_arithmetic(condition) {
+        return discharge;
+    }
     if contains_call(&condition.formula) {
         return VcDischarge {
             status: VcProofStatus::Unknown,
