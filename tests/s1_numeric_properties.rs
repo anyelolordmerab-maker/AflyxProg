@@ -197,7 +197,7 @@ fn seeded_numeric_frontend_fuzz_corpus_is_panic_free() {
             if resolution.is_valid()
                 && let Ok(hir) = aflyx::hir::lower_program(&program, &resolution)
             {
-                let _ = mir::lower(&hir);
+                let _ = mir::lower::lower(&hir);
             }
         }
     }
@@ -623,7 +623,7 @@ fn assert_interval32_encloses(interval: Interval32, exact: &ExactRational) {
     assert!(!interval.is_empty());
     if interval.lower().is_finite() {
         let lower = ExactRational::from_f64(f64::from(interval.lower()));
-        let ordering = lower.cmp(exact);
+        let ordering = lower.compare(exact);
         assert_ne!(
             ordering,
             Ordering::Greater,
@@ -638,7 +638,7 @@ fn assert_interval32_encloses(interval: Interval32, exact: &ExactRational) {
     }
     if interval.upper().is_finite() {
         let upper = ExactRational::from_f64(f64::from(interval.upper()));
-        let ordering = exact.cmp(&upper);
+        let ordering = exact.compare(&upper);
         assert_ne!(
             ordering,
             Ordering::Greater,

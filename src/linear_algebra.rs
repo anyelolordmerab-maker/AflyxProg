@@ -200,12 +200,12 @@ impl MatrixF64 {
                 .collect::<Vec<_>>();
             for previous in 0..col {
                 let mut projection = 0.0;
-                for row in 0..self.rows {
-                    projection += q.data[row * self.cols + previous] * vector[row];
+                for (row, value) in vector.iter().enumerate() {
+                    projection += q.data[row * self.cols + previous] * value;
                 }
                 r.data[previous * self.cols + col] = projection;
-                for row in 0..self.rows {
-                    vector[row] -= projection * q.data[row * self.cols + previous];
+                for (row, value) in vector.iter_mut().enumerate() {
+                    *value -= projection * q.data[row * self.cols + previous];
                 }
             }
             let norm = vector.iter().map(|value| value * value).sum::<f64>().sqrt();
@@ -216,8 +216,8 @@ impl MatrixF64 {
                 return Err(LinearAlgebraError::SingularMatrix);
             }
             r.data[col * self.cols + col] = norm;
-            for row in 0..self.rows {
-                q.data[row * self.cols + col] = vector[row] / norm;
+            for (row, value) in vector.iter().enumerate() {
+                q.data[row * self.cols + col] = value / norm;
             }
         }
         Ok((q, r))

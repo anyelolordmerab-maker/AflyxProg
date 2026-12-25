@@ -89,6 +89,12 @@ struct ExecutionSite<'a> {
     depth: usize,
 }
 
+struct ValueInsertionSite<'a> {
+    function: &'a str,
+    block: BlockId,
+    span: Span,
+}
+
 struct Interpreter<'a> {
     program: &'a MirProgram,
     remaining_steps: u64,
@@ -213,9 +219,9 @@ impl<'a> Interpreter<'a> {
         let peak = self.memory_bytes_in_use.saturating_add(incoming_bytes);
         if projected > self.limits.max_memory_bytes || peak > self.limits.max_memory_bytes {
             return Err(Self::error(
-                function,
-                Some(block),
-                span,
+                site.function,
+                Some(site.block),
+                site.span,
                 "runtime memory budget exceeded",
             ));
         }
@@ -311,9 +317,7 @@ impl<'a> Interpreter<'a> {
         frame_memory_bytes: &mut u64,
         id: ValueId,
         value: RuntimeValue,
-        function: &str,
-        block: BlockId,
-        span: Span,
+        site: ValueInsertionSite<'_>,
     ) -> Result<(), ExecutionError> {
         let previous_bits = values.get(&id).map_or(0, Self::numeric_bits);
         let next_bits = Self::numeric_bits(&value);
@@ -329,9 +333,9 @@ impl<'a> Interpreter<'a> {
             .saturating_add(next_memory);
         if projected_bits > self.limits.max_total_numeric_bits {
             return Err(Self::error(
-                function,
-                Some(block),
-                span,
+                site.function,
+                Some(site.block),
+                site.span,
                 "total numeric bit budget exceeded",
             ));
         }
@@ -524,9 +528,11 @@ impl<'a> Interpreter<'a> {
                         frame_memory_bytes,
                         *id,
                         value,
-                        name,
-                        block_id,
-                        Span::new(0, 0),
+                        ValueInsertionSite {
+                            function: name,
+                            block: block_id,
+                            span: Span::new(0, 0),
+                        },
                     )?;
                 }
             }
@@ -569,9 +575,11 @@ impl<'a> Interpreter<'a> {
                     frame_memory_bytes,
                     instruction.result,
                     result,
-                    name,
-                    block_id,
-                    instruction.span,
+                    ValueInsertionSite {
+                        function: name,
+                        block: block_id,
+                        span: instruction.span,
+                    },
                 )?;
             }
 
@@ -1013,7 +1021,7 @@ impl<'a> Interpreter<'a> {
             let zero_point = contract
                 .quantized_output_zero_point
                 .unwrap_or_else(|| value.zero_point());
-            let quantized = NumericValue::Quantized(value.clone()).quantize_to(
+            let quantized = NumericValue::Quantized(*value).quantize_to(
                 contract.result_type,
                 scale,
                 zero_point,
@@ -1948,9 +1956,11 @@ fn complex_abs_status(
 ) -> FloatStatus {
     let magnitude = output.to_f64();
     let input_finite = input_re.is_finite() && input_im.is_finite();
-    let mut status = FloatStatus::default();
-    status.invalid = input_finite && magnitude.is_nan();
-    status.overflow = input_finite && magnitude.is_infinite();
+    let mut status = FloatStatus {
+        invalid: input_finite && magnitude.is_nan(),
+        overflow: input_finite && magnitude.is_infinite(),
+        ..FloatStatus::default()
+    };
     let scale = input_re.abs().max(input_im.abs());
     let exact = if scale == 0.0 {
         magnitude == 0.0
