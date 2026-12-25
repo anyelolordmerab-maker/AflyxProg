@@ -34,6 +34,7 @@ pub enum RuntimeValue {
 pub struct ExecutionLimits {
     pub max_steps: u64,
     pub max_call_depth: usize,
+    pub max_numeric_bits: u64,
 }
 
 impl Default for ExecutionLimits {
@@ -41,6 +42,7 @@ impl Default for ExecutionLimits {
         Self {
             max_steps: 1_000_000,
             max_call_depth: 128,
+            max_numeric_bits: 1_000_000,
         }
     }
 }
