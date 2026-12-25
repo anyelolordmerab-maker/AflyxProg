@@ -1,5 +1,4 @@
 use aflyx::hir;
-use num_bigint::BigInt;
 use aflyx::mir::execute::{ExecutionLimits, RuntimeValue, execute_detailed};
 use aflyx::mir::{self, MirProgram};
 use aflyx::numeric::NumericType;
@@ -9,6 +8,7 @@ use aflyx::numeric_runtime::{
 };
 use aflyx::program::parse_program;
 use aflyx::symbols;
+use num_bigint::BigInt;
 
 fn compile(source: &str) -> MirProgram {
     let (program, diagnostics) = parse_program(source);

@@ -52,39 +52,31 @@ Las referencias son fuentes de ideas, no contratos de compatibilidad ni promesas
 
 No se incorporará una característica solo por estar de moda. Cada característica debe tener semántica definida, interacción con seguridad/efectos, pruebas y justificación de coste.
 
-## 3. Arquitectura del compilador: Rust donante, C backend
+## 3. Arquitectura del compilador: frontend/IR/backend propios
 
-Esta distinción es permanente salvo una decisión arquitectónica futura documentada:
+La arquitectura final de Aflyx es independiente del proveedor de código máquina:
 
-- **Compilador anfitrión:** escrito inicialmente en Rust.
-- **Frontend:** lexer, parser, AST, resolución de nombres, tipos y checker, implementados en Rust.
-- **IR:** HIR/MIR propias, tipadas e independientes de cualquier backend.
-- **Optimizador:** conjunto propio de pases sobre IR de Aflyx, implementado en Rust.
-- **Primer backend:** generación de C portable desde MIR.
-- **Compilador C externo:** toolchain del target (por ejemplo Clang o GCC compatible) convierte C a binario.
-- **Runtime y biblioteca estándar:** propios de Aflyx, con código C portable cuando sea necesario.
-- **Backends futuros:** podrán añadirse sin acoplar la semántica del lenguaje a C.
+- Compilador anfitrión: inicialmente Rust.
+- Frontend, AST, resolución, tipos, checker y diagnósticos: propios de Aflyx.
+- IR: HIR/MIR tipadas y propias; LIR propia y neutral respecto al target.
+- Optimizador: pases propios sobre MIR, con invariantes y pruebas de preservación.
+- Backend final: selección/emisión de instrucciones, asignación de registros, frames, ABI, relocations y objetos nativos implementados en Rust por Aflyx.
+- Proveedor temporal: Cranelift AOT puede acelerar el primer ejecutable nativo y servir de referencia diferencial, pero no define la semántica ni cuenta como backend Aflyx propio.
+- Linker: LLD/linker del target como herramienta externa; no se reimplementa en el primer hito.
+- Runtime: propio y modular; helpers externos solo mediante ABI explícita y versionada.
+- C: frontera de interoperabilidad ABI cuando se necesite; no es el backend normativo.
 
-Rust NO sustituye al backend C. Que el compilador esté escrito en Rust no significa que Aflyx genere Rust.
-
-Pipeline objetivo:
+Pipeline definitivo:
 
 ```text
-Aflyx source
-  -> Lexer / Parser / AST
-  -> Name & module resolution
-  -> Type checker + effect checker + contract checker
-  -> HIR
-  -> MIR typed, explicit CFG, SSA/value model
-  -> data-flow, range, alias and effect analyses
-  -> Aflyx optimizer
-  -> verified optimized MIR
-  -> portable C backend
-  -> target C compiler + Aflyx runtime
-  -> native executable
+Aflyx source → Lexer/Parser/AST → resolución/tipos/efectos/contratos
+             → CFG/HIR → MIR tipada + SSA → verificador
+             → VCs/análisis → optimizador Aflyx → MIR re-verificada
+             → LIR propia → backend Aflyx del target
+             → objeto ELF → linker + runtime Aflyx → ejecutable nativo
 ```
 
-El AST no será el destino permanente de optimizaciones. El backend no debe generar C directamente desde AST.
+HIR conserva estructura semántica de alto nivel; MIR expresa flujo de control, valores, operaciones y efectos para análisis/verificación; LIR prepara instrucciones del target. El codegen consume LIR/MIR verificada. Ninguna IR se reemplaza por otra.
 
 ## 4. Núcleo del lenguaje: objetivos semánticos
 
@@ -233,12 +225,12 @@ El constructor, parseo, FFI y mutaciones deben preservar el refinamiento. No bas
 - Efectos/capacidades explícitos para I/O y recursos.
 - Diagnósticos accionables, no solo “tipo incorrecto”.
 - El checker separa errores del programa de propiedades no demostradas.
-- La generación C no puede introducir UB que no exista en la semántica de Aflyx.
+- El codegen Aflyx no puede introducir comportamiento distinto de la semántica del lenguaje ni depender de UB del host.
 - No se afirma verificación formal completa del compilador ni del runtime sin pruebas específicas.
 
 ## 7. Optimizador propio de Aflyx
 
-Aflyx debe tener optimizaciones propias antes del backend C. No delegará toda la inteligencia a GCC/Clang. El compilador C externo será una segunda capa.
+Aflyx debe tener optimizaciones propias sobre MIR. No delegará toda la inteligencia al proveedor de codegen; Cranelift/LLVM son puentes o referencias, no el diseño semántico.
 
 ### 7.1 Requisitos de la IR
 
@@ -419,12 +411,12 @@ Límites expresamente pendientes en el snapshot:
 - ownership/borrowing;
 - módulos/imports completos;
 - structs/enums/traits/generics;
-- backend C y runtime;
+- backend nativo Aflyx y runtime; objeto ELF, ABI, linker y ejecución real pendientes;
 - optimizador;
 - UI runtime/IDE;
 - compilación incremental y self-hosting.
 
-El estado exacto y los últimos resultados deben actualizarse en `docs/IMPLEMENTATION_STATUS.md`. Este apartado es una instantánea y no reemplaza CI ni una inspección del HEAD actual.
+Este apartado es una instantánea histórica del branch base; el estado actual y sus evidencias se mantienen exclusivamente en `docs/ROADMAP_MASTER.md`.
 
 ## 15. Criterios para declarar algo terminado
 

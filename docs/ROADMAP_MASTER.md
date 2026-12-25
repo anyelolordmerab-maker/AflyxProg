@@ -2,7 +2,8 @@
 **Versión:** 1.1
 **Fecha de auditoría:** 2026-12-25
 **Rama auditada:** work/congruence-analysis
-**HEAD de evidencia:** 08bc9810d03b90f1ff6ce755877250e5cf499a07
+**Último SHA con CI:** 08bc9810d03b90f1ff6ce755877250e5cf499a07
+**HEAD actual sin CI:** 89d72a4f3bdb7a3a0d400d735b6967eee94bbc55
 **CI de evidencia:** run #834 — FAILED (https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/51811817593)
 **Estado global:** EN DESARROLLO. Aflyx todavía no es un lenguaje de uso general funcional de extremo a extremo.
 **Autoridad:** este documento es la única fuente de verdad para alcance, orden, criterios de cierre y estado de bloques.
@@ -152,12 +153,12 @@ Los estados siguientes describen lo que la rama y la documentación de implement
 | B03 | Inicialización definida y aristas factibles | PARCIAL | Análisis con SymbolId presente; validación integral pendiente. |
 | B03 | Invariantes/terminación de bucles | NO INICIADO | No hay análisis completo de invariantes ni prueba de terminación. |
 | B04 | HIR y lowering tipado | PARCIAL | Lowering y verificador existentes; módulos ejecutables incompletos. |
-| B04 | MIR/CFG/SSA | EXPERIMENTAL | IR y verificador existen; runtime y validación del HEAD no cerrados. |
-| B04 | Verificador MIR adversarial | PARCIAL | Invariantes estructurales; falta cubrir memoria/ownership/efectos completos. |
-| B05 | Ownership y moves | NO INICIADO | Sin borrow checker de producto. |
-| B05 | Borrowing, lifetimes y escape | NO INICIADO | Sin garantías de vida/aliasing. |
-| B05 | Destrucción/RAII/recursos | NO INICIADO | Runtime general incompleto. |
-| B05 | FFI segura y frontera unsafe | NO INICIADO | ABI/ownership aún sin implementar. |
+| B05 | MIR/CFG/SSA | EXPERIMENTAL | IR y verificador existen; runtime y validación del HEAD no cerrados. |
+| B05 | Verificador MIR adversarial | PARCIAL | Invariantes estructurales; falta cubrir memoria/ownership/efectos completos. |
+| B15 | Ownership y moves | NO INICIADO | Sin borrow checker de producto. |
+| B15 | Borrowing, lifetimes y escape | NO INICIADO | Sin garantías de vida/aliasing. |
+| B15 | Destrucción/RAII/recursos | NO INICIADO | Runtime general incompleto. |
+| B15 | FFI segura y frontera unsafe | NO INICIADO | ABI/ownership aún sin implementar. |
 | B06 | requiere/garantiza parseados y tipados | PARCIAL | Se preservan en HIR/MIR; obligatoriedad y prueba general no existen. |
 | B06 | Generación de VCs | EXPERIMENTAL | Rutas acíclicas y abstracción limitada. |
 | B06 | SAT proposicional | PARCIAL | Solver SAT básico; no es SMT aritmético. |
@@ -165,17 +166,16 @@ Los estados siguientes describen lo que la rama y la documentación de implement
 | B06 | SMT aritmético/certificados/kernel | NO INICIADO | No hay solver aritmético completo ni kernel de certificados. |
 | B07 | Runtime numérico e intérprete MIR | EXPERIMENTAL / BLOQUEADO | Implementación amplia; run #834 no compila tests por errores de API/tipos. |
 | B07 | Contratos numéricos desde sintaxis fuente | PARCIAL | API y metadatos; selección de todas las políticas no está completa. |
-| B07 | Backend AOT y runtime ABI | NO INICIADO | No hay objeto ELF ni ejecutable Aflyx nativo. |
+| B09 | Backend AOT y runtime ABI | NO INICIADO | No hay objeto ELF ni ejecutable Aflyx nativo. |
 | B08 | Runtime general, I/O y procesos | NO INICIADO | No hay stdlib de producto para programas generales. |
-| B09 | CLI check/vc/verify/run | PARCIAL | Comandos existentes; run usa intérprete MIR experimental. |
-| B09 | CLI build/emit-obj/fmt/test/new | NO INICIADO | No hay pipeline AOT completo ni workflow de proyecto estable. |
-| B10 | Core/prelude/colecciones/texto/archivos | NO INICIADO como stdlib de producto | No hay API estándar estable y completa. |
-| B11 | Módulos/paquetes/lockfile/registry | NO INICIADO | Sin gestor reproducible de paquetes. |
-| B12 | Tests unitarios/integración | PARCIAL | Suite amplia; tests S1 no compilan en run #834. |
-| B12 | Property/fuzz/diferencial/compile-fail | NO INICIADO como gate integral | No existe corpus completo y automatizado. |
-| B13 | Checker matemático avanzado | EXPERIMENTAL | VCs/DBM/congruencias parciales; UNKNOWN conservador. |
+| B10 | CLI check/vc/verify/run | PARCIAL | Comandos existentes; run usa intérprete MIR experimental. |
+| B10 | CLI build/emit-obj/fmt/test/new | NO INICIADO | No hay pipeline AOT completo ni workflow de proyecto estable. |
+| B11 | Core/prelude/colecciones/texto/archivos | NO INICIADO como stdlib de producto | No hay API estándar estable y completa. |
+| B12 | Módulos/paquetes/lockfile/registry | NO INICIADO | Sin gestor reproducible de paquetes. |
+| B13 | Tests unitarios/integración | PARCIAL | Suite amplia; tests S1 no compilan en run #834. |
+| B13 | Property/fuzz/diferencial/compile-fail | NO INICIADO como gate integral | No existe corpus completo y automatizado. |
+| B06 | Checker matemático avanzado | EXPERIMENTAL | VCs/DBM/congruencias parciales; UNKNOWN conservador. |
 | B14 | Optimizador MIR | NO INICIADO | No hay pases de producto con preservación probada. |
-| B15 | Ownership/seguridad de memoria | NO INICIADO | Sin garantías de seguridad de memoria del lenguaje. |
 | B16 | Efectos necesita/falla | PARCIAL | Efectos declarativos y chequeo básico; capacidades de runtime pendientes. |
 | B17 | Concurrencia/async | NO INICIADO | Sin runtime de tareas estructuradas. |
 | B18 | Matemática/ciencia/IA | EXPERIMENTAL | Módulos Rust internos; no equivale a integración fuente/runtime tensorial. |
@@ -306,16 +306,21 @@ Subbloques:
 - propagación de constantes y hechos de flujo.
 Cierre: todos los caminos tienen retorno correcto y análisis coherentes con MIR.
 
-### B04 — HIR/MIR y verificación estructural
+### B04 — HIR y resolución de módulos
 Subbloques:
-- HIR semántica y preservación de procedencia;
-- MIR tipada, CFG y SSA;
-- memoria, llamadas, errores, efectos y operaciones observables;
-- verificador de tipos, dominancia, terminadores, valores y invariantes;
+- HIR tipada, procedencia de fuente y lowering de construcciones semánticas;
+- resolución de módulos, imports, visibilidad e interfaces.
+Cierre: módulos reproducibles y HIR coherente con la semántica y los tipos resueltos.
+
+### B05 — MIR/SSA y verificador
+Subbloques:
+- MIR tipada con CFG explícito, SSA y parámetros de bloque;
+- operaciones de memoria, llamadas, errores, efectos y procedencia;
+- verificador de tipos, dominancia, terminadores, valores e invariantes;
 - serialización/debug dump versionado para tests.
 Cierre: toda MIR aceptada satisface invariantes; MIR inválida se rechaza antes de ejecutar o codegen.
 
-### B05 — Memoria, ownership y seguridad
+### B15 — Memoria, ownership y seguridad
 Subbloques:
 - modelo de valores, copia/move y destrucción;
 - ownership y borrowing compartido/mutable;
@@ -327,7 +332,7 @@ Subbloques:
 - frontera unsafe explícita, aislada y auditada si se necesita.
 Cierre: tests compile-fail de use-after-free, double-free, aliasing mutable y data races; garantías limitadas a código safe.
 
-### B06 — Errores, efectos y capacidades
+### B16 — Errores, efectos y capacidades
 Subbloques:
 - Option/Result y errores algebraicos;
 - propagación de errores y conversión;
@@ -338,7 +343,7 @@ Subbloques:
 - contratos de intrínsecas y FFI.
 Cierre: efectos comprobados en toda llamada; no hay permisos implícitos o errores silenciosos.
 
-### B07 — Runtime general
+### B08 — Runtime general
 Subbloques:
 - strings/bytes y memoria;
 - allocator y recursos;
@@ -350,7 +355,7 @@ Subbloques:
 - ABI estable y helpers numéricos.
 Cierre: programas de ejemplo reales pueden ejecutarse sin depender de un intérprete experimental.
 
-### B08 — Backend y linker
+### B09 — Backend y linker
 Subbloques:
 - target description, data layout y ABI;
 - LIR neutral;
@@ -362,7 +367,7 @@ Subbloques:
 - debug info y stack traces.
 Cierre: compilar, enlazar, ejecutar y depurar binarios reales en targets declarados. Backend Aflyx propio es el objetivo de madurez.
 
-### B09 — Toolchain y CLI
+### B10 — Toolchain y CLI
 Subbloques:
 - `aflyx new`, `check`, `build`, `run`, `test`, `fmt`, `doc`, `clean`;
 - perfiles debug/release y flags;
@@ -372,7 +377,7 @@ Subbloques:
 - códigos de salida y señales correctos.
 Cierre: flujos documentados funcionan de principio a fin en proyecto limpio.
 
-### B10 — Biblioteca estándar
+### B11 — Biblioteca estándar
 Subbloques mínimos:
 - core/prelude;
 - texto, Unicode y bytes;
@@ -386,7 +391,7 @@ Subbloques mínimos:
 - test/assert/benchmark.
 Cierre: no depender de escribir wrappers ad hoc para tareas comunes.
 
-### B11 — Paquetes y módulos
+### B12 — Paquetes y módulos
 Subbloques:
 - imports locales y públicos;
 - resolución de módulos/ciclos;
@@ -398,7 +403,7 @@ Subbloques:
 - build graph y caché.
 Cierre: crear, importar, versionar y distribuir librerías reproduciblemente.
 
-### B12 — Testing, debugging y tooling
+### B13 — Testing, debugging y tooling
 Subbloques:
 - unit/integration/golden tests;
 - property-based y fuzzing;
@@ -416,7 +421,7 @@ Cierre: ciclo profesional de desarrollo y depuración.
 
 Estos bloques hacen a Aflyx más capaz, pero no deben bloquear la primera versión funcional del lenguaje.
 
-### B13 — Checker matemático estilo Rattle
+### B06 — Checker matemático estilo Rattle (extensión avanzada)
 - contratos requiere/garantiza/invariantes;
 - refinamientos;
 - VCs por caminos;
@@ -435,7 +440,7 @@ Cierre por niveles: análisis sound básico; luego SMT; luego certificados/kerne
 - PGO y caché incremental.
 Cierre: pruebas de preservación/diferencial O0 vs optimizado, benchmarks reproducibles y no regresión.
 
-### B15 — Concurrencia y async
+### B17 — Concurrencia y async
 - tareas estructuradas y scope;
 - async/await y executor;
 - cancelación y propagación de fallos;
@@ -445,7 +450,7 @@ Cierre: pruebas de preservación/diferencial O0 vs optimizado, benchmarks reprod
 - modelo de memoria y ausencia de data races en safe.
 Cierre: tests deterministas, stress, cancelación, deadlocks documentados y validación de memoria.
 
-### B16 — Matemática, ciencia y unidades
+### B18 — Matemática, ciencia y unidades
 - aritmética exacta, conjuntos, lógica y teoría de números;
 - álgebra lineal y tensores;
 - cálculo numérico y simbólico;
@@ -454,7 +459,7 @@ Cierre: tests deterministas, stress, cancelación, deadlocks documentados y vali
 - ODE/PDE, simulación y métodos científicos.
 Cierre: integración de sintaxis, tipos, runtime, tests de referencia y documentación; los módulos Rust aislados no cuentan como características fuente.
 
-### B17 — IA/ML
+### B18 — IA/ML
 - Tensor<T, Shape, Layout, Device>;
 - inferencia de formas estáticas/dinámicas;
 - broadcasting, matmul, conv, reductions, attention;
@@ -651,13 +656,21 @@ Registrar en esta misma hoja:
 
 ## 10. Registro vivo de la rama auditada
 
-**Auditoría de base:** HEAD `f06b0e915d58d227684f8360f7a93995fdc98500`.
-**Correcciones aplicadas durante la actualización:** ubicación de comentario interno de módulo en `numeric_runtime/float.rs`; rutas explícitas a `numeric_runtime::float::FloatFormat` y limpieza de importación redundante en `numeric_runtime/value.rs`.
-**Estado de esas correcciones:** código actualizado en GitHub; no compilado ni validado aún.
-**Estado de CI del HEAD de base:** no se encontró un run asociado al SHA auditado.
-**Historial relevante:** el último gate funcional S1 descrito en la auditoría anterior falló (288 tests pasaron y 11 fallaron, además de 2 pruebas de contratos y 1 semántica; formato/Clippy también fallaron). Correcciones posteriores quedaron sin validar.
-**Backend nativo:** no existe todavía integración Cranelift en Cargo, ni `aflyx build`/ `emit-obj` completos, ni ELF enlazado; por tanto no existe generación de máquina funcional demostrada.
-**Conclusión:** S1 permanece EXPERIMENTAL/BLOQUEADA. No declarar runtime estable, backend nativo, compatibilidad de ejecución Android ni lenguaje completo hasta cerrar sus gates.
+**Último CI observado:** HEAD 08bc9810d03b90f1ff6ce755877250e5cf499a07, run #834 FAILED.
+**Actualizaciones posteriores sin CI:** commit 69d1907f2a5f57f695a2cdb5bef70fc33ea13298 (auditoría incremental) y commit 89d72a4f3bdb7a3a0d400d735b6967eee94bbc55 ([skip ci], correcciones de formato y compilación de pruebas).
+**HEAD de trabajo al actualizar este registro:** 89d72a4f3bdb7a3a0d400d735b6967eee94bbc55. Este SHA no tiene validación CI; no debe llamarse VALIDADO.
+**Run #834:** https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/51811817593 — FAILED.
+- Linux Format: FAILED por 78 diferencias rustfmt distribuidas en 14 archivos de código/test/benchmark.
+- Linux Clippy: FAILED por dos literales f32 con precisión excesiva y dos llamadas del benchmark que pasaban BigInteger donde la API exige BigInt.
+- Linux Tests: FAILED al compilar tests/s1_numeric_e2e.rs: DecimalContext/DecimalValue importados desde el módulo equivocado y dos argumentos enteros sin conversión a BigInt. La suite completa no llegó a ejecutarse.
+- Linux Release build: PASSED.
+- CLI smoke (--version y check examples/hello.aflyx): PASSED.
+- Android ARM64/Bionic cargo check: PASSED; solo demuestra compilación cruzada, no ejecución nativa.
+- Diff whitespace: FAILED por espacios finales en este roadmap.
+**Correcciones aplicadas en 89d72a4:** formato rustfmt según las diferencias observadas, imports/tipos BigInt en benchmark y test, precisión f32 corregida y actualización del roadmap/documentación. **Estado:** pendiente de validación; no asumir que el nuevo SHA compila o que la suite funcional pasa.
+**S1:** EXPERIMENTAL / BLOQUEADA. El runtime numérico no ha pasado tests end-to-end en el HEAD actual.
+**Backend:** Cargo.toml no incluye Cranelift; no existen aflyx build/emit-obj completos, objeto ELF generado por Aflyx ni ejecutable nativo de programa Aflyx. Tampoco existe todavía backend propio de máquina.
+**Conclusión:** no declarar S1, codegen, runtime numérico estable ni ejecución Android terminados.
 
 ---
 

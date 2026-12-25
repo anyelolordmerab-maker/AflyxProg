@@ -1,14 +1,13 @@
 use std::hint::black_box;
 use std::time::Instant;
 
-use num_bigint::BigInt;
-
 use aflyx::numeric::{NumericContract, NumericType};
 use aflyx::numeric_runtime::decimal::{DecimalContext, DecimalFormat, DecimalValue};
 use aflyx::numeric_runtime::float::{BinaryFloat, FloatFormat};
 use aflyx::numeric_runtime::interval::Interval64;
 use aflyx::numeric_runtime::quantized::{Quantized, QuantizedDType};
 use aflyx::numeric_runtime::{BigInteger, NumericOperator, NumericValue, Rational};
+use num_bigint::BigInt;
 
 fn measure(name: &str, iterations: u64, mut operation: impl FnMut()) {
     let start = Instant::now();
