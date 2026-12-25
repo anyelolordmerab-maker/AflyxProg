@@ -1453,3 +1453,8 @@ Se añadió `source_u8_overflow_is_checked_for_dynamic_operands` en `tests/s1_nu
 ### S1 range-domain correction
 
 `IntegerRange` now models signed and unsigned endpoints explicitly. This preserves negative upper bounds (for example `rango=-10..-1`) and the full U128 domain without lossy casts. Added contract and runtime regressions for negative-only ranges and `u128::MAX`. Pending CI validation.
+
+
+### S1 range endpoint validation update
+
+The runtime test constructor was migrated to typed bounds. Signed negative-only ranges and full-width U128 bounds are now covered at contract level; source lowering/runtime tests cover negative upper endpoints. Validation rerun pending.
