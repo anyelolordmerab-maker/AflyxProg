@@ -19,7 +19,7 @@ Aflyx sigue en desarrollo y **todavía no es un lenguaje generalista funcional d
 - Runtime general, ownership/borrowing/lifetimes, biblioteca estándar, módulos/paquetes, optimizador, concurrencia, UI-IR, IDE y auto-hospedaje: pendientes o especificados parcialmente.
 - Android ARM64/Bionic: el cross-check de CI demuestra compilación cruzada, no ejecución nativa en Termux.
 
-El último CI observado es el run #834 y falló. Los cambios posteriores están sin CI; no se presentan como validados. El estado por subbloque, las causas, el SHA auditado y los gates están en el roadmap maestro.
+El último CI completo observado es el run #838 y falló en el SHA 8c1d80ce1bf1682e9c073dd80f0c45a5a4958f4c. Las correcciones posteriores hasta el código SHA 3281137979628a115e080f6b93a3b7511cb5ae3e y la actualización documental actual están sin CI; no se presentan como validadas. S1 sigue bloqueada. El estado por subbloque, los fallos, el SHA y los gates están en el roadmap maestro.
 
 ## Arquitectura
 
