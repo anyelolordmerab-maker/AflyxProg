@@ -79,7 +79,12 @@ impl Interval64 {
         if lower.is_nan() || upper.is_nan() || lower > upper {
             return Err(NumericRuntimeError::InvalidInterval);
         }
-        Ok(Self { lower, upper, decoration: Decoration::Com })
+        let decoration = if lower.is_infinite() || upper.is_infinite() {
+            Decoration::Dac
+        } else {
+            Decoration::Com
+        };
+        Ok(Self { lower, upper, decoration })
     }
 
     pub const fn empty() -> Self {
@@ -659,7 +664,7 @@ mod tests {
             Interval64 {
                 lower: -f64::from_bits(1),
                 upper: f64::from_bits(1),
-                decoration: Decoration::Com,
+                decoration: Decoration::Dac,
             }
         );
     }
