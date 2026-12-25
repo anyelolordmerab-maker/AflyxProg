@@ -1296,4 +1296,40 @@ mod tests {
             Err(EncodingError::UnsupportedFunctionShape { .. })
         ));
     }
+
+    #[test]
+    fn x86_leaf_frame_saves_and_restores_callee_saved_registers() {
+        let (selected, mut allocated) = function(Architecture::X86_64, OverflowMode::Wrapping);
+        allocated.functions[0].locations.insert(LirValueId(0), Location::Register("rbx"));
+        allocated.functions[0].callee_saved_used = vec!["rbx"];
+        let encoded = encode_leaf_program(&selected, &allocated, &TargetSpec::linux_x86_64())
+            .expect("x86 frame encoding");
+        let bytes = &encoded.functions[0].bytes;
+        assert!(bytes.starts_with(&[0x55, 0x48, 0x89, 0xE5]));
+        assert!(bytes.windows(3).any(|window| window == [0x48, 0x89, 0x9D]));
+        assert!(bytes.windows(3).any(|window| window == [0x48, 0x8B, 0x9D]));
+        assert!(bytes.ends_with(&[0x48, 0x89, 0xEC, 0x5D, 0xC3]));
+    }
+
+    #[test]
+    fn aarch64_leaf_frame_saves_and_restores_callee_saved_registers() {
+        let (selected, mut allocated) = function(Architecture::Aarch64, OverflowMode::Wrapping);
+        allocated.functions[0].locations.insert(LirValueId(0), Location::Register("x19"));
+        allocated.functions[0].callee_saved_used = vec!["x19"];
+        let encoded = encode_leaf_program(
+            &selected,
+            &allocated,
+            &TargetSpec::android_aarch64(28).expect("Android target"),
+        ).expect("AArch64 frame encoding");
+        let words: Vec<u32> = encoded.functions[0].bytes.chunks_exact(4)
+            .map(|chunk| u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]))
+            .collect();
+        assert_eq!(words[0], 0xA9BF7BFD); // save FP/LR
+        assert_eq!(words[1], 0x910003FD); // establish FP
+        assert_eq!(words[2], 0xD10043FF); // allocate aligned 16-byte frame
+        assert!(words.contains(&0xF81F83B3)); // stur x19, [x29, #-8]
+        assert!(words.contains(&0xF85F83B3)); // ldur x19, [x29, #-8]
+        assert_eq!(&words[words.len() - 3..], &[0x910043FF, 0xA8C17BFD, 0xD65F03C0]);
+    }
+
 }
