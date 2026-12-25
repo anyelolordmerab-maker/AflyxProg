@@ -1374,3 +1374,27 @@ B21 es el bloque de plataformas y conserva sus IDs: B21.1 Linux, B21.2 Android, 
 - No intercambiar ambos identificadores ni adelantar B24 antes de cerrar S1 y respetar el orden de prioridades.
 
 **Regla de cierre:** CI #846 queda registrado como validación del SHA indicado, no como validación de cambios posteriores ni como cierre de S1.
+
+---
+
+## S1 implementation log — numeric policy pipeline (in progress)
+
+La sintaxis de función admite una cláusula opcional numerico con ámbito de función. Su configuración se valida contra el tipo concreto de cada operación numérica durante lowering; una política incompatible produce un error de lowering y nunca se descarta silenciosamente.
+
+Ejemplo:
+
+```aflyx
+funcion sumar(a: Entero8, b: Entero8) -> Entero8 numerico overflow=wrapping division=truncating:
+    retornar a + b
+```
+
+Para tipos IEEE se admiten además políticas compatibles como rounding=toward_positive, finito=verdadero y trampa_fp=verdadero. Los modos de redondeo/división no aplicables al dominio concreto se rechazan.
+
+Estado de implementación observado en la rama work/congruence-analysis:
+- NumericPolicy modela overflow, rounding, division, finitud y traps FP.
+- Parser de cabecera → Function AST → HirFunction → lowering MIR.
+- Cada operación unaria/binaria numérica MIR conserva su NumericContract; el verificador rechaza operaciones numéricas sin contrato o con contrato inválido/incompatible.
+- El intérprete consume el contrato para aritmética binaria y conversiones de operandos, conversiones unarias y redondeo decimal.
+- Prueba fuente→MIR añadida para overflow wrapping, división truncante, redondeo dirigido, finitud, traps y rechazo de wrapping en Real32.
+
+**No cerrar S1 por esta entrega.** Esta implementación todavía requiere CI verde sobre un SHA único, pruebas de ejecución fuente→MIR de overflow y redondeo, matriz tipo×operador×conversión, excepciones IEEE/unarias, regresiones #830/#838, corpus dorado, property/fuzz y diferencial independiente. La ejecución actual del intérprete no demuestra AOT ni ejecución Android nativa.
