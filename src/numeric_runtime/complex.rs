@@ -155,13 +155,19 @@ fn stable_division(a: f64, b: f64, c: f64, d: f64) -> (f64, f64) {
         let denominator = 1.0 + ratio * ratio;
         let a_scaled = a / c;
         let b_scaled = b / c;
-        ((a_scaled + b_scaled * ratio) / denominator, (b_scaled - a_scaled * ratio) / denominator)
+        (
+            (a_scaled + b_scaled * ratio) / denominator,
+            (b_scaled - a_scaled * ratio) / denominator,
+        )
     } else {
         let ratio = c / d;
         let denominator = 1.0 + ratio * ratio;
         let a_scaled = a / d;
         let b_scaled = b / d;
-        ((a_scaled * ratio + b_scaled) / denominator, (b_scaled * ratio - a_scaled) / denominator)
+        (
+            (a_scaled * ratio + b_scaled) / denominator,
+            (b_scaled * ratio - a_scaled) / denominator,
+        )
     }
 }
 
