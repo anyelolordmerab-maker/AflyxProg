@@ -1120,7 +1120,7 @@ fn rejects_mixed_text_and_integer_addition() {
     assert!(
         errors
             .iter()
-            .any(|error| error.contains("promoción numérica segura")),
+            .any(|error| error.contains("no está soportado")),
         "{errors:#?}"
     );
 }
@@ -1160,7 +1160,7 @@ fn rejects_implicit_float_integer_and_accepts_same_quantized_domain() {
     assert_eq!(
         errors
             .iter()
-            .filter(|error| error.contains("promoción numérica segura"))
+            .filter(|error| error.contains("no está soportado"))
             .count(),
         1,
         "{errors:#?}"
