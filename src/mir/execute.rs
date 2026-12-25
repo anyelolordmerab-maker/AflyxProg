@@ -633,7 +633,7 @@ impl<'a> Interpreter<'a> {
                 DecimalValue::from_ratio(exact.numerator(), exact.denominator(), context)?;
             self.record_decimal_status(converted.status);
         }
-        let result =
+        let mut result =
             eval_unary_with_contract(operand.clone(), operator, result_type, numeric_contract)?;
         if numeric_contract.is_some_and(|contract| contract.require_finite)
             && matches!(&result, RuntimeValue::Numeric(value) if !value.is_finite())
