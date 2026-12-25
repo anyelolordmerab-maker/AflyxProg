@@ -1383,7 +1383,7 @@ fn numeric_is_negative(value: &NumericValue) -> bool {
         NumericValue::BigInt(value) => value.signum() < 0,
         NumericValue::Rational(value) => value.numerator().is_negative(),
         NumericValue::Decimal { value, .. } => {
-            value.sign_negative() && !value.is_zero()
+            value.is_finite() && value.sign_negative() && !value.is_zero()
         }
         NumericValue::Float(value) => value.to_f64() < 0.0,
         NumericValue::Quantized(value) => value.dequantize() < 0.0,
