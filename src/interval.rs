@@ -903,6 +903,109 @@ fn refine_environment_with_congruence(
     }
 }
 
+fn reduce_dbm_congruence(
+    relational: &mut crate::relational::DifferenceBounds,
+    congruence: &mut crate::congruence::CongruenceEnvironment,
+) -> bool {
+    loop {
+        let previous_relational = relational.clone();
+        let previous_congruence = congruence.clone();
+        let variables = relational.variables().to_vec();
+
+        for symbol in &variables {
+            let (lower, upper) = relational.interval_bounds(*symbol);
+            if let (Some(lower), Some(upper)) = (lower, upper)
+                && lower == upper
+            {
+                let current = congruence
+                    .get(symbol)
+                    .copied()
+                    .unwrap_or_else(crate::congruence::Congruence::top);
+                let Some(refined) = current.meet(crate::congruence::Congruence::constant(lower))
+                else {
+                    return false;
+                };
+                congruence.insert(*symbol, refined);
+            }
+        }
+
+        for x in &variables {
+            for y in &variables {
+                if x == y {
+                    continue;
+                }
+                let (Some(offset), Some(reverse)) = (
+                    relational.difference_bound(Some(*x), Some(*y)),
+                    relational.difference_bound(Some(*y), Some(*x)),
+                ) else {
+                    continue;
+                };
+                if reverse.checked_neg() != Some(offset) {
+                    continue;
+                }
+
+                let y_value = congruence
+                    .get(y)
+                    .copied()
+                    .unwrap_or_else(crate::congruence::Congruence::top);
+                let implied_x = y_value.add(crate::congruence::Congruence::constant(offset));
+                let current_x = congruence
+                    .get(x)
+                    .copied()
+                    .unwrap_or_else(crate::congruence::Congruence::top);
+                let Some(refined_x) = current_x.meet(implied_x) else {
+                    return false;
+                };
+                congruence.insert(*x, refined_x);
+
+                let x_value = congruence
+                    .get(x)
+                    .copied()
+                    .unwrap_or_else(crate::congruence::Congruence::top);
+                let implied_y = x_value.sub(crate::congruence::Congruence::constant(offset));
+                let current_y = congruence
+                    .get(y)
+                    .copied()
+                    .unwrap_or_else(crate::congruence::Congruence::top);
+                let Some(refined_y) = current_y.meet(implied_y) else {
+                    return false;
+                };
+                congruence.insert(*y, refined_y);
+            }
+        }
+
+        for (symbol, value) in congruence.iter() {
+            if value.is_constant() {
+                relational.constrain_equal(Some(*symbol), None, value.residue());
+            }
+        }
+        if relational.is_bottom() {
+            return false;
+        }
+        if *relational == previous_relational && *congruence == previous_congruence {
+            return true;
+        }
+    }
+}
+
+fn reduced_domain_states(
+    relational: Option<&crate::relational::DifferenceBounds>,
+    congruence: Option<&crate::congruence::CongruenceEnvironment>,
+) -> (
+    Option<crate::relational::DifferenceBounds>,
+    Option<crate::congruence::CongruenceEnvironment>,
+) {
+    let mut relational = relational.cloned();
+    let mut congruence = congruence.cloned();
+    if let (Some(relational_state), Some(congruence_state)) =
+        (&mut relational, &mut congruence)
+        && !reduce_dbm_congruence(relational_state, congruence_state)
+    {
+        return (None, None);
+    }
+    (relational, congruence)
+}
+
 fn analyze_cfg(
     cfg: &crate::cfg::ControlFlowGraph,
     resolution: &crate::symbols::Resolution,
