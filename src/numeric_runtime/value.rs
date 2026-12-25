@@ -3098,6 +3098,122 @@ mod tests {
         }
     }
 
+    fn representative_power_exponent(ty: NumericType) -> NumericValue {
+        match ty {
+            NumericType::I8
+            | NumericType::I16
+            | NumericType::I32
+            | NumericType::I64
+            | NumericType::I128
+            | NumericType::U8
+            | NumericType::U16
+            | NumericType::U32
+            | NumericType::U64
+            | NumericType::U128 => NumericValue::integer(ty, BigInt::from(2)).unwrap(),
+            NumericType::BigInt => NumericValue::BigInt(BigInteger::from(2_i128)),
+            NumericType::Rational => NumericValue::Rational(Rational::integer(2)),
+            NumericType::Decimal32 => NumericValue::Decimal {
+                format: DecimalFormat::Decimal32,
+                value: DecimalValue::parse("2", DecimalContext::decimal32())
+                    .unwrap()
+                    .value,
+            },
+            NumericType::Decimal64 => NumericValue::Decimal {
+                format: DecimalFormat::Decimal64,
+                value: DecimalValue::parse("2", DecimalContext::decimal64())
+                    .unwrap()
+                    .value,
+            },
+            NumericType::F16 | NumericType::BF16 | NumericType::F32 | NumericType::F64 => {
+                let format = match ty {
+                    NumericType::F16 => crate::numeric_runtime::float::FloatFormat::F16,
+                    NumericType::BF16 => crate::numeric_runtime::float::FloatFormat::BF16,
+                    NumericType::F32 => crate::numeric_runtime::float::FloatFormat::F32,
+                    NumericType::F64 => crate::numeric_runtime::float::FloatFormat::F64,
+                    _ => unreachable!(),
+                };
+                NumericValue::Float(BinaryFloat::from_f64(2.0, format))
+            }
+            NumericType::C64 => NumericValue::Complex64(Complex64::new(2.0, 0.0)),
+            NumericType::C128 => NumericValue::Complex128(Complex128::new(2.0, 0.0)),
+            NumericType::Interval32 => NumericValue::Interval32(Interval32::point(2.0).unwrap()),
+            NumericType::Interval64 => NumericValue::Interval64(Interval64::point(2.0).unwrap()),
+            NumericType::QInt4 | NumericType::QInt8 | NumericType::QUInt8 | NumericType::Bool => {
+                unreachable!("this numeric domain does not support power")
+            }
+        }
+    }
+
+    #[test]
+    fn numeric_operator_support_matrix_matches_runtime_dispatch() {
+        let types = [
+            NumericType::I8,
+            NumericType::I16,
+            NumericType::I32,
+            NumericType::I64,
+            NumericType::I128,
+            NumericType::U8,
+            NumericType::U16,
+            NumericType::U32,
+            NumericType::U64,
+            NumericType::U128,
+            NumericType::BigInt,
+            NumericType::Rational,
+            NumericType::Decimal32,
+            NumericType::Decimal64,
+            NumericType::F16,
+            NumericType::BF16,
+            NumericType::F32,
+            NumericType::F64,
+            NumericType::C64,
+            NumericType::C128,
+            NumericType::Interval32,
+            NumericType::Interval64,
+            NumericType::QInt4,
+            NumericType::QInt8,
+            NumericType::QUInt8,
+        ];
+        let operators = [
+            ("+", NumericOperator::Add),
+            ("-", NumericOperator::Subtract),
+            ("*", NumericOperator::Multiply),
+            ("/", NumericOperator::Divide),
+            ("//", NumericOperator::FloorDivide),
+            ("%", NumericOperator::Remainder),
+            ("**", NumericOperator::Power),
+            ("&", NumericOperator::BitAnd),
+            ("|", NumericOperator::BitOr),
+            ("^", NumericOperator::BitXor),
+            ("<<", NumericOperator::ShiftLeft),
+            (">>", NumericOperator::ShiftRight),
+        ];
+
+        for ty in types {
+            let left = representative_numeric_value(ty);
+            for (source_operator, operator) in operators {
+                let supported = ty.supports_binary_operator(source_operator);
+                let right = if operator == NumericOperator::Power && supported {
+                    representative_power_exponent(ty)
+                } else {
+                    representative_numeric_value(ty)
+                };
+                let result = left.binary(&right, operator, NumericContract::checked(ty));
+                if supported {
+                    assert!(
+                        result.is_ok(),
+                        "{ty:?} supports {source_operator}, but runtime returned {result:?}"
+                    );
+                } else {
+                    assert_eq!(
+                        result,
+                        Err(NumericRuntimeError::UnsupportedOperation),
+                        "{ty:?} does not support {source_operator}"
+                    );
+                }
+            }
+        }
+    }
+
     #[test]
     fn exhaustive_i8_addition_obeys_checked_wrapping_and_saturating_policies() {
         for left_raw in -128_i16..=127 {
