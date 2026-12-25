@@ -1,0 +1,510 @@
+//! Conservative contract checking for the currently supported HIR subset.
+//!
+//! Only structural identities and type-bounded constant expressions are proved.
+//! Unsupported symbolic reasoning and path-sensitive cases remain UNKNOWN.
+
+use std::collections::HashMap;
+
+use crate::Span;
+use crate::hir::{
+    HirBlock, HirExpr, HirExprKind, HirFunction, HirProgram, HirStatement, HirType,
+};
+use crate::symbols::SymbolId;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ContractStatus {
+    Proven,
+    Refuted,
+    Unknown,
+    Invalid,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ContractObligationKind {
+    Postcondition,
+    CallPrecondition,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContractObligation {
+    pub function: String,
+    pub caller: Option<String>,
+    pub kind: ContractObligationKind,
+    pub clause_index: usize,
+    /// Call site for call preconditions; contract span for postconditions.
+    pub span: Span,
+    pub clause_span: Span,
+    pub status: ContractStatus,
+    pub explanation: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContractReport {
+    pub valid_hir: bool,
+    pub obligations: Vec<ContractObligation>,
+}
+
+impl ContractReport {
+    pub fn all_proven(&self) -> bool {
+        self.valid_hir
+            && self
+                .obligations
+                .iter()
+                .all(|obligation| obligation.status == ContractStatus::Proven)
+    }
+}
+
+#[derive(Debug, Clone)]
+struct CallSite {
+    expression: HirExpr,
+    guarded: bool,
+}
+
+fn equivalent(left: &HirExpr, right: &HirExpr) -> bool {
+    if left.ty != right.ty {
+        return false;
+    }
+    match (&left.kind, &right.kind) {
+        (HirExprKind::Integer(a), HirExprKind::Integer(b)) => {
+            a.replace('_', "").parse::<i128>().ok()
+                == b.replace('_', "").parse::<i128>().ok()
+        }
+        (HirExprKind::Text(a), HirExprKind::Text(b)) => a == b,
+        (HirExprKind::Bool(a), HirExprKind::Bool(b)) => a == b,
+        (HirExprKind::Local(a), HirExprKind::Local(b)) => a == b,
+        (
+            HirExprKind::Unary {
+                operator: left_operator,
+                operand: left_operand,
+            },
+            HirExprKind::Unary {
+                operator: right_operator,
+                operand: right_operand,
+            },
+        ) => left_operator == right_operator && equivalent(left_operand, right_operand),
+        (
+            HirExprKind::Binary {
+                left: left_left,
+                operator: left_operator,
+                right: left_right,
+            },
+            HirExprKind::Binary {
+                left: right_left,
+                operator: right_operator,
+                right: right_right,
+            },
+        ) => {
+            left_operator == right_operator
+                && equivalent(left_left, right_left)
+                && equivalent(left_right, right_right)
+        }
+        _ => false,
+    }
+}
+
+fn integer_fits(value: i128, ty: HirType) -> bool {
+    match ty {
+        HirType::Integer { bits, signed } if (1..=128).contains(&bits) => {
+            if signed {
+                if bits == 128 {
+                    true
+                } else {
+                    let limit = 1_i128 << (bits - 1);
+                    value >= -limit && value < limit
+                }
+            } else if value < 0 {
+                false
+            } else if bits == 128 {
+                true
+            } else {
+                value < (1_i128 << bits)
+            }
+        }
+        _ => false,
+    }
+}
+
+fn integer_value(expression: &HirExpr) -> Option<i128> {
+    let value = match &expression.kind {
+        HirExprKind::Integer(value) => value.replace('_', "").parse().ok()?,
+        HirExprKind::Unary { operator, operand } if operator == "-" => {
+            integer_value(operand)?.checked_neg()?
+        }
+        HirExprKind::Unary { operator, operand } if operator == "+" => integer_value(operand)?,
+        HirExprKind::Binary {
+            left,
+            operator,
+            right,
+        } => {
+            let left = integer_value(left)?;
+            let right = integer_value(right)?;
+            match operator.as_str() {
+                "+" => left.checked_add(right)?,
+                "-" => left.checked_sub(right)?,
+                "*" => left.checked_mul(right)?,
+                "/" => left.checked_div(right)?,
+                "%" => left.checked_rem(right)?,
+                _ => return None,
+            }
+        }
+        _ => return None,
+    };
+    integer_fits(value, expression.ty).then_some(value)
+}
+
+fn boolean_value(expression: &HirExpr) -> Option<bool> {
+    match &expression.kind {
+        HirExprKind::Bool(value) => Some(*value),
+        HirExprKind::Unary { operator, operand } if operator == "!" => {
+            boolean_value(operand).map(|value| !value)
+        }
+        HirExprKind::Binary {
+            left,
+            operator,
+            right,
+        } if operator == "y" || operator == "&&" => {
+            match (boolean_value(left), boolean_value(right)) {
+                (Some(false), _) | (_, Some(false)) => Some(false),
+                (Some(true), Some(true)) => Some(true),
+                _ => None,
+            }
+        }
+        HirExprKind::Binary {
+            left,
+            operator,
+            right,
+        } if operator == "o" || operator == "||" => {
+            match (boolean_value(left), boolean_value(right)) {
+                (Some(true), _) | (_, Some(true)) => Some(true),
+                (Some(false), Some(false)) => Some(false),
+                _ => None,
+            }
+        }
+        HirExprKind::Binary {
+            left,
+            operator,
+            right,
+        } if matches!(
+            operator.as_str(),
+            "==" | "!=" | "<" | "<=" | ">" | ">="
+        ) => {
+            if equivalent(left, right) {
+                return match operator.as_str() {
+                    "==" | "<=" | ">=" => Some(true),
+                    "!=" | "<" | ">" => Some(false),
+                    _ => None,
+                };
+            }
+            if let (Some(left), Some(right)) = (integer_value(left), integer_value(right)) {
+                return match operator.as_str() {
+                    "==" => Some(left == right),
+                    "!=" => Some(left != right),
+                    "<" => Some(left < right),
+                    "<=" => Some(left <= right),
+                    ">" => Some(left > right),
+                    ">=" => Some(left >= right),
+                    _ => None,
+                };
+            }
+            if let (HirExprKind::Text(left), HirExprKind::Text(right)) =
+                (&left.kind, &right.kind)
+            {
+                return match operator.as_str() {
+                    "==" => Some(left == right),
+                    "!=" => Some(left != right),
+                    _ => None,
+                };
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
+fn substitute(
+    expression: &HirExpr,
+    locals: &HashMap<SymbolId, HirExpr>,
+    result: Option<&HirExpr>,
+) -> HirExpr {
+    let kind = match &expression.kind {
+        HirExprKind::Local(symbol) => {
+            return locals
+                .get(symbol)
+                .cloned()
+                .unwrap_or_else(|| expression.clone());
+        }
+        HirExprKind::Result => return result.cloned().unwrap_or_else(|| expression.clone()),
+        HirExprKind::Call {
+            function,
+            arguments,
+        } => HirExprKind::Call {
+            function: *function,
+            arguments: arguments
+                .iter()
+                .map(|argument| substitute(argument, locals, result))
+                .collect(),
+        },
+        HirExprKind::Unary { operator, operand } => HirExprKind::Unary {
+            operator: operator.clone(),
+            operand: Box::new(substitute(operand, locals, result)),
+        },
+        HirExprKind::Binary {
+            left,
+            operator,
+            right,
+        } => HirExprKind::Binary {
+            left: Box::new(substitute(left, locals, result)),
+            operator: operator.clone(),
+            right: Box::new(substitute(right, locals, result)),
+        },
+        _ => return expression.clone(),
+    };
+    HirExpr {
+        kind,
+        ty: expression.ty,
+        span: expression.span,
+    }
+}
+
+fn single_return(function: &HirFunction) -> Option<&HirExpr> {
+    match function.body.statements.as_slice() {
+        [HirStatement::Return {
+            value: Some(value), ..
+        }] => Some(value),
+        _ => None,
+    }
+}
+
+fn collect_expression_calls(expression: &HirExpr, guarded: bool, calls: &mut Vec<CallSite>) {
+    match &expression.kind {
+        HirExprKind::Call { arguments, .. } => {
+            calls.push(CallSite {
+                expression: expression.clone(),
+                guarded,
+            });
+            for argument in arguments {
+                collect_expression_calls(argument, guarded, calls);
+            }
+        }
+        HirExprKind::Unary { operand, .. } => {
+            collect_expression_calls(operand, guarded, calls);
+        }
+        HirExprKind::Binary { left, right, .. } => {
+            collect_expression_calls(left, guarded, calls);
+            collect_expression_calls(right, guarded, calls);
+        }
+        _ => {}
+    }
+}
+
+fn collect_block_calls(block: &HirBlock, guarded: bool, calls: &mut Vec<CallSite>) {
+    for statement in &block.statements {
+        match statement {
+            HirStatement::Let { value, .. }
+            | HirStatement::Assign { value, .. }
+            | HirStatement::Return {
+                value: Some(value), ..
+            } => collect_expression_calls(value, guarded, calls),
+            HirStatement::If {
+                condition,
+                then_branch,
+                else_if_branches,
+                else_branch,
+                ..
+            } => {
+                collect_expression_calls(condition, guarded, calls);
+                collect_block_calls(then_branch, true, calls);
+                for (condition, branch) in else_if_branches {
+                    collect_expression_calls(condition, true, calls);
+                    collect_block_calls(branch, true, calls);
+                }
+                if let Some(branch) = else_branch {
+                    collect_block_calls(branch, true, calls);
+                }
+            }
+            HirStatement::While {
+                condition, body, ..
+            } => {
+                collect_expression_calls(condition, guarded, calls);
+                collect_block_calls(body, true, calls);
+            }
+            HirStatement::Declare { .. }
+            | HirStatement::Return { value: None, .. }
+            | HirStatement::Break { .. }
+            | HirStatement::Continue { .. } => {}
+        }
+    }
+}
+
+fn classify(expression: &HirExpr, preconditions: bool) -> (ContractStatus, String) {
+    match boolean_value(expression) {
+        Some(true) => (
+            ContractStatus::Proven,
+            "La cláusula se reduce a verdadero por sustitución estructural o evaluación constante."
+                .into(),
+        ),
+        Some(false) if preconditions => (
+            ContractStatus::Refuted,
+            "La precondición es falsa para los argumentos concretos de esta llamada.".into(),
+        ),
+        Some(false) => (
+            ContractStatus::Refuted,
+            "La postcondición se reduce a falso para el cuerpo de retorno directo.".into(),
+        ),
+        None => (
+            ContractStatus::Unknown,
+            "La cláusula requiere razonamiento simbólico o análisis de rutas aún no implementado."
+                .into(),
+        ),
+    }
+}
+
+fn append_call_obligations(
+    caller_name: &str,
+    caller_has_preconditions: bool,
+    calls: Vec<CallSite>,
+    functions: &HashMap<SymbolId, &HirFunction>,
+    valid_hir: bool,
+    obligations: &mut Vec<ContractObligation>,
+) {
+    for call_site in calls {
+        let call = call_site.expression;
+        let HirExprKind::Call {
+            function: target_id,
+            arguments,
+        } = &call.kind
+        else {
+            continue;
+        };
+        let Some(target) = functions.get(target_id).copied() else {
+            continue;
+        };
+        for (index, precondition) in target.preconditions.iter().enumerate() {
+            let mut replacements = HashMap::new();
+            for (parameter, argument) in target.parameters.iter().zip(arguments) {
+                replacements.insert(
+                    parameter.symbol,
+                    substitute(argument, &HashMap::new(), None),
+                );
+            }
+            let substituted = substitute(precondition, &replacements, None);
+            let (status, explanation) = if !valid_hir {
+                (
+                    ContractStatus::Invalid,
+                    "El HIR contiene invariantes inválidos.".into(),
+                )
+            } else {
+                let (status, explanation) = classify(&substituted, true);
+                if status == ContractStatus::Refuted
+                    && (call_site.guarded || caller_has_preconditions)
+                {
+                    (
+                        ContractStatus::Unknown,
+                        "La llamada podría no ejecutarse en esta ruta; falta análisis de alcanzabilidad."
+                            .into(),
+                    )
+                } else {
+                    (status, explanation)
+                }
+            };
+            obligations.push(ContractObligation {
+                function: target.name.clone(),
+                caller: Some(caller_name.to_owned()),
+                kind: ContractObligationKind::CallPrecondition,
+                clause_index: index,
+                span: call.span,
+                clause_span: precondition.span,
+                status,
+                explanation,
+            });
+        }
+    }
+}
+
+/// Checks postconditions for direct-return functions and preconditions at call sites.
+/// Unsupported control flow or symbolic arithmetic is reported as UNKNOWN, never success.
+pub fn verify_contracts(program: &HirProgram) -> ContractReport {
+    let valid_hir = program.validate().is_ok();
+    let functions: HashMap<_, _> = program
+        .functions
+        .iter()
+        .map(|function| (function.symbol, function))
+        .collect();
+    let mut obligations = Vec::new();
+
+    for function in &program.functions {
+        for (index, postcondition) in function.postconditions.iter().enumerate() {
+            let (status, explanation) = if !valid_hir {
+                (
+                    ContractStatus::Invalid,
+                    "El HIR contiene invariantes inválidos.".into(),
+                )
+            } else if let Some(return_value) = single_return(function) {
+                let substituted = substitute(postcondition, &HashMap::new(), Some(return_value));
+                let (status, explanation) = classify(&substituted, false);
+                if status == ContractStatus::Refuted && !function.preconditions.is_empty() {
+                    (
+                        ContractStatus::Unknown,
+                        "La postcondición parece falsa, pero no se ha demostrado que las precondiciones sean satisfacibles."
+                            .into(),
+                    )
+                } else {
+                    (status, explanation)
+                }
+            } else {
+                (
+                    ContractStatus::Unknown,
+                    "La función tiene control de flujo o retornos múltiples; falta generación de VCs por ruta."
+                        .into(),
+                )
+            };
+            obligations.push(ContractObligation {
+                function: function.name.clone(),
+                caller: None,
+                kind: ContractObligationKind::Postcondition,
+                clause_index: index,
+                span: postcondition.span,
+                clause_span: postcondition.span,
+                status,
+                explanation,
+            });
+        }
+    }
+
+    for caller in &program.functions {
+        let mut calls = Vec::new();
+        for condition in &caller.preconditions {
+            collect_expression_calls(condition, false, &mut calls);
+        }
+        for condition in &caller.postconditions {
+            collect_expression_calls(condition, false, &mut calls);
+        }
+        collect_block_calls(&caller.body, false, &mut calls);
+        append_call_obligations(
+            &caller.name,
+            !caller.preconditions.is_empty(),
+            calls,
+            &functions,
+            valid_hir,
+            &mut obligations,
+        );
+    }
+
+    if let Some(principal) = &program.principal {
+        let mut calls = Vec::new();
+        collect_block_calls(principal, false, &mut calls);
+        append_call_obligations(
+            "principal",
+            false,
+            calls,
+            &functions,
+            valid_hir,
+            &mut obligations,
+        );
+    }
+
+    ContractReport {
+        valid_hir,
+        obligations,
+    }
+}
