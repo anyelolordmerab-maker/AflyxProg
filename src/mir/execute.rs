@@ -1371,6 +1371,8 @@ mod tests {
 
     #[test]
     fn complex_and_binary_float_elementary_functions_execute() {
+        use crate::numeric_runtime::float::FloatFormat;
+
         let conjugate = eval_unary(
             RuntimeValue::Numeric(NumericValue::Complex64(Complex64::new(1.0, 2.0))),
             "conjugado",
