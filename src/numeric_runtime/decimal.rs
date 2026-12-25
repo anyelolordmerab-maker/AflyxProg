@@ -1052,11 +1052,11 @@ mod tests {
         assert!(rounded.status.inexact);
         assert!(rounded.status.rounded);
 
-        let mut upward = context;
-        upward.rounding = DecimalRounding::TowardPositive;
+        let mut downward = context;
+        downward.rounding = DecimalRounding::TowardNegative;
         let negative = DecimalValue::parse("-1.231", context).unwrap().value;
         assert_eq!(
-            negative.quantize(-2, upward).unwrap().value.to_string(),
+            negative.quantize(-2, downward).unwrap().value.to_string(),
             "-1.24"
         );
         assert_eq!(
