@@ -3160,8 +3160,21 @@ mod tests {
             else {
                 panic!("expected floating result");
             };
-            assert!(down.to_f64() < 0.1, "{ty:?}: {down:?}");
-            assert!(up.to_f64() > 0.1, "{ty:?}: {up:?}");
+            // Compare against the exact rational 1/10, not the nearest f64
+            // literal: for F64, nearest is already above the exact real value.
+            let exact = Rational::new(1, 10).unwrap();
+            let down_exact = NumericValue::Float(down).exact_real_rational().unwrap();
+            let up_exact = NumericValue::Float(up).exact_real_rational().unwrap();
+            let down_error = down_exact.checked_sub(&exact);
+            let up_error = exact.checked_sub(&up_exact);
+            assert!(
+                down_error.is_ok_and(|difference| difference.is_negative() || difference.is_zero()),
+                "{ty:?}: downward result {down:?} exceeded exact 1/10"
+            );
+            assert!(
+                up_error.is_ok_and(|difference| difference.is_negative() || difference.is_zero()),
+                "{ty:?}: upward result {up:?} fell below exact 1/10"
+            );
             assert!(down.to_f64() < up.to_f64(), "{ty:?}");
         }
     }
