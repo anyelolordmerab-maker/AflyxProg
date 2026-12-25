@@ -1005,6 +1005,65 @@ mod tests {
     }
 
     #[test]
+    fn rejects_result_reference_in_precondition_metadata() {
+        let mut program = function(
+            vec![MirBlock {
+                id: BlockId(0),
+                parameters: vec![],
+                instructions: vec![],
+                terminator: MirTerminator::Return(None),
+            }],
+            MirType::Unit,
+        );
+        program.functions[0].contracts.push(MirContract {
+            kind: MirContractKind::Precondition,
+            clause_index: 0,
+            expression: MirContractExpr {
+                ty: MirType::Bool,
+                kind: MirContractExprKind::Result,
+                span: crate::Span::new(0, 1),
+            },
+        });
+        assert!(program.verify().is_err());
+    }
+
+    #[test]
+    fn rejects_out_of_range_integer_literals_in_contract_metadata() {
+        let integer_type = MirType::Integer {
+            bits: 8,
+            signed: true,
+        };
+        let literal = || MirContractExpr {
+            ty: integer_type,
+            kind: MirContractExprKind::Integer(128),
+            span: crate::Span::new(0, 3),
+        };
+        let mut program = function(
+            vec![MirBlock {
+                id: BlockId(0),
+                parameters: vec![],
+                instructions: vec![],
+                terminator: MirTerminator::Return(None),
+            }],
+            MirType::Unit,
+        );
+        program.functions[0].contracts.push(MirContract {
+            kind: MirContractKind::Precondition,
+            clause_index: 0,
+            expression: MirContractExpr {
+                ty: MirType::Bool,
+                kind: MirContractExprKind::Binary {
+                    left: Box::new(literal()),
+                    operator: "==".into(),
+                    right: Box::new(literal()),
+                },
+                span: crate::Span::new(0, 3),
+            },
+        });
+        assert!(program.verify().is_err());
+    }
+
+    #[test]
     fn rejects_use_before_definition_and_duplicate_ids() {
         let p = function(
             vec![MirBlock {
