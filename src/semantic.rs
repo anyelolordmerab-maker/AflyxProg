@@ -1383,6 +1383,18 @@ mod constant_evaluation_tests {
         let expr = unary("!", Expr::Bool(false, Span::new(0, 0)));
         assert_eq!(eval_constant(&expr), Some(ConstValue::Bool(true)));
     }
+    #[test]
+    fn evaluates_radix_literals_and_extended_integer_operators() {
+        assert_eq!(eval_constant(&number("0xff")), Some(ConstValue::Int(255)));
+        assert_eq!(eval_constant(&number("0b1010")), Some(ConstValue::Int(10)));
+        assert_eq!(eval_constant(&number("1_000")), Some(ConstValue::Int(1_000)));
+        assert_eq!(eval_constant(&binary(number("-3"), "//", number("2"))), Some(ConstValue::Int(-2)));
+        assert_eq!(eval_constant(&binary(number("2"), "**", number("10"))), Some(ConstValue::Int(1_024)));
+        assert_eq!(eval_constant(&binary(number("12"), "&", number("10"))), Some(ConstValue::Int(8)));
+        assert_eq!(eval_constant(&binary(number("3"), "<<", number("4"))), Some(ConstValue::Int(48)));
+        assert_eq!(eval_constant(&binary(number("48"), ">>", number("4"))), Some(ConstValue::Int(3)));
+    }
+
 }
 
 fn validate_constant_integer_negation(
@@ -1540,7 +1552,7 @@ fn analyze_expr_expected(
             }
             let ty = expected.filter(|ty| ty.is_integer()).unwrap_or(Type::Int64);
             match parse_u128_literal(value) {
-                Ok(magnitude) if magnitude <= ty.integer_range().unwrap().1 => ty,
+                Some(magnitude) if magnitude <= ty.integer_range().unwrap().1 => ty,
                 _ => {
                     diagnostic(
                         diagnostics,
