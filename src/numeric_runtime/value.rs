@@ -137,11 +137,11 @@ impl NumericValue {
                         operator,
                         accumulated_contract,
                     )?;
-                    return accumulated_result.convert_to(
+                    accumulated_result.convert_to(
                         contract.result_type,
                         contract.rounding,
                         contract.overflow,
-                    );
+                    )?
                 }
             }
             (Self::BigInt(left), Self::BigInt(right))
