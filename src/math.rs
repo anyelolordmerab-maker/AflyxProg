@@ -448,10 +448,7 @@ mod tests {
 
     fn reference_normalize(numerator: i128, denominator: u128) -> (i128, u128) {
         let divisor = reference_gcd(numerator.unsigned_abs(), denominator);
-        (
-            numerator / divisor as i128,
-            denominator / divisor,
-        )
+        (numerator / divisor as i128, denominator / divisor)
     }
 
     fn reference_add(left: Rational, right: Rational) -> (i128, u128) {
@@ -520,5 +517,4 @@ mod tests {
             }
         }
     }
-
 }

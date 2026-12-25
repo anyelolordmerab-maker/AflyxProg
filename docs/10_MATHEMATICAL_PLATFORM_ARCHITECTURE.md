@@ -1,6 +1,6 @@
 # Aflyx — Arquitectura de la plataforma matemática y científica
 
-**Estado:** objetivo normativo de arquitectura y roadmap. No declara las capacidades futuras como implementadas.  
+**Estado:** objetivo normativo de arquitectura y roadmap. No declara las capacidades futuras como implementadas.
 **Relación:** complementa `00_MASTER_SPEC.md`, `07_MATHEMATICS_AND_FORMAL_VERIFICATION.md` y `08_SCIENTIFIC_COMPUTING_AND_AI.md`.
 
 ## 1. Objetivo

@@ -63,10 +63,7 @@ impl HirType {
                 bits: 128,
                 signed: false,
             } => "Natural".into(),
-            Self::Integer {
-                bits,
-                signed: true,
-            } => format!("Entero{bits}"),
+            Self::Integer { bits, signed: true } => format!("Entero{bits}"),
             Self::Integer {
                 bits,
                 signed: false,
@@ -89,25 +86,53 @@ impl HirType {
         use crate::numeric::NumericType as N;
         match self {
             Self::Numeric(ty) => Some(ty),
-            Self::Integer { bits: 8, signed: true } => Some(N::I8),
-            Self::Integer { bits: 16, signed: true } => Some(N::I16),
-            Self::Integer { bits: 32, signed: true } => Some(N::I32),
-            Self::Integer { bits: 64, signed: true } => Some(N::I64),
-            Self::Integer { bits: 128, signed: true } => Some(N::I128),
-            Self::Integer { bits: 8, signed: false } => Some(N::U8),
-            Self::Integer { bits: 16, signed: false } => Some(N::U16),
-            Self::Integer { bits: 32, signed: false } => Some(N::U32),
-            Self::Integer { bits: 64, signed: false } => Some(N::U64),
-            Self::Integer { bits: 128, signed: false } => Some(N::U128),
+            Self::Integer {
+                bits: 8,
+                signed: true,
+            } => Some(N::I8),
+            Self::Integer {
+                bits: 16,
+                signed: true,
+            } => Some(N::I16),
+            Self::Integer {
+                bits: 32,
+                signed: true,
+            } => Some(N::I32),
+            Self::Integer {
+                bits: 64,
+                signed: true,
+            } => Some(N::I64),
+            Self::Integer {
+                bits: 128,
+                signed: true,
+            } => Some(N::I128),
+            Self::Integer {
+                bits: 8,
+                signed: false,
+            } => Some(N::U8),
+            Self::Integer {
+                bits: 16,
+                signed: false,
+            } => Some(N::U16),
+            Self::Integer {
+                bits: 32,
+                signed: false,
+            } => Some(N::U32),
+            Self::Integer {
+                bits: 64,
+                signed: false,
+            } => Some(N::U64),
+            Self::Integer {
+                bits: 128,
+                signed: false,
+            } => Some(N::U128),
             _ => None,
         }
     }
 
     pub fn numeric_contract(self) -> Option<crate::numeric::NumericContract> {
         self.numeric_type()
-            .filter(|ty| {
-                *ty != crate::numeric::NumericType::Bool && !ty.is_quantized()
-            })
+            .filter(|ty| *ty != crate::numeric::NumericType::Bool && !ty.is_quantized())
             .map(crate::numeric::NumericContract::checked)
     }
 
@@ -144,14 +169,22 @@ impl HirType {
     }
 
     fn accepts_integer(self, literal: &str) -> bool {
-        let Self::Integer { bits, signed } = self else { return false; };
-        let Some(value) = crate::numeric::parse_integer_literal(literal) else { return false; };
+        let Self::Integer { bits, signed } = self else {
+            return false;
+        };
+        let Some(value) = crate::numeric::parse_integer_literal(literal) else {
+            return false;
+        };
         crate::numeric::integer_bounds(bits, signed).is_some_and(|(_, maximum)| value <= maximum)
     }
 
     fn accepts_negative_integer(self, magnitude: &str) -> bool {
-        let Self::Integer { bits, signed: true } = self else { return false; };
-        let Some(value) = crate::numeric::parse_integer_literal(magnitude) else { return false; };
+        let Self::Integer { bits, signed: true } = self else {
+            return false;
+        };
+        let Some(value) = crate::numeric::parse_integer_literal(magnitude) else {
+            return false;
+        };
         crate::numeric::integer_bounds(bits, true)
             .is_some_and(|(minimum, _)| value <= minimum.unsigned_abs())
     }
@@ -968,11 +1001,15 @@ fn valid_type(ty: HirType) -> bool {
     match ty {
         HirType::Integer { bits, .. } => {
             matches!(bits, 8 | 16 | 32 | 64 | 128)
-                && ty.numeric_contract().is_some_and(|contract| contract.validate().is_ok())
+                && ty
+                    .numeric_contract()
+                    .is_some_and(|contract| contract.validate().is_ok())
         }
         HirType::Numeric(numeric) => {
             numeric.is_quantized()
-                || ty.numeric_contract().is_some_and(|contract| contract.validate().is_ok())
+                || ty
+                    .numeric_contract()
+                    .is_some_and(|contract| contract.validate().is_ok())
         }
         HirType::Unit | HirType::Bool | HirType::Text => true,
         HirType::Unknown => false,
@@ -1319,8 +1356,7 @@ fn validate_expr(
                     .numeric_type()
                     .zip(expression.ty.numeric_type())
                     .is_some_and(|(source, target)| {
-                        source.conversion_to(target)
-                            != crate::numeric::ConversionKind::Unsupported
+                        source.conversion_to(target) != crate::numeric::ConversionKind::Unsupported
                     }),
                 "!" => operand.ty == HirType::Bool && expression.ty == HirType::Bool,
                 _ => false,
@@ -1361,40 +1397,33 @@ fn validate_expr(
                 "rational" => {
                     left.ty.is_integer()
                         && right.ty.is_integer()
-                        && expression.ty
-                            == HirType::Numeric(crate::numeric::NumericType::Rational)
+                        && expression.ty == HirType::Numeric(crate::numeric::NumericType::Rational)
                 }
                 "+" if left.ty == HirType::Text && right.ty == HirType::Text => {
                     expression.ty == HirType::Text
                 }
-                "+" | "-" | "*" | "/" => {
-                    left.ty
-                        .numeric_type()
-                        .zip(right.ty.numeric_type())
-                        .filter(|(left, right)| {
-                            left.supports_arithmetic() && right.supports_arithmetic()
-                        })
-                        .and_then(|(left, right)| left.promote(right).ok())
-                        .is_some_and(|promoted| {
-                            expression.ty == HirType::from_numeric_type(promoted)
-                        })
-                }
+                "+" | "-" | "*" | "/" => left
+                    .ty
+                    .numeric_type()
+                    .zip(right.ty.numeric_type())
+                    .filter(|(left, right)| {
+                        left.supports_arithmetic() && right.supports_arithmetic()
+                    })
+                    .and_then(|(left, right)| left.promote(right).ok())
+                    .is_some_and(|promoted| expression.ty == HirType::from_numeric_type(promoted)),
                 "%" | "//" | "**" | "&" | "|" | "^" | "<<" | ">>" => {
-                    left.ty.is_integer()
-                        && left.ty == right.ty
-                        && expression.ty == left.ty
+                    left.ty.is_integer() && left.ty == right.ty && expression.ty == left.ty
                 }
-                "<" | "<=" | ">" | ">=" => {
-                    left.ty
-                        .numeric_type()
-                        .zip(right.ty.numeric_type())
-                        .is_some_and(|(left, right)| {
-                            left.supports_ordering()
-                                && right.supports_ordering()
-                                && left.promote(right).is_ok()
-                                && expression.ty == HirType::Bool
-                        })
-                }
+                "<" | "<=" | ">" | ">=" => left
+                    .ty
+                    .numeric_type()
+                    .zip(right.ty.numeric_type())
+                    .is_some_and(|(left, right)| {
+                        left.supports_ordering()
+                            && right.supports_ordering()
+                            && left.promote(right).is_ok()
+                            && expression.ty == HirType::Bool
+                    }),
                 "==" | "!=" => {
                     (left.ty == right.ty
                         || left
@@ -2038,9 +2067,7 @@ impl HirLowerer<'_> {
                             !(value.contains('.') || value.contains('e') || value.contains('E'))
                         }
                         Expr::Unary {
-                            operator,
-                            operand,
-                            ..
+                            operator, operand, ..
                         } if operator == "-" => matches!(
                             operand.as_ref(),
                             Expr::Number(value, _)
@@ -2075,7 +2102,10 @@ impl HirLowerer<'_> {
                         == crate::numeric::ConversionKind::Unsupported
                     {
                         self.error(
-                            format!("Conversión numérica no soportada: {} a {name}", value.ty.name()),
+                            format!(
+                                "Conversión numérica no soportada: {} a {name}",
+                                value.ty.name()
+                            ),
                             span,
                         );
                         return HirExpr {
@@ -2204,14 +2234,14 @@ impl HirLowerer<'_> {
                             }
                         } else {
                             let expected_numeric = expected.filter(|ty| {
-                                ty.numeric_type().is_some_and(
-                                    crate::numeric::NumericType::supports_negation,
-                                )
+                                ty.numeric_type()
+                                    .is_some_and(crate::numeric::NumericType::supports_negation)
                             });
                             let value = self.lower_expr(operand, environment, expected_numeric);
-                            let supports_negation = value.ty.numeric_type().is_some_and(
-                                crate::numeric::NumericType::supports_negation,
-                            );
+                            let supports_negation = value
+                                .ty
+                                .numeric_type()
+                                .is_some_and(crate::numeric::NumericType::supports_negation);
                             if supports_negation
                                 && expected_numeric.is_none_or(|required| value.ty == required)
                             {
@@ -2272,8 +2302,17 @@ impl HirLowerer<'_> {
                     ty.is_integer()
                         && matches!(
                             operator.as_str(),
-                            "+" | "-" | "*" | "/" | "//" | "%" | "**" | "&" | "|" | "^"
-                                | "<<" | ">>"
+                            "+" | "-"
+                                | "*"
+                                | "/"
+                                | "//"
+                                | "%"
+                                | "**"
+                                | "&"
+                                | "|"
+                                | "^"
+                                | "<<"
+                                | ">>"
                         )
                 });
                 let (lhs, rhs) = if contextual_integer.is_none()
@@ -2344,10 +2383,7 @@ impl HirLowerer<'_> {
                         if compatible && lhs.ty != HirType::Unknown {
                             HirType::Bool
                         } else {
-                            self.error(
-                                "La igualdad requiere operandos compatibles",
-                                span,
-                            );
+                            self.error("La igualdad requiere operandos compatibles", span);
                             HirType::Unknown
                         }
                     }
@@ -2796,5 +2832,4 @@ mod shared_numeric_type_tests {
         let quantized = HirType::Numeric(crate::numeric::NumericType::QInt8);
         assert!(quantized.numeric_contract().is_none());
     }
-
 }

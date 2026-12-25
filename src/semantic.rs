@@ -1656,12 +1656,8 @@ fn analyze_expr_expected(
                 let target = match expected {
                     None => crate::numeric::NumericType::F64,
                     Some(ty) => match ty.numeric_type() {
-                        Some(crate::numeric::NumericType::F32) => {
-                            crate::numeric::NumericType::F32
-                        }
-                        Some(crate::numeric::NumericType::F64) => {
-                            crate::numeric::NumericType::F64
-                        }
+                        Some(crate::numeric::NumericType::F32) => crate::numeric::NumericType::F32,
+                        Some(crate::numeric::NumericType::F64) => crate::numeric::NumericType::F64,
                         _ => {
                             diagnostic(
                                 diagnostics,
@@ -1793,7 +1789,7 @@ fn analyze_expr_expected(
                     return Type::Unknown;
                 }
                 if let Expr::Number(value, _) = operand.as_ref() {
-                                        let wants_big_integer =
+                    let wants_big_integer =
                         expected == Some(Type::Numeric(crate::numeric::NumericType::BigInt));
                     if crate::numeric::is_valid_integer_literal(value) && wants_big_integer {
                         return Type::Numeric(crate::numeric::NumericType::BigInt);
@@ -1847,8 +1843,7 @@ fn analyze_expr_expected(
                 let supports_negation = actual
                     .numeric_type()
                     .is_some_and(crate::numeric::NumericType::supports_negation);
-                if !supports_negation
-                    || expected_numeric.is_some_and(|required| actual != required)
+                if !supports_negation || expected_numeric.is_some_and(|required| actual != required)
                 {
                     diagnostic(
                         diagnostics,
@@ -2064,8 +2059,7 @@ fn analyze_expr_expected(
             span,
         } => {
             if let Expr::Name(name, _) = callee.as_ref() {
-                if let Some(target) =
-                    Type::from_name(name).filter(|ty| ty.numeric_type().is_some())
+                if let Some(target) = Type::from_name(name).filter(|ty| ty.numeric_type().is_some())
                 {
                     if target == Type::Numeric(crate::numeric::NumericType::Rational)
                         && arguments.len() == 2
@@ -2121,9 +2115,7 @@ fn analyze_expr_expected(
                             !(value.contains('.') || value.contains('e') || value.contains('E'))
                         }
                         Expr::Unary {
-                            operator,
-                            operand,
-                            ..
+                            operator, operand, ..
                         } if operator == "-" => matches!(
                             operand.as_ref(),
                             Expr::Number(value, _)
@@ -2133,8 +2125,7 @@ fn analyze_expr_expected(
                         ),
                         _ => false,
                     };
-                    let source = if target
-                        == Type::Numeric(crate::numeric::NumericType::BigInt)
+                    let source = if target == Type::Numeric(crate::numeric::NumericType::BigInt)
                         && integer_literal_argument
                     {
                         analyze_expr_expected(

@@ -94,8 +94,17 @@ impl NumericType {
     pub const fn is_integer(self) -> bool {
         matches!(
             self,
-            Self::I8 | Self::I16 | Self::I32 | Self::I64 | Self::I128
-                | Self::U8 | Self::U16 | Self::U32 | Self::U64 | Self::U128 | Self::BigInt
+            Self::I8
+                | Self::I16
+                | Self::I32
+                | Self::I64
+                | Self::I128
+                | Self::U8
+                | Self::U16
+                | Self::U32
+                | Self::U64
+                | Self::U128
+                | Self::BigInt
         )
     }
 
@@ -175,7 +184,10 @@ impl NumericType {
     }
 
     pub const fn is_signed_integer(self) -> bool {
-        matches!(self, Self::I8 | Self::I16 | Self::I32 | Self::I64 | Self::I128)
+        matches!(
+            self,
+            Self::I8 | Self::I16 | Self::I32 | Self::I64 | Self::I128
+        )
     }
 
     pub const fn integer_bits(self) -> Option<u16> {
@@ -205,8 +217,12 @@ impl NumericType {
                 return Ok(BigInt);
             }
 
-            let a_bits = self.integer_bits().ok_or(PromotionError::UnsupportedDomain)?;
-            let b_bits = other.integer_bits().ok_or(PromotionError::UnsupportedDomain)?;
+            let a_bits = self
+                .integer_bits()
+                .ok_or(PromotionError::UnsupportedDomain)?;
+            let b_bits = other
+                .integer_bits()
+                .ok_or(PromotionError::UnsupportedDomain)?;
             let a_signed = self.is_signed_integer();
             let b_signed = other.is_signed_integer();
 
@@ -256,7 +272,11 @@ impl NumericType {
             return Ok(promote_float(self, other));
         }
         if self.is_complex() && other.is_complex() {
-            return Ok(if self == C128 || other == C128 { C128 } else { C64 });
+            return Ok(if self == C128 || other == C128 {
+                C128
+            } else {
+                C64
+            });
         }
         if self.is_interval() && other.is_interval() {
             return Ok(if self == Interval64 || other == Interval64 {
@@ -308,10 +328,7 @@ impl NumericType {
             return ConversionKind::Checked;
         }
         if self.is_float() && matches!(target, C64 | C128) {
-            return if matches!(
-                (self, target),
-                (F32, C64) | (F32, C128) | (F64, C128)
-            ) {
+            return if matches!((self, target), (F32, C64) | (F32, C128) | (F64, C128)) {
                 ConversionKind::Exact
             } else {
                 ConversionKind::PotentiallyLossy
@@ -385,8 +402,14 @@ fn decimal_integer(
     decimal: NumericType,
     integer: NumericType,
 ) -> Result<NumericType, PromotionError> {
-    let precision = if decimal == NumericType::Decimal32 { 7 } else { 16 };
-    let bits = integer.integer_bits().ok_or(PromotionError::UnsupportedDomain)?;
+    let precision = if decimal == NumericType::Decimal32 {
+        7
+    } else {
+        16
+    };
+    let bits = integer
+        .integer_bits()
+        .ok_or(PromotionError::UnsupportedDomain)?;
     let digits = match bits {
         8 => 3,
         16 => 5,
@@ -471,7 +494,7 @@ const fn default_division(ty: NumericType) -> DivisionMode {
         DivisionMode::Directed
     } else if ty.is_float() || ty.is_complex() {
         DivisionMode::Ieee754
-    } else if ty == NumericType::Rational {
+    } else if matches!(ty, NumericType::Rational) {
         DivisionMode::Exact
     } else if matches!(
         ty,
@@ -626,7 +649,10 @@ impl NumericContract {
             return Err(ContractError::UnsupportedResultConversion);
         }
         if !self.value_type.is_fixed_integer()
-            && matches!(self.overflow, OverflowMode::Wrapping | OverflowMode::Saturating)
+            && matches!(
+                self.overflow,
+                OverflowMode::Wrapping | OverflowMode::Saturating
+            )
         {
             return Err(ContractError::OverflowPolicyNotApplicable);
         }
@@ -654,8 +680,7 @@ impl NumericContract {
         if !division_mode_valid(self.value_type, self.division) {
             return Err(ContractError::DivisionPolicyNotApplicable);
         }
-        if self.trap_fp_exceptions
-            && !(self.value_type.is_float() || self.value_type.is_complex())
+        if self.trap_fp_exceptions && !(self.value_type.is_float() || self.value_type.is_complex())
         {
             return Err(ContractError::FloatingExceptionPolicyNotApplicable);
         }
@@ -710,9 +735,15 @@ pub fn parse_integer_literal(source: &str) -> Option<u128> {
         .or_else(|| source.strip_prefix("0X"))
     {
         (16, value)
-    } else if let Some(value) = source.strip_prefix("0b").or_else(|| source.strip_prefix("0B")) {
+    } else if let Some(value) = source
+        .strip_prefix("0b")
+        .or_else(|| source.strip_prefix("0B"))
+    {
         (2, value)
-    } else if let Some(value) = source.strip_prefix("0o").or_else(|| source.strip_prefix("0O")) {
+    } else if let Some(value) = source
+        .strip_prefix("0o")
+        .or_else(|| source.strip_prefix("0O"))
+    {
         (8, value)
     } else {
         (10, source)
@@ -743,9 +774,15 @@ pub fn is_valid_integer_literal(source: &str) -> bool {
         .or_else(|| source.strip_prefix("0X"))
     {
         (16, value)
-    } else if let Some(value) = source.strip_prefix("0b").or_else(|| source.strip_prefix("0B")) {
+    } else if let Some(value) = source
+        .strip_prefix("0b")
+        .or_else(|| source.strip_prefix("0B"))
+    {
         (2, value)
-    } else if let Some(value) = source.strip_prefix("0o").or_else(|| source.strip_prefix("0O")) {
+    } else if let Some(value) = source
+        .strip_prefix("0o")
+        .or_else(|| source.strip_prefix("0O"))
+    {
         (8, value)
     } else {
         (10, source)
@@ -801,25 +838,52 @@ mod tests {
 
     #[test]
     fn integer_promotions_cover_mixed_signedness() {
-        assert_eq!(NumericType::I8.promote(NumericType::U8), Ok(NumericType::I16));
-        assert_eq!(NumericType::I16.promote(NumericType::U8), Ok(NumericType::I16));
-        assert_eq!(NumericType::I32.promote(NumericType::U32), Ok(NumericType::I64));
-        assert_eq!(NumericType::I64.promote(NumericType::U64), Ok(NumericType::I128));
-        assert_eq!(NumericType::I128.promote(NumericType::U128), Ok(NumericType::BigInt));
+        assert_eq!(
+            NumericType::I8.promote(NumericType::U8),
+            Ok(NumericType::I16)
+        );
+        assert_eq!(
+            NumericType::I16.promote(NumericType::U8),
+            Ok(NumericType::I16)
+        );
+        assert_eq!(
+            NumericType::I32.promote(NumericType::U32),
+            Ok(NumericType::I64)
+        );
+        assert_eq!(
+            NumericType::I64.promote(NumericType::U64),
+            Ok(NumericType::I128)
+        );
+        assert_eq!(
+            NumericType::I128.promote(NumericType::U128),
+            Ok(NumericType::BigInt)
+        );
     }
 
     #[test]
     fn exact_and_binary_domains_do_not_mix_silently() {
         assert!(NumericType::Rational.promote(NumericType::F64).is_err());
         assert!(NumericType::I64.promote(NumericType::F64).is_err());
-        assert_eq!(NumericType::I64.promote(NumericType::Rational), Ok(NumericType::Rational));
+        assert_eq!(
+            NumericType::I64.promote(NumericType::Rational),
+            Ok(NumericType::Rational)
+        );
     }
 
     #[test]
     fn float_and_complex_promotions() {
-        assert_eq!(NumericType::F16.promote(NumericType::BF16), Ok(NumericType::F32));
-        assert_eq!(NumericType::F32.promote(NumericType::F64), Ok(NumericType::F64));
-        assert_eq!(NumericType::C64.promote(NumericType::C128), Ok(NumericType::C128));
+        assert_eq!(
+            NumericType::F16.promote(NumericType::BF16),
+            Ok(NumericType::F32)
+        );
+        assert_eq!(
+            NumericType::F32.promote(NumericType::F64),
+            Ok(NumericType::F64)
+        );
+        assert_eq!(
+            NumericType::C64.promote(NumericType::C128),
+            Ok(NumericType::C128)
+        );
         assert!(NumericType::C64.promote(NumericType::I32).is_err());
     }
 
@@ -884,8 +948,10 @@ mod tests {
                 let left_signed = left.is_signed_integer();
                 let right_bits = right.integer_bits().unwrap();
                 let right_signed = right.is_signed_integer();
-                let (promoted_bits, promoted_signed) =
-                    (promoted.integer_bits().unwrap(), promoted.is_signed_integer());
+                let (promoted_bits, promoted_signed) = (
+                    promoted.integer_bits().unwrap(),
+                    promoted.is_signed_integer(),
+                );
                 let (promoted_min, promoted_max) =
                     integer_bounds(promoted_bits, promoted_signed).unwrap();
                 let (left_min, left_max) = integer_bounds(left_bits, left_signed).unwrap();
@@ -1007,10 +1073,7 @@ mod tests {
         assert!(contract.validate().is_ok());
 
         contract.value_type = NumericType::Bool;
-        assert_eq!(
-            contract.validate(),
-            Err(ContractError::BooleanIsNotNumeric)
-        );
+        assert_eq!(contract.validate(), Err(ContractError::BooleanIsNotNumeric));
     }
 
     #[test]
@@ -1043,10 +1106,7 @@ mod tests {
             minimum: -129,
             maximum: 100,
         });
-        assert_eq!(
-            contract.validate(),
-            Err(ContractError::InvalidIntegerRange)
-        );
+        assert_eq!(contract.validate(), Err(ContractError::InvalidIntegerRange));
 
         let mut unsigned = NumericContract::checked(NumericType::U8);
         unsigned.integer_range = Some(IntegerRange {
@@ -1058,10 +1118,7 @@ mod tests {
             minimum: 0,
             maximum: u8::MAX as u128 + 1,
         });
-        assert_eq!(
-            unsigned.validate(),
-            Err(ContractError::InvalidIntegerRange)
-        );
+        assert_eq!(unsigned.validate(), Err(ContractError::InvalidIntegerRange));
 
         contract.value_type = NumericType::F64;
         assert_eq!(
@@ -1103,7 +1160,8 @@ mod tests {
             Some((i128::MIN, i128::MAX as u128))
         );
         assert_eq!(integer_bounds(7, true), None);
-    }    #[test]
+    }
+    #[test]
     fn arbitrary_integer_lexemes_validate_beyond_u128() {
         let huge = "340282366920938463463374607431768211456";
         assert!(is_valid_integer_literal(huge));
@@ -1138,6 +1196,4 @@ mod tests {
         assert!(!NumericType::U128.supports_negation());
         assert!(!NumericType::QInt8.supports_negation());
     }
-
-
 }

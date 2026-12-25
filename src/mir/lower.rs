@@ -51,17 +51,19 @@ fn lower_contract_expression(
                         fail("literal entero de contrato fuera de rango MIR".into())
                     })?)
                 }
-                MirType::Integer { signed: false, .. } => {
-                    MirContractExprKind::Natural(magnitude)
-                }
+                MirType::Integer { signed: false, .. } => MirContractExprKind::Natural(magnitude),
                 _ => return Err(fail("literal entero de contrato con tipo no entero".into())),
             }
         }
         HirExprKind::BigInteger(_) => {
-            return Err(fail("literales BigInt aún no se admiten en contratos MIR".into()));
+            return Err(fail(
+                "literales BigInt aún no se admiten en contratos MIR".into(),
+            ));
         }
         HirExprKind::Float32(_) | HirExprKind::Float64(_) => {
-            return Err(fail("literales reales aún no se admiten en contratos MIR".into()));
+            return Err(fail(
+                "literales reales aún no se admiten en contratos MIR".into(),
+            ));
         }
         HirExprKind::Text(value) => MirContractExprKind::Text(value.clone()),
         HirExprKind::Bool(value) => MirContractExprKind::Boolean(*value),
@@ -73,10 +75,11 @@ fn lower_contract_expression(
         HirExprKind::Result => MirContractExprKind::Result,
         HirExprKind::Unary { operator, operand }
             if operator == "-"
-                && ty == (MirType::Integer {
-                    bits: 128,
-                    signed: true,
-                })
+                && ty
+                    == (MirType::Integer {
+                        bits: 128,
+                        signed: true,
+                    })
                 && matches!(
                     &operand.kind,
                     HirExprKind::Integer(magnitude)
@@ -95,11 +98,10 @@ fn lower_contract_expression(
                 functions,
             )?),
         },
-        HirExprKind::Binary {
-            operator,
-            ..
-        } if operator == "rational" => {
-            return Err(fail("constructores racionales aún no se admiten en contratos MIR".into()));
+        HirExprKind::Binary { operator, .. } if operator == "rational" => {
+            return Err(fail(
+                "constructores racionales aún no se admiten en contratos MIR".into(),
+            ));
         }
         HirExprKind::Binary {
             left,
@@ -298,7 +300,7 @@ impl Builder<'_> {
                         return None;
                     }
                 }
-            },
+            }
             HirExprKind::BigInteger(value) => MirOperation::BigInteger(value.clone()),
             HirExprKind::Float32(bits) => MirOperation::Float32(*bits),
             HirExprKind::Float64(bits) => MirOperation::Float64(*bits),
@@ -1071,10 +1073,12 @@ mod tests {
             .expect("minimum function must be lowered");
         assert!(function.blocks.iter().any(|block| {
             block.instructions.iter().any(|instruction| {
-                instruction.ty == (MirType::Integer {
-                    bits: 128,
-                    signed: true,
-                }) && instruction.operation == MirOperation::Integer(i128::MIN)
+                instruction.ty
+                    == (MirType::Integer {
+                        bits: 128,
+                        signed: true,
+                    })
+                    && instruction.operation == MirOperation::Integer(i128::MIN)
             })
         }));
     }
@@ -1167,9 +1171,7 @@ mod tests {
                 .blocks
                 .iter()
                 .flat_map(|block| &block.instructions)
-                .find(|instruction| {
-                    matches!(&instruction.operation, MirOperation::Binary { .. })
-                })
+                .find(|instruction| matches!(&instruction.operation, MirOperation::Binary { .. }))
                 .map(|instruction| instruction.ty)
                 .expect("binary operation must be present")
         };
@@ -1362,9 +1364,7 @@ mod tests {
             .iter()
             .flat_map(|function| function.blocks.iter())
             .flat_map(|block| block.instructions.iter())
-            .any(|instruction| {
-                matches!(&instruction.operation, MirOperation::BigInteger(_))
-            });
+            .any(|instruction| matches!(&instruction.operation, MirOperation::BigInteger(_)));
         let has_negation = program
             .functions
             .iter()
@@ -1407,5 +1407,4 @@ mod tests {
             });
         assert!(has_rational_constructor);
     }
-
 }

@@ -35,25 +35,53 @@ impl MirType {
         use crate::numeric::NumericType as N;
         match self {
             Self::Numeric(ty) => Some(ty),
-            Self::Integer { bits: 8, signed: true } => Some(N::I8),
-            Self::Integer { bits: 16, signed: true } => Some(N::I16),
-            Self::Integer { bits: 32, signed: true } => Some(N::I32),
-            Self::Integer { bits: 64, signed: true } => Some(N::I64),
-            Self::Integer { bits: 128, signed: true } => Some(N::I128),
-            Self::Integer { bits: 8, signed: false } => Some(N::U8),
-            Self::Integer { bits: 16, signed: false } => Some(N::U16),
-            Self::Integer { bits: 32, signed: false } => Some(N::U32),
-            Self::Integer { bits: 64, signed: false } => Some(N::U64),
-            Self::Integer { bits: 128, signed: false } => Some(N::U128),
+            Self::Integer {
+                bits: 8,
+                signed: true,
+            } => Some(N::I8),
+            Self::Integer {
+                bits: 16,
+                signed: true,
+            } => Some(N::I16),
+            Self::Integer {
+                bits: 32,
+                signed: true,
+            } => Some(N::I32),
+            Self::Integer {
+                bits: 64,
+                signed: true,
+            } => Some(N::I64),
+            Self::Integer {
+                bits: 128,
+                signed: true,
+            } => Some(N::I128),
+            Self::Integer {
+                bits: 8,
+                signed: false,
+            } => Some(N::U8),
+            Self::Integer {
+                bits: 16,
+                signed: false,
+            } => Some(N::U16),
+            Self::Integer {
+                bits: 32,
+                signed: false,
+            } => Some(N::U32),
+            Self::Integer {
+                bits: 64,
+                signed: false,
+            } => Some(N::U64),
+            Self::Integer {
+                bits: 128,
+                signed: false,
+            } => Some(N::U128),
             _ => None,
         }
     }
 
     pub fn numeric_contract(self) -> Option<crate::numeric::NumericContract> {
         self.numeric_type()
-            .filter(|ty| {
-                *ty != crate::numeric::NumericType::Bool && !ty.is_quantized()
-            })
+            .filter(|ty| *ty != crate::numeric::NumericType::Bool && !ty.is_quantized())
             .map(crate::numeric::NumericContract::checked)
     }
 
@@ -575,11 +603,13 @@ fn verify_contract_expression(
             verify_contract_expression(function, contract_kind, operand, signatures, errors);
             let valid = match operator.as_str() {
                 "!" => operand.ty == MirType::Bool && expression.ty == MirType::Bool,
-                "-" => operand
-                    .ty
-                    .numeric_type()
-                    .is_some_and(crate::numeric::NumericType::supports_negation)
-                    && expression.ty == operand.ty,
+                "-" => {
+                    operand
+                        .ty
+                        .numeric_type()
+                        .is_some_and(crate::numeric::NumericType::supports_negation)
+                        && expression.ty == operand.ty
+                }
                 "cast" => operand
                     .ty
                     .numeric_type()
@@ -621,29 +651,24 @@ fn verify_contract_expression(
                         })
                 }
                 "-" | "*" | "/" => promoted.is_some_and(|ty| {
-                    ty.supports_arithmetic()
-                        && expression.ty == MirType::from_numeric_type(ty)
+                    ty.supports_arithmetic() && expression.ty == MirType::from_numeric_type(ty)
                 }),
                 "%" | "//" | "**" | "&" | "|" | "^" | "<<" | ">>" => {
-                    left.ty.is_integer()
-                        && left.ty == right.ty
-                        && expression.ty == left.ty
+                    left.ty.is_integer() && left.ty == right.ty && expression.ty == left.ty
                 }
                 "==" | "!=" => {
-                    (left.ty == right.ty || promoted.is_some())
-                        && expression.ty == MirType::Bool
+                    (left.ty == right.ty || promoted.is_some()) && expression.ty == MirType::Bool
                 }
-                "<" | "<=" | ">" | ">=" => {
-                    left.ty
-                        .numeric_type()
-                        .zip(right.ty.numeric_type())
-                        .is_some_and(|(left, right)| {
-                            left.supports_ordering()
-                                && right.supports_ordering()
-                                && left.promote(right).is_ok()
-                                && expression.ty == MirType::Bool
-                        })
-                }
+                "<" | "<=" | ">" | ">=" => left
+                    .ty
+                    .numeric_type()
+                    .zip(right.ty.numeric_type())
+                    .is_some_and(|(left, right)| {
+                        left.supports_ordering()
+                            && right.supports_ordering()
+                            && left.promote(right).is_ok()
+                            && expression.ty == MirType::Bool
+                    }),
                 _ => false,
             };
             if !valid {
@@ -905,16 +930,17 @@ fn verify_operation(
         }
         MirOperation::Unary { operator, operand } => {
             let valid = match (operator.as_str(), ty(operand)) {
-                ("-", Some(operand_type)) => operand_type
-                    .numeric_type()
-                    .is_some_and(crate::numeric::NumericType::supports_negation)
-                    && operand_type == i.ty,
+                ("-", Some(operand_type)) => {
+                    operand_type
+                        .numeric_type()
+                        .is_some_and(crate::numeric::NumericType::supports_negation)
+                        && operand_type == i.ty
+                }
                 ("cast", Some(source_type)) => source_type
                     .numeric_type()
                     .zip(i.ty.numeric_type())
                     .is_some_and(|(source, target)| {
-                        source.conversion_to(target)
-                            != crate::numeric::ConversionKind::Unsupported
+                        source.conversion_to(target) != crate::numeric::ConversionKind::Unsupported
                     }),
                 ("!", Some(MirType::Bool)) => i.ty == MirType::Bool,
                 _ => false,
@@ -952,16 +978,15 @@ fn verify_operation(
                 "%" | "//" | "**" | "&" | "|" | "^" | "<<" | ">>" => {
                     l.is_some_and(MirType::is_integer) && l == r && l == Some(i.ty)
                 }
-                "<" | "<=" | ">" | ">=" => {
-                    l.and_then(MirType::numeric_type)
-                        .zip(r.and_then(MirType::numeric_type))
-                        .is_some_and(|(left, right)| {
-                            left.supports_ordering()
-                                && right.supports_ordering()
-                                && left.promote(right).is_ok()
-                                && i.ty == MirType::Bool
-                        })
-                }
+                "<" | "<=" | ">" | ">=" => l
+                    .and_then(MirType::numeric_type)
+                    .zip(r.and_then(MirType::numeric_type))
+                    .is_some_and(|(left, right)| {
+                        left.supports_ordering()
+                            && right.supports_ordering()
+                            && left.promote(right).is_ok()
+                            && i.ty == MirType::Bool
+                    }),
                 "==" | "!=" => {
                     (l.is_some() && l == r || promoted.is_some()) && i.ty == MirType::Bool
                 }
@@ -1565,5 +1590,4 @@ mod shared_numeric_type_tests {
         assert!(quantized.valid());
         assert!(quantized.numeric_contract().is_none());
     }
-
 }
