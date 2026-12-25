@@ -715,6 +715,7 @@ impl<'a> ProgramParser<'a> {
         index: &mut usize,
         policy: &mut crate::numeric::NumericPolicy,
     ) {
+        let start_index = *index;
         while *index < line.len()
             && !matches!(line[*index].kind, TokenKind::Colon)
             && !matches!(Self::identifier(&line[*index]), Some("necesita" | "falla"))
@@ -813,6 +814,9 @@ impl<'a> ProgramParser<'a> {
                 None => self.error("Clave o valor de política numérica no reconocido", value_token.span),
             }
             *index += 1;
+        }
+        if *index == start_index {
+            self.error("La cláusula 'numerico' no puede estar vacía", line[start_index.saturating_sub(1)].span);
         }
     }
 
