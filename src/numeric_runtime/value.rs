@@ -1692,6 +1692,24 @@ mod tests {
     }
 
     #[test]
+    fn interval_power_is_dispatched_through_numeric_contracts() {
+        let base = NumericValue::Interval64(Interval64::new(-2.0, 3.0).unwrap());
+        let exponent = NumericValue::Interval64(Interval64::point(2.0).unwrap());
+        let result = base
+            .binary(
+                &exponent,
+                NumericOperator::Power,
+                contract(NumericType::Interval64),
+            )
+            .unwrap();
+        let NumericValue::Interval64(result) = result else {
+            panic!("expected interval result");
+        };
+        assert_eq!(result.lower(), 0.0);
+        assert!(result.contains(9.0));
+    }
+
+    #[test]
     fn integer_euclidean_remainder_is_nonnegative() {
         let left = NumericValue::integer(NumericType::I32, BigInt::from(-7)).unwrap();
         let right = NumericValue::integer(NumericType::I32, BigInt::from(3)).unwrap();
