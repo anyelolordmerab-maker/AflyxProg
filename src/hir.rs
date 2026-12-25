@@ -414,6 +414,48 @@ impl HirProgram {
                 .iter()
                 .map(|parameter| parameter.name.clone())
                 .collect::<HashSet<_>>();
+            let contract_visible = visible.clone();
+            let expected_result = function.return_type.unwrap_or(HirType::Unit);
+            for condition in &function.preconditions {
+                if condition.ty != HirType::Bool {
+                    errors.push(HirValidationError {
+                        message: "La precondición HIR debe ser Booleano".into(),
+                        span: condition.span,
+                    });
+                }
+                check_result_usage_expr(condition, expected_result, false, &mut errors);
+                validate_expr(
+                    &self.symbols,
+                    &symbol_types,
+                    &contract_visible,
+                    &signatures,
+                    Some(&function.name),
+                    condition,
+                    false,
+                    &mut errors,
+                );
+            }
+            for condition in &function.postconditions {
+                if condition.ty != HirType::Bool {
+                    errors.push(HirValidationError {
+                        message: "La postcondición HIR debe ser Booleano".into(),
+                        span: condition.span,
+                    });
+                }
+                check_result_usage_expr(condition, expected_result, true, &mut errors);
+                validate_expr(
+                    &self.symbols,
+                    &symbol_types,
+                    &contract_visible,
+                    &signatures,
+                    Some(&function.name),
+                    condition,
+                    false,
+                    &mut errors,
+                );
+            }
+            check_result_usage_block(&function.body, expected_result, &mut errors);
+
             validate_block(
                 &self.symbols,
                 &symbol_types,
@@ -923,6 +965,85 @@ fn check_symbol(
 }
 
 #[allow(clippy::too_many_arguments)] // explicit verifier context keeps validation pure
+fn check_result_usage_expr(
+    expression: &HirExpr,
+    expected_result: HirType,
+    allow_result: bool,
+    errors: &mut Vec<HirValidationError>,
+) {
+    match &expression.kind {
+        HirExprKind::Result => {
+            if !allow_result || expression.ty != expected_result {
+                errors.push(HirValidationError {
+                    message: if allow_result {
+                        "Tipo HIR de 'resultado' incompatible con el retorno de la función".into()
+                    } else {
+                        "'resultado' solo puede aparecer en postcondiciones".into()
+                    },
+                    span: expression.span,
+                });
+            }
+        }
+        HirExprKind::Call { arguments, .. } => {
+            for argument in arguments {
+                check_result_usage_expr(argument, expected_result, allow_result, errors);
+            }
+        }
+        HirExprKind::Unary { operand, .. } => {
+            check_result_usage_expr(operand, expected_result, allow_result, errors);
+        }
+        HirExprKind::Binary { left, right, .. } => {
+            check_result_usage_expr(left, expected_result, allow_result, errors);
+            check_result_usage_expr(right, expected_result, allow_result, errors);
+        }
+        _ => {}
+    }
+}
+
+fn check_result_usage_block(
+    block: &HirBlock,
+    expected_result: HirType,
+    errors: &mut Vec<HirValidationError>,
+) {
+    for statement in &block.statements {
+        match statement {
+            HirStatement::Let { value, .. } | HirStatement::Assign { value, .. } => {
+                check_result_usage_expr(value, expected_result, false, errors);
+            }
+            HirStatement::Return { value: Some(value), .. } => {
+                check_result_usage_expr(value, expected_result, false, errors);
+            }
+            HirStatement::If {
+                condition,
+                then_branch,
+                else_if_branches,
+                else_branch,
+                ..
+            } => {
+                check_result_usage_expr(condition, expected_result, false, errors);
+                check_result_usage_block(then_branch, expected_result, errors);
+                for (condition, branch) in else_if_branches {
+                    check_result_usage_expr(condition, expected_result, false, errors);
+                    check_result_usage_block(branch, expected_result, errors);
+                }
+                if let Some(branch) = else_branch {
+                    check_result_usage_block(branch, expected_result, errors);
+                }
+            }
+            HirStatement::While {
+                condition, body, ..
+            } => {
+                check_result_usage_expr(condition, expected_result, false, errors);
+                check_result_usage_block(body, expected_result, errors);
+            }
+            HirStatement::Declare { .. }
+            | HirStatement::Return { value: None, .. }
+            | HirStatement::Break { .. }
+            | HirStatement::Continue { .. } => {}
+        }
+    }
+}
+
 fn validate_expr(
     symbols: &[Symbol],
     symbol_types: &HashMap<SymbolId, HirType>,
@@ -1118,6 +1239,7 @@ fn validate_expr(
                 });
             }
         }
+        HirExprKind::Result => {}
         HirExprKind::Error => errors.push(HirValidationError {
             message: "La HIR contiene una expresión de error".into(),
             span: expression.span,
