@@ -908,14 +908,14 @@ mod tests {
     #[test]
     fn string_literals_support_null_and_unicode_scalar_escapes() {
         assert_eq!(
-            kinds('"A\\u{1F600}\\0\\n"'),
+            kinds(r#""A\\u{1F600}\\0\\n""#),
             vec![TokenKind::String("A😀\0\n".into()), TokenKind::Eof]
         );
     }
 
     #[test]
     fn malformed_unicode_escapes_report_diagnostics_and_recover() {
-        let (tokens, diagnostics) = Lexer::new('"\\u{}" "\\u{110000}" "ok"').tokenize();
+        let (tokens, diagnostics) = Lexer::new(r#""\\u{}" "\\u{110000}" "ok""#).tokenize();
         assert_eq!(diagnostics.len(), 2, "{diagnostics:?}");
         assert!(matches!(tokens.last().map(|token| &token.kind), Some(TokenKind::Eof)));
         assert!(tokens.iter().any(|token| matches!(&token.kind, TokenKind::String(value) if value == "ok")));
