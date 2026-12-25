@@ -413,6 +413,19 @@ fn verify_function(
     }
 }
 
+fn signed_integer_fits(value: i128, bits: u16) -> bool {
+    if bits == 128 {
+        true
+    } else {
+        let bound = 1_i128 << (bits - 1);
+        value >= -bound && value < bound
+    }
+}
+
+fn unsigned_integer_fits(value: u128, bits: u16) -> bool {
+    bits == 128 || value < (1_u128 << bits)
+}
+
 fn verify_contract_expression(
     function: &MirFunction,
     contract_kind: MirContractKind,
@@ -438,14 +451,28 @@ fn verify_contract_expression(
     }
 
     match &expression.kind {
-        MirContractExprKind::Integer(_) => {
-            if !matches!(expression.ty, MirType::Integer { signed: true, .. }) {
-                report(errors, "literal entero con tipo MIR incompatible".into());
+        MirContractExprKind::Integer(value) => {
+            let valid = match expression.ty {
+                MirType::Integer {
+                    bits,
+                    signed: true,
+                } => signed_integer_fits(*value, bits),
+                _ => false,
+            };
+            if !valid {
+                report(errors, "literal entero fuera del tipo MIR declarado".into());
             }
         }
-        MirContractExprKind::Natural(_) => {
-            if !matches!(expression.ty, MirType::Integer { signed: false, .. }) {
-                report(errors, "literal Natural con tipo MIR incompatible".into());
+        MirContractExprKind::Natural(value) => {
+            let valid = match expression.ty {
+                MirType::Integer {
+                    bits,
+                    signed: false,
+                } => unsigned_integer_fits(*value, bits),
+                _ => false,
+            };
+            if !valid {
+                report(errors, "literal Natural fuera del tipo MIR declarado".into());
             }
         }
         MirContractExprKind::Boolean(_) => {
@@ -467,11 +494,20 @@ fn verify_contract_expression(
             if contract_kind != MirContractKind::Postcondition
                 || expression.ty != function.signature.result
             {
-                report(errors, "resultado solo es válido en postcondiciones con el tipo de retorno".into());
+                report(
+                    errors,
+                    "resultado solo es válido en postcondiciones con el tipo de retorno".into(),
+                );
             }
         }
         MirContractExprKind::Unary { operator, operand } => {
-            verify_contract_expression(function, contract_kind, operand, signatures, errors);
+            verify_contract_expression(
+                function,
+                contract_kind,
+                operand,
+                signatures,
+                errors,
+            );
             let valid = match operator.as_str() {
                 "!" => operand.ty == MirType::Bool && expression.ty == MirType::Bool,
                 "-" => {
@@ -500,8 +536,9 @@ fn verify_contract_expression(
                 }
                 "==" | "!=" => {
                     left.ty == right.ty
-                        && matches!(left.ty, MirType::Bool | MirType::Text)
-                            || (left.ty == right.ty && left.ty.is_integer())
+                        && expression.ty == MirType::Bool
+                        && (matches!(left.ty, MirType::Bool | MirType::Text)
+                            || left.ty.is_integer())
                 }
                 "<" | "<=" | ">" | ">=" => {
                     left.ty.is_integer()
@@ -514,7 +551,10 @@ fn verify_contract_expression(
                 report(errors, "operación binaria inválida en contrato".into());
             }
         }
-        MirContractExprKind::Call { function: callee, arguments } => {
+        MirContractExprKind::Call {
+            function: callee,
+            arguments,
+        } => {
             for argument in arguments {
                 verify_contract_expression(function, contract_kind, argument, signatures, errors);
             }
