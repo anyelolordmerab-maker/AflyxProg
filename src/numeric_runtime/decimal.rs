@@ -1044,6 +1044,28 @@ mod tests {
     }
 
     #[test]
+    fn decimal_quantize_preserves_requested_quantum_and_rounding_mode() {
+        let context = DecimalContext::decimal64();
+        let value = DecimalValue::parse("1.2345", context).unwrap().value;
+        let rounded = value.quantize(-2, context).unwrap();
+        assert_eq!(rounded.value.to_string(), "1.23");
+        assert!(rounded.status.inexact);
+        assert!(rounded.status.rounded);
+
+        let mut upward = context;
+        upward.rounding = DecimalRounding::TowardPositive;
+        let negative = DecimalValue::parse("-1.231", context).unwrap().value;
+        assert_eq!(
+            negative.quantize(-2, upward).unwrap().value.to_string(),
+            "-1.24"
+        );
+        assert_eq!(
+            value.quantize(-500, context),
+            Err(NumericRuntimeError::InvalidPrecision)
+        );
+    }
+
+    #[test]
     fn decimal_invalid_operations_obey_traps_but_quiet_nan_propagates() {
         let context = DecimalContext::decimal64();
         let zero = DecimalValue::zero(false, context);
