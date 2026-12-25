@@ -1,7 +1,7 @@
 # Aflyx v6 — gramática del subconjunto implementado
 
-**Propiedad:** Aflyx.  
-**Estado:** gramática descriptiva/normativa para el subconjunto que actualmente aceptan `src/lexer.rs`, `src/parser.rs` y `src/program.rs` en la rama `work/frontend-foundation`. No describe todavía todo el lenguaje objetivo.  
+**Propiedad:** Aflyx.
+**Estado:** gramática descriptiva/normativa para el subconjunto que actualmente aceptan `src/lexer.rs`, `src/parser.rs` y `src/program.rs` en la rama `work/frontend-foundation`. No describe todavía todo el lenguaje objetivo.
 **Regla:** una producción escrita aquí sólo se considera soportada si tiene AST, semántica, lowering y pruebas. Los símbolos reconocidos por el lexer no implican que su producción esté implementada.
 
 ## 1. Convenciones léxicas
@@ -11,8 +11,8 @@
 - Palabras lógicas: `verdadero`, `falso`, `y`, `o`, `no`.
 - Comentario de línea: `#` hasta LF.
 - Espacio de indentación: espacios ASCII; tabuladores producen diagnóstico. CR se ignora como whitespace y LF produce token Newline.
-- Strings: comillas dobles; escapes soportados `\\0`, `\\n`, `\\r`, `\\t`, `\\"`, `\\\\`, `\\u{HEX}`.
-- `\\u{HEX}` requiere entre 1 y 6 dígitos hexadecimales y un escalar Unicode válido. Surrogates y valores mayores que U+10FFFF son inválidos.
+- Strings: comillas dobles; escapes soportados `\0`, `\n`, `\r`, `\t`, `\"`, `\\`, `\u{HEX}`.
+- `\u{HEX}` requiere entre 1 y 6 dígitos hexadecimales y un escalar Unicode válido. Surrogates y valores mayores que U+10FFFF son inválidos.
 - Números: enteros decimales/radix 2/8/16, separadores `_`, fracciones decimales, exponentes y sufijos `d32`/`d64`. La validación semántica del rango/tipo se hace después.
 
 ## 2. Gramática de programa
