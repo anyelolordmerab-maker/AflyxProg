@@ -1448,6 +1448,8 @@ mod tests {
         let tolerance_program = lower_source(concat!(
             "funcion sumar_con_tolerancia(x: Entero8, z: Entero8) -> Entero8 numerico error_abs=1/100 error_rel=1/200:\n",
             "    retornar x + z\n",
+            "funcion dividir_con_error_cero(x: Real32, z: Real32) -> Real32 numerico error_abs=0/1 error_rel=0/1:\n",
+            "    retornar x / z\n",
             "principal:\n",
             "    let dummy = 0\n",
         ));
@@ -1508,14 +1510,8 @@ mod tests {
             )
         ));
 
-        let strict_tolerance_program = lower_source(concat!(
-            "funcion dividir_con_error_cero(x: Real32, z: Real32) -> Real32 numerico error_abs=0/1 error_rel=0/1:\n",
-            "    retornar x / z\n",
-            "principal:\n",
-            "    let dummy = 0\n",
-        ));
         let strict_tolerance_result = crate::mir::execute::execute(
-            &strict_tolerance_program,
+            &tolerance_program,
             "dividir_con_error_cero",
             vec![
                 crate::mir::execute::RuntimeValue::Numeric(
