@@ -65,7 +65,7 @@ Se corrigió también un hueco de seguridad de recursos que las pruebas posterio
 
 ## Auditoría S1 — ampliación runtime posterior al último run
 
-Código auditado hasta el SHA 31901f21688b97b338e2dc415e3883b2394ff71c; no existe CI para este SHA. No existe un run de CI para este SHA; todos los commits incrementales usan [skip ci] para reservar una única validación final.
+Código auditado hasta el SHA 04ca6e8ae995d2cfb12fe56047258c402ba4748f; no existe CI para este SHA. No existe un run de CI para este SHA; todos los commits incrementales usan [skip ci] para reservar una única validación final.
 
 Cambios de implementación y pruebas añadidos desde la última auditoría:
 - Matriz de coherencia clasificador↔runtime para conversiones entre los 25 dominios numéricos; corrección de conversiones explícitas de enteros, racionales y decimales a complejos.
@@ -109,3 +109,11 @@ Límites que impiden cerrar S1: no existe aún sintaxis fuente para seleccionar 
 - `NumericContract.trap_fp_exceptions` activa también traps Decimal para inexact y underflow, además de los traps estándar de invalid, division-by-zero y overflow del contexto decimal.
 - Se añadió regresión de 1/3 Decimal64 con trap de inexactitud. La política completa de flags por fuente todavía requiere sintaxis de contrato; el runtime API ya aplica el campo.
 - Pendiente de ejecución: no hay CI ni build local para el SHA 31901f2.
+
+
+### Auditoría de matriz de operadores
+
+- `NumericType::supports_binary_operator` define qué operadores admite cada dominio; semantic, lowering HIR y verificadores HIR/MIR usan la misma matriz.
+- `%`, `//` y `**` ya no se restringen artificialmente a enteros: se admiten en float, Decimal y Rational según runtime; `**` también en Complex e Interval. Bitwise/shifts siguen limitados a enteros. Cuantizados admiten +, -, *, /, no potencia ni remainder.
+- Se añadieron pruebas semánticas para operadores float y rechazo de operadores no soportados, más ejecución fuente→HIR→MIR de `%`, `//` y `**` en Real64.
+- Estado: integrado en los cuatro niveles, pero sin build/CI del SHA 04ca6e8.
