@@ -341,7 +341,7 @@ fn select_terminator(
 
 fn select_lir(lir: &LirProgram, target: &TargetSpec) -> Result<SelectedProgram, SelectionError> {
     target.validate().map_err(SelectionError::InvalidTarget)?;
-    lir.validate_structure().map_err(SelectionError::InvalidLir)?;
+    lir.verify().map_err(SelectionError::InvalidLir)?;
     let mut functions = Vec::with_capacity(lir.functions.len());
 
     for function in &lir.functions {
