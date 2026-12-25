@@ -279,6 +279,52 @@ impl<'a> Lexer<'a> {
         self.emit(TokenKind::Number(literal.to_owned()), start);
     }
 
+    fn scan_unicode_escape(&mut self, escape_start: usize) -> Option<char> {
+        if self.peek() != Some('{') {
+            self.error("Escape Unicode inválido; se esperaba `\\u{...`}", escape_start);
+            return None;
+        }
+        self.advance();
+
+        let digits_start = self.position;
+        while self.peek().is_some_and(|ch| ch.is_ascii_hexdigit()) {
+            self.advance();
+        }
+        let digits_end = self.position;
+        let digits = &self.source[digits_start..digits_end];
+
+        let closed = if self.peek() == Some('}') {
+            self.advance();
+            true
+        } else {
+            while self
+                .peek()
+                .is_some_and(|ch| !matches!(ch, '}' | '"' | '\\n' | '\\r'))
+            {
+                self.advance();
+            }
+            if self.peek() == Some('}') {
+                self.advance();
+                true
+            } else {
+                false
+            }
+        };
+
+        if !closed || digits.is_empty() || digits.len() > 6 {
+            self.error("Escape Unicode inválido; utiliza entre 1 y 6 dígitos hexadecimales", escape_start);
+            return None;
+        }
+
+        match u32::from_str_radix(digits, 16).ok().and_then(char::from_u32) {
+            Some(character) => Some(character),
+            None => {
+                self.error("El escape Unicode no representa un escalar Unicode válido", escape_start);
+                None
+            }
+        }
+    }
+
     fn scan_string(&mut self, start: usize) {
         let mut value = String::new();
 
@@ -297,11 +343,18 @@ impl<'a> Lexer<'a> {
                     return;
                 }
                 Some('\\') => match self.advance() {
+                    Some('0') => value.push('\\0'),
                     Some('n') => value.push('\n'),
                     Some('r') => value.push('\r'),
                     Some('t') => value.push('\t'),
                     Some('"') => value.push('"'),
                     Some('\\') => value.push('\\'),
+                    Some('u') => {
+                        let escape_start = self.position - 2;
+                        if let Some(character) = self.scan_unicode_escape(escape_start) {
+                            value.push(character);
+                        }
+                    }
                     Some(other) => {
                         self.error(
                             format!("Escape no reconocido: \\{other}"),
@@ -850,6 +903,22 @@ mod tests {
                 TokenKind::Eof,
             ]
         );
+    }
+
+    #[test]
+    fn string_literals_support_null_and_unicode_scalar_escapes() {
+        assert_eq!(
+            kinds('"A\\u{1F600}\\0\\n"'),
+            vec![TokenKind::String("A😀\\0\\n".into()), TokenKind::Eof]
+        );
+    }
+
+    #[test]
+    fn malformed_unicode_escapes_report_diagnostics_and_recover() {
+        let (tokens, diagnostics) = Lexer::new('"\\u{}" "\\u{110000}" "ok"').tokenize();
+        assert_eq!(diagnostics.len(), 2, "{diagnostics:?}");
+        assert!(matches!(tokens.last().map(|token| &token.kind), Some(TokenKind::Eof)));
+        assert!(tokens.iter().any(|token| matches!(&token.kind, TokenKind::String(value) if value == "ok")));
     }
 
     #[test]
