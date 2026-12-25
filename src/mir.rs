@@ -756,10 +756,10 @@ fn verify_contract_expression(
                                 && expression.ty == MirType::from_numeric_type(ty)
                         })
                 }
-                "-" | "*" | "/" => promoted.is_some_and(|ty| {
-                    ty.supports_arithmetic() && expression.ty == MirType::from_numeric_type(ty)
-                }),
-                "%" | "//" | "**" | "&" | "|" | "^" | "<<" | ">>" => {
+                "-" | "*" | "/" | "//" | "%" | "**" => promoted
+                    .filter(|ty| ty.supports_binary_operator(operator))
+                    .is_some_and(|ty| expression.ty == MirType::from_numeric_type(ty)),
+                "&" | "|" | "^" | "<<" | ">>" => {
                     left.ty.is_integer() && left.ty == right.ty && expression.ty == left.ty
                 }
                 "==" | "!=" => {
@@ -1166,13 +1166,14 @@ fn verify_operation(
                 "+" => {
                     (l == Some(MirType::Text) && r == l && i.ty == MirType::Text)
                         || promoted.is_some_and(|ty| {
-                            ty.supports_arithmetic() && i.ty == MirType::from_numeric_type(ty)
+                            ty.supports_binary_operator(operator)
+                                && i.ty == MirType::from_numeric_type(ty)
                         })
                 }
-                "-" | "*" | "/" => promoted.is_some_and(|ty| {
-                    ty.supports_arithmetic() && i.ty == MirType::from_numeric_type(ty)
-                }),
-                "%" | "//" | "**" | "&" | "|" | "^" | "<<" | ">>" => {
+                "-" | "*" | "/" | "//" | "%" | "**" => promoted
+                    .filter(|ty| ty.supports_binary_operator(operator))
+                    .is_some_and(|ty| i.ty == MirType::from_numeric_type(ty)),
+                "&" | "|" | "^" | "<<" | ">>" => {
                     l.is_some_and(MirType::is_integer) && l == r && l == Some(i.ty)
                 }
                 "<" | "<=" | ">" | ">=" => l
