@@ -181,6 +181,9 @@ impl NumericValue {
         contract
             .validate()
             .map_err(|_| NumericRuntimeError::InvalidContract)?;
+        if contract.value_type.is_complex() && contract.rounding != RoundingMode::TiesToEven {
+            return Err(NumericRuntimeError::UnsupportedOperation);
+        }
         if self.numeric_type() != contract.value_type || rhs.numeric_type() != contract.value_type {
             return Err(NumericRuntimeError::UnsupportedOperation);
         }
@@ -1495,7 +1498,17 @@ fn binary_float_with_rounding(
                 .numerator()
                 .to_i32()
                 .ok_or(NumericRuntimeError::InvalidPrecision)?;
-            left_exact.checked_pow(exponent)?
+            if exponent.unsigned_abs() > 1_024 {
+                if rounding == RoundingMode::TiesToEven {
+                    return left.binary(right, operation);
+                }
+                return Err(NumericRuntimeError::UnsupportedOperation);
+            }
+            match left_exact.checked_pow(exponent) {
+                Ok(value) => value,
+                Err(NumericRuntimeError::DivisionByZero) => return left.binary(right, operation),
+                Err(error) => return Err(error),
+            }
         }
     };
 
