@@ -1391,10 +1391,10 @@ funcion sumar(a: Entero8, b: Entero8) -> Entero8 numerico overflow=wrapping divi
 Para tipos IEEE se admiten además políticas compatibles como rounding=toward_positive, finito=verdadero y trampa_fp=verdadero. Los modos de redondeo/división no aplicables al dominio concreto se rechazan.
 
 Estado de implementación observado en la rama work/congruence-analysis:
-- NumericPolicy modela overflow, rounding, division, finitud y traps FP.
+- NumericPolicy modela overflow, tipo de acumulación, rounding, division, finitud y traps FP.
 - Parser de cabecera → Function AST → HirFunction → lowering MIR.
 - Cada operación unaria/binaria numérica MIR conserva su NumericContract; el verificador rechaza operaciones numéricas sin contrato o con contrato inválido/incompatible.
-- El intérprete consume el contrato para aritmética binaria y conversiones de operandos, conversiones unarias y redondeo decimal.
-- Prueba fuente→MIR añadida para overflow wrapping, división truncante, redondeo dirigido, finitud, traps y rechazo de wrapping en Real32.
+- El intérprete consume el contrato para aritmética binaria, acumulación ampliada, conversiones de operandos, conversiones unarias y redondeo decimal.
+- Pruebas fuente→MIR/runtime añadidas para overflow wrapping, división truncante, acumulación Real64 sobre Real32, redondeo dirigido, finitud, traps FP y rechazo de wrapping en Real32.
 
 **No cerrar S1 por esta entrega.** Esta implementación todavía requiere CI verde sobre un SHA único, pruebas de ejecución fuente→MIR de overflow y redondeo, matriz tipo×operador×conversión, excepciones IEEE/unarias, regresiones #830/#838, corpus dorado, property/fuzz y diferencial independiente. La ejecución actual del intérprete no demuestra AOT ni ejecución Android nativa.
