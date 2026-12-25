@@ -425,6 +425,42 @@ pub fn generate(
     Ok(report)
 }
 
+impl std::fmt::Display for VcExpr {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match &self.kind {
+            VcExprKind::Unit => formatter.write_str("unit"),
+            VcExprKind::Integer(value) => write!(formatter, "{value}"),
+            VcExprKind::Natural(value) => write!(formatter, "{value}u"),
+            VcExprKind::Boolean(value) => write!(formatter, "{value}"),
+            VcExprKind::Text(value) => write!(formatter, "{value:?}"),
+            VcExprKind::Parameter(index) => write!(formatter, "arg{index}"),
+            VcExprKind::SsaValue(id) => write!(formatter, "%{}", id.0),
+            VcExprKind::Result => formatter.write_str("result"),
+            VcExprKind::Unary { operator, operand } => {
+                write!(formatter, "({operator}{operand})")
+            }
+            VcExprKind::Binary {
+                left,
+                operator,
+                right,
+            } => write!(formatter, "({left} {operator} {right})"),
+            VcExprKind::Call {
+                function,
+                arguments,
+            } => {
+                write!(formatter, "{function}(")?;
+                for (index, argument) in arguments.iter().enumerate() {
+                    if index > 0 {
+                        formatter.write_str(", ")?;
+                    }
+                    write!(formatter, "{argument}")?;
+                }
+                formatter.write_str(")")
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -695,41 +731,5 @@ mod tests {
             report.incomplete_paths[0].reason,
             IncompleteReason::LoopRequiresInvariant
         );
-    }
-}
-
-impl std::fmt::Display for VcExpr {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match &self.kind {
-            VcExprKind::Unit => formatter.write_str("unit"),
-            VcExprKind::Integer(value) => write!(formatter, "{value}"),
-            VcExprKind::Natural(value) => write!(formatter, "{value}u"),
-            VcExprKind::Boolean(value) => write!(formatter, "{value}"),
-            VcExprKind::Text(value) => write!(formatter, "{value:?}"),
-            VcExprKind::Parameter(index) => write!(formatter, "arg{index}"),
-            VcExprKind::SsaValue(id) => write!(formatter, "%{}", id.0),
-            VcExprKind::Result => formatter.write_str("result"),
-            VcExprKind::Unary { operator, operand } => {
-                write!(formatter, "({operator}{operand})")
-            }
-            VcExprKind::Binary {
-                left,
-                operator,
-                right,
-            } => write!(formatter, "({left} {operator} {right})"),
-            VcExprKind::Call {
-                function,
-                arguments,
-            } => {
-                write!(formatter, "{function}(")?;
-                for (index, argument) in arguments.iter().enumerate() {
-                    if index > 0 {
-                        formatter.write_str(", ")?;
-                    }
-                    write!(formatter, "{argument}")?;
-                }
-                formatter.write_str(")")
-            }
-        }
     }
 }
