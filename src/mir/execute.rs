@@ -1121,6 +1121,10 @@ mod tests {
             "    retornar Intervalo64(-1.0, 2.0)\n",
             "funcion mitad() -> Racional:\n",
             "    retornar Racional(1, 2)\n",
+            "funcion f16() -> Real16:\n",
+            "    retornar Real16(1.5)\n",
+            "funcion bf16() -> BFloat16:\n",
+            "    retornar BFloat16(2.5)\n",
             "funcion cuantizado() -> CuantizadoInt8:\n",
             "    retornar CuantizadoInt8(2, 0.5, 0)\n",
             "funcion sumar_cuantizados() -> CuantizadoInt8:\n",
@@ -1129,6 +1133,8 @@ mod tests {
             "    let z = complejo()\n",
             "    let i = intervalo()\n",
             "    let r = mitad()\n",
+            "    let f = f16()\n",
+            "    let b = bf16()\n",
             "    let q = cuantizado()\n",
             "    let qs = sumar_cuantizados()\n",
         ));
@@ -1147,6 +1153,24 @@ mod tests {
                 crate::numeric_runtime::Rational::new(1, 2).unwrap(),
             )),
         );
+
+        let f16 = execute(
+            &program,
+            "f16",
+            Vec::new(),
+            ExecutionLimits::default(),
+        ).unwrap();
+        assert!(matches!(f16, RuntimeValue::Numeric(NumericValue::Float(value))
+            if value.format() == FloatFormat::F16 && value.to_f64() == 1.5));
+
+        let bf16 = execute(
+            &program,
+            "bf16",
+            Vec::new(),
+            ExecutionLimits::default(),
+        ).unwrap();
+        assert!(matches!(bf16, RuntimeValue::Numeric(NumericValue::Float(value))
+            if value.format() == FloatFormat::BF16 && value.to_f64() == 2.5));
 
         let quantized = execute(
             &program,
