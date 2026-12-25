@@ -2513,8 +2513,8 @@ mod tests {
         ));
 
         let source = NumericValue::Complex128(Complex128::new(
-            1.00048828125 + 1.0e-10,
-            -1.00390625 - 1.0e-9,
+            1.0000000298023224 + 1.0e-12,
+            -1.0000000298023224 - 1.0e-12,
         ));
         assert!(matches!(
             source.convert_to(
@@ -2523,8 +2523,8 @@ mod tests {
                 OverflowMode::Checked,
             ).unwrap(),
             NumericValue::Complex64(value)
-                if value.re.to_bits() == 1.0009765625_f32.to_bits()
-                    && value.im.to_bits() == (-1.0078125_f32).to_bits()
+                if value.re.to_bits() == 1.0000001192092896_f32.to_bits()
+                    && value.im.to_bits() == (-1.0000001192092896_f32).to_bits()
         ));
     }
 
