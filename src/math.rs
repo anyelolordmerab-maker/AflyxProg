@@ -391,7 +391,7 @@ mod tests {
         assert!(forall(Vec::<i32>::new(), |_| false));
         assert!(!exists(Vec::<i32>::new(), |_| true));
         assert!(forall([2, 4, 6], |value| *value % 2 == 0));
-        assert!(exists([1, 3, 4], |value| value % 2 == 0));
+        assert!(exists([1, 3, 4], |value| *value % 2 == 0));
     }
 
     #[test]
