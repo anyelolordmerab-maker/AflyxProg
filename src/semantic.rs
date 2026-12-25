@@ -1388,7 +1388,7 @@ mod constant_evaluation_tests {
         assert_eq!(eval_constant(&number("0xff")), Some(ConstValue::Int(255)));
         assert_eq!(eval_constant(&number("0b1010")), Some(ConstValue::Int(10)));
         assert_eq!(eval_constant(&number("1_000")), Some(ConstValue::Int(1_000)));
-        assert_eq!(eval_constant(&binary(number("-3"), "//", number("2"))), Some(ConstValue::Int(-2)));
+        assert_eq!(eval_constant(&binary(unary("-", number("3")), "//", number("2"))), Some(ConstValue::Int(-2)));
         assert_eq!(eval_constant(&binary(number("2"), "**", number("10"))), Some(ConstValue::Int(1_024)));
         assert_eq!(eval_constant(&binary(number("12"), "&", number("10"))), Some(ConstValue::Int(8)));
         assert_eq!(eval_constant(&binary(number("3"), "<<", number("4"))), Some(ConstValue::Int(48)));
