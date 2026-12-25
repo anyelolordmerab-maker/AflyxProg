@@ -32,6 +32,7 @@ pub enum NumericRuntimeError {
     UnsupportedOperation,
     NonFinite,
     InvalidContract,
+    ErrorBoundExceeded,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -245,6 +246,13 @@ impl Rational {
 
     pub fn is_zero(&self) -> bool {
         self.numerator.is_zero()
+    }
+
+    pub fn abs(&self) -> Self {
+        Self {
+            numerator: self.numerator.abs(),
+            denominator: self.denominator.clone(),
+        }
     }
 
     pub fn to_f64(&self) -> Result<f64, NumericRuntimeError> {
