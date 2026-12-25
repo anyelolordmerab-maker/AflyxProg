@@ -33,6 +33,7 @@ pub enum NumericRuntimeError {
     NonFinite,
     InvalidContract,
     ErrorBoundExceeded,
+    FloatingPointException,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
