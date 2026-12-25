@@ -970,7 +970,7 @@ fn vc_type_bounds(ty: MirType) -> Option<(i128, i128)> {
     let (bits, signed) = match ty {
         MirType::Integer { bits, signed } => (bits, signed),
         MirType::Numeric(numeric) if numeric.is_fixed_integer() => (
-            u16::from(numeric.integer_bits()?),
+            numeric.integer_bits()?,
             numeric.is_signed_integer(),
         ),
         _ => return None,
