@@ -114,7 +114,7 @@ Esta extensión es vinculante para el diseño y los contratos del lenguaje. No d
 - [ ] Validar NumericContract en cada operación y conversión: rango, overflow, división, finitud, traps/flags IEEE y decimal, redondeo, precisión, tolerancias y cotas de error.
 - [ ] Validar y ampliar las teorías aritméticas conectadas al checker: SAT proposicional, DBM y congruencias/residuos; mantener SAT/UNSAT/UNKNOWN sound y sin optimizaciones basadas en UNKNOWN.
 - [ ] Validar intervalos vacíos/decorados, redondeo dirigido hacia fuera e inclusión garantizada; mantener funciones exp/ln/sin/cos conservadoras hasta disponer de cotas estrechas certificadas.
-- [ ] Completar cuantización con escala, zero-point, saturación, acumulación ampliada y kernels CPU de referencia.
+- [ ] Validar cuantización con escala, zero-point, saturación checked/saturating, acumulación i64 y kernels CPU de referencia; cubrir escalas mixtas y requantización.
 - [ ] Añadir pruebas unitarias, property-based, diferenciales, fuzz/adversariales, límites y fuente→AST→semantic→HIR→MIR→runtime.
 - [ ] Validar Linux x86_64 y Android ARM64/Bionic en CI sobre el SHA exacto; ejecutar además las pruebas numéricas nativas en Termux, sin proot/glibc.
 - [ ] Publicar matriz de soporte por tipo/operación/conversión y benchmarks reproducibles; medir el coste para que los tipos avanzados no carguen programas que no los usan.
