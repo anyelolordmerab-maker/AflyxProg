@@ -75,8 +75,8 @@ La gramática del subset implementado se ha separado de la visión completa en [
 - HIR vuelve a validar símbolos, tipos, flujo, contratos y efectos.
 
 **Brechas críticas**
-- `semantic.rs` y HIR ya comparten `types::Type`; falta TypeContext/TypeId e integración de TypeckResults.
-- Resolver usa SymbolId y HIR lo consume, pero partes del checker aún usan `HashMap<String, Binding>`; migrar type checking a SymbolId.
+- `semantic.rs` y HIR comparten `types::Type`; `SemanticModel` publica firmas y tipos de declaraciones por SymbolId. Falta TypeContext/TypeId, lookup interno por SymbolId y tipos de expresiones.
+- Resolver usa SymbolId y HIR/SemanticModel lo consumen; los scopes internos del checker aún usan `HashMap<String, Binding>` y deben migrar a identidad resuelta.
 - Diferenciar ErrorType, inferencia pendiente y tipo dinámico; nunca permitir que Unknown funcione como comodín de compatibilidad en una frontera aceptada.
 - Convertir el análisis estructurado de flujo a análisis CFG para inicialización definitiva, retornos, break/continue y loops.
 - Especificar conversiones, inferencia, subtipado, nulabilidad, ADTs, genéricos, traits, closures y overloads antes de implementarlos.
