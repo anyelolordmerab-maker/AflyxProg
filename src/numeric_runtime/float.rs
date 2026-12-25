@@ -13,6 +13,9 @@ pub enum FloatOperation {
     Subtract,
     Multiply,
     Divide,
+    Remainder,
+    EuclideanRemainder,
+    FloorDivide,
     Power,
 }
 
@@ -76,6 +79,9 @@ impl BinaryFloat {
                     FloatOperation::Subtract => a - b,
                     FloatOperation::Multiply => a * b,
                     FloatOperation::Divide => a / b,
+                    FloatOperation::Remainder => a % b,
+                    FloatOperation::EuclideanRemainder => a.rem_euclid(b),
+                    FloatOperation::FloorDivide => (a / b).floor(),
                     FloatOperation::Power => a.powf(b),
                 };
                 Self::F64(value.to_bits())
@@ -87,6 +93,9 @@ impl BinaryFloat {
                     FloatOperation::Subtract => a - b,
                     FloatOperation::Multiply => a * b,
                     FloatOperation::Divide => a / b,
+                    FloatOperation::Remainder => a % b,
+                    FloatOperation::EuclideanRemainder => a.rem_euclid(b),
+                    FloatOperation::FloorDivide => (a / b).floor(),
                     FloatOperation::Power => a.powf(b),
                 };
                 Self::F32(value.to_bits())
@@ -98,6 +107,9 @@ impl BinaryFloat {
                     FloatOperation::Subtract => a - b,
                     FloatOperation::Multiply => a * b,
                     FloatOperation::Divide => a / b,
+                    FloatOperation::Remainder => a % b,
+                    FloatOperation::EuclideanRemainder => a.rem_euclid(b),
+                    FloatOperation::FloorDivide => (a / b).floor(),
                     FloatOperation::Power => a.powf(b),
                 };
                 Self::from_f64(value, self.format())
