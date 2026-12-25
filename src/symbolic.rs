@@ -110,7 +110,7 @@ impl SymbolicExpr {
                 )),
                 Box::new(Pow(b.clone(),2)),
             ),
-            Pow(a,n) if *n == 0 => Self::integer(0),
+            Pow(_,n) if *n == 0 => Self::integer(0),
             Pow(a,n) => Mul(
                 Box::new(Mul(Box::new(Self::integer(i128::from(*n))),Box::new(Pow(a.clone(),n-1)))),
                 Box::new(d(a)?),
