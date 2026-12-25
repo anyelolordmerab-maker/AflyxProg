@@ -6,9 +6,9 @@ use aflyx::numeric::{
 use aflyx::numeric_runtime::float::{BinaryFloat, FloatFormat};
 use aflyx::numeric_runtime::interval::{Interval32, Interval64};
 use aflyx::numeric_runtime::{NumericOperator, NumericRuntimeError, NumericValue};
-use std::cmp::Ordering;
 use aflyx::program::parse_program;
 use num_bigint::BigInt;
+use std::cmp::Ordering;
 
 #[derive(Clone, Copy)]
 struct SeededRng(u64);
@@ -487,7 +487,6 @@ fn ieee_rounding_modes_cover_signed_ties_in_every_binary_format() {
         );
     }
 }
-
 
 #[derive(Clone, Debug)]
 struct ExactRational {
