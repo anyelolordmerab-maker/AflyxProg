@@ -748,7 +748,7 @@ En la rama se añadieron correcciones de runtime que siguen pendientes de valida
 
 ## Auditoría S1 — ampliación runtime posterior al último run
 
-Código auditado hasta el SHA 54a47e77926f3f2a21cd39641109fb68d238c08a; no existe CI para este SHA. No existe un run de CI para este SHA; todos los commits incrementales usan [skip ci] para reservar una única validación final.
+Código auditado hasta el SHA a40d0f7ce2e20c7f01d1c795238ee0f5084ea554; no existe CI para este SHA. No existe un run de CI para este SHA; todos los commits incrementales usan [skip ci] para reservar una única validación final.
 
 Cambios de implementación y pruebas añadidos desde la última auditoría:
 - Matriz de coherencia clasificador↔runtime para conversiones entre los 25 dominios numéricos; corrección de conversiones explícitas de enteros, racionales y decimales a complejos.
@@ -800,3 +800,10 @@ Límites que impiden cerrar S1: no existe aún sintaxis fuente para seleccionar 
 - `%`, `//` y `**` ya no se restringen artificialmente a enteros: se admiten en float, Decimal y Rational según runtime; `**` también en Complex e Interval. Bitwise/shifts siguen limitados a enteros. Cuantizados admiten +, -, *, /, no potencia ni remainder.
 - Se añadieron pruebas semánticas para operadores float y rechazo de operadores no soportados, más ejecución fuente→HIR→MIR de `%`, `//` y `**` en Real64, Rational y Decimal64.
 - Estado: integrado en los cuatro niveles, pero sin build/CI del SHA 04ca6e8.
+
+
+### Auditoría de conversiones a intervalos
+
+- Las conversiones desde valores reales finitos fuera del rango de F64 ahora producen envolventes extendidas sound `[MAX, +∞]` o `[-∞, -MAX]`, en vez de un falso punto infinito.
+- Añadidas regresiones con BigInt de 1001 dígitos en ambos signos. Se mantiene el redondeo hacia fuera para valores finitos representables y subnormales.
+- Estado: código y prueba añadidos; pendientes compilación y ejecución en el SHA actual.
