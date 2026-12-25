@@ -386,7 +386,9 @@ impl Builder<'_> {
                             Err(error) => {
                                 self.error(
                                     expression.span,
-                                    format!("política numérica incompatible con {target:?}: {error:?}"),
+                                    format!(
+                                        "política numérica incompatible con {target:?}: {error:?}"
+                                    ),
                                 );
                                 return None;
                             }
@@ -1318,7 +1320,11 @@ mod tests {
             .flat_map(|block| &block.instructions)
             .find(|instruction| matches!(&instruction.operation, MirOperation::Binary { .. }))
             .expect("real operation must be lowered");
-        let MirOperation::Binary { contract: Some(contract), .. } = &real_instruction.operation else {
+        let MirOperation::Binary {
+            contract: Some(contract),
+            ..
+        } = &real_instruction.operation
+        else {
             panic!("real operation must carry its source contract");
         };
         assert_eq!(contract.rounding, crate::numeric::RoundingMode::TowardPositive);
@@ -1335,7 +1341,11 @@ mod tests {
         assert!(resolution.is_valid(), "{:#?}", resolution.diagnostics);
         let hir = lower_program(&invalid, &resolution).expect("syntax should lower to HIR");
         let errors = lower(&hir).expect_err("wrapping is invalid for floating-point results");
-        assert!(errors.iter().any(|error| error.message.contains("política numérica incompatible")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.message.contains("política numérica incompatible"))
+        );
     }
 
     #[test]
