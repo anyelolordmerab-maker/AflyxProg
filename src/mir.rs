@@ -276,14 +276,14 @@ fn verify_function(
             let uses = operation_uses(&instruction.operation);
             for used in uses {
                 check_use(
-                    f,
-                    (block.id, position),
-                    used,
-                    &definitions,
-                    &dominators,
-                    &reachable,
-                    errors,
-                );
+                f,
+                (block.id, position),
+                used,
+                &definitions,
+                &dominators,
+                &reachable,
+                errors,
+            );
             }
             verify_operation(f, block, instruction, signatures, &definitions, errors);
         }
@@ -573,7 +573,9 @@ fn verify_operation(
                 "-" | "*" | "/" | "%" => {
                     l.is_some_and(MirType::is_integer) && l == r && l == Some(i.ty)
                 }
-                "<" | "<=" | ">" | ">=" => l.is_some_and(MirType::is_integer) && l == r && i.ty == MirType::Bool,
+                "<" | "<=" | ">" | ">=" => {
+                    l.is_some_and(MirType::is_integer) && l == r && i.ty == MirType::Bool
+                },
                 "==" | "!=" => l.is_some() && l == r && i.ty == MirType::Bool,
                 "y" | "o" => l == Some(MirType::Bool) && r == l && i.ty == MirType::Bool,
                 _ => false,
@@ -1065,5 +1067,4 @@ mod tests {
         );
         assert_eq!(p.verify(), Ok(()));
     }
-
 }
