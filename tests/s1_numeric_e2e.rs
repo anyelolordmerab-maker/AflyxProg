@@ -315,3 +315,21 @@ fn source_u8_overflow_is_checked_for_dynamic_operands() {
     let error = run_with_args(&program, "sumar_u8", vec![left, right]).unwrap_err();
     assert!(error.message.contains("overflow"), "{error:?}");
 }
+
+
+#[test]
+fn source_u128_overflow_is_checked_for_dynamic_operands() {
+    let program = compile(concat!(
+        "funcion sumar_natural(a: Natural, b: Natural) -> Natural:\n",
+        "    retornar a + b\n",
+        "principal:\n",
+        "    let listo = 1\n",
+    ));
+    let left = RuntimeValue::Numeric(
+        NumericValue::integer(NumericType::U128, BigInt::from(u128::MAX)).unwrap(),
+    );
+    let right =
+        RuntimeValue::Numeric(NumericValue::integer(NumericType::U128, BigInt::from(1)).unwrap());
+    let error = run_with_args(&program, "sumar_natural", vec![left, right]).unwrap_err();
+    assert!(error.message.contains("overflow"), "{error:?}");
+}
