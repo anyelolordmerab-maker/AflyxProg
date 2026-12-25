@@ -14,7 +14,7 @@ fn lexer_recognizes_identifiers_and_numbers() {
 
 #[test]
 fn lexer_reports_invalid_characters_without_panicking() {
-    let (tokens, errors) = Lexer::new("a @ b").tokenize();
+    let (tokens, errors) = Lexer::new("a $ b").tokenize();
 
     assert_eq!(errors.len(), 1);
     assert!(matches!(&tokens[0].kind, TokenKind::Identifier(s) if s == "a"));
@@ -71,7 +71,7 @@ fn parser_handles_empty_token_stream() {
 
 #[test]
 fn lexer_error_spans_respect_utf8_boundaries() {
-    let source = "é @";
+    let source = "é $";
     let (_, errors) = Lexer::new(source).tokenize();
 
     assert_eq!(errors.len(), 1);
