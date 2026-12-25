@@ -200,19 +200,19 @@ fn s1_numeric_domains_execute_from_source_through_mir() {
     assert!(matches!(
         decimal_remainder.value,
         RuntimeValue::Numeric(NumericValue::Decimal { value, .. })
-            if value.to_string() == "1"
+            if value == DecimalValue::parse("1", DecimalContext::decimal64()).unwrap().value
     ));
     let decimal_floor = run(&program, "piso_decimal");
     assert!(matches!(
         decimal_floor.value,
         RuntimeValue::Numeric(NumericValue::Decimal { value, .. })
-            if value.to_string() == "3"
+            if value == DecimalValue::parse("3", DecimalContext::decimal64()).unwrap().value
     ));
     let decimal_power = run(&program, "potencia_decimal");
     assert!(matches!(
         decimal_power.value,
         RuntimeValue::Numeric(NumericValue::Decimal { value, .. })
-            if value.to_string() == "8"
+            if value == DecimalValue::parse("8", DecimalContext::decimal64()).unwrap().value
     ));
 
     let quantized_sum = run(&program, "suma_cuantizada_exacta");
