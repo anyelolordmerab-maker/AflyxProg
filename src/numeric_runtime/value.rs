@@ -1284,8 +1284,17 @@ impl NumericValue {
                 if value.is_empty() {
                     Self::Interval32(Interval32::empty())
                 } else if value.contains_zero() {
+                    let lower_abs = -value.lower();
+                    let upper_abs = value.upper();
+                    let (upper, upper_open) = if lower_abs > upper_abs {
+                        (lower_abs, value.lower_open())
+                    } else if upper_abs > lower_abs {
+                        (upper_abs, value.upper_open())
+                    } else {
+                        (lower_abs, value.lower_open() && value.upper_open())
+                    };
                     Self::Interval32(
-                        Interval32::new(0.0, value.lower().abs().max(value.upper().abs()))?
+                        Interval32::new_with_bounds(0.0, upper, false, upper_open)?
                             .with_decoration(value.decoration()),
                     )
                 } else if value.upper() < 0.0
@@ -1300,20 +1309,6 @@ impl NumericValue {
                         )?
                         .with_decoration(value.decoration()),
                     )
-                } else if value.contains_zero() {
-                    let lower_abs = -value.lower();
-                    let upper_abs = value.upper();
-                    let (upper, upper_open) = if lower_abs > upper_abs {
-                        (lower_abs, value.lower_open())
-                    } else if upper_abs > lower_abs {
-                        (upper_abs, value.upper_open())
-                    } else {
-                        (lower_abs, value.lower_open() && value.upper_open())
-                    };
-                    Self::Interval32(
-                        Interval32::new_with_bounds(0.0, upper, false, upper_open)?
-                            .with_decoration(value.decoration()),
-                    )
                 } else {
                     self.clone()
                 }
@@ -1321,23 +1316,6 @@ impl NumericValue {
             Self::Interval64(value) => {
                 if value.is_empty() {
                     Self::Interval64(Interval64::empty())
-                } else if value.contains_zero() {
-                    Self::Interval64(
-                        Interval64::new(0.0, value.lower().abs().max(value.upper().abs()))?
-                            .with_decoration(value.decoration()),
-                    )
-                } else if value.upper() < 0.0
-                    || (value.upper() == 0.0 && value.upper_open())
-                {
-                    Self::Interval64(
-                        Interval64::new_with_bounds(
-                            -value.upper(),
-                            -value.lower(),
-                            value.upper_open(),
-                            value.lower_open(),
-                        )?
-                        .with_decoration(value.decoration()),
-                    )
                 } else if value.contains_zero() {
                     let lower_abs = -value.lower();
                     let upper_abs = value.upper();
@@ -1351,6 +1329,18 @@ impl NumericValue {
                     Self::Interval64(
                         Interval64::new_with_bounds(0.0, upper, false, upper_open)?
                             .with_decoration(value.decoration()),
+                    )
+                } else if value.upper() < 0.0
+                    || (value.upper() == 0.0 && value.upper_open())
+                {
+                    Self::Interval64(
+                        Interval64::new_with_bounds(
+                            -value.upper(),
+                            -value.lower(),
+                            value.upper_open(),
+                            value.lower_open(),
+                        )?
+                        .with_decoration(value.decoration()),
                     )
                 } else {
                     self.clone()
