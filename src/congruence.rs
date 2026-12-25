@@ -379,9 +379,7 @@ fn variable_symbol(
     }
 }
 
-fn modulo_divisor(
-    expression: &crate::parser::Expr,
-) -> Option<(SymbolId, i128)> {
+fn modulo_divisor(expression: &crate::parser::Expr) -> Option<i128> {
     use crate::parser::Expr;
 
     let Expr::Binary {
@@ -393,25 +391,11 @@ fn modulo_divisor(
     else {
         return None;
     };
-    if operator != "%" {
+    if operator != "%" || !matches!(left.as_ref(), Expr::Name(..)) {
         return None;
     }
-    let symbol = match left.as_ref() {
-        Expr::Name(_, _) => None,
-        _ => None,
-    };
-    let _ = symbol;
-    let variable = match left.as_ref() {
-        Expr::Name(_, _) => left.as_ref(),
-        _ => return None,
-    };
     let divisor = integer_constant(right)?.checked_abs()?;
-    if divisor == 0 {
-        return None;
-    }
-    // The SymbolId is resolved by the caller using the left expression.
-    let _ = variable;
-    Some((SymbolId(usize::MAX), divisor))
+    (divisor > 0).then_some(divisor)
 }
 
 fn evaluate(
@@ -475,7 +459,7 @@ fn prove_equality(
     resolution: &crate::symbols::Resolution,
     environment: &CongruenceEnvironment,
 ) -> Option<bool> {
-    if let Some((symbol, divisor)) = modulo_divisor(left) {
+    if let Some(divisor) = modulo_divisor(left) {
         let actual = variable_symbol(
             match left {
                 crate::parser::Expr::Binary { left, .. } => left,
@@ -493,7 +477,7 @@ fn prove_equality(
             .unwrap_or_else(Congruence::top)
             .is_multiple_of(divisor);
     }
-    if let Some((symbol, divisor)) = modulo_divisor(right) {
+    if let Some(divisor) = modulo_divisor(right) {
         let actual = variable_symbol(
             match right {
                 crate::parser::Expr::Binary { left, .. } => left,
@@ -548,13 +532,6 @@ fn prove_equality(
     }
 }
 
-fn invert_comparison(operator: &str) -> Option<&'static str> {
-    match operator {
-        "==" => Some("!="),
-        "!=" => Some("=="),
-        _ => None,
-    }
-}
 
 pub fn prove_condition(
     expression: &crate::parser::Expr,
@@ -658,12 +635,13 @@ fn assume_condition(
                         return false;
                     };
                     environment.insert(symbol, refined);
-                } else if environment
-                    .get(&symbol)
-                    .copied()
-                    .unwrap_or_else(Congruence::top)
-                    .is_constant_and_equal(constant)
-                {
+                } else if {
+                    let current = environment
+                        .get(&symbol)
+                        .copied()
+                        .unwrap_or_else(Congruence::top);
+                    current.is_constant() && current.residue() == constant
+                } {
                     return false;
                 }
                 return true;
@@ -714,8 +692,7 @@ fn assume_condition(
                     }
                     return true;
                 }
-                let _ = symbol;
-            }
+                }
             true
         }
         _ => true,
