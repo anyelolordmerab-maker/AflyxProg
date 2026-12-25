@@ -84,7 +84,7 @@ fn detects_arithmetic_type_mismatch() {
     assert!(
         errors
             .iter()
-            .any(|e| e.contains("promoción numérica segura"))
+            .any(|e| e.contains("no está soportado"))
     );
 }
 
