@@ -1202,6 +1202,31 @@ mod tests {
     }
 
     #[test]
+    fn exact_rational_to_integer_conversions_obey_each_rounding_mode() {
+        use crate::numeric_runtime::Rational;
+
+        let convert = |numerator: i64, denominator: i64, rounding| {
+            NumericValue::Rational(Rational::new(numerator, denominator).unwrap())
+                .convert_to(NumericType::I32, rounding, OverflowMode::Checked)
+                .unwrap()
+        };
+        let integer = |value| {
+            NumericValue::integer(NumericType::I32, BigInt::from(value)).unwrap()
+        };
+
+        assert_eq!(convert(5, 2, RoundingMode::TiesToEven), integer(2));
+        assert_eq!(convert(7, 2, RoundingMode::TiesToEven), integer(4));
+        assert_eq!(convert(-5, 2, RoundingMode::TiesToEven), integer(-2));
+        assert_eq!(convert(-3, 2, RoundingMode::TiesAway), integer(-2));
+        assert_eq!(convert(3, 2, RoundingMode::TowardZero), integer(1));
+        assert_eq!(convert(3, 2, RoundingMode::TowardPositive), integer(2));
+        assert_eq!(convert(-3, 2, RoundingMode::TowardNegative), integer(-2));
+        assert!(NumericValue::Rational(Rational::new(i128::MAX, 1).unwrap())
+            .convert_to(NumericType::I8, RoundingMode::TiesToEven, OverflowMode::Checked)
+            .is_err());
+    }
+
+    #[test]
     fn enforces_integer_overflow_and_division_contracts_at_runtime() {
         let overflow_program = numeric_binary_program(NumericType::U8, "+");
         let u8_value = |value| NumericValue::integer(NumericType::U8, BigInt::from(value)).unwrap();
