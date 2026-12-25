@@ -2236,6 +2236,13 @@ mod tests {
             NumericType::U128,
         ];
         for ty in types {
+            let (minimum, maximum) = crate::numeric::integer_bounds(
+                ty.integer_bits().expect("fixed-width integer"),
+                ty.is_signed_integer(),
+            )
+            .expect("integer bounds");
+            let minimum = BigInt::from(minimum);
+            let maximum = BigInt::from(maximum);
             let samples: Vec<i128> = if ty.is_signed_integer() {
                 (-7..=7).collect()
             } else {
@@ -2260,17 +2267,23 @@ mod tests {
                         ),
                     ];
                     for (operator, expected) in expected {
-                        if !ty.is_signed_integer()
-                            && operator == NumericOperator::Subtract
-                            && left < right
-                        {
+                        let expected_overflow = expected < minimum || expected > maximum;
+                        let actual = left_value.binary_with_status(
+                            &right_value,
+                            operator,
+                            contract(ty),
+                        );
+                        if expected_overflow {
+                            assert_eq!(
+                                actual,
+                                Err(NumericRuntimeError::Overflow),
+                                "{ty:?}: {left} {operator:?} {right}"
+                            );
                             continue;
                         }
-                        let (actual, status) = left_value
-                            .binary_with_status(&right_value, operator, contract(ty))
-                            .unwrap_or_else(|error| {
-                                panic!("{ty:?}: {left} {operator:?} {right}: {error:?}")
-                            });
+                        let (actual, status) = actual.unwrap_or_else(|error| {
+                            panic!("{ty:?}: {left} {operator:?} {right}: {error:?}")
+                        });
                         assert_eq!(
                             actual,
                             NumericValue::integer(ty, expected).unwrap(),
