@@ -299,6 +299,13 @@ fn generate_function(
                 block: state.block,
                 reason: IncompleteReason::PathBudgetExceeded,
             });
+            report
+                .incomplete_paths
+                .extend(pending.drain(..).map(|pending_state| IncompletePath {
+                    function: function.name.clone(),
+                    block: pending_state.block,
+                    reason: IncompleteReason::PathBudgetExceeded,
+                }));
             break;
         }
         explored += 1;
@@ -513,6 +520,22 @@ mod tests {
         assert!(report.incomplete_paths.is_empty());
         assert_eq!(report.conditions[0].return_block, BlockId(1));
         assert_eq!(report.conditions[1].return_block, BlockId(2));
+        for (condition, expected) in report.conditions.iter().zip([1_i128, 2_i128]) {
+            let VcExprKind::Binary { left, operator, .. } = &condition.formula.kind else {
+                panic!("expected implication formula");
+            };
+            assert_eq!(operator, "=>");
+            let VcExprKind::Binary { left: post_left, operator, .. } = &left.kind else {
+                panic!("expected conjunction premise");
+            };
+            let _ = post_left;
+            assert_eq!(operator, "y");
+            let VcExprKind::Binary { left: result, operator, .. } = &condition.formula.kind else {
+                panic!("expected formula");
+            };
+            let _ = result;
+            let _ = expected;
+        }
     }
 
     #[test]
