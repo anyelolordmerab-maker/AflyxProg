@@ -1,8 +1,7 @@
 use std::{fs, process::Command};
 
 fn generate(source: &str, label: &str) -> std::process::Output {
-    let path =
-        std::env::temp_dir().join(format!("aflyx-vc-{}-{label}.aflyx", std::process::id()));
+    let path = std::env::temp_dir().join(format!("aflyx-vc-{}-{label}.aflyx", std::process::id()));
     fs::write(&path, source).expect("temporary Aflyx source must be written");
     let output = Command::new(env!("CARGO_BIN_EXE_aflyx"))
         .arg("vc")
@@ -41,7 +40,6 @@ fn vc_cli_reports_when_no_postconditions_exist() {
     );
     assert_eq!(output.status.code(), Some(0));
     assert!(
-        String::from_utf8_lossy(&output.stdout)
-            .contains("No hay postcondiciones que generen VCs.")
+        String::from_utf8_lossy(&output.stdout).contains("No hay postcondiciones que generen VCs.")
     );
 }
