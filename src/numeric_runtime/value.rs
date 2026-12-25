@@ -3521,4 +3521,34 @@ mod tests {
         );
     }
 
+    #[test]
+    fn overflow_trap_applies_to_explicit_float_decimal_and_complex_conversions() {
+        let literal = format!("1{}", "0".repeat(1_000));
+        let huge = NumericValue::BigInt(BigInteger::parse(&literal, 10).unwrap());
+        for target in [
+            NumericType::F32,
+            NumericType::Decimal32,
+            NumericType::C64,
+        ] {
+            assert_eq!(
+                huge.convert_to(
+                    target,
+                    RoundingMode::TiesToEven,
+                    OverflowMode::Trap,
+                ),
+                Err(NumericRuntimeError::Overflow),
+                "{target:?}"
+            );
+        }
+
+        assert!(matches!(
+            huge.convert_to(
+                NumericType::F32,
+                RoundingMode::TiesToEven,
+                OverflowMode::Checked,
+            ),
+            Ok(NumericValue::Float(value)) if value.is_infinite()
+        ));
+    }
+
 }
