@@ -185,7 +185,7 @@ impl<'a> Lexer<'a> {
             let digits_start = self.position;
             while self
                 .peek()
-                .is_some_and(|c| c == '_' || c.to_digit(radix).is_some())
+                .is_some_and(|c| c == '_' || c.is_digit(radix))
             {
                 self.advance();
             }
@@ -239,7 +239,7 @@ impl<'a> Lexer<'a> {
         }
         let literal = &self.source[start..self.position];
         if literal
-            .split(|ch| ch == 'e' || ch == 'E')
+            .split(['e', 'E'])
             .any(|part| part.starts_with('_') || part.ends_with('_') || part.contains("__"))
         {
             self.error("Separadores numéricos mal colocados", start);
@@ -716,12 +716,12 @@ mod tests {
     #[test]
     fn recognizes_unicode_logic_and_set_notation() {
         assert_eq!(
-            kinds("∀x ∃y x ∈ A ∉ B ⊂ C ⊆ D ∪ E ∩ F ∧ G ∨ H ¬I ⇒ J ⇔ K ≠ L ≤ M ≥ N × O ÷ P"),
+            kinds("∀x ∃z x ∈ A ∉ B ⊂ C ⊆ D ∪ E ∩ F ∧ G ∨ H ¬I ⇒ J ⇔ K ≠ L ≤ M ≥ N × O ÷ P"),
             vec![
                 TokenKind::ForAll,
                 TokenKind::Identifier("x".into()),
                 TokenKind::Exists,
-                TokenKind::Identifier("y".into()),
+                TokenKind::Identifier("z".into()),
                 TokenKind::Identifier("x".into()),
                 TokenKind::In,
                 TokenKind::Identifier("A".into()),
