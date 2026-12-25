@@ -1237,3 +1237,86 @@ No hay una lista de features ni un benchmark que pruebe superioridad global. Cad
 
 Aflyx y su diseño pertenecen a su autor, Anyelo Mera Borrero. No se concede autorización de reutilización, redistribución, relicenciamiento ni incorporación de partes del proyecto a terceros sin autorización escrita del propietario. Las dependencias y contribuciones externas conservan sus licencias y avisos.
 
+
+
+---
+
+## 21. Auditoría y prioridades actualizadas — 25-12-2026 (después de integrar PR10)
+
+Esta sección prevalece sobre cualquier estado histórico anterior de PR, rama, SHA, dependencia u orden de integración.
+
+### 21.1 Integración real
+
+- PR #10 fue integrada mediante squash en `main`.
+- Commit de integración: `05864033f32572c6ae76d6abbdfd08cbde83fd6e`.
+- El HEAD de PR #10 era `19163f78bd8393527319e32803a886c051d642a0`; Actions #361 terminó SUCCESS exactamente en ese SHA.
+- PR #11 fue retargeteada a `main` y la rama se actualizó con un merge commit no destructivo.
+- HEAD de PR #11 después de integrar la base: `95fe8568d8cb60af5cf962b937595a36b8d39edb`.
+- PR #11 continúa OPEN. GitHub informa mergeable=true, pero eso solo indica ausencia de conflicto de merge; no significa que S1 esté validada.
+- No hay ejecución CI registrada para `95fe8568d8cb60af5cf962b937595a36b8d39edb`. El estado de checks de ese SHA es PENDING/sin checks. Por tanto PR #11 NO está lista para merge.
+- El CI #838 continúa siendo evidencia de fallos en su SHA histórico `8c1d80ce1bf1682e9c073dd80f0c45a5a4958f4c`; no se debe atribuir su resultado a un SHA posterior ni considerar validadas las correcciones posteriores sin un run nuevo.
+
+### 21.2 Gate de PR #11 / S1
+
+Antes de fusionar PR #11 se debe:
+
+1. ejecutar CI sobre el HEAD actual de PR #11, sin eliminar, saltar ni relajar pruebas;
+2. corregir todos los errores de formato, Clippy, compilación y tests que aparezcan;
+3. reproducir y cerrar las regresiones históricas #830/#838;
+4. probar específicamente la ejecución MIR de operaciones U8 y sus casos de overflow, con semántica definida y sin rechazos falsos por incompatibilidad de tipos;
+5. demostrar redondeo dirigido IEEE para TowardZero, TowardPositive y TowardNegative, incluyendo valores positivos/negativos, ties, subnormales y overflow;
+6. revalidar el catálogo/resolución de trascendentales desde sintaxis fuente hasta ejecución MIR;
+7. ejecutar el corpus completo de S1, pruebas de contratos, property tests y referencias diferenciales independientes;
+8. comprobar fmt, Clippy estricto, tests completos, release, CLI smoke, diff check y cross-check Android ARM64/Bionic sobre el mismo SHA final;
+9. actualizar este roadmap con el SHA exacto y los enlaces de evidencia;
+10. fusionar PR #11 inmediatamente después de cumplir todos los gates y verificar que GitHub mantiene el SHA esperado.
+
+**Prohibido:** fusionar por tener mergeable=true; cerrar S1 por compilar el crate; presentar un intérprete MIR como backend AOT; declarar ejecución Android nativa a partir de un cross-check.
+
+### 21.3 Orden determinista de prioridades
+
+| Orden | Objetivo | Dependencia / gate de salida |
+|---:|---|---|
+| P0 | PR #10 integrada | COMPLETADO: merge SHA `0586403...`, CI #361 verde en su HEAD. |
+| P1 | Cerrar defectos y regresiones S1 en PR #11 | Tests específicos y suite completa sin fallos. |
+| P2 | Validar PR #11 sobre su HEAD final | CI completo verde, mismo SHA para todos los gates. |
+| P3 | Fusionar PR #11 y cerrar S1 | Solo después de P1/P2; registrar SHA de merge. |
+| P4 | Runtime ABI mínimo y primer AOT Linux x86_64 | MIR verificada → LIR → Cranelift AOT temporal → objeto ELF → linker → ejecutable real. |
+| P5 | Ejecución nativa Android ARM64/Bionic en Termux | Compilar, enlazar y ejecutar programas Aflyx reales sin proot/glibc. |
+| P6 | Estabilizar formato de objetos nativos | Cabecera, secciones, símbolos, relocations, ABI, runtime imports, target triple y versionado definidos. |
+| P7 | Diseñar e implementar formato portable de objetos Aflyx | Especificación versionada, serialización canónica, validación estructural y compatibilidad. |
+| P8 | Añadir metadatos verificables al formato portable | Tipos/layouts, efectos, capacidades, contratos, procedencia y certificados; separar hechos verificados de declaraciones no confiables. |
+| P9 | Backend WASM/WASI desde la representación estable | Semántica equivalente, host capabilities explícitas, pruebas diferenciales y ejecución real. |
+| P10 | Seguridad del traductor, parser de objetos y loader | Fuzzing, entradas malformadas, límites de recursos, integridad, firmas/procedencia y rechazo seguro. No bloquea S1 ni el primer AOT. |
+| P11 | Ownership, borrowing, lifetimes, errores y capacidades completos | Reglas de memoria/recursos implementadas y pruebas adversariales. |
+| P12 | CLI, biblioteca estándar, módulos y paquetes del MVP | Crear, compilar, enlazar, ejecutar y probar proyectos reales. |
+| P13 | Checker sound, VCs, solver y certificados por niveles | Soundness documentada, kernel pequeño de confianza y UNKNOWN conservador. |
+| P14 | Optimizador MIR | Cada pase preserva semántica y se verifica diferencialmente. |
+| P15 | Concurrencia estructurada y async | Cancelación, errores, canales y modelo de memoria definidos. |
+| P16 | Backend de máquina propio AArch64 y x86_64 | Selección, registros, frames, ABI, relocations y emisión implementadas por Aflyx; paridad diferencial antes de retirar Cranelift. |
+| P17 | Ciencia, IA/GPU, UI/media e IDE | Cada dominio depende de IR/runtime/stdlib estables; sin APIs de fachada que simulen soporte. |
+| P18 | Targets adicionales, auto-hospedaje y releases | Bootstrap reproducible, CI matrix, seguridad de cadena de suministro y política de compatibilidad. |
+
+Una prioridad puede dividirse en subentregas, pero no se adelanta una dependencia ni se declara cerrada sin su gate. Se permite trabajo paralelo únicamente cuando las interfaces entre bloques estén congeladas y probadas.
+
+### 21.4 B24 — Formato portable Aflyx, traductor y loader seguros
+
+Se incorpora un bloque específico posterior al primer AOT. **No forma parte de S1 ni retrasa el primer backend AOT.**
+
+- **B24.1 Formato portable:** magic/version, target-neutral core, secciones, offsets, tamaños, alineación, endianess, límites, checksum y serialización canónica.
+- **B24.2 Metadatos de tipos:** tipos nominales/estructurales, layouts, tamaños, alineación, calling conventions y compatibilidad ABI.
+- **B24.3 Metadatos de efectos y capacidades:** efectos requeridos, capabilities declaradas, imports permitidos y política de host; nunca convertir metadatos no autenticados en permisos.
+- **B24.4 Contratos y certificados:** pre/postcondiciones, invariantes y certificados versionados; distinguir PROVEN, REFUTED, UNKNOWN y ERROR. El loader no debe confiar en certificados sin validar su formato, versión y cadena de confianza.
+- **B24.5 Traductor:** conversión desde la representación portable a destinos compatibles, con matriz explícita de capacidades/semántica por versión y rechazo de construcciones sin equivalencia demostrada.
+- **B24.6 Loader seguro:** parser defensivo, límites de tamaño/profundidad/recursos, comprobación de offsets y overflow, validación de secciones/símbolos/relocations, política de imports/capabilities, integridad, autenticidad opcional mediante firmas y fallos cerrados.
+- **B24.7 Pruebas de seguridad:** fuzzing estructurado y mutacional, corpus de objetos corruptos, truncados, sobredimensionados y con offsets inválidos; pruebas de desbordamiento, confusión de versiones, firmas inválidas, imports prohibidos, denial-of-service y aislamiento. Sanitizers cuando el target lo permita; regresiones golden reproducibles.
+- **B24.8 Compatibilidad y evolución:** versionado mayor/menor, reglas de lectura hacia atrás, migración explícita, rechazo de versiones incompatibles y pruebas cross-target.
+
+**OpenRattle** queda registrado en el estudio técnico como referencia de reutilización/traslación de programas nativos verificados entre entornos. Aflyx debe estudiar sus decisiones y límites, no copiar su implementación ni asumir equivalencia de semántica.
+
+La dirección de Aflyx es más amplia: una representación portable propia que pueda alimentar ejecución nativa y WASM, conservando metadatos de tipos, efectos, capacidades y certificados. El formato no debe depender de Cranelift, ELF, WASM ni del lenguaje anfitrión; los backends adaptan esa representación a sus destinos.
+
+### 21.5 Regla de identidad de bloques
+
+B21 es el bloque de plataformas y conserva sus IDs: B21.1 Linux, B21.2 Android, B21.3 Windows, B21.4 macOS, B21.5 WASM/WASI, B21.6 iOS/plataformas adicionales y B21.7 CI matrix. Las pruebas de seguridad del traductor y loader se identifican como B24.7; no se reutiliza B21.6 para dos alcances distintos.
+
