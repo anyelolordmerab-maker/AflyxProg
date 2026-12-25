@@ -1387,6 +1387,22 @@ mod semantic_model_tests {
             .declaration_at(local_span.start)
             .expect("local SymbolId");
         assert_eq!(model.type_of_symbol(local_id), Some(integer));
+
+        let Item::Principal(principal) = &program.items[1] else {
+            panic!("expected principal block");
+        };
+        let Statement::Let { span: principal_span, .. } = &principal.statements[0] else {
+            panic!("expected principal local declaration");
+        };
+        let principal_id = resolution
+            .declaration_at(principal_span.start)
+            .expect("principal local SymbolId");
+        assert_eq!(model.type_of_symbol(principal_id), Some(integer));
+
+        let hir = crate::hir::lower_program_with_semantic_model(&program, &model)
+            .expect("HIR must agree with semantic type results");
+        assert_eq!(hir.functions.len(), 1);
+        assert!(hir.principal.is_some());
     }
 }
 
