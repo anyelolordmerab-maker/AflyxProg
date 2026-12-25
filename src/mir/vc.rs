@@ -672,6 +672,9 @@ impl VcCongruenceState {
 }
 
 fn vc_integer_constant(expression: &VcExpr) -> Option<i128> {
+    if !expression.ty.is_integer() {
+        return None;
+    }
     match &expression.kind {
         VcExprKind::Integer(value) => Some(*value),
         VcExprKind::Natural(value) => i128::try_from(*value).ok(),
@@ -685,28 +688,45 @@ fn vc_congruence_form(
     state: &VcCongruenceState,
 ) -> Option<Congruence> {
     match &expression.kind {
-        VcExprKind::Integer(value) => Some(Congruence::constant(*value)),
-        VcExprKind::Natural(value) => {
+        VcExprKind::Integer(value) if expression.ty.is_integer() => {
+            Some(Congruence::constant(*value))
+        }
+        VcExprKind::Natural(value) if expression.ty.is_integer() => {
             i128::try_from(*value).ok().map(Congruence::constant)
         }
-        VcExprKind::BigInteger(value) => value.parse().ok().map(Congruence::constant),
+        VcExprKind::BigInteger(value) if expression.ty.is_integer() => {
+            value.parse().ok().map(Congruence::constant)
+        }
         VcExprKind::Parameter(_) | VcExprKind::SsaValue(_) if expression.ty.is_integer() => {
             let symbol = vc_symbol(expression)?;
             Some(state.values.get(&symbol).copied().unwrap_or_else(Congruence::top))
         }
-        VcExprKind::Unary { operator, operand } if operator == "+" => {
+        VcExprKind::Unary { operator, operand }
+            if operator == "+" && expression.ty.is_integer() && operand.ty.is_integer() =>
+        {
             vc_congruence_form(operand, state)
         }
-        VcExprKind::Unary { operator, operand } if operator == "-" => {
+        VcExprKind::Unary { operator, operand }
+            if operator == "-" && expression.ty.is_integer() && operand.ty.is_integer() =>
+        {
             Some(vc_congruence_form(operand, state)?.negate())
         }
-        VcExprKind::Binary { left, operator, right } if operator == "+" => {
+        VcExprKind::Binary { left, operator, right }
+            if operator == "+" && expression.ty.is_integer()
+                && left.ty.is_integer() && right.ty.is_integer() =>
+        {
             Some(vc_congruence_form(left, state)?.add(vc_congruence_form(right, state)?))
         }
-        VcExprKind::Binary { left, operator, right } if operator == "-" => {
+        VcExprKind::Binary { left, operator, right }
+            if operator == "-" && expression.ty.is_integer()
+                && left.ty.is_integer() && right.ty.is_integer() =>
+        {
             Some(vc_congruence_form(left, state)?.sub(vc_congruence_form(right, state)?))
         }
-        VcExprKind::Binary { left, operator, right } if operator == "*" => {
+        VcExprKind::Binary { left, operator, right }
+            if operator == "*" && expression.ty.is_integer()
+                && left.ty.is_integer() && right.ty.is_integer() =>
+        {
             Some(vc_congruence_form(left, state)?.mul(vc_congruence_form(right, state)?))
         }
         VcExprKind::Binary { left, operator, right }
