@@ -186,7 +186,7 @@ pub fn f16_to_f32(bits: u16) -> f32 {
         }
         0x1f => sign | 0x7f80_0000 | (fraction << 13),
         _ => {
-            let exp = u32::from(exponent) - 15 + 127;
+            let exp = u32::from(exponent) + 112;
             sign | (exp << 23) | (fraction << 13)
         }
     };
@@ -205,6 +205,15 @@ mod tests {
         }
         assert!(f16_to_f32(f32_to_f16(f32::INFINITY)).is_infinite());
         assert!(f16_to_f32(f32_to_f16(f32::NAN)).is_nan());
+    }
+
+    #[test]
+    fn all_half_subnormals_decode_without_integer_underflow() {
+        for bits in 1_u16..=0x03ff {
+            let value = f16_to_f32(bits);
+            assert!(value.is_finite() && value > 0.0);
+            assert_eq!(f32_to_f16(value), bits);
+        }
     }
 
     #[test]
