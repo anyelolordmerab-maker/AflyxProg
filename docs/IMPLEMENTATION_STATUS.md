@@ -648,4 +648,5 @@ Este bloque completa y conecta capacidades que ya existían parcialmente; no int
 - Run #51712894504 (#559): rustfmt señaló varios plegados de líneas en `src/mir/vc.rs`; Clippy estricto, tests, release build, CLI smoke, whitespace y Android cross-check pasaron. Se aplicó el formato exacto en `4e2c2d52c6d6980ee002b620d4003f28f12176d7`; CI de ese SHA pendiente.
 - Run #51713028696 (#562) PASS completo sobre `3c5a7db292fa41930a33175637392082cf962505`: rustfmt, Clippy estricto, tests, release build, CLI smoke, diff whitespace y Android ARM64/Bionic cross-check. Incluye la descarga proposicional conservadora y la prueba CLI de ambas ramas.
 - Run #51713108177 (#564) PASS completo sobre `5c146444d34649d45e06c6b53de48f481756e1ee`; fue una sincronización documental posterior a #562, sin cambios de código.
+- Run #51713221707 (#566) PASS completo sobre `5a4785c114804114e18106aba4b7aba7daf2945c`; valida la documentación final del bloque 1.22 y todo el código previo.
 - **Estado: implementado y validado en GitHub Actions #562 sobre el SHA exacto `3c5a7db292fa41930a33175637392082cf962505`.**
