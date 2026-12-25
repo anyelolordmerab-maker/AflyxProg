@@ -225,6 +225,9 @@ Los tracks comparten contratos de tipos, spans, efectos, source mapping y prueba
 
 ### Sistemas de tipos, ownership y verificación
 - Kotlin type system: https://kotlinlang.org/spec/type-system.html
+- Zig language reference: https://ziglang.org/documentation/master/
+- GHC pattern matching and GADTs: https://ghc.gitlab.haskell.org/ghc/doc/users_guide/exts/gadt.html
+- OCaml compiler warning reference: https://ocaml.org/manual/5.1/ocaml-5.1-refman.pdf
 - Haskell 2010 Report: https://haskell.foundation/haskell-2010-revised-report/introduction.html
 - OCaml pattern matching diagnostics: https://ocaml.org/docs/common-errors
 - Python lexical analysis: https://docs.python.org/3/reference/lexical_analysis.html
