@@ -1,0 +1,197 @@
+//! Cartesian complex arithmetic for single- and double-precision components.
+use super::NumericRuntimeError;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Complex64 {
+    pub re: f32,
+    pub im: f32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Complex128 {
+    pub re: f64,
+    pub im: f64,
+}
+
+impl Complex64 {
+    pub const fn new(re: f32, im: f32) -> Self {
+        Self { re, im }
+    }
+
+    pub fn add(self, rhs: Self) -> Self {
+        Self::new(self.re + rhs.re, self.im + rhs.im)
+    }
+
+    pub fn sub(self, rhs: Self) -> Self {
+        Self::new(self.re - rhs.re, self.im - rhs.im)
+    }
+
+    pub fn mul(self, rhs: Self) -> Self {
+        Self::new(
+            self.re * rhs.re - self.im * rhs.im,
+            self.re * rhs.im + self.im * rhs.re,
+        )
+    }
+
+    pub fn div(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
+        if rhs.re == 0.0 && rhs.im == 0.0 {
+            return Err(NumericRuntimeError::DivisionByZero);
+        }
+        let (re, im) = (f64::from(rhs.re), f64::from(rhs.im));
+        let (a, b) = (f64::from(self.re), f64::from(self.im));
+        let (real, imaginary) = stable_division(a, b, re, im);
+        Ok(Self::new(real as f32, imaginary as f32))
+    }
+
+    pub fn abs(self) -> f32 {
+        self.re.hypot(self.im)
+    }
+
+    pub fn conjugate(self) -> Self {
+        Self::new(self.re, -self.im)
+    }
+
+    pub fn exp(self) -> Self {
+        let scale = self.re.exp();
+        Self::new(scale * self.im.cos(), scale * self.im.sin())
+    }
+
+    pub fn ln(self) -> Self {
+        Self::new(self.abs().ln(), self.im.atan2(self.re))
+    }
+
+    pub fn sqrt(self) -> Self {
+        let magnitude = self.abs();
+        let re = ((magnitude + self.re) / 2.0).sqrt();
+        let im = ((magnitude - self.re) / 2.0).sqrt().copysign(self.im);
+        Self::new(re, im)
+    }
+
+    pub fn sin(self) -> Self {
+        Self::new(
+            self.re.sin() * self.im.cosh(),
+            self.re.cos() * self.im.sinh(),
+        )
+    }
+
+    pub fn cos(self) -> Self {
+        Self::new(
+            self.re.cos() * self.im.cosh(),
+            -self.re.sin() * self.im.sinh(),
+        )
+    }
+}
+
+impl Complex128 {
+    pub const fn new(re: f64, im: f64) -> Self {
+        Self { re, im }
+    }
+
+    pub fn add(self, rhs: Self) -> Self {
+        Self::new(self.re + rhs.re, self.im + rhs.im)
+    }
+
+    pub fn sub(self, rhs: Self) -> Self {
+        Self::new(self.re - rhs.re, self.im - rhs.im)
+    }
+
+    pub fn mul(self, rhs: Self) -> Self {
+        Self::new(
+            self.re * rhs.re - self.im * rhs.im,
+            self.re * rhs.im + self.im * rhs.re,
+        )
+    }
+
+    pub fn div(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
+        if rhs.re == 0.0 && rhs.im == 0.0 {
+            return Err(NumericRuntimeError::DivisionByZero);
+        }
+        let (re, im) = stable_division(self.re, self.im, rhs.re, rhs.im);
+        Ok(Self::new(re, im))
+    }
+
+    pub fn abs(self) -> f64 {
+        self.re.hypot(self.im)
+    }
+
+    pub fn conjugate(self) -> Self {
+        Self::new(self.re, -self.im)
+    }
+
+    pub fn exp(self) -> Self {
+        let scale = self.re.exp();
+        Self::new(scale * self.im.cos(), scale * self.im.sin())
+    }
+
+    pub fn ln(self) -> Self {
+        Self::new(self.abs().ln(), self.im.atan2(self.re))
+    }
+
+    pub fn sqrt(self) -> Self {
+        let magnitude = self.abs();
+        let re = ((magnitude + self.re) / 2.0).sqrt();
+        let im = ((magnitude - self.re) / 2.0).sqrt().copysign(self.im);
+        Self::new(re, im)
+    }
+
+    pub fn sin(self) -> Self {
+        Self::new(
+            self.re.sin() * self.im.cosh(),
+            self.re.cos() * self.im.sinh(),
+        )
+    }
+
+    pub fn cos(self) -> Self {
+        Self::new(
+            self.re.cos() * self.im.cosh(),
+            -self.re.sin() * self.im.sinh(),
+        )
+    }
+}
+
+fn stable_division(a: f64, b: f64, c: f64, d: f64) -> (f64, f64) {
+    if c.abs() >= d.abs() {
+        let ratio = d / c;
+        let denominator = c + d * ratio;
+        ((a + b * ratio) / denominator, (b - a * ratio) / denominator)
+    } else {
+        let ratio = c / d;
+        let denominator = d + c * ratio;
+        ((a * ratio + b) / denominator, (b * ratio - a) / denominator)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn complex_arithmetic_and_conjugation() {
+        let a = Complex128::new(3.0, 2.0);
+        let b = Complex128::new(1.0, -4.0);
+        assert_eq!(a.add(b), Complex128::new(4.0, -2.0));
+        assert_eq!(a.mul(b), Complex128::new(11.0, -10.0));
+        assert_eq!(a.conjugate(), Complex128::new(3.0, -2.0));
+    }
+
+    #[test]
+    fn complex_division_uses_stable_scaled_algorithm() {
+        let a = Complex128::new(1.0e308, 1.0e308);
+        let b = Complex128::new(1.0e308, -1.0e308);
+        let result = a.div(b).unwrap();
+        assert!((result.re - 0.0).abs() < 1.0e-15);
+        assert!((result.im - 1.0).abs() < 1.0e-15);
+        assert_eq!(
+            a.div(Complex128::new(0.0, 0.0)),
+            Err(NumericRuntimeError::DivisionByZero)
+        );
+    }
+
+    #[test]
+    fn complex_elementary_functions_cover_real_axis() {
+        let z = Complex128::new(0.0, 0.0);
+        assert_eq!(z.exp(), Complex128::new(1.0, 0.0));
+        assert_eq!(z.sqrt(), Complex128::new(0.0, 0.0));
+        assert_eq!(z.sin(), Complex128::new(0.0, 0.0));
+    }
+}
