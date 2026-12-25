@@ -537,7 +537,7 @@ mod tests {
     }
     #[test]
     fn quantized_addition_keeps_small_scale_contributions_before_rounding() {
-        let large = Quantized::new(QuantizedDType::QInt8, 5, 1.0, 0).unwrap();
+        let large = Quantized::new(QuantizedDType::QInt8, 5, 0.5, 0).unwrap();
         let tiny = Quantized::new(QuantizedDType::QInt8, 1, 1.0e-30, 0).unwrap();
         let sum = large
             .checked_add(tiny, 1.0, 0, RoundingMode::TiesToEven)
