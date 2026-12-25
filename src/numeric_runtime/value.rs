@@ -325,6 +325,186 @@ impl NumericValue {
         })
     }
 
+    /// Performs an explicit, policy-controlled conversion between numeric domains.
+    pub fn convert_to(
+        &self,
+        target: NumericType,
+        rounding: RoundingMode,
+        overflow: OverflowMode,
+    ) -> Result<Self, NumericRuntimeError> {
+        if self.numeric_type() == target {
+            return Ok(self.clone());
+        }
+        if self.numeric_type().conversion_to(target)
+            == crate::numeric::ConversionKind::Unsupported
+        {
+            return Err(NumericRuntimeError::UnsupportedOperation);
+        }
+
+        let source_integer = || -> Option<BigInt> {
+            match self {
+                Self::Integer { value, .. } => Some(value.clone()),
+                Self::BigInt(value) => Some(value.as_inner().clone()),
+                _ => None,
+            }
+        };
+        let approximate = || -> Result<f64, NumericRuntimeError> {
+            match self {
+                Self::Integer { value, .. } => value.to_f64().ok_or(NumericRuntimeError::Overflow),
+                Self::BigInt(value) => value
+                    .as_inner()
+                    .to_f64()
+                    .ok_or(NumericRuntimeError::Overflow),
+                Self::Rational(value) => value.to_f64(),
+                Self::Decimal { value, .. } => decimal_to_f64(value),
+                Self::Float(value) => Ok(value.to_f64()),
+                _ => Err(NumericRuntimeError::UnsupportedOperation),
+            }
+        };
+
+        if target.is_fixed_integer() || target == NumericType::BigInt {
+            let integer = if let Some(value) = source_integer() {
+                value
+            } else {
+                let value = approximate()?;
+                if !value.is_finite() {
+                    return Err(NumericRuntimeError::NonFinite);
+                }
+                let rounded = match rounding {
+                    RoundingMode::TiesToEven => value.round_ties_even(),
+                    RoundingMode::TiesAway => value.round(),
+                    RoundingMode::TowardZero => value.trunc(),
+                    RoundingMode::TowardPositive => value.ceil(),
+                    RoundingMode::TowardNegative => value.floor(),
+                    RoundingMode::Outward => {
+                        return Err(NumericRuntimeError::UnsupportedOperation);
+                    }
+                };
+                BigInt::parse_bytes(format!("{rounded:.0}").as_bytes(), 10)
+                    .ok_or(NumericRuntimeError::InvalidLiteral)?
+            };
+            if target == NumericType::BigInt {
+                return Ok(Self::BigInt(BigInteger::parse(
+                    &integer.to_str_radix(10),
+                    10,
+                )?));
+            }
+            return Self::integer(target, apply_overflow(integer, target, overflow)?);
+        }
+
+        if target == NumericType::Rational {
+            let value = match self {
+                Self::Integer { value, .. } => Rational::integer(value.clone()),
+                Self::BigInt(value) => Rational::integer(value.as_inner().clone()),
+                Self::Decimal { value, .. } if value.is_finite() => {
+                    let mut numerator = value.coefficient().clone();
+                    if value.sign_negative() {
+                        numerator = -numerator;
+                    }
+                    if value.exponent() >= 0 {
+                        numerator *= BigInt::from(10_u8).pow(
+                            u32::try_from(value.exponent())
+                                .map_err(|_| NumericRuntimeError::InvalidPrecision)?,
+                        );
+                        Rational::new(numerator, BigInt::one())?
+                    } else {
+                        let denominator = BigInt::from(10_u8).pow(
+                            u32::try_from(-value.exponent())
+                                .map_err(|_| NumericRuntimeError::InvalidPrecision)?,
+                        );
+                        Rational::new(numerator, denominator)?
+                    }
+                }
+                _ => return Err(NumericRuntimeError::UnsupportedOperation),
+            };
+            return Ok(Self::Rational(value));
+        }
+
+        if matches!(target, NumericType::Decimal32 | NumericType::Decimal64) {
+            let format = if target == NumericType::Decimal32 {
+                DecimalFormat::Decimal32
+            } else {
+                DecimalFormat::Decimal64
+            };
+            let context = decimal_context(format, rounding)?;
+            let result = match self {
+                Self::Rational(value) => {
+                    DecimalValue::from_ratio(value.numerator(), value.denominator(), context)?
+                }
+                Self::Decimal { value, .. } => DecimalValue::parse(&value.to_string(), context)?,
+                _ => DecimalValue::parse(&self.to_string_value()?, context)?,
+            };
+            return Ok(Self::Decimal {
+                format,
+                value: result.value,
+            });
+        }
+
+        if target.is_float() {
+            let format = match target {
+                NumericType::F16 => super::float::FloatFormat::F16,
+                NumericType::BF16 => super::float::FloatFormat::BF16,
+                NumericType::F32 => super::float::FloatFormat::F32,
+                NumericType::F64 => super::float::FloatFormat::F64,
+                _ => return Err(NumericRuntimeError::UnsupportedOperation),
+            };
+            return Ok(Self::Float(BinaryFloat::from_f64(approximate()?, format)));
+        }
+
+        if target.is_complex() {
+            let (re, im) = match self {
+                Self::Complex64(value) => (f64::from(value.re), f64::from(value.im)),
+                Self::Complex128(value) => (value.re, value.im),
+                _ => (approximate()?, 0.0),
+            };
+            return Ok(if target == NumericType::C64 {
+                Self::Complex64(Complex64::new(re as f32, im as f32))
+            } else {
+                Self::Complex128(Complex128::new(re, im))
+            });
+        }
+
+        if target.is_interval() {
+            let (lower, upper) = match self {
+                Self::Interval32(value) if target == NumericType::Interval64 => {
+                    (f64::from(value.lower), f64::from(value.upper))
+                }
+                Self::Interval64(value) if target == NumericType::Interval32 => {
+                    let lower = Interval32::enclosing(value.lower)?;
+                    let upper = Interval32::enclosing(value.upper)?;
+                    (f64::from(lower.lower), f64::from(upper.upper))
+                }
+                _ => {
+                    let value = approximate()?;
+                    if target == NumericType::Interval32 {
+                        let interval = Interval32::enclosing(value)?;
+                        return Ok(Self::Interval32(interval));
+                    }
+                    let interval = Interval64::enclosing(value)?;
+                    return Ok(Self::Interval64(interval));
+                }
+            };
+            return Ok(if target == NumericType::Interval32 {
+                Self::Interval32(Interval32::new(lower as f32, upper as f32)?)
+            } else {
+                Self::Interval64(Interval64::new(lower, upper)?)
+            });
+        }
+
+        Err(NumericRuntimeError::UnsupportedOperation)
+    }
+
+    fn to_string_value(&self) -> Result<String, NumericRuntimeError> {
+        Ok(match self {
+            Self::Integer { value, .. } => value.to_str_radix(10),
+            Self::BigInt(value) => value.to_string(),
+            Self::Rational(value) => value.to_string(),
+            Self::Decimal { value, .. } => value.to_string(),
+            Self::Float(value) => value.to_f64().to_string(),
+            _ => return Err(NumericRuntimeError::UnsupportedOperation),
+        })
+    }
+
     pub fn compare(&self, rhs: &Self) -> Result<Option<std::cmp::Ordering>, NumericRuntimeError> {
         use std::cmp::Ordering;
         Ok(match (self, rhs) {
