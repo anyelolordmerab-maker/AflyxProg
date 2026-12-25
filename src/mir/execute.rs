@@ -1071,9 +1071,15 @@ mod tests {
             };
             let left = NumericValue::Quantized(Quantized::new(dtype, 2, 0.5, 0).unwrap());
             let right = NumericValue::Quantized(Quantized::new(dtype, 2, 0.5, 0).unwrap());
-            let result = run_numeric_binary(ty, "+", left, right);
+            let result = run_numeric_binary(ty, "+", left.clone(), right.clone());
             assert!(matches!(result, NumericValue::Quantized(value)
                 if (value.dequantize() - 2.0).abs() < 1e-6));
+            let difference = run_numeric_binary(ty, "-", left.clone(), right.clone());
+            assert!(matches!(difference, NumericValue::Quantized(value)
+                if value.dequantize().abs() < 1e-6));
+            let quotient = run_numeric_binary(ty, "/", left, right);
+            assert!(matches!(quotient, NumericValue::Quantized(value)
+                if (value.dequantize() - 1.0).abs() < 1e-6));
         }
     }
 
