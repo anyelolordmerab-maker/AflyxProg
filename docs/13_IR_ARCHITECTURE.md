@@ -62,6 +62,7 @@ No es profesional declarar que las tres IR están al nivel de rustc, Swift SIL, 
 - Es una estructura propia, no expone tipos de Cranelift/LLVM.
 - Solo se obtiene desde MIR verificada por lower_verified.
 - Preserva tipos, IDs SSA, CFG, contratos, NumericContract y spans.
+- LirProgram::verify adapta exhaustivamente a MIR y reutiliza el verificador semántico para revisar SSA, tipos, usos, dominancia, aristas y contratos incluso después de mutaciones.
 - La selección mantiene diferencias signed/unsigned y rechaza operaciones/tipos que el encoder aún no implementa.
 
 **Brecha arquitectónica principal**
