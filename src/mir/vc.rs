@@ -1114,6 +1114,59 @@ mod tests {
         }
     }
 
+    fn arithmetic_condition(
+        include_upper_bound: bool,
+    ) -> MirVerificationCondition {
+        let parameter = VcExpr {
+            ty: int_type(),
+            kind: VcExprKind::Parameter(0),
+        };
+        let zero = VcExpr {
+            ty: int_type(),
+            kind: VcExprKind::Integer(0),
+        };
+        let maximum = VcExpr {
+            ty: int_type(),
+            kind: VcExprKind::Integer(i64::MAX as i128),
+        };
+        let mut premises = vec![binary(MirType::Bool, parameter.clone(), ">", zero)];
+        if include_upper_bound {
+            premises.push(binary(
+                MirType::Bool,
+                parameter.clone(),
+                "<",
+                maximum,
+            ));
+        }
+        let incremented = binary(int_type(), parameter.clone(), "+", VcExpr {
+            ty: int_type(),
+            kind: VcExprKind::Integer(1),
+        });
+        let postcondition = binary(MirType::Bool, incremented, ">", parameter);
+        MirVerificationCondition {
+            function: "incrementar".into(),
+            return_block: BlockId(0),
+            postcondition_index: 0,
+            clause_span: Span::new(0, 0),
+            formula: implication(conjunction(premises), postcondition),
+        }
+    }
+
+    #[test]
+    fn relational_arithmetic_vcs_are_discharged_with_overflow_bounds() {
+        let condition = arithmetic_condition(true);
+        let discharge = discharge_propositionally(&condition, 100);
+        assert_eq!(discharge.status, VcProofStatus::Proven);
+        assert!(discharge.explanation.contains("relacionales"));
+    }
+
+    #[test]
+    fn arithmetic_vcs_remain_unknown_when_overflow_is_not_excluded() {
+        let condition = arithmetic_condition(false);
+        let discharge = discharge_propositionally(&condition, 100);
+        assert_eq!(discharge.status, VcProofStatus::Unknown);
+    }
+
     #[test]
     fn generates_one_postcondition_vc_per_reachable_return_path() {
         let function = MirFunction {
