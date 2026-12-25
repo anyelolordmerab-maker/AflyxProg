@@ -342,17 +342,27 @@ impl DecimalValue {
         if exponent < min_quantum {
             let drop = usize::try_from(min_quantum - exponent)
                 .map_err(|_| NumericRuntimeError::Overflow)?;
-            let divisor = BigInt::from(10_u8)
-                .pow(u32::try_from(drop).map_err(|_| NumericRuntimeError::Overflow)?);
-            let (mut quotient, remainder) = coefficient.div_rem(&divisor);
             status.rounded = true;
-            if !remainder.is_zero() {
+            if drop > digits {
                 status.inexact = true;
+                let increment = match context.rounding {
+                    DecimalRounding::TowardPositive => !negative,
+                    DecimalRounding::TowardNegative => negative,
+                    _ => false,
+                };
+                coefficient = BigInt::from(u8::from(increment));
+            } else {
+                let divisor = BigInt::from(10_u8)
+                    .pow(u32::try_from(drop).map_err(|_| NumericRuntimeError::Overflow)?);
+                let (mut quotient, remainder) = coefficient.div_rem(&divisor);
+                if !remainder.is_zero() {
+                    status.inexact = true;
+                }
+                if should_increment(&quotient, &remainder, &divisor, negative, context.rounding) {
+                    quotient += 1;
+                }
+                coefficient = quotient;
             }
-            if should_increment(&quotient, &remainder, &divisor, negative, context.rounding) {
-                quotient += 1;
-            }
-            coefficient = quotient;
             exponent = min_quantum;
             status.underflow = status.inexact;
         }
@@ -518,10 +528,18 @@ impl DecimalValue {
         rhs: &Self,
         context: DecimalContext,
     ) -> Result<DecimalResult, NumericRuntimeError> {
-        if self.is_nan()
-            || rhs.is_nan()
-            || ((self.is_zero() && rhs.is_infinite()) || (rhs.is_zero() && self.is_infinite()))
-        {
+        if self.is_nan() || rhs.is_nan() {
+            return Ok(DecimalResult {
+                value: Self {
+                    negative: false,
+                    coefficient: BigInt::zero(),
+                    exponent: 0,
+                    special: DecimalSpecial::NaN,
+                },
+                status: DecimalStatus::default(),
+            });
+        }
+        if (self.is_zero() && rhs.is_infinite()) || (rhs.is_zero() && self.is_infinite()) {
             let status = DecimalStatus {
                 invalid: true,
                 ..DecimalStatus::default()
@@ -759,6 +777,27 @@ mod tests {
         let zero = DecimalValue::parse("-0.000", context).unwrap().value;
         assert!(zero.is_zero());
         assert!(zero.sign_negative());
+    }
+
+    #[test]
+    fn decimal_invalid_operations_obey_traps_but_quiet_nan_propagates() {
+        let context = DecimalContext::decimal64();
+        let zero = DecimalValue::zero(false, context);
+        assert_eq!(
+            zero.checked_div(&zero, context),
+            Err(NumericRuntimeError::InvalidDecimal)
+        );
+        let nan = DecimalValue::parse("NaN", context).unwrap().value;
+        let one = DecimalValue::parse("1", context).unwrap().value;
+        let propagated = nan.checked_add(&one, context).unwrap();
+        assert!(propagated.value.is_nan());
+        assert!(!propagated.status.invalid);
+
+        let mut untrapped = context;
+        untrapped.traps.invalid = false;
+        let invalid = zero.checked_div(&zero, untrapped).unwrap();
+        assert!(invalid.value.is_nan());
+        assert!(invalid.status.invalid);
     }
 
     #[test]
