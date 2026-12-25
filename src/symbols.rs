@@ -156,7 +156,7 @@ impl Resolver {
 
     fn resolve_expression_with_result(&mut self, expression: &Expr, allow_result: bool) {
         match expression {
-            Expr::Name(name, span) if allow_result && name == "resultado" => {}
+            Expr::Name(name, _) if allow_result && name == "resultado" => {}
             Expr::Name(name, span) => {
                 self.resolve_variable(name, *span);
             }
