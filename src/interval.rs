@@ -1761,4 +1761,59 @@ mod tests {
         assert!(!analysis.reachable[impossible]);
         assert!(analysis.in_states[impossible].is_none());
     }
+
+    #[test]
+    fn interval_cfg_analysis_uses_congruence_to_prune_modulo_branch() {
+        use crate::cfg::Terminator;
+        use crate::parser::Expr;
+        use crate::program::parse_program;
+        use crate::symbols::resolve;
+
+        let source = concat!(
+            "modulo prueba\n",
+            "funcion pares(n: Natural) -> Entero64:\n",
+            "    var i: Natural = 0\n",
+            "    mientras i < n:\n",
+            "        i = i + 2\n",
+            "    si i % 2 == 0:\n",
+            "        retornar 1\n",
+            "    sino:\n",
+            "        retornar 0\n",
+            "principal:\n",
+            "    let resultado = pares(10)\n",
+        );
+        let (program, diagnostics) = parse_program(source);
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+        let resolution = resolve(&program);
+        assert!(resolution.is_valid(), "{:#?}", resolution.diagnostics);
+        let cfg = crate::cfg::build_program(&program)
+            .into_iter()
+            .find(|cfg| cfg.name == "pares")
+            .expect("function CFG must exist");
+        let analysis = analyze_program(&program, &resolution)
+            .into_iter()
+            .find(|analysis| analysis.name == "pares")
+            .expect("interval analysis must exist");
+        let else_block = cfg
+            .blocks
+            .iter()
+            .find_map(|block| match &block.terminator {
+                Terminator::Branch {
+                    condition: Expr::Binary { left, operator, .. },
+                    else_block,
+                    ..
+                } if operator == "=="
+                    && matches!(
+                        left.as_ref(),
+                        Expr::Binary { operator, .. } if operator == "%"
+                    ) =>
+                {
+                    Some(*else_block)
+                }
+                _ => None,
+            })
+            .expect("modulo comparison branch must exist");
+        assert!(!analysis.reachable[else_block]);
+    }
+
 }
