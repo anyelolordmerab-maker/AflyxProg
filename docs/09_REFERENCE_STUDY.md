@@ -237,3 +237,26 @@ Repositorio: https://github.com/thepowersgang/mrustc
 7. Entero128, BigInt, Decimal, racionales, cuantizados, intervalos y floats no se pueden tratar como si todos fueran operaciones escalares nativas de una instrucción. Legalizar o usar helpers con ABI documentada.
 8. Android requiere NDK/sysroot/API y Bionic reales. `cargo check --target aarch64-linux-android` es solo cross-check del compilador, no ejecución de binarios Aflyx en Termux.
 9. `object` puede ayudar a serializar/inspeccionar objetos, pero no sustituye selección ni emisión de instrucciones.
+
+
+## Investigación de arquitectura de IR — 25-12-2026
+
+### Referencias primarias verificadas
+
+- **Rust Compiler Development Guide — overview:** https://rustc-dev-guide.rust-lang.org/overview.html. Documenta AST→HIR para desazucarado y resolución, type checking sobre HIR, THIR tipada/desazucarada para patrones y MIR como CFG tipada para borrow checking, análisis de flujo y optimizaciones antes de monomorfización.
+- **Rust Compiler Development Guide — borrow checking:** https://rustc-dev-guide.rust-lang.org/borrow_check.html. El checker trabaja sobre MIR porque el CFG desazucarado simplifica movimientos, inicialización, préstamos y regiones no léxicas.
+- **LLVM Language Reference:** https://www.llvm.org/docs/LangRef.html. Define SSA/PHI, reglas precisas de operaciones, data layout, poison/undef, memoria, atributos y metadatos. La lección es que una IR profesional necesita semántica formal y restricciones precisas, no solo una lista de operaciones.
+- **Swift SIL:** https://github.com/swiftlang/swift/blob/main/docs/SIL/SIL.md. SIL es SSA de alto nivel, conserva semántica Swift y tiene Ownership SSA (OSSA), con invariantes de ownership verificables antes de bajar a SSA simple.
+- **Go compiler pipeline:** https://go.dev/src/cmd/compile/README. Separa parsing, type checking, IR de compilador y middle-end SSA; el SSA es una representación de menor nivel para optimización y codegen, con lowering explícito.
+- **MLIR Language Reference y Dialect Conversion:** https://mlir.llvm.org/docs/LangRef/ y https://mlir.llvm.org/docs/DialectConversion/. IR multinivel con dialectos tipados y conversiones con objetivos legales; full conversion exige que no sobrevivan operaciones ilegales. Canonicalization es infraestructura de transformación reutilizable.
+
+### Decisiones derivadas para Aflyx
+
+1. HIR no debe ser un AST renombrado: debe mantener identidad de símbolos, tipos resueltos, efectos/contratos y spans, y desazucarar construcciones fuente sin borrar información útil de diagnóstico.
+2. MIR debe ser un CFG tipado con SSA, pero el SSA de valores no reemplaza el modelo de memoria. Ownership exige Places/Projections, moves, borrows/loans, storage lifetime y drops explícitos o una representación equivalente.
+3. LIR debe ser realmente más baja que MIR. Una conversión 1:1 de enums y CFG no basta: requiere operaciones primitivas tipadas, legalización explícita, memoria/layout y reglas de lowering que no dependan de nombres de operadores fuente.
+4. Cada IR requiere invariantes documentadas, verificador independiente, dumps estables, source locations y pruebas de preservación por transformación.
+5. THIR es útil cuando el lenguaje incorpora pattern matching, coerciones, closures, async o construcciones que necesitan una forma completamente tipada/desazucarada antes de MIR; no se agrega como una capa vacía.
+6. La IR de máquina posterior a selección debe separarse de LIR neutral: virtual/physical registers, register classes, fixed constraints, frame indices, call clobbers, relocations y debug locations pertenecen a la capa de backend.
+
+Estas referencias son diseños de proyectos reales, no estándares normativos universales. Aflyx adopta las responsabilidades y los principios verificables, no copia la semántica de Rust, Swift, Go, LLVM o MLIR.
