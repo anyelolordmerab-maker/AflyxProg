@@ -218,7 +218,6 @@ fn gcd(mut left: i128, mut right: i128) -> i128 {
     left
 }
 
-
 pub type CongruenceEnvironment = HashMap<SymbolId, Congruence>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
