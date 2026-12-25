@@ -1642,7 +1642,7 @@ Documentos normativos añadidos:
 | Lexer | Base Unicode XID/NFC y escapes validados en CI #902; no nivel líder todavía. | Seguridad de comentarios/confusables, fidelidad raw/cooked, fuzzing y límites. |
 | Parser | Precedencia unaria corregida, comas finales y recuperación básica validadas en CI #902; gramática general incompleta. | Alinear tokens con AST/gramática completa, recuperación por categorías, golden AST/diagnósticos y fuzzing. |
 | Diagnósticos | Spans y mensajes básicos disponibles. | SourceId, labels, notes/help, codes, fix-its y columnas Unicode/display correctas. |
-| Semántica | Checker con Type canónico y SemanticModel con firmas/tipos de declaraciones por SymbolId. | Lookup interno por SymbolId, tipos por expresión/HIR ID, módulos, genéricos, ADTs, coerciones y reglas composicionales. |
+| Semántica | Type canónico; SemanticModel publica firmas/tipos de declaraciones por SymbolId y HIR verifica consistencia. | Lookup interno por SymbolId, tipos por expresión/HIR ID, módulos, genéricos, ADTs, coerciones y reglas composicionales. |
 | HIR | Tipada/resuelta por SymbolId y usando `types::Type` compartido. | TypeckResults por body, módulos, ErrorType/InferVar separados y verifier de frontera. |
 | MIR | CFG/SSA y verifier existente. | Places, memoria, inicialización, ownership/moves/borrows/drops, efectos y calls con edges de error. |
 | LIR | Todavía espejo de MIR; verify reutiliza MIR verifier mediante adaptador. | LIR primitiva tipada, verifier propio, legalizer y separación Machine IR. |
