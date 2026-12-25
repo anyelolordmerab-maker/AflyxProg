@@ -1443,7 +1443,10 @@ mod tests {
             ],
             crate::mir::execute::ExecutionLimits::default(),
         );
-        assert!(range_result.is_err(), "integer range must be enforced at runtime");
+        assert!(
+            range_result.is_err(),
+            "integer range must be enforced at runtime"
+        );
 
         let tolerance_program = lower_source(concat!(
             "funcion sumar_con_tolerancia(x: Entero8, z: Entero8) -> Entero8 numerico error_abs=1/100 error_rel=1/200:\n",

@@ -300,7 +300,6 @@ fn source_transcendental_operations_report_ieee_exception_flags() {
     assert!(!exact.float_status.inexact);
 }
 
-
 #[test]
 fn source_u8_overflow_is_checked_for_dynamic_operands() {
     let program = compile(concat!(

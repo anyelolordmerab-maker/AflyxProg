@@ -956,14 +956,13 @@ impl<'a> ProgramParser<'a> {
                             .map(|scale| policy.quantized_output_scale.replace(scale).is_none())
                     })
                 }
-                ("punto_cero", _) | ("zero_point", _) => {
-                    parse_signed_integer(line, *index).and_then(|(value, token_count)| {
+                ("punto_cero", _) | ("zero_point", _) => parse_signed_integer(line, *index)
+                    .and_then(|(value, token_count)| {
                         consumed = token_count;
-                        i16::try_from(value)
-                            .ok()
-                            .map(|value| policy.quantized_output_zero_point.replace(value).is_none())
-                    })
-                }
+                        i16::try_from(value).ok().map(|value| {
+                            policy.quantized_output_zero_point.replace(value).is_none()
+                        })
+                    }),
                 ("finito", _) | ("trampa_fp", _) => {
                     let boolean = match &value_token.kind {
                         TokenKind::True => Some(true),
