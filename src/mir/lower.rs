@@ -1285,8 +1285,8 @@ mod tests {
     #[test]
     fn source_numeric_policy_reaches_verified_mir() {
         let program = lower_source(concat!(
-            "funcion sumar(x: Entero8, y: Entero8) -> Entero8 numerico overflow=wrapping division=truncating:\n",
-            "    retornar x + y\n",
+            "funcion sumar(x: Entero8, z: Entero8) -> Entero8 numerico overflow=wrapping division=truncating:\n",
+            "    retornar x + z\n",
             "principal:\n",
             "    let dummy = 0\n",
         ));
@@ -1345,8 +1345,8 @@ mod tests {
         );
 
         let real_program = lower_source(concat!(
-            "funcion sumar_real(x: Real32, y: Real32) -> Real32 numerico rounding=toward_positive acumulacion=Real64 finito=verdadero trampa_fp=falso:\n",
-            "    retornar x / y\n",
+            "funcion sumar_real(x: Real32, z: Real32) -> Real32 numerico rounding=toward_positive acumulacion=Real64 finito=verdadero trampa_fp=falso:\n",
+            "    retornar x / z\n",
             "funcion raiz_segura(x: Real32) -> Real32 numerico trampa_fp=verdadero:\n",
             "    retornar sqrt(x)\n",
             "principal:\n",
@@ -1425,7 +1425,7 @@ mod tests {
 
         let (invalid, diagnostics) = parse_program(concat!(
             "funcion invalida(x: Real32, y: Real32) -> Real32 numerico overflow=wrapping:\n",
-            "    retornar x + y\n",
+            "    retornar x + z\n",
             "principal:\n",
             "    let dummy = 0\n",
         ));
