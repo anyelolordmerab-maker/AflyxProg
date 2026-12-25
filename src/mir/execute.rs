@@ -1351,6 +1351,30 @@ mod tests {
     }
 
     #[test]
+    fn signed_quantized_negation_is_checked_and_unsigned_is_rejected() {
+        use crate::numeric_runtime::quantized::{Quantized, QuantizedDType};
+
+        let result = eval_unary(
+            RuntimeValue::Numeric(NumericValue::Quantized(
+                Quantized::new(QuantizedDType::QInt8, 2, 0.5, 0).unwrap(),
+            )),
+            "-",
+            MirType::Numeric(NumericType::QInt8),
+        ).unwrap();
+        assert!(matches!(result, RuntimeValue::Numeric(NumericValue::Quantized(value))
+            if value.dequantize() == -1.0));
+
+        let unsigned = eval_unary(
+            RuntimeValue::Numeric(NumericValue::Quantized(
+                Quantized::new(QuantizedDType::QUInt8, 2, 0.5, 0).unwrap(),
+            )),
+            "-",
+            MirType::Numeric(NumericType::QUInt8),
+        );
+        assert!(unsigned.is_err());
+    }
+
+    #[test]
     fn quantized_values_convert_with_explicit_scale_zero_point_and_saturation() {
         use crate::numeric_runtime::{
             Rational,
