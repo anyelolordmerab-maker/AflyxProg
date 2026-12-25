@@ -170,6 +170,7 @@ fn s1_numeric_domains_execute_from_source_through_mir() {
         quantized_sum.value,
         RuntimeValue::Numeric(NumericValue::Quantized(value)) if value.raw() == 5
     ));
+}
 
 #[test]
 fn source_integer_overflow_is_checked_at_runtime_for_dynamic_operands() {
