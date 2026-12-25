@@ -214,7 +214,33 @@ impl NumericValue {
                     value: right,
                 },
             ) if format == rhs_format => {
-                let context = decimal_context(*format, contract.rounding)?;
+                let left_accumulated = Self::Decimal {
+                    format: *format,
+                    value: left.clone(),
+                }
+                .convert_to(
+                    contract.accumulation_type,
+                    contract.rounding,
+                    contract.overflow,
+                )?;
+                let right_accumulated = Self::Decimal {
+                    format: *rhs_format,
+                    value: right.clone(),
+                }
+                .convert_to(
+                    contract.accumulation_type,
+                    contract.rounding,
+                    contract.overflow,
+                )?;
+                let (accumulated_format, left, right) =
+                    match (&left_accumulated, &right_accumulated) {
+                        (
+                            Self::Decimal { format, value: left },
+                            Self::Decimal { value: right, .. },
+                        ) => (*format, left, right),
+                        _ => return Err(NumericRuntimeError::UnsupportedOperation),
+                    };
+                let context = decimal_context(accumulated_format, contract.rounding)?;
                 let result = match operator {
                     NumericOperator::Add => left.checked_add(right, context)?,
                     NumericOperator::Subtract => left.checked_sub(right, context)?,
@@ -223,7 +249,7 @@ impl NumericValue {
                     _ => return Err(NumericRuntimeError::UnsupportedOperation),
                 };
                 Self::Decimal {
-                    format: *format,
+                    format: accumulated_format,
                     value: result.value,
                 }
             }
