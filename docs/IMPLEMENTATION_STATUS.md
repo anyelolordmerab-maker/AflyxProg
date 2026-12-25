@@ -392,7 +392,7 @@ Este bloque completa y conecta capacidades que ya existían parcialmente; no int
 **Estado: implementado en la rama `work/congruence-analysis`; pendiente de CI del SHA de esta rama. No está integrado todavía en el análisis del CFG.**
 
 - Añade `src/congruence.rs`, un dominio abstracto de congruencias enteras (x \equiv r \pmod m).
-- `m = 0) representa una constante exacta y `m = 1) representa TOP.
+- `m = 0` representa una constante exacta y `m = 1` representa TOP.
 - Incluye normalización de residuos negativos, pertenencia, join, suma, resta y multiplicación abstractas.
 - Las operaciones usan aritmética comprobada; ante overflow del propio dominio amplían a TOP en vez de fabricar una restricción.
 - Las pruebas comprueban inclusión de resultados concretos en resultados abstractos para muestras finitas, join y casos límite.
