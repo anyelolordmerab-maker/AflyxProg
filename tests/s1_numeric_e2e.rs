@@ -299,3 +299,20 @@ fn source_transcendental_operations_report_ieee_exception_flags() {
     let exact = run(&program, "exacto");
     assert!(!exact.float_status.inexact);
 }
+
+
+#[test]
+fn source_u8_overflow_is_checked_for_dynamic_operands() {
+    let program = compile(concat!(
+        "funcion sumar_u8(a: U8, b: U8) -> U8:\n",
+        "    retornar a + b\n",
+        "principal:\n",
+        "    let listo = 1\n",
+    ));
+    let left =
+        RuntimeValue::Numeric(NumericValue::integer(NumericType::U8, BigInt::from(255)).unwrap());
+    let right =
+        RuntimeValue::Numeric(NumericValue::integer(NumericType::U8, BigInt::from(1)).unwrap());
+    let error = run_with_args(&program, "sumar_u8", vec![left, right]).unwrap_err();
+    assert!(error.message.contains("overflow"), "{error:?}");
+}
