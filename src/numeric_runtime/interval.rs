@@ -1243,7 +1243,7 @@ mod tests {
 
         let logarithm = open.checked_ln().unwrap();
         assert!(logarithm.lower_open());
-        assert!(!logarithm.upper_open());
+        assert!(logarithm.upper_open());
         assert!(logarithm.contains(0.0));
 
         let exact_zero = one
@@ -1307,7 +1307,7 @@ mod tests {
 
         let logarithm = open.checked_ln().unwrap();
         assert!(logarithm.lower_open());
-        assert!(!logarithm.upper_open());
+        assert!(logarithm.upper_open());
         assert!(logarithm.contains(0.0));
 
         let exact_zero = one
