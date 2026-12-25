@@ -16,6 +16,7 @@
 12. UI-IR, runtime UI, renderers e IDE TUI `aide`.
 13. Windows y otros targets después de validación real.
 14. Auto-hospedaje y bootstrap reproducible.
+15. El lenguaje debe servir incluso para entrenamiento de IA y desarrollo de la IA.
 
 No saltar prerequisitos semánticos para adelantar un backend o una optimización.
 
