@@ -35,13 +35,6 @@ impl DecimalFormat {
         }
     }
 
-    const fn min_quantum(self) -> i64 {
-        self.min_adjusted_exponent() - self.precision() as i64 + 1
-    }
-
-    const fn max_quantum(self) -> i64 {
-        self.max_adjusted_exponent() - self.precision() as i64 + 1
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -88,14 +81,24 @@ impl Default for DecimalTraps {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DecimalContext {
     pub format: DecimalFormat,
+    pub precision: u32,
     pub rounding: DecimalRounding,
     pub traps: DecimalTraps,
 }
 
 impl DecimalContext {
+    pub const fn min_quantum(self) -> i64 {
+        self.format.min_adjusted_exponent() - self.precision as i64 + 1
+    }
+
+    pub const fn max_quantum(self) -> i64 {
+        self.format.max_adjusted_exponent() - self.precision as i64 + 1
+    }
+
     pub const fn decimal32() -> Self {
         Self {
             format: DecimalFormat::Decimal32,
+            precision: DecimalFormat::Decimal32.precision(),
             rounding: DecimalRounding::TiesToEven,
             traps: DecimalTraps {
                 invalid: true,
@@ -488,7 +491,7 @@ impl DecimalValue {
         exponent: i64,
         context: DecimalContext,
     ) -> Result<DecimalResult, NumericRuntimeError> {
-        if exponent < context.format.min_quantum() || exponent > context.format.max_quantum() {
+        if exponent < context.min_quantum() || exponent > context.max_quantum() {
             return Err(NumericRuntimeError::InvalidPrecision);
         }
         if !self.is_finite() {
@@ -554,7 +557,7 @@ impl DecimalValue {
             let append = usize::try_from(self.exponent - exponent)
                 .map_err(|_| NumericRuntimeError::InvalidPrecision)?;
             let digits = coefficient.to_str_radix(10).len();
-            if digits.saturating_add(append) > context.format.precision() as usize {
+            if digits.saturating_add(append) > context.precision as usize {
                 return Err(NumericRuntimeError::InvalidPrecision);
             }
             coefficient *= BigInt::from(10_u8)
