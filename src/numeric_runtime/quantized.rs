@@ -133,6 +133,48 @@ impl Quantized {
         )
     }
 
+    pub fn checked_sub(
+        self,
+        rhs: Self,
+        output_scale: f32,
+        output_zero_point: i16,
+        rounding: RoundingMode,
+    ) -> Result<QuantizationResult, NumericRuntimeError> {
+        if self.dtype != rhs.dtype {
+            return Err(NumericRuntimeError::UnsupportedOperation);
+        }
+        Self::quantize(
+            self.dequantize() - rhs.dequantize(),
+            self.dtype,
+            output_scale,
+            output_zero_point,
+            rounding,
+        )
+    }
+
+    pub fn checked_div(
+        self,
+        rhs: Self,
+        output_scale: f32,
+        output_zero_point: i16,
+        rounding: RoundingMode,
+    ) -> Result<QuantizationResult, NumericRuntimeError> {
+        if self.dtype != rhs.dtype {
+            return Err(NumericRuntimeError::UnsupportedOperation);
+        }
+        let divisor = rhs.dequantize();
+        if divisor == 0.0 {
+            return Err(NumericRuntimeError::DivisionByZero);
+        }
+        Self::quantize(
+            self.dequantize() / divisor,
+            self.dtype,
+            output_scale,
+            output_zero_point,
+            rounding,
+        )
+    }
+
     pub fn requantize(
         self,
         dtype: QuantizedDType,

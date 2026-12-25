@@ -461,6 +461,7 @@ impl NumericValue {
                         NumericOperator::Subtract => left.checked_sub(*right),
                         NumericOperator::Multiply => left.checked_mul(*right),
                         NumericOperator::Divide => left.checked_div(*right)?,
+                        NumericOperator::Power => left.powc(*right),
                         _ => return Err(NumericRuntimeError::UnsupportedOperation),
                     })
                 }
@@ -528,7 +529,19 @@ impl NumericValue {
                             left.zero_point(),
                             contract.rounding,
                         )?,
+                        NumericOperator::Subtract => left.checked_sub(
+                            *right,
+                            left.scale(),
+                            left.zero_point(),
+                            contract.rounding,
+                        )?,
                         NumericOperator::Multiply => left.checked_mul(
+                            *right,
+                            left.scale(),
+                            left.zero_point(),
+                            contract.rounding,
+                        )?,
+                        NumericOperator::Divide => left.checked_div(
                             *right,
                             left.scale(),
                             left.zero_point(),
@@ -645,6 +658,7 @@ impl NumericValue {
                     }
                 }),
                 Self::Float(value) => Ok(value.to_f64()),
+                Self::Quantized(value) => Ok(value.dequantize()),
                 _ => Err(NumericRuntimeError::UnsupportedOperation),
             }
         };
@@ -683,6 +697,11 @@ impl NumericValue {
             let value = match self {
                 Self::Integer { value, .. } => Rational::integer(value.clone()),
                 Self::BigInt(value) => Rational::integer(value.as_inner().clone()),
+                Self::Quantized(value) => {
+                    let scale = rational_from_f64_exact(f64::from(value.scale()))?;
+                    let centered = Rational::integer(BigInt::from(value.raw() - value.zero_point()));
+                    centered.checked_mul(&scale)
+                }
                 Self::Decimal { value, .. } if value.is_finite() => {
                     let mut numerator = value.coefficient().clone();
                     if value.sign_negative() {
@@ -717,6 +736,10 @@ impl NumericValue {
             let result = match self {
                 Self::Rational(value) => {
                     DecimalValue::from_ratio(value.numerator(), value.denominator(), context)?
+                }
+                Self::Quantized(_) => {
+                    let exact = self.exact_real_rational()?;
+                    DecimalValue::from_ratio(exact.numerator(), exact.denominator(), context)?
                 }
                 Self::Float(value) if value.is_finite() => {
                     let exact = rational_from_f64_exact(value.to_f64())?;
