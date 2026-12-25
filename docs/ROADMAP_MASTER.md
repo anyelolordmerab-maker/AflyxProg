@@ -3,7 +3,7 @@
 **Fecha de auditoría:** 2026-12-25
 **Rama auditada:** work/congruence-analysis
 **Último SHA con CI:** 08bc9810d03b90f1ff6ce755877250e5cf499a07
-**HEAD actual sin CI:** 89d72a4f3bdb7a3a0d400d735b6967eee94bbc55
+**HEAD actual sin CI:** 80d36851d907a374dd4b6988ceef3886e98ac963
 **CI de evidencia:** run #834 — FAILED (https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/51811817593)
 **Estado global:** EN DESARROLLO. Aflyx todavía no es un lenguaje de uso general funcional de extremo a extremo.
 **Autoridad:** este documento es la única fuente de verdad para alcance, orden, criterios de cierre y estado de bloques.
@@ -186,6 +186,17 @@ Los estados siguientes describen lo que la rama y la documentación de implement
 | B21 | Windows/macOS/Web/iOS | NO INICIADO | Sin toolchain/runtime/ejecución validados. |
 | B22 | Auto-hospedaje/bootstrap | NO INICIADO | El compilador sigue escrito en Rust. |
 | B23 | Releases/compatibilidad/seguridad supply-chain | NO INICIADO | Sin producto estable ni proceso de release. |
+| B18 | Unidades/dimensiones y análisis dimensional | ESPECIFICADO / NO IMPLEMENTADO | Arquitectura documentada; sin tipos/unidades integrados en frontend. |
+| B18 | Simbólica/CAS y álgebra | NO INICIADO | Sin motor simbólico integrado. |
+| B18 | Física, métodos numéricos y tolerancias | PARCIAL en runtime interno | Sin biblioteca pública Aflyx ni contratos científicos end-to-end. |
+| B18 | Tensores, autodiferenciación y entrenamiento IA | NO INICIADO como lenguaje/runtime | Sin tensor IR, autograd ni pipeline de entrenamiento integrado. |
+| B18 | GPU/CUDA y aceleradores | NO INICIADO | Sin backend GPU Aflyx ni runtime de dispatch. |
+| B19 | UI declarativa, estado y eventos | ESPECIFICADO / NO IMPLEMENTADO | Sin UI-IR ejecutable ni runtime de eventos. |
+| B19 | Layout, accesibilidad y temas | NO INICIADO | Sin toolkit estable. |
+| B19 | 2D/3D, imagen, audio y vídeo | NO INICIADO | Sin renderers ni pipeline multimedia. |
+| B20 | LSP, navegación y refactor | NO INICIADO como producto | No hay servidor LSP usable. |
+| B20 | Debugger, profiler y trazas | NO INICIADO | Sin integración runtime/IDE. |
+| B23 | Registry, firma y supply-chain | NO INICIADO | Sin registry, firma de paquetes ni política de vulnerabilidades. |
 
 ### 2.1 Frontend, semántica e IR
 
@@ -272,6 +283,27 @@ S1 solo se declara CERRADA cuando se cumplen todos estos gates:
 El backend final de Aflyx es propio y escrito en Rust. Cranelift puede usarse temporalmente para obtener una primera ruta AOT y como referencia diferencial, pero no cuenta como backend Aflyx terminado. S1.16 es requisito de cierre de S1, no una tarea opcional que pueda darse por completada delegando la emisión de instrucciones.
 
 ---
+
+### 3.4 Auditoría técnica por dominio numérico
+
+- **Enteros fijos:** representación BigInt interna y límites por tipo; políticas checked/trap, saturating y wrapping presentes en runtime. Falta demostrar la matriz completa tipo×operador×target y los límites en AOT.
+- **BigInt:** aritmética arbitraria y presupuesto de bits/preflight para limitar consumo; falta validar cancelación, asignación, límites configurables y errores en todos los caminos.
+- **Racionales:** operaciones exactas y reducción; persiste una posible divergencia entre el tipo Rational de compatibilidad y el tipo racional numérico de runtime. Debe existir una sola semántica pública.
+- **Decimal32/64:** contexto de precisión, redondeo, flags y traps; cambios posteriores a run #830 corrigen parte de los casos de formato y redondeo, sin validación posterior.
+- **IEEE binary16/32/64 y BF16:** runtime y conversiones implementados parcialmente; directed rounding y excepciones deben comprobarse con vectores IEEE independientes.
+- **Complejos:** C64/C128 y operaciones principales; redondeo dirigido y funciones trascendentes requieren cierre.
+- **Intervalos:** operaciones outward-rounded y tratamiento de cero×infinito/unbounded; cambios posteriores al run #830 modificaron el resultado/decoration, todavía sin CI.
+- **Cuantizados:** dtype, scale, zero-point, rounding y saturación; hay builder de salida y acumulación exacta en código reciente, pero no se ha validado end-to-end.
+- **Conversiones:** clasificador de compatibilidad y conversiones explícitas entre dominios; falta validar todos los pares y prohibir coerciones silenciosas en frontend/runtime.
+- **NumericContract:** overflow, rounding, division, finite, precision/tolerance, range, accumulation y traps existen como API/modelo; falta sintaxis fuente completa, lowering, propagación y enforcement en todas las rutas.
+- **Intérprete MIR:** ejecuta funciones, llamadas y CFG en un subconjunto; falta validar presupuesto de pasos/recursión/BigInt, errores y equivalencia frente al backend nativo.
+- **Codegen:** no hay AOT funcional ni backend propio. La ruta MIR→LIR→ELF y runtime ABI todavía no existe.
+
+### 3.5 Bloqueos de tests conocidos
+
+Run #830 ejecutó la suite: 288 tests de biblioteca pasaron y 11 fallaron; contratos: 6 pasaron y 2 fallaron; semántica: 132 pasaron y 1 falló. Los fallos incluyeron parsing de funciones con múltiples parámetros y literales radix, overflow diagnostic, Decimal, intervalos, acumulación, cuantización y rangos de contratos. Parte del runtime cambió después del run, pero no hay evidencia CI nueva que demuestre que esos fallos quedaron resueltos.
+
+El run #834 no ejecutó la suite completa: se detuvo al compilar tests S1. En particular, los errores de parsing multi-parámetro de run #830 procedían de src/program.rs y src/lexer.rs, que no habían cambiado desde ese run. El fix radix de lexer que se prepara ahora corrige el consumo del prefijo 0x/0b/0o, pero no demuestra por sí solo que el parser multi-parámetro esté resuelto.
 
 ## 4. Bloques de lenguaje necesarios para que Aflyx sea un lenguaje funcional
 
@@ -657,18 +689,20 @@ Registrar en esta misma hoja:
 ## 10. Registro vivo de la rama auditada
 
 **Último CI observado:** HEAD 08bc9810d03b90f1ff6ce755877250e5cf499a07, run #834 FAILED.
-**Actualizaciones posteriores sin CI:** commit 69d1907f2a5f57f695a2cdb5bef70fc33ea13298 (auditoría incremental) y commit 89d72a4f3bdb7a3a0d400d735b6967eee94bbc55 ([skip ci], correcciones de formato y compilación de pruebas).
-**HEAD de trabajo al actualizar este registro:** 89d72a4f3bdb7a3a0d400d735b6967eee94bbc55. Este SHA no tiene validación CI; no debe llamarse VALIDADO.
+**Actualizaciones posteriores sin CI:** commits 69d1907f2a5f57f695a2cdb5bef70fc33ea13298 (auditoría incremental), 89d72a4f3bdb7a3a0d400d735b6967eee94bbc55 (formato y compilación de pruebas) y 80d36851d907a374dd4b6988ceef3886e98ac963 (IDs/roadmap).
+**HEAD de trabajo:** 80d36851d907a374dd4b6988ceef3886e98ac963. No tiene validación CI.
 **Run #834:** https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/51811817593 — FAILED.
-- Linux Format: FAILED por 78 diferencias rustfmt distribuidas en 14 archivos de código/test/benchmark.
+- Linux Format: FAILED por 78 diferencias rustfmt en 14 archivos de código/test/benchmark.
 - Linux Clippy: FAILED por dos literales f32 con precisión excesiva y dos llamadas del benchmark que pasaban BigInteger donde la API exige BigInt.
 - Linux Tests: FAILED al compilar tests/s1_numeric_e2e.rs: DecimalContext/DecimalValue importados desde el módulo equivocado y dos argumentos enteros sin conversión a BigInt. La suite completa no llegó a ejecutarse.
 - Linux Release build: PASSED.
 - CLI smoke (--version y check examples/hello.aflyx): PASSED.
 - Android ARM64/Bionic cargo check: PASSED; solo demuestra compilación cruzada, no ejecución nativa.
-- Diff whitespace: FAILED por espacios finales en este roadmap.
-**Correcciones aplicadas en 89d72a4:** formato rustfmt según las diferencias observadas, imports/tipos BigInt en benchmark y test, precisión f32 corregida y actualización del roadmap/documentación. **Estado:** pendiente de validación; no asumir que el nuevo SHA compila o que la suite funcional pasa.
-**S1:** EXPERIMENTAL / BLOQUEADA. El runtime numérico no ha pasado tests end-to-end en el HEAD actual.
+- Diff whitespace: FAILED por espacios finales en el roadmap anterior.
+**Run #830:** 288/299 tests de biblioteca pasaron; 11 fallaron. En contratos 6/8 pasaron; dos fallaron durante parseo. En semántica 132/133 pasaron; uno falló por discrepancia en el número de diagnósticos. Cambios posteriores tocaron decimal, intervalos, cuantización, rango entero y semántica, pero no han sido revalidados.
+**Correcciones aplicadas sin CI:** formato rustfmt según el run #834; importaciones/tipos BigInt; precisión f32; roadmap único e IDs coherentes; corrección del lexer para consumir el cero inicial y el prefijo radix en 0x/0b/0o, con test de regresión. Todo queda PENDIENTE DE VALIDACIÓN.
+**Bloqueo parser:** los fallos multi-parámetro de run #830 señalan el segundo parámetro de las firmas; src/program.rs y src/lexer.rs no habían cambiado desde ese run antes del fix radix. La causa del token inválido del segundo parámetro aún debe aislarse; no declarar parser cerrado.
+**S1:** EXPERIMENTAL / BLOQUEADA. No hay tests end-to-end verdes en el HEAD actual.
 **Backend:** Cargo.toml no incluye Cranelift; no existen aflyx build/emit-obj completos, objeto ELF generado por Aflyx ni ejecutable nativo de programa Aflyx. Tampoco existe todavía backend propio de máquina.
 **Conclusión:** no declarar S1, codegen, runtime numérico estable ni ejecución Android terminados.
 

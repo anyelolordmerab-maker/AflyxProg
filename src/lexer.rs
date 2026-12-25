@@ -175,12 +175,13 @@ impl<'a> Lexer<'a> {
             || self.source[start..].starts_with("0o")
             || self.source[start..].starts_with("0O")
         {
-            let prefix = self.peek();
             self.advance();
+            let prefix = self.advance();
             let radix = match prefix {
                 Some('x' | 'X') => 16,
                 Some('b' | 'B') => 2,
-                _ => 8,
+                Some('o' | 'O') => 8,
+                _ => unreachable!("radix prefix was checked before scanning"),
             };
             let digits_start = self.position;
             while self.peek().is_some_and(|c| c == '_' || c.is_digit(radix)) {
@@ -772,6 +773,23 @@ mod tests {
                 TokenKind::Eof,
             ]
         );
+    }
+
+    #[test]
+    fn radix_prefixed_integer_literals_preserve_their_base() {
+        assert_eq!(
+            kinds("0xff 0b1010 0o755"),
+            vec![
+                TokenKind::Number("0xff".into()),
+                TokenKind::Number("0b1010".into()),
+                TokenKind::Number("0o755".into()),
+                TokenKind::Eof,
+            ]
+        );
+
+        let (_, diagnostics) = Lexer::new("0b102").tokenize();
+        assert_eq!(diagnostics.len(), 1);
+        assert!(diagnostics[0].message.contains("base 2"));
     }
 
     #[test]
