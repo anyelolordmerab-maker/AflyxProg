@@ -744,3 +744,18 @@ En la rama se añadieron correcciones de runtime que siguen pendientes de valida
 - Nuevo error explícito NumericBitBudgetExceeded, diferenciado de errores de precisión.
 - Commits relevantes: cff1ba4, 1732c7d, daaa8ed, d7780ec, bc9bc69.
 - Estado: no compilado/no ejecutado/no validado en el HEAD actual. Las pruebas nuevas y las 11 regresiones anteriores deben pasar antes de considerar S1 estable.
+
+
+## Auditoría S1 — ampliación runtime posterior al último run
+
+HEAD de trabajo: cd7af586c5e8f7bdd0d526b000f2ce221a2aed1d. No existe un run de CI para este SHA; todos los commits incrementales usan [skip ci] para reservar una única validación final.
+
+Cambios de implementación y pruebas añadidos desde la última auditoría:
+- Matriz de coherencia clasificador↔runtime para conversiones entre los 25 dominios numéricos; corrección de conversiones explícitas de enteros, racionales y decimales a complejos.
+- Conversiones float/decimal→Rational y float/decimal→Interval se clasifican como checked cuando NaN/Inf puede impedir la conversión; NaN→Interval y no finitos→Rational devuelven errores explícitos.
+- Aritmética IEEE finita usa racionales exactos como intermediario para aplicar redondeo dirigido en add/sub/mul/div/rem/floor-div y potencias enteras acotadas. Potencia no entera con redondeo dirigido y redondeo complejo no implementado se rechazan explícitamente, no se ignoran.
+- Se añadieron pruebas de redondeo dirigido F16/BF16/F32/F64, overflow/underflow, signed zero y flags de funciones trascendentales; el intérprete registra invalid, division-by-zero, overflow, underflow, inexact y subnormal donde se puede determinar.
+- Prueba exhaustiva de las 65.536 combinaciones de suma I8 para checked/wrapping/saturating; pruebas de ejecución fuente→MIR de overflow y flags IEEE.
+- Preflight de crecimiento BigInt/Rational y cota decimal de literales más ajustada; Interval32 cero×no acotado exacto.
+
+Límites que impiden cerrar S1: no existe aún sintaxis fuente para seleccionar todos los campos NumericContract; operaciones complejas con redondeo dirigido y potencias flotantes no enteras con redondeo dirigido siguen explícitamente no soportadas; intervalos exp/ln/sin/cos conservan cotas amplias sound; backend Cranelift AOT no está integrado, Cargo.toml/Cargo.lock no incluyen Cranelift, no existen aflyx build/emit-obj ni ejecución ELF nativa. Estos cambios siguen sin compilarse ni ejecutarse en el SHA actual. No declarar S1 validada.
