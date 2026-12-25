@@ -291,14 +291,17 @@ fn collect_expression_calls(expression: &HirExpr, guarded: bool, calls: &mut Vec
     }
 }
 
-fn collect_block_calls(block: &HirBlock, guarded: bool, calls: &mut Vec<CallSite>) {
+fn collect_block_calls(block: &HirBlock, initially_guarded: bool, calls: &mut Vec<CallSite>) {
+    let mut guarded = initially_guarded;
     for statement in &block.statements {
         match statement {
-            HirStatement::Let { value, .. }
-            | HirStatement::Assign { value, .. }
-            | HirStatement::Return {
-                value: Some(value), ..
-            } => collect_expression_calls(value, guarded, calls),
+            HirStatement::Let { value, .. } | HirStatement::Assign { value, .. } => {
+                collect_expression_calls(value, guarded, calls);
+            }
+            HirStatement::Return { value: Some(value), .. } => {
+                collect_expression_calls(value, guarded, calls);
+                guarded = true;
+            }
             HirStatement::If {
                 condition,
                 then_branch,
@@ -315,297 +318,20 @@ fn collect_block_calls(block: &HirBlock, guarded: bool, calls: &mut Vec<CallSite
                 if let Some(branch) = else_branch {
                     collect_block_calls(branch, true, calls);
                 }
+                guarded = true;
             }
             HirStatement::While {
                 condition, body, ..
             } => {
                 collect_expression_calls(condition, guarded, calls);
                 collect_block_calls(body, true, calls);
+                guarded = true;
             }
-            HirStatement::Declare { .. }
-            | HirStatement::Return { value: None, .. }
+            HirStatement::Declare { .. } => {}
+            HirStatement::Return { value: None, .. }
             | HirStatement::Break { .. }
-            | HirStatement::Continue { .. } => {}
+            | HirStatement::Continue { .. } => guarded = true,
         }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Affine {
-    base: Option<SymbolId>,
-    base_type: Option<HirType>,
-    offset: i128,
-}
-
-fn affine_atom(expression: &HirExpr) -> Option<Affine> {
-    match &expression.kind {
-        HirExprKind::Local(symbol) => Some(Affine {
-            base: Some(*symbol),
-            base_type: Some(expression.ty),
-            offset: 0,
-        }),
-        HirExprKind::Integer(_) => Some(Affine {
-            base: None,
-            base_type: None,
-            offset: integer_value(expression)?,
-        }),
-        _ => None,
-    }
-}
-
-fn affine_return(expression: &HirExpr) -> Option<Affine> {
-    if let Some(atom) = affine_atom(expression) {
-        return Some(atom);
-    }
-    let HirExprKind::Binary {
-        left,
-        operator,
-        right,
-    } = &expression.kind
-    else {
-        return None;
-    };
-    let constant = integer_value(right);
-    if let Some(mut left) = affine_return(left)
-        && let Some(constant) = constant
-    {
-        left.offset = match operator.as_str() {
-            "+" => left.offset.checked_add(constant)?,
-            "-" => left.offset.checked_sub(constant)?,
-            _ => return None,
-        };
-        return Some(left);
-    }
-    if operator == "+"
-        && let Some(mut right) = affine_return(right)
-        && let Some(constant) = integer_value(left)
-    {
-        right.offset = right.offset.checked_add(constant)?;
-        return Some(right);
-    }
-    None
-}
-
-fn integer_type_bounds(ty: HirType) -> Option<(i128, i128)> {
-    match ty {
-        HirType::Integer { bits, signed } if (1..=128).contains(&bits) => {
-            if signed {
-                if bits == 128 {
-                    Some((i128::MIN, i128::MAX))
-                } else {
-                    let limit = 1_i128 << (bits - 1);
-                    Some((-limit, limit - 1))
-                }
-            } else if bits == 128 {
-                Some((0, i128::MAX))
-            } else {
-                Some((0, (1_i128 << bits) - 1))
-            }
-        }
-        _ => None,
-    }
-}
-
-fn refine_parameter_bounds(
-    expression: &HirExpr,
-    symbol: SymbolId,
-    lower: &mut i128,
-    upper: &mut i128,
-) {
-    let HirExprKind::Binary {
-        left,
-        operator,
-        right,
-    } = &expression.kind
-    else {
-        return;
-    };
-    if operator == "y" || operator == "&&" {
-        refine_parameter_bounds(left, symbol, lower, upper);
-        refine_parameter_bounds(right, symbol, lower, upper);
-        return;
-    }
-
-    let (operator, value) = match (&left.kind, integer_value(right)) {
-        (HirExprKind::Local(found), Some(value)) if *found == symbol => {
-            (operator.as_str(), value)
-        }
-        (_, Some(value)) => match (&right.kind, integer_value(left)) {
-            (HirExprKind::Local(found), Some(constant)) if *found == symbol => {
-                let reversed = match operator.as_str() {
-                    "<" => ">",
-                    "<=" => ">=",
-                    ">" => "<",
-                    ">=" => "<=",
-                    other => other,
-                };
-                (reversed, constant)
-            }
-            _ => return,
-        },
-        _ => return,
-    };
-    match operator {
-        "<" => {
-            if let Some(bound) = value.checked_sub(1) {
-                *upper = (*upper).min(bound);
-            }
-        }
-        "<=" => *upper = (*upper).min(value),
-        ">" => {
-            if let Some(bound) = value.checked_add(1) {
-                *lower = (*lower).max(bound);
-            }
-        }
-        ">=" => *lower = (*lower).max(value),
-        "==" => {
-            *lower = (*lower).max(value);
-            *upper = (*upper).min(value);
-        }
-        _ => {}
-    }
-}
-
-fn affine_return_is_safe(return_value: &HirExpr, preconditions: &[HirExpr]) -> bool {
-    let Some(affine) = affine_return(return_value) else {
-        return false;
-    };
-    let Some(symbol) = affine.base else {
-        return true;
-    };
-    let Some(base_type) = affine.base_type else {
-        return false;
-    };
-    if base_type != return_value.ty {
-        return false;
-    }
-    let Some((type_lower, type_upper)) = integer_type_bounds(base_type) else {
-        return false;
-    };
-    let mut lower = type_lower;
-    let mut upper = type_upper;
-    for precondition in preconditions {
-        refine_parameter_bounds(precondition, symbol, &mut lower, &mut upper);
-    }
-    if lower > upper {
-        return false;
-    }
-    let Some(shifted_lower) = lower.checked_add(affine.offset) else {
-        return false;
-    };
-    let Some(shifted_upper) = upper.checked_add(affine.offset) else {
-        return false;
-    };
-    shifted_lower >= type_lower && shifted_upper <= type_upper
-}
-
-fn compare_affine(operator: &str, left: Affine, right: Affine) -> Option<bool> {
-    if left.base != right.base {
-        return None;
-    }
-    Some(match operator {
-        "==" => left.offset == right.offset,
-        "!=" => left.offset != right.offset,
-        "<" => left.offset < right.offset,
-        "<=" => left.offset <= right.offset,
-        ">" => left.offset > right.offset,
-        ">=" => left.offset >= right.offset,
-        _ => return None,
-    })
-}
-
-fn postcondition_value(
-    expression: &HirExpr,
-    return_value: &HirExpr,
-    preconditions: &[HirExpr],
-) -> Option<bool> {
-    match &expression.kind {
-        HirExprKind::Bool(value) => Some(*value),
-        HirExprKind::Unary { operator, operand } if operator == "!" => {
-            postcondition_value(operand, return_value, preconditions).map(|value| !value)
-        }
-        HirExprKind::Binary {
-            left,
-            operator,
-            right,
-        } if operator == "y" || operator == "&&" => {
-            match (
-                postcondition_value(left, return_value, preconditions),
-                postcondition_value(right, return_value, preconditions),
-            ) {
-                (Some(false), _) | (_, Some(false)) => Some(false),
-                (Some(true), Some(true)) => Some(true),
-                _ => None,
-            }
-        }
-        HirExprKind::Binary {
-            left,
-            operator,
-            right,
-        } if operator == "o" || operator == "||" => {
-            match (
-                postcondition_value(left, return_value, preconditions),
-                postcondition_value(right, return_value, preconditions),
-            ) {
-                (Some(true), _) | (_, Some(true)) => Some(true),
-                (Some(false), Some(false)) => Some(false),
-                _ => None,
-            }
-        }
-        HirExprKind::Binary {
-            left,
-            operator,
-            right,
-        } if matches!(operator.as_str(), "==" | "!=" | "<" | "<=" | ">" | ">=") => {
-            if matches!(&left.kind, HirExprKind::Result)
-                && affine_return_is_safe(return_value, preconditions)
-                && let (Some(left), Some(right)) = (affine_return(return_value), affine_atom(right))
-                && let Some(value) = compare_affine(operator, left, right)
-            {
-                return Some(value);
-            }
-            if matches!(&right.kind, HirExprKind::Result)
-                && affine_return_is_safe(return_value, preconditions)
-                && let (Some(left), Some(right)) = (affine_atom(left), affine_return(return_value))
-                && let Some(value) = compare_affine(operator, left, right)
-            {
-                return Some(value);
-            }
-            let substituted = substitute(expression, &HashMap::new(), Some(return_value));
-            boolean_value(&substituted)
-        }
-        _ => {
-            let substituted = substitute(expression, &HashMap::new(), Some(return_value));
-            boolean_value(&substituted)
-        }
-    }
-}
-
-fn classify_postcondition(
-    expression: &HirExpr,
-    return_value: &HirExpr,
-    preconditions: &[HirExpr],
-) -> (ContractStatus, String) {
-    match postcondition_value(expression, return_value, preconditions) {
-        Some(true) => (
-            ContractStatus::Proven,
-            "La postcondición se demuestra por sustitución, identidad o relación afín segura del retorno."
-                .into(),
-        ),
-        Some(false) if !preconditions.is_empty() => (
-            ContractStatus::Unknown,
-            "La postcondición parece falsa, pero no se ha demostrado que las precondiciones sean satisfacibles."
-                .into(),
-        ),
-        Some(false) => (
-            ContractStatus::Refuted,
-            "La postcondición se reduce a falso para el cuerpo de retorno directo.".into(),
-        ),
-        None => (
-            ContractStatus::Unknown,
-            "La cláusula requiere razonamiento simbólico o análisis de rutas aún no implementado."
-                .into(),
-        ),
     }
 }
 
@@ -744,7 +470,7 @@ pub fn verify_contracts(program: &HirProgram) -> ContractReport {
             collect_expression_calls(condition, false, &mut calls);
         }
         for condition in &caller.postconditions {
-            collect_expression_calls(condition, false, &mut calls);
+            collect_expression_calls(condition, true, &mut calls);
         }
         collect_block_calls(&caller.body, false, &mut calls);
         append_call_obligations(
