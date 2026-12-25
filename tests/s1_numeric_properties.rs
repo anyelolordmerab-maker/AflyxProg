@@ -528,7 +528,7 @@ impl ExactRational {
         }
     }
 
-    fn add(&self, rhs: &Self) -> Self {
+    fn add_exact(&self, rhs: &Self) -> Self {
         Self {
             numerator: &self.numerator * &rhs.denominator
                 + &rhs.numerator * &self.denominator,
@@ -536,7 +536,7 @@ impl ExactRational {
         }
     }
 
-    fn sub(&self, rhs: &Self) -> Self {
+    fn sub_exact(&self, rhs: &Self) -> Self {
         Self {
             numerator: &self.numerator * &rhs.denominator
                 - &rhs.numerator * &self.denominator,
@@ -544,14 +544,14 @@ impl ExactRational {
         }
     }
 
-    fn mul(&self, rhs: &Self) -> Self {
+    fn mul_exact(&self, rhs: &Self) -> Self {
         Self {
             numerator: &self.numerator * &rhs.numerator,
             denominator: &self.denominator * &rhs.denominator,
         }
     }
 
-    fn div(&self, rhs: &Self) -> Option<Self> {
+    fn div_exact(&self, rhs: &Self) -> Option<Self> {
         if rhs.numerator == BigInt::from(0_u8) {
             return None;
         }
@@ -567,7 +567,7 @@ impl ExactRational {
         })
     }
 
-    fn cmp(&self, rhs: &Self) -> Ordering {
+    fn compare(&self, rhs: &Self) -> Ordering {
         (&self.numerator * &rhs.denominator)
             .cmp(&(&rhs.numerator * &self.denominator))
     }
@@ -593,7 +593,7 @@ fn assert_interval64_encloses(interval: Interval64, exact: &ExactRational) {
     assert!(!interval.is_empty());
     if interval.lower().is_finite() {
         let lower = ExactRational::from_f64(interval.lower());
-        let ordering = lower.cmp(exact);
+        let ordering = lower.compare(exact);
         assert_ne!(ordering, Ordering::Greater, "lower bound excludes exact result");
         if ordering == Ordering::Equal {
             assert!(!interval.lower_open(), "exact lower endpoint must be closed");
@@ -601,7 +601,7 @@ fn assert_interval64_encloses(interval: Interval64, exact: &ExactRational) {
     }
     if interval.upper().is_finite() {
         let upper = ExactRational::from_f64(interval.upper());
-        let ordering = exact.cmp(&upper);
+        let ordering = exact.compare(&upper);
         assert_ne!(ordering, Ordering::Greater, "upper bound excludes exact result");
         if ordering == Ordering::Equal {
             assert!(!interval.upper_open(), "exact upper endpoint must be closed");
@@ -642,17 +642,17 @@ fn interval32_and_interval64_arithmetic_enclose_seeded_exact_rational_results() 
 
         assert_interval64_encloses(
             left_interval.checked_add(right_interval).unwrap(),
-            &exact_left.add(&exact_right),
+            &exact_left.add_exact(&exact_right),
         );
         assert_interval64_encloses(
             left_interval.checked_sub(right_interval).unwrap(),
-            &exact_left.sub(&exact_right),
+            &exact_left.sub_exact(&exact_right),
         );
         assert_interval64_encloses(
             left_interval.checked_mul(right_interval).unwrap(),
-            &exact_left.mul(&exact_right),
+            &exact_left.mul_exact(&exact_right),
         );
-        if let Some(exact) = exact_left.div(&exact_right) {
+        if let Some(exact) = exact_left.div_exact(&exact_right) {
             assert_interval64_encloses(
                 left_interval.checked_div(right_interval).unwrap(),
                 &exact,
@@ -668,17 +668,17 @@ fn interval32_and_interval64_arithmetic_enclose_seeded_exact_rational_results() 
 
         assert_interval32_encloses(
             left_interval32.checked_add(right_interval32).unwrap(),
-            &exact_left32.add(&exact_right32),
+            &exact_left32.add_exact(&exact_right32),
         );
         assert_interval32_encloses(
             left_interval32.checked_sub(right_interval32).unwrap(),
-            &exact_left32.sub(&exact_right32),
+            &exact_left32.sub_exact(&exact_right32),
         );
         assert_interval32_encloses(
             left_interval32.checked_mul(right_interval32).unwrap(),
-            &exact_left32.mul(&exact_right32),
+            &exact_left32.mul_exact(&exact_right32),
         );
-        if let Some(exact) = exact_left32.div(&exact_right32) {
+        if let Some(exact) = exact_left32.div_exact(&exact_right32) {
             assert_interval32_encloses(
                 left_interval32.checked_div(right_interval32).unwrap(),
                 &exact,
