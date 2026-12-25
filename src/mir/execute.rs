@@ -1707,6 +1707,28 @@ mod tests {
     }
 
     #[test]
+    fn empty_interval_values_survive_abs_negation_and_conversion() {
+        let empty = NumericValue::Interval64(Interval64::empty());
+        assert!(empty.is_finite());
+        assert!(matches!(
+            empty.abs(OverflowMode::Checked, RoundingMode::Outward).unwrap(),
+            NumericValue::Interval64(value) if value.is_empty()
+        ));
+        assert!(matches!(
+            empty.negate(OverflowMode::Checked).unwrap(),
+            NumericValue::Interval64(value) if value.is_empty()
+        ));
+        assert!(matches!(
+            empty.convert_to(
+                NumericType::Interval32,
+                RoundingMode::Outward,
+                OverflowMode::Checked,
+            ).unwrap(),
+            NumericValue::Interval32(value) if value.is_empty()
+        ));
+    }
+
+    #[test]
     fn complex_and_binary_float_elementary_functions_execute() {
         use crate::numeric_runtime::float::FloatFormat;
 
