@@ -595,6 +595,9 @@ impl<'a> Interpreter<'a> {
                 status.subnormal = value.to_f64() != 0.0 && value.to_f64().abs() < min_normal;
                 status.underflow = (value.to_f64() == 0.0 || status.subnormal) && status.inexact;
             }
+            if numeric_contract.is_some_and(|contract| contract.trap_fp_exceptions) && status.any() {
+                return Err(NumericRuntimeError::FloatingPointException);
+            }
             self.record_float_status(status);
         }
         if operator == "cast"
@@ -627,6 +630,11 @@ impl<'a> Interpreter<'a> {
             result_type,
             numeric_contract,
         )?;
+        if numeric_contract.is_some_and(|contract| contract.require_finite)
+            && matches!(&result, RuntimeValue::Numeric(value) if !value.is_finite())
+        {
+            return Err(NumericRuntimeError::NonFinite);
+        }
         if matches!(
             operator,
             "exp" | "ln" | "sqrt" | "sin" | "cos" | "tan" | "sinh" | "cosh" | "tanh"
@@ -635,7 +643,11 @@ impl<'a> Interpreter<'a> {
             RuntimeValue::Numeric(NumericValue::Float(output)),
         ) = (&operand, &result)
         {
-            self.record_float_status(float_unary_status(*input, *output, operator));
+            let status = float_unary_status(*input, *output, operator);
+            if numeric_contract.is_some_and(|contract| contract.trap_fp_exceptions) && status.any() {
+                return Err(NumericRuntimeError::FloatingPointException);
+            }
+            self.record_float_status(status);
         }
         Ok(result)
     }
