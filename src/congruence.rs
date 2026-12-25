@@ -78,6 +78,69 @@ impl Congruence {
         Self::new(self.residue, gcd(gcd(self.modulus, other.modulus), delta))
     }
 
+    /// Abstract negation; host-integer overflow widens to TOP.
+    pub fn neg(self) -> Self {
+        match self.residue.checked_neg() {
+            Some(residue) => Self::new(residue, self.modulus),
+            None => Self::top(),
+        }
+    }
+
+    /// Intersects two congruence classes using the generalized Chinese remainder theorem.
+    /// None denotes an empty intersection; arithmetic overflow conservatively yields TOP.
+    pub fn meet(self, other: Self) -> Option<Self> {
+        if self.modulus == 0 {
+            return other.contains(self.residue).then_some(self);
+        }
+        if other.modulus == 0 {
+            return self.contains(other.residue).then_some(other);
+        }
+
+        let gcd = gcd(self.modulus, other.modulus);
+        let difference = other.residue.checked_sub(self.residue)?;
+        if difference % gcd != 0 {
+            return None;
+        }
+        let left_reduced = self.modulus / gcd;
+        let right_reduced = other.modulus / gcd;
+        let Some(modulus) = left_reduced.checked_mul(other.modulus) else {
+            return Some(Self::top());
+        };
+        if right_reduced == 1 {
+            return Some(Self::new(self.residue, modulus));
+        }
+
+        let Some((1, inverse, _)) = extended_gcd(left_reduced, right_reduced) else {
+            return Some(Self::top());
+        };
+        let Some(step) = (difference / gcd)
+            .checked_mul(inverse)
+            .map(|value| value.rem_euclid(right_reduced))
+        else {
+            return Some(Self::top());
+        };
+        let Some(offset) = self.modulus.checked_mul(step) else {
+            return Some(Self::top());
+        };
+        let Some(residue) = self.residue.checked_add(offset) else {
+            return Some(Self::top());
+        };
+        Some(Self::new(residue, modulus))
+    }
+
+    /// Proves whether every represented value is divisible by a positive divisor.
+    pub fn is_multiple_of(self, divisor: i128) -> Option<bool> {
+        let divisor = divisor.checked_abs()?;
+        if divisor == 0 {
+            return None;
+        }
+        if self.modulus == 0 || self.modulus % divisor == 0 {
+            Some(self.residue % divisor == 0)
+        } else {
+            None
+        }
+    }
+
     /// Abstract addition; contains every concrete pairwise sum.
     #[allow(clippy::should_implement_trait)]
     pub fn add(self, other: Self) -> Self {
@@ -122,6 +185,24 @@ impl Congruence {
         };
         Self::new(residue, gcd(gcd(first, second), third))
     }
+}
+
+fn extended_gcd(mut left: i128, mut right: i128) -> Option<(i128, i128, i128)> {
+    let (mut old_left, mut left_coefficient) = (1_i128, 0_i128);
+    let (mut old_right, mut right_coefficient) = (0_i128, 1_i128);
+    while right != 0 {
+        let quotient = left / right;
+        (left, right) = (right, left.checked_sub(quotient.checked_mul(right)?)?);
+        (old_left, left_coefficient) = (
+            left_coefficient,
+            old_left.checked_sub(quotient.checked_mul(left_coefficient)?)?,
+        );
+        (old_right, right_coefficient) = (
+            right_coefficient,
+            old_right.checked_sub(quotient.checked_mul(right_coefficient)?)?,
+        );
+    }
+    Some((left, old_left, old_right))
 }
 
 fn gcd(mut left: i128, mut right: i128) -> i128 {
@@ -219,6 +300,24 @@ mod tests {
         for (left, right) in pairs {
             assert_binary_sound(left, right, left.mul(right), i128::wrapping_mul);
         }
+    }
+
+    #[test]
+    fn meet_solves_compatible_and_incompatible_congruences() {
+        let left = Congruence::new(1, 4);
+        let right = Congruence::new(3, 6);
+        assert_eq!(left.meet(right), Some(Congruence::new(9, 12)));
+        assert_eq!(
+            Congruence::new(0, 2).meet(Congruence::new(1, 2)),
+            None
+        );
+    }
+
+    #[test]
+    fn congruence_proves_divisibility() {
+        assert_eq!(Congruence::new(4, 6).is_multiple_of(2), Some(true));
+        assert_eq!(Congruence::new(3, 6).is_multiple_of(2), Some(false));
+        assert_eq!(Congruence::new(1, 3).is_multiple_of(2), None);
     }
 
     #[test]
