@@ -817,6 +817,71 @@ impl NumericValue {
         }
     }
 
+    pub fn abs(
+        &self,
+        overflow: OverflowMode,
+        rounding: RoundingMode,
+    ) -> Result<Self, NumericRuntimeError> {
+        Ok(match self {
+            Self::Integer { ty, value } => {
+                let magnitude = if value.is_negative() {
+                    apply_overflow(-value, *ty, overflow)?
+                } else {
+                    value.clone()
+                };
+                Self::integer(*ty, magnitude)?
+            }
+            Self::BigInt(value) => {
+                Self::BigInt(BigInteger::parse(&value.as_inner().abs().to_str_radix(10), 10)?)
+            }
+            Self::Rational(value) => Self::Rational(value.abs()),
+            Self::Decimal { format, value } => Self::Decimal {
+                format: *format,
+                value: value.abs(),
+            },
+            Self::Float(value) => {
+                Self::Float(BinaryFloat::from_f64(value.to_f64().abs(), value.format()))
+            }
+            Self::Complex64(value) => Self::Float(BinaryFloat::from_f64(
+                f64::from(value.abs()),
+                super::float::FloatFormat::F32,
+            )),
+            Self::Complex128(value) => Self::Float(BinaryFloat::from_f64(
+                value.abs(),
+                super::float::FloatFormat::F64,
+            )),
+            Self::Interval32(value) => {
+                if value.contains_zero() {
+                    Self::Interval32(Interval32::new(
+                        0.0,
+                        value.lower().abs().max(value.upper().abs()),
+                    )?)
+                } else if value.upper() < 0.0 {
+                    Self::Interval32(Interval32::new(-value.upper(), -value.lower())?)
+                } else {
+                    self.clone()
+                }
+            }
+            Self::Interval64(value) => {
+                if value.contains_zero() {
+                    Self::Interval64(Interval64::new(
+                        0.0,
+                        value.lower().abs().max(value.upper().abs()),
+                    )?)
+                } else if value.upper() < 0.0 {
+                    Self::Interval64(Interval64::new(-value.upper(), -value.lower())?)
+                } else {
+                    self.clone()
+                }
+            }
+            Self::Quantized(value) => Self::Quantized(
+                value
+                    .requantize(value.dtype(), value.scale(), value.zero_point(), rounding)?
+                    .value,
+            ),
+        })
+    }
+
     pub fn compare(&self, rhs: &Self) -> Result<Option<std::cmp::Ordering>, NumericRuntimeError> {
         use std::cmp::Ordering;
         Ok(match (self, rhs) {
