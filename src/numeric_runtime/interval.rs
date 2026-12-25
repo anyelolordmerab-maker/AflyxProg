@@ -200,6 +200,23 @@ impl Interval32 {
         self.lower <= 0.0 && self.upper >= 0.0
     }
 
+    pub fn width(self) -> f32 {
+        self.upper - self.lower
+    }
+
+    pub fn intersect(self, rhs: Self) -> Option<Self> {
+        let lower = self.lower.max(rhs.lower);
+        let upper = self.upper.min(rhs.upper);
+        (lower <= upper).then_some(Self { lower, upper })
+    }
+
+    pub fn hull(self, rhs: Self) -> Self {
+        Self {
+            lower: self.lower.min(rhs.lower),
+            upper: self.upper.max(rhs.upper),
+        }
+    }
+
     pub fn checked_add(self, rhs: Self) -> Result<Self, NumericRuntimeError> {
         Self::new(
             next_down_f32((f64::from(self.lower) + f64::from(rhs.lower)) as f32),
