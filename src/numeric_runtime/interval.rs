@@ -462,8 +462,18 @@ impl Interval64 {
         if rhs.contains_zero() {
             return Err(NumericRuntimeError::IntervalContainsZero);
         }
-        let (lower, lower_open) = outward_lower_f64(1.0 / rhs.upper, rhs.upper_open);
-        let (upper, upper_open) = outward_upper_f64(1.0 / rhs.lower, rhs.lower_open);
+        let reciprocal_lower = if rhs.upper == 0.0 && rhs.upper_open && rhs.lower < 0.0 {
+            f64::NEG_INFINITY
+        } else {
+            1.0 / rhs.upper
+        };
+        let reciprocal_upper = if rhs.lower == 0.0 && rhs.lower_open && rhs.upper > 0.0 {
+            f64::INFINITY
+        } else {
+            1.0 / rhs.lower
+        };
+        let (lower, lower_open) = outward_lower_f64(reciprocal_lower, rhs.upper_open);
+        let (upper, upper_open) = outward_upper_f64(reciprocal_upper, rhs.lower_open);
         let reciprocal = Self::new_with_bounds(lower, upper, lower_open, upper_open)?
             .with_decoration(rhs.decoration);
         self.checked_mul(reciprocal)
@@ -950,10 +960,18 @@ impl Interval32 {
         if rhs.contains_zero() {
             return Err(NumericRuntimeError::IntervalContainsZero);
         }
-        let (lower, lower_open) =
-            outward_lower_f32(1.0_f64 / f64::from(rhs.upper), rhs.upper_open);
-        let (upper, upper_open) =
-            outward_upper_f32(1.0_f64 / f64::from(rhs.lower), rhs.lower_open);
+        let reciprocal_lower = if rhs.upper == 0.0 && rhs.upper_open && rhs.lower < 0.0 {
+            f64::NEG_INFINITY
+        } else {
+            1.0_f64 / f64::from(rhs.upper)
+        };
+        let reciprocal_upper = if rhs.lower == 0.0 && rhs.lower_open && rhs.upper > 0.0 {
+            f64::INFINITY
+        } else {
+            1.0_f64 / f64::from(rhs.lower)
+        };
+        let (lower, lower_open) = outward_lower_f32(reciprocal_lower, rhs.upper_open);
+        let (upper, upper_open) = outward_upper_f32(reciprocal_upper, rhs.lower_open);
         let reciprocal = Self::new_with_bounds(lower, upper, lower_open, upper_open)?
             .with_decoration(rhs.decoration);
         self.checked_mul(reciprocal)
@@ -1193,6 +1211,32 @@ mod tests {
         assert!(product32.lower_open());
         assert!(!product32.contains(0.0));
         assert!(product32.contains(1.0));
+    }
+
+    #[test]
+    fn reciprocal_of_negative_open_zero_boundary_stays_negative() {
+        let negative64 = Interval64::new_with_bounds(-1.0, 0.0, false, true).unwrap();
+        let reciprocal64 = Interval64::point(1.0)
+            .unwrap()
+            .checked_div(negative64)
+            .unwrap();
+        assert!(reciprocal64.lower().is_infinite());
+        assert!(reciprocal64.lower().is_sign_negative());
+        assert!(reciprocal64.upper() < 0.0);
+        assert!(reciprocal64.lower_open());
+        assert!(!reciprocal64.contains_zero());
+        assert!(negative64.checked_powi(-1).unwrap().upper() < 0.0);
+
+        let negative32 = Interval32::new_with_bounds(-1.0, 0.0, false, true).unwrap();
+        let reciprocal32 = Interval32::point(1.0)
+            .unwrap()
+            .checked_div(negative32)
+            .unwrap();
+        assert!(reciprocal32.lower().is_infinite());
+        assert!(reciprocal32.lower().is_sign_negative());
+        assert!(reciprocal32.upper() < 0.0);
+        assert!(!reciprocal32.contains_zero());
+        assert!(negative32.checked_powi(-1).unwrap().upper() < 0.0);
     }
 
     #[test]
