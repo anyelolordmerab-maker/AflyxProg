@@ -969,12 +969,16 @@ impl NumericValue {
                 Self::Interval32(value)
                     if value.is_empty() && target == NumericType::Interval64 =>
                 {
-                    return Ok(Self::Interval64(Interval64::empty()));
+                    return Ok(Self::Interval64(
+                        Interval64::empty().with_decoration(value.decoration()),
+                    ));
                 }
                 Self::Interval64(value)
                     if value.is_empty() && target == NumericType::Interval32 =>
                 {
-                    return Ok(Self::Interval32(Interval32::empty()));
+                    return Ok(Self::Interval32(
+                        Interval32::empty().with_decoration(value.decoration()),
+                    ));
                 }
                 _ => {}
             }
@@ -3251,6 +3255,33 @@ mod tests {
                 OverflowMode::Checked,
             ),
             Err(NumericRuntimeError::InvalidInterval)
+        );
+    }
+
+    #[test]
+    fn interval_precision_conversions_preserve_empty_intervals() {
+        let empty64 = NumericValue::Interval64(Interval64::empty());
+        assert_eq!(
+            empty64
+                .convert_to(
+                    NumericType::Interval32,
+                    RoundingMode::TiesToEven,
+                    OverflowMode::Checked,
+                )
+                .unwrap(),
+            NumericValue::Interval32(Interval32::empty())
+        );
+
+        let empty32 = NumericValue::Interval32(Interval32::empty());
+        assert_eq!(
+            empty32
+                .convert_to(
+                    NumericType::Interval64,
+                    RoundingMode::TiesToEven,
+                    OverflowMode::Checked,
+                )
+                .unwrap(),
+            NumericValue::Interval64(Interval64::empty())
         );
     }
 
