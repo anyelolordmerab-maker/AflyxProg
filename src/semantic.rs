@@ -1098,10 +1098,13 @@ fn parse_u128_literal(value: &str) -> Option<u128> {
     }
     let normalized = value.replace('_', "");
     if let Some(digits) = normalized.strip_prefix("0x").or_else(|| normalized.strip_prefix("0X")) {
+        if digits.is_empty() || digits.starts_with('_') { return None; }
         u128::from_str_radix(digits, 16).ok()
     } else if let Some(digits) = normalized.strip_prefix("0b").or_else(|| normalized.strip_prefix("0B")) {
+        if digits.is_empty() || digits.starts_with('_') { return None; }
         u128::from_str_radix(digits, 2).ok()
     } else if let Some(digits) = normalized.strip_prefix("0o").or_else(|| normalized.strip_prefix("0O")) {
+        if digits.is_empty() || digits.starts_with('_') { return None; }
         u128::from_str_radix(digits, 8).ok()
     } else {
         normalized.parse::<u128>().ok()
