@@ -195,35 +195,35 @@ Para Aflyx, copiar la disciplina y no el alcance de la release: cada rewrite deb
 Esta sección registra las conclusiones de la investigación comparativa aplicada al backend nativo de Aflyx. Las referencias sirven como precedentes de diseño; no son prueba de que Aflyx implemente esas capacidades.
 
 ### Rattle
-Repositorio: https://github.com/anthropics/rattle  
+Repositorio: https://github.com/anthropics/rattle
 Adoptar MIR con semántica explícita, contratos requires/ensures, obligaciones de prueba, verificador separado y pruebas de preservación entre IR. No asumir que el proyecto sea un compilador general de producción, que cubra múltiples ISAs ni que todo su TCB tenga verificación formal.
 
 ### Blood
-Repositorio: https://github.com/anomalyco/blood  
+Repositorio: https://github.com/anomalyco/blood
 Adoptar separación de frontend, resolución/tipos, CFG/ownership, IR, codegen, runtime y linking; considerar incrementalidad y efectos como capas explícitas. Su ruta de codegen documentada usa LLVM, por lo que no demuestra un backend de máquina propio.
 
 ### rustc
-Documentación: https://rustc-dev-guide.rust-lang.org/  
+Documentación: https://rustc-dev-guide.rust-lang.org/
 Adoptar MIR como frontera estable entre semántica y codegen, proveedores de backend intercambiables, monomorfización antes de codegen y bootstrap por etapas. rustc usa LLVM por defecto y no debe presentarse como ejemplo de backend propio completo.
 
 ### Zig
-Documentación: https://ziglang.org/documentation/  
+Documentación: https://ziglang.org/documentation/
 Adoptar madurez declarada por target, evolución gradual de backends por ISA y control explícito de toolchain/ABI. El soporte de un target no se debe extrapolar a todos los targets.
 
 ### Go
-Documentación: https://go.dev/src/cmd/compile/  
+Documentación: https://go.dev/src/cmd/compile/
 Adoptar pipeline SSA, lowering específico por arquitectura, asignación de registros, frames y generación de objetos/instrucciones por target.
 
 ### Swift
-Documentación: https://www.swift.org/documentation/  
+Documentación: https://www.swift.org/documentation/
 Adoptar SIL como IR semántica de alto nivel y conservar información útil para optimización/diagnósticos antes de lowering a LLVM. No confundir IR semántica propia con backend de máquina propio.
 
 ### CPython
-Documentación: https://docs.python.org/3/library/dis.html  
+Documentación: https://docs.python.org/3/library/dis.html
 Útil como referencia de CFG, bytecode, inspección y ejecución portable. No es precedente de backend AOT nativo de máquina.
 
 ### mrustc
-Repositorio: https://github.com/thepowersgang/mrustc  
+Repositorio: https://github.com/thepowersgang/mrustc
 Útil como ejemplo histórico de bootstrap que emite C como representación intermedia y delega optimización/codegen a GCC. Es un puente de compilación, no backend de máquina propio ni escrito en Rust.
 
 ### Decisiones derivadas para Aflyx
