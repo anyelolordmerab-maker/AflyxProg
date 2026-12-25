@@ -377,7 +377,10 @@ impl Interval64 {
     }
 
     pub fn checked_sqrt(self) -> Result<Self, NumericRuntimeError> {
-        if self.is_empty() || self.upper < 0.0 {
+        if self.is_empty()
+            || self.upper < 0.0
+            || (self.upper == 0.0 && self.upper_open)
+        {
             return Ok(Self::empty());
         }
         let (lower, lower_open, decoration) = if self.lower < 0.0 {
@@ -385,10 +388,10 @@ impl Interval64 {
         } else if self.lower == 0.0 {
             (0.0, self.lower_open, self.decoration)
         } else {
-            (next_down_f64(self.lower.sqrt()), false, self.decoration)
+            let (lower, lower_open) = outward_lower_f64(self.lower.sqrt(), self.lower_open);
+            (lower, lower_open, self.decoration)
         };
-        let upper = next_up_f64(self.upper.sqrt());
-        let upper_open = self.upper.is_infinite() && self.upper_open;
+        let (upper, upper_open) = outward_upper_f64(self.upper.sqrt(), self.upper_open);
         Ok(Self::new_with_bounds(lower, upper, lower_open, upper_open)?
             .with_decoration(decoration))
     }
@@ -397,22 +400,25 @@ impl Interval64 {
         if self.is_empty() {
             return Ok(Self::empty());
         }
-        Ok(Self::new(0.0, f64::INFINITY)?.with_decoration(self.decoration))
+        let lower_open = !(self.lower == f64::NEG_INFINITY && !self.lower_open);
+        let upper_open = !(self.upper == f64::INFINITY && !self.upper_open);
+        Ok(Self::new_with_bounds(0.0, f64::INFINITY, lower_open, upper_open)?
+            .with_decoration(self.decoration))
     }
 
     pub fn checked_ln(self) -> Result<Self, NumericRuntimeError> {
         if self.is_empty() || self.upper <= 0.0 {
             return Ok(Self::empty());
         }
-        let lower = if self.lower <= 0.0 {
-            f64::NEG_INFINITY
+        let (lower, lower_open) = if self.lower <= 0.0 {
+            (f64::NEG_INFINITY, true)
         } else {
-            next_down_f64(self.lower.ln())
+            outward_lower_f64(self.lower.ln(), self.lower_open)
         };
-        let upper = if self.upper.is_infinite() {
-            f64::INFINITY
+        let (upper, upper_open) = if self.upper.is_infinite() {
+            (f64::INFINITY, self.upper_open)
         } else {
-            next_up_f64(self.upper.ln())
+            outward_upper_f64(self.upper.ln(), self.upper_open)
         };
         let decoration = if self.lower < 0.0 || (self.lower == 0.0 && !self.lower_open) {
             self.decoration.combine(Decoration::Trv)
@@ -421,8 +427,6 @@ impl Interval64 {
         } else {
             self.decoration
         };
-        let lower_open = self.lower <= 0.0;
-        let upper_open = self.upper.is_infinite() && self.upper_open;
         Ok(Self::new_with_bounds(lower, upper, lower_open, upper_open)?
             .with_decoration(decoration))
     }
@@ -866,7 +870,10 @@ impl Interval32 {
     }
 
     pub fn checked_sqrt(self) -> Result<Self, NumericRuntimeError> {
-        if self.is_empty() || self.upper < 0.0 {
+        if self.is_empty()
+            || self.upper < 0.0
+            || (self.upper == 0.0 && self.upper_open)
+        {
             return Ok(Self::empty());
         }
         let (lower, lower_open, decoration) = if self.lower < 0.0 {
@@ -874,10 +881,12 @@ impl Interval32 {
         } else if self.lower == 0.0 {
             (0.0, self.lower_open, self.decoration)
         } else {
-            (next_down_f32(self.lower.sqrt()), false, self.decoration)
+            let (lower, lower_open) =
+                outward_lower_f32(f64::from(self.lower.sqrt()), self.lower_open);
+            (lower, lower_open, self.decoration)
         };
-        let upper = next_up_f32(self.upper.sqrt());
-        let upper_open = self.upper.is_infinite() && self.upper_open;
+        let (upper, upper_open) =
+            outward_upper_f32(f64::from(self.upper.sqrt()), self.upper_open);
         Ok(Self::new_with_bounds(lower, upper, lower_open, upper_open)?
             .with_decoration(decoration))
     }
@@ -886,22 +895,25 @@ impl Interval32 {
         if self.is_empty() {
             return Ok(Self::empty());
         }
-        Ok(Self::new(0.0, f32::INFINITY)?.with_decoration(self.decoration))
+        let lower_open = !(self.lower == f32::NEG_INFINITY && !self.lower_open);
+        let upper_open = !(self.upper == f32::INFINITY && !self.upper_open);
+        Ok(Self::new_with_bounds(0.0, f32::INFINITY, lower_open, upper_open)?
+            .with_decoration(self.decoration))
     }
 
     pub fn checked_ln(self) -> Result<Self, NumericRuntimeError> {
         if self.is_empty() || self.upper <= 0.0 {
             return Ok(Self::empty());
         }
-        let lower = if self.lower <= 0.0 {
-            f32::NEG_INFINITY
+        let (lower, lower_open) = if self.lower <= 0.0 {
+            (f32::NEG_INFINITY, true)
         } else {
-            next_down_f32(self.lower.ln())
+            outward_lower_f32(f64::from(self.lower.ln()), self.lower_open)
         };
-        let upper = if self.upper.is_infinite() {
-            f32::INFINITY
+        let (upper, upper_open) = if self.upper.is_infinite() {
+            (f32::INFINITY, self.upper_open)
         } else {
-            next_up_f32(self.upper.ln())
+            outward_upper_f32(f64::from(self.upper.ln()), self.upper_open)
         };
         let decoration = if self.lower < 0.0 || (self.lower == 0.0 && !self.lower_open) {
             self.decoration.combine(Decoration::Trv)
@@ -910,8 +922,6 @@ impl Interval32 {
         } else {
             self.decoration
         };
-        let lower_open = self.lower <= 0.0;
-        let upper_open = self.upper.is_infinite() && self.upper_open;
         Ok(Self::new_with_bounds(lower, upper, lower_open, upper_open)?
             .with_decoration(decoration))
     }
