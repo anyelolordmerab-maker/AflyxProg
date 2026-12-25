@@ -3577,4 +3577,42 @@ mod tests {
             .is_err());
     }
 
+    #[test]
+    fn huge_finite_integer_to_interval_produces_a_sound_unbounded_enclosure() {
+        let positive_literal = format!("1{}", "0".repeat(1_000));
+        let negative_literal = format!("-{positive_literal}");
+        let positive = NumericValue::BigInt(
+            BigInteger::parse(&positive_literal, 10).unwrap(),
+        );
+        let negative = NumericValue::BigInt(
+            BigInteger::parse(&negative_literal, 10).unwrap(),
+        );
+
+        let positive_interval = positive
+            .convert_to(
+                NumericType::Interval64,
+                RoundingMode::Outward,
+                OverflowMode::Checked,
+            )
+            .unwrap();
+        assert!(matches!(
+            positive_interval,
+            NumericValue::Interval64(value)
+                if value.lower() == f64::MAX && value.upper() == f64::INFINITY
+        ));
+
+        let negative_interval = negative
+            .convert_to(
+                NumericType::Interval64,
+                RoundingMode::Outward,
+                OverflowMode::Checked,
+            )
+            .unwrap();
+        assert!(matches!(
+            negative_interval,
+            NumericValue::Interval64(value)
+                if value.lower() == f64::NEG_INFINITY && value.upper() == -f64::MAX
+        ));
+    }
+
 }
