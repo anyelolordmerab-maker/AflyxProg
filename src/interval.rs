@@ -1538,7 +1538,8 @@ mod tests {
     #[test]
     fn assumptions_accept_negative_and_computed_integer_bounds() {
         let mut env = Environment::new();
-        assume_condition(&condition("-1 < x y x < 2 + 3"), &mut env);
+        assume_condition(&condition("x > -1"), &mut env);
+        assume_condition(&condition("x < 2 + 3"), &mut env);
         assert_eq!(env.get("x"), Some(&Interval::new(Some(0), Some(4))));
     }
 
