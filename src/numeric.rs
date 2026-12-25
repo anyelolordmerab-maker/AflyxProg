@@ -695,7 +695,9 @@ impl NumericContract {
             && self.result_type.is_quantized()
             && self.accumulation_type == self.result_type;
         if (self.overflow == OverflowMode::Wrapping && !fixed_integer_result)
-            || (self.overflow == OverflowMode::Saturating && !fixed_integer_result && !same_quantized)
+            || (self.overflow == OverflowMode::Saturating
+                && !fixed_integer_result
+                && !same_quantized)
         {
             return Err(ContractError::OverflowPolicyNotApplicable);
         }
