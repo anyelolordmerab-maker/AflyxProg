@@ -7,7 +7,8 @@ Aflyx es un lenguaje de programación generalista, multiparadigma, seguro por de
 ## Arquitectura acordada
 
 - Compilador inicial escrito en Rust.
-- Primer backend de Aflyx: generación de C portable.
+- Backend nativo seleccionado: Cranelift AOT en Rust; la integración MIR→ELF y el enlace todavía están pendientes.
+- ABI C solo como frontera explícita para helpers del runtime cuando sea necesario.
 - HIR/MIR propias e independientes del backend.
 - Checker central con contratos, refinamientos y obligaciones de prueba.
 - Efectos tipados y concurrencia estructurada.
@@ -16,7 +17,7 @@ Aflyx es un lenguaje de programación generalista, multiparadigma, seguro por de
 
 ## Estado
 
-El frontend integra lexer/parser, semántica, HIR y MIR/SSA verificada, checker matemático y un modelo numérico común. Los tipos fuente y constructores tipados incluyen enteros, BigInt con contexto, racionales, Decimal32/64 con sufijos d32/d64, Real32/64, complejos, intervalos y cuantizados. Las cláusulas numéricas admiten finito y abs junto con requiere/garantiza; las políticas de overflow, división, redondeo, precisión y error se describen en NumericContract. Los constructores complejos, intervalares y cuantizados se validan y bajan a MIR. La rama de trabajo incorpora un intérprete MIR acotado y el comando `aflyx run`, con operaciones/constructores numéricos, contratos, límites de ejecución, acumulación cuantizada i64 y reporte de flags IEEE-754 y decimales; su compilación y tests siguen pendientes de validación, por lo que aún no se anuncia como runtime estable. aflyx verify conserva su alcance conservador: rutas acíclicas y abstracción proposicional; teorías no soportadas, llamadas opacas y ciclos quedan UNKNOWN. Siguen pendientes ownership/borrowing/lifetimes, backend C/runtime, paquetes/stdlib, concurrencia, optimizador, UI-IR/IDE y auto-hospedaje. Android CI es cross-check Bionic, no ejecución nativa Termux. Consulta IMPLEMENTATION_STATUS.md y docs/09_REFERENCE_STUDY.md.
+El frontend integra lexer/parser, semántica, HIR y MIR/SSA verificada, checker matemático y un modelo numérico común. Los tipos fuente y constructores tipados incluyen enteros, BigInt con contexto, racionales, Decimal32/64 con sufijos d32/d64, Real32/64, complejos, intervalos y cuantizados. Las cláusulas numéricas admiten finito y abs junto con requiere/garantiza; las políticas de overflow, división, redondeo, precisión y error se describen en NumericContract. Los constructores complejos, intervalares y cuantizados se validan y bajan a MIR. La rama de trabajo incorpora un intérprete MIR acotado y el comando `aflyx run`, con operaciones/constructores numéricos, contratos, límites de ejecución, acumulación cuantizada i64 y reporte de flags IEEE-754 y decimales; su compilación y tests siguen pendientes de validación, por lo que aún no se anuncia como runtime estable. aflyx verify conserva su alcance conservador: rutas acíclicas y abstracción proposicional; teorías no soportadas, llamadas opacas y ciclos quedan UNKNOWN. Siguen pendientes ownership/borrowing/lifetimes, backend Cranelift/runtime ABI, paquetes/stdlib, concurrencia, optimizador, UI-IR/IDE y auto-hospedaje. Android CI es cross-check Bionic, no ejecución nativa Termux. Consulta IMPLEMENTATION_STATUS.md y docs/09_REFERENCE_STUDY.md.
 
 ## Matemáticas y multimedia
 
