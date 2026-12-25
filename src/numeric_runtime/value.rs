@@ -1043,6 +1043,34 @@ fn enforce_error_bounds(
     Ok(())
 }
 
+fn integer_value_in_range(
+    value: &NumericValue,
+    ty: NumericType,
+    range: crate::numeric::IntegerRange,
+) -> bool {
+    let NumericValue::Integer {
+        ty: value_type,
+        value,
+    } = value
+    else {
+        return false;
+    };
+    if *value_type != ty {
+        return false;
+    }
+    if ty.is_signed_integer() {
+        let (Some(value), Ok(maximum)) = (value.to_i128(), i128::try_from(range.maximum)) else {
+            return false;
+        };
+        value >= range.minimum && value <= maximum
+    } else {
+        let (Ok(minimum), Some(value)) = (u128::try_from(range.minimum), value.to_u128()) else {
+            return false;
+        };
+        value >= minimum && value <= range.maximum
+    }
+}
+
 fn decimal_to_f64(value: &DecimalValue) -> Result<f64, NumericRuntimeError> {
     if value.is_nan() {
         return Ok(f64::NAN);
