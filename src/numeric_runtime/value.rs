@@ -199,6 +199,41 @@ impl NumericValue {
         }
     }
 
+    pub fn negate(&self, overflow: OverflowMode) -> Result<Self, NumericRuntimeError> {
+        Ok(match self {
+            Self::Integer { ty, value } => Self::integer(*ty, apply_overflow(-value, *ty, overflow)?)?,
+            Self::BigInt(value) => Self::BigInt(BigInteger::from(-value.as_inner().clone())),
+            Self::Rational(value) => Self::Rational(Rational::new(
+                -value.numerator().clone(),
+                value.denominator().clone(),
+            )?),
+            Self::Decimal { format, value } => Self::Decimal { format: *format, value: value.negated() },
+            Self::Float(value) => Self::Float(BinaryFloat::from_f64(-value.to_f64(), value.format())),
+            Self::Complex64(value) => Self::Complex64(Complex64::new(-value.re, -value.im)),
+            Self::Complex128(value) => Self::Complex128(Complex128::new(-value.re, -value.im)),
+            Self::Interval32(value) => Self::Interval32(Interval32::new(-value.upper, -value.lower)?),
+            Self::Interval64(value) => Self::Interval64(Interval64::new(-value.upper, -value.lower)?),
+            Self::Quantized(_) => return Err(NumericRuntimeError::UnsupportedOperation),
+        })
+    }
+
+    pub fn compare(&self, rhs: &Self) -> Result<Option<std::cmp::Ordering>, NumericRuntimeError> {
+        use std::cmp::Ordering;
+        Ok(match (self, rhs) {
+            (Self::Integer { ty: a_ty, value: a }, Self::Integer { ty: b_ty, value: b }) if a_ty == b_ty => Some(a.cmp(b)),
+            (Self::BigInt(a), Self::BigInt(b)) => Some(a.cmp_exact(b)),
+            (Self::Rational(a), Self::Rational(b)) => Some(a.cmp_exact(b)),
+            (Self::Decimal { format: a_format, value: a }, Self::Decimal { format: b_format, value: b }) if a_format == b_format => Some(a.cmp_exact(b)?),
+            (Self::Float(a), Self::Float(b)) if a.format() == b.format() => a.to_f64().partial_cmp(&b.to_f64()),
+            (Self::Complex64(a), Self::Complex64(b)) => if a == b { Some(Ordering::Equal) } else { None },
+            (Self::Complex128(a), Self::Complex128(b)) => if a == b { Some(Ordering::Equal) } else { None },
+            (Self::Interval32(a), Self::Interval32(b)) => if a == b { Some(Ordering::Equal) } else { None },
+            (Self::Interval64(a), Self::Interval64(b)) => if a == b { Some(Ordering::Equal) } else { None },
+            (Self::Quantized(a), Self::Quantized(b)) if a.dtype == b.dtype => a.dequantize().partial_cmp(&b.dequantize()),
+            _ => return Err(NumericRuntimeError::UnsupportedOperation),
+        })
+    }
+
     pub fn is_finite(&self) -> bool {
         match self {
             Self::Decimal { value, .. } => value.is_finite(),
