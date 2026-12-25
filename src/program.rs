@@ -677,7 +677,7 @@ impl<'a> ProgramParser<'a> {
                 break;
             };
 
-            if matches!(name, "necesita" | "falla") {
+            if matches!(name, "necesita" | "falla" | "numerico") {
                 self.error(
                     "Falta el nombre de efecto después de la cláusula",
                     token.span,
