@@ -70,13 +70,13 @@ Un run anterior nunca valida un commit posterior.
 | Gate | Estado de implementación | Límite explícito |
 |---|---|---|
 | Frontend | Lexer/parser con spans, recuperación, límites de profundidad y corpus adversarial | Gramática v6 aún parcial; Unicode NFC pendiente |
-| Semántica y símbolos | SymbolId, scopes, enteros/unidad/texto, inferencia de retorno, efectos y errores | Sin genéricos, structs/enums/traits completos, contratos ni decimales |
+| Semántica y símbolos | SymbolId, scopes, enteros/unidad/texto, inferencia de retorno, efectos y errores; contratos parseados, tipados y preservados en HIR | Sin obligatoriedad contractual, genéricos, structs/enums/traits completos ni decimales |
 | CFG/dataflow | CFG, dominadores, liveness, reaching definitions, inicialización definida y aristas factibles | No equivale a ownership ni prueba formal |
 | HIR | Lowering tipado y verificador estructural/semántico | Módulos ejecutables y tipos avanzados pendientes |
 | MIR/SSA | MIR tipada, lowering HIR→MIR, CFG explícito, parámetros de bloque SSA y verificador invocado por CLI | No genera código ejecutable; faltan memoria, ownership, efectos en MIR y spans completos |
-| Checker matemático | Intervalos + DBM + congruencias sobre CFG; reducción parcial DBM↔congruencias por igualdades/constantes; SAT proposicional como fallback; contratos parseados y tipados | Contratos aún no se bajan ni prueban; no hay VCs, certificados, SMT aritmético ni kernel; reducción no cubre todos los dominios |
+| Checker matemático | Intervalos + DBM + congruencias sobre CFG; reducción parcial DBM↔congruencias; SAT proposicional; verificador HIR conservador y contratos como metadatos tipados MIR | Sin VCs generales por ruta, SMT aritmético, contraejemplos generales, certificados ni kernel; reducción parcial |
 | CLI/CI | `aflyx check` ejecuta semántica, HIR, MIR y CFG; Linux y Android ARM64/Bionic cross-check | Cross-check Android no demuestra ejecución nativa Termux |
 
-**Validación vigente:** GitHub Actions #51700987676 pasó Linux x86_64 y Android ARM64/Bionic sobre `f368b3055e92ec719882acd83e485aa9d2bd27ae` (incluye contratos parseados/tipados y reducción DBM↔congruencias). Android sigue siendo cross-check de compilación, no ejecución nativa Termux.
+**Última validación de código previa al bloque 1.19:** GitHub Actions #51701133102 pasó Linux x86_64 y Android ARM64/Bionic sobre `00468ed53808b340aa7e63fddb8a697c6365c05b`. El run #51709970645 también pasó sobre `169cce1407dd20f30239241c21c5a6b9b871cc01`, que solo actualizó README. Ninguno valida el nuevo lowering de contratos del bloque 1.19; ese gate queda pendiente hasta CI del SHA integrado. Android sigue siendo cross-check de compilación, no ejecución nativa Termux.
 
 Un gate solo cambia a **Validado** cuando CI pasa sobre el SHA exacto. MIR/SSA ya está implementada y conectada al CLI; su validación debe seguir ligada al SHA. Siguen pendientes contratos verificables completos, ownership/borrowing/lifetimes, backend/runtime C, módulos/paquetes ejecutables, concurrencia, optimizador, UI-IR/IDE y auto-hospedaje. El estudio bibliográfico por bloque está en [docs/09_REFERENCE_STUDY.md](09_REFERENCE_STUDY.md).
