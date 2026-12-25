@@ -1445,6 +1445,8 @@ fn supports_source_numeric_finiteness_and_range_contracts() {
         "    retornar valor\n",
     ));
     assert!(errors.is_empty(), "{errors:#?}");
+}
+
 #[test]
 fn supports_float_remainder_floor_division_and_power() {
     let errors = check(concat!(
@@ -1471,6 +1473,4 @@ fn rejects_operators_not_implemented_for_complex_and_quantized_domains() {
         2,
         "{errors:#?}"
     );
-}
-
 }
