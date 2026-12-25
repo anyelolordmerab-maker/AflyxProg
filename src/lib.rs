@@ -180,6 +180,9 @@ pub mod relational {
         }
 
         fn bound_for(&self, x: Option<SymbolId>, y: Option<SymbolId>) -> Option<i128> {
+            if x == y {
+                return Some(0);
+            }
             let (Some(i), Some(j)) = (self.index(x), self.index(y)) else { return None };
             self.bounds[i][j]
         }
@@ -262,6 +265,17 @@ pub mod relational {
             dbm.constrain_difference(Some(X), Some(Y), 1);
             dbm.forget(X);
             assert!(!dbm.entails_difference(Some(X), Some(Y), 1));
+            assert!(dbm.entails_difference(Some(Y), Some(Y), 0));
+        }
+
+        #[test]
+        fn join_with_missing_variable_preserves_reflexive_zero() {
+            let mut left = DifferenceBounds::new();
+            left.constrain_difference(Some(X), Some(Y), 2);
+            let right = DifferenceBounds::new();
+            let joined = left.join(&right);
+            assert!(joined.entails_difference(Some(X), Some(X), 0));
+            assert!(!joined.entails_difference(Some(X), Some(Y), i128::MAX));
         }
 
         #[test]
