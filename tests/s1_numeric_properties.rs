@@ -394,7 +394,6 @@ fn numeric_golden_corpus_matches_fixed_width_runtime_semantics() {
     }
 }
 
-
 #[test]
 fn ieee_rounding_modes_cover_signed_ties_in_every_binary_format() {
     let cases = [

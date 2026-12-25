@@ -3219,7 +3219,6 @@ pub fn lower_program(
 mod shared_numeric_type_tests {
     use super::HirType;
     use crate::numeric::NumericType;
-    use crate::numeric::NumericType;
 
     #[test]
     fn integer_hir_types_use_the_shared_numeric_catalog() {

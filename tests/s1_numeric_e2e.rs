@@ -333,7 +333,6 @@ fn source_u128_overflow_is_checked_for_dynamic_operands() {
     assert!(error.message.contains("overflow"), "{error:?}");
 }
 
-
 #[test]
 fn unary_numeric_error_bounds_are_enforced_or_rejected_explicitly() {
     let program = compile(concat!(
@@ -423,7 +422,6 @@ fn unary_numeric_contracts_enforce_range_precision_and_fp_traps() {
         "{trapped:?}"
     );
 }
-
 
 #[test]
 fn quantized_unary_contracts_apply_output_scale_zero_point_and_saturation() {

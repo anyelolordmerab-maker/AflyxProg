@@ -1516,7 +1516,8 @@ fn complex_unary_status(
     status.invalid = output_nan
         && (input_finite || (input_infinite && matches!(operator, "sin" | "cos" | "tan")));
     status.division_by_zero = operator == "ln" && input_re == 0.0 && input_im == 0.0;
-    status.overflow = output_infinite && input_finite && !status.invalid && !status.division_by_zero;
+    status.overflow =
+        output_infinite && input_finite && !status.invalid && !status.division_by_zero;
 
     let exact = match operator {
         "exp" => input_re == 0.0 && input_im == 0.0,
