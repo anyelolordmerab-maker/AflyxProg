@@ -145,11 +145,10 @@ impl NumericValue {
                 }
                 Err(_) => {
                     status.uncertain = self.is_finite() && rhs.is_finite() && result.is_finite();
-                },
+                }
             }
-            status.invalid = numeric_is_nan(&result)
-                && !numeric_is_nan(self)
-                && !numeric_is_nan(rhs);
+            status.invalid =
+                numeric_is_nan(&result) && !numeric_is_nan(self) && !numeric_is_nan(rhs);
             status.division_by_zero = operator == NumericOperator::Divide
                 && numeric_is_zero(rhs)
                 && !numeric_is_zero(self)
@@ -164,9 +163,8 @@ impl NumericValue {
                 status.rounded = true;
             }
             status.subnormal = numeric_is_subnormal(&result);
-            status.underflow = (numeric_is_zero(&result) || status.subnormal)
-                && status.inexact
-                && !status.invalid;
+            status.underflow =
+                (numeric_is_zero(&result) || status.subnormal) && status.inexact && !status.invalid;
         }
         if contract.trap_fp_exceptions && status.any() {
             return Err(NumericRuntimeError::FloatingPointException);
@@ -801,7 +799,8 @@ impl NumericValue {
                 Self::Float(_) => return Err(NumericRuntimeError::NonFinite),
                 Self::Quantized(value) => {
                     let scale = rational_from_f64_exact(f64::from(value.scale()))?;
-                    let centered = Rational::integer(BigInt::from(value.raw() - value.zero_point()));
+                    let centered =
+                        Rational::integer(BigInt::from(value.raw() - value.zero_point()));
                     centered.checked_mul(&scale)
                 }
                 Self::Decimal { value, .. } if value.is_finite() => {
@@ -883,10 +882,14 @@ impl NumericValue {
 
         if target.is_interval() {
             match self {
-                Self::Interval32(value) if value.is_empty() && target == NumericType::Interval64 => {
+                Self::Interval32(value)
+                    if value.is_empty() && target == NumericType::Interval64 =>
+                {
                     return Ok(Self::Interval64(Interval64::empty()));
                 }
-                Self::Interval64(value) if value.is_empty() && target == NumericType::Interval32 => {
+                Self::Interval64(value)
+                    if value.is_empty() && target == NumericType::Interval32 =>
+                {
                     return Ok(Self::Interval32(Interval32::empty()));
                 }
                 _ => {}
@@ -1063,12 +1066,15 @@ impl NumericValue {
                 if value.is_empty() {
                     Self::Interval32(Interval32::empty())
                 } else if value.contains_zero() {
-                    Self::Interval32(Interval32::new(
-                        0.0,
-                        value.lower().abs().max(value.upper().abs()),
-                    )?.with_decoration(value.decoration()))
+                    Self::Interval32(
+                        Interval32::new(0.0, value.lower().abs().max(value.upper().abs()))?
+                            .with_decoration(value.decoration()),
+                    )
                 } else if value.upper() < 0.0 {
-                    Self::Interval32(Interval32::new(-value.upper(), -value.lower())?.with_decoration(value.decoration()))
+                    Self::Interval32(
+                        Interval32::new(-value.upper(), -value.lower())?
+                            .with_decoration(value.decoration()),
+                    )
                 } else {
                     self.clone()
                 }
@@ -1077,28 +1083,27 @@ impl NumericValue {
                 if value.is_empty() {
                     Self::Interval64(Interval64::empty())
                 } else if value.contains_zero() {
-                    Self::Interval64(Interval64::new(
-                        0.0,
-                        value.lower().abs().max(value.upper().abs()),
-                    )?.with_decoration(value.decoration()))
+                    Self::Interval64(
+                        Interval64::new(0.0, value.lower().abs().max(value.upper().abs()))?
+                            .with_decoration(value.decoration()),
+                    )
                 } else if value.upper() < 0.0 {
-                    Self::Interval64(Interval64::new(-value.upper(), -value.lower())?.with_decoration(value.decoration()))
+                    Self::Interval64(
+                        Interval64::new(-value.upper(), -value.lower())?
+                            .with_decoration(value.decoration()),
+                    )
                 } else {
                     self.clone()
                 }
             }
             Self::Quantized(value) => {
-                let result = value.requantize(
-                    value.dtype(),
-                    value.scale(),
-                    value.zero_point(),
-                    rounding,
-                )?;
+                let result =
+                    value.requantize(value.dtype(), value.scale(), value.zero_point(), rounding)?;
                 if result.saturated && overflow != OverflowMode::Saturating {
                     return Err(NumericRuntimeError::Overflow);
                 }
                 Self::Quantized(result.value)
-            },
+            }
         })
     }
 
@@ -1277,8 +1282,12 @@ fn numeric_is_zero(value: &NumericValue) -> bool {
         NumericValue::Complex64(value) => value.re == 0.0 && value.im == 0.0,
         NumericValue::Complex128(value) => value.re == 0.0 && value.im == 0.0,
         NumericValue::Quantized(value) => value.dequantize() == 0.0,
-        NumericValue::Interval32(value) => !value.is_empty() && value.lower() == 0.0 && value.upper() == 0.0,
-        NumericValue::Interval64(value) => !value.is_empty() && value.lower() == 0.0 && value.upper() == 0.0,
+        NumericValue::Interval32(value) => {
+            !value.is_empty() && value.lower() == 0.0 && value.upper() == 0.0
+        }
+        NumericValue::Interval64(value) => {
+            !value.is_empty() && value.lower() == 0.0 && value.upper() == 0.0
+        }
     }
 }
 
@@ -1297,7 +1306,9 @@ fn numeric_is_subnormal(value: &NumericValue) -> bool {
         NumericValue::Float(value) => {
             let min_normal = match value.format() {
                 super::float::FloatFormat::F16 => 2.0_f64.powi(-14),
-                super::float::FloatFormat::BF16 | super::float::FloatFormat::F32 => 2.0_f64.powi(-126),
+                super::float::FloatFormat::BF16 | super::float::FloatFormat::F32 => {
+                    2.0_f64.powi(-126)
+                }
                 super::float::FloatFormat::F64 => 2.0_f64.powi(-1022),
             };
             subnormal(value.to_f64(), min_normal)
@@ -1307,8 +1318,7 @@ fn numeric_is_subnormal(value: &NumericValue) -> bool {
                 || subnormal(f64::from(value.im), 2.0_f64.powi(-126))
         }
         NumericValue::Complex128(value) => {
-            subnormal(value.re, 2.0_f64.powi(-1022))
-                || subnormal(value.im, 2.0_f64.powi(-1022))
+            subnormal(value.re, 2.0_f64.powi(-1022)) || subnormal(value.im, 2.0_f64.powi(-1022))
         }
         _ => false,
     }
