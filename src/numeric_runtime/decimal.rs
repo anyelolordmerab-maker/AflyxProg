@@ -284,6 +284,108 @@ impl DecimalValue {
     }
 
     /// Rounds to the requested decimal quantum without changing that quantum.
+    pub fn to_i32_exact(&self) -> Result<i32, NumericRuntimeError> {
+        if !self.is_finite() {
+            return Err(NumericRuntimeError::NonFinite);
+        }
+        let mut value = self.signed_coefficient();
+        if self.exponent >= 0 {
+            if self.exponent > 100 {
+                return Err(NumericRuntimeError::Overflow);
+            }
+            value *= BigInt::from(10_u8).pow(self.exponent as u32);
+        } else {
+            let drop = usize::try_from(-self.exponent)
+                .map_err(|_| NumericRuntimeError::InvalidPrecision)?;
+            let digits = value.abs().to_str_radix(10).len();
+            if drop > digits {
+                return Ok(0);
+            }
+            let divisor = BigInt::from(10_u8).pow(
+                u32::try_from(drop).map_err(|_| NumericRuntimeError::InvalidPrecision)?,
+            );
+            let (quotient, remainder) = value.div_rem(&divisor);
+            if !remainder.is_zero() {
+                return Err(NumericRuntimeError::InvalidPrecision);
+            }
+            value = quotient;
+        }
+        value.to_i32().ok_or(NumericRuntimeError::Overflow)
+    }
+
+    pub fn checked_pow(
+        &self,
+        exponent: i32,
+        context: DecimalContext,
+    ) -> Result<DecimalResult, NumericRuntimeError> {
+        let power = exponent.unsigned_abs();
+        if power > 1_000 {
+            return Err(NumericRuntimeError::InvalidPrecision);
+        }
+        if exponent == 0 {
+            return Ok(DecimalResult {
+                value: Self {
+                    negative: false,
+                    coefficient: BigInt::one(),
+                    exponent: 0,
+                    special: DecimalSpecial::Finite,
+                },
+                status: DecimalStatus::default(),
+            });
+        }
+        if self.is_nan() {
+            return Ok(DecimalResult {
+                value: self.clone(),
+                status: DecimalStatus::default(),
+            });
+        }
+        if self.is_infinite() {
+            if exponent < 0 {
+                return Ok(DecimalResult {
+                    value: Self::zero(self.negative && power % 2 == 1, context),
+                    status: DecimalStatus::default(),
+                });
+            }
+            return Ok(DecimalResult {
+                value: Self {
+                    negative: self.negative && power % 2 == 1,
+                    coefficient: BigInt::zero(),
+                    exponent: 0,
+                    special: DecimalSpecial::Infinity,
+                },
+                status: DecimalStatus::default(),
+            });
+        }
+        if self.is_zero() && exponent < 0 {
+            return Err(NumericRuntimeError::DivisionByZero);
+        }
+        let powered = Self {
+            negative: self.negative && power % 2 == 1,
+            coefficient: self.coefficient.pow(power),
+            exponent: self
+                .exponent
+                .checked_mul(i64::from(power))
+                .ok_or(NumericRuntimeError::Overflow)?,
+            special: DecimalSpecial::Finite,
+        };
+        if exponent > 0 {
+            Self::finish(
+                powered.negative,
+                powered.coefficient,
+                powered.exponent,
+                context,
+            )
+        } else {
+            let one = Self {
+                negative: false,
+                coefficient: BigInt::one(),
+                exponent: 0,
+                special: DecimalSpecial::Finite,
+            };
+            one.checked_div(&powered, context)
+        }
+    }
+
     pub fn quantize(
         &self,
         exponent: i64,
