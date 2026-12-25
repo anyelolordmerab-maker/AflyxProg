@@ -632,5 +632,6 @@ Este bloque completa y conecta capacidades que ya existían parcialmente; no int
 - Se añade `aflyx vc <archivo.aflyx>` para bajar HIR a MIR, generar obligaciones por rutas acíclicas y mostrar las fórmulas con spans, función, bloque de retorno y cláusula.
 - La salida usa `VC GENERATED (not proven)` y termina indicando que no se ha demostrado ninguna obligación. Las rutas incompletas producen salida `INCOMPLETE` y código 2.
 - Se añaden pruebas CLI para fórmulas generadas y funciones sin postcondiciones.
+- Run #51712255116 (#541): rustfmt señaló tres expresiones (src/main.rs y tests/cli_vc.rs); Clippy detectó `items_after_test_module` porque Display estaba después del módulo tests. Tests, release build, CLI smoke, whitespace y Android cross-check pasaron. Se movió Display antes de tests y se aplicó el formato exacto de CI en commits a624b6c31ccb387e1f062c0cfde55a37af57de62, bf6a893b2e292afd802e870b0754d5c128448bff y 3aa01a0efa05dbc27c06200e5c7b818278d7b945. Falta CI del SHA reparado.
 - Este comando es un generador/inspector, no un verificador: no llama a SMT, no produce modelos ni certificados y no cambia el estado de `aflyx verify`.
-- **Estado:** código implementado; CI del SHA que incluye este bloque pendiente.
+- **Estado:** código implementado; run #541 detectó formato y Clippy; reparaciones aplicadas en commits posteriores, CI del SHA reparado pendiente.
