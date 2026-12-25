@@ -624,6 +624,80 @@ fn decimal_context(
     Ok(context)
 }
 
+fn rational_from_f64_exact(value: f64) -> Result<Rational, NumericRuntimeError> {
+    if !value.is_finite() {
+        return Err(NumericRuntimeError::NonFinite);
+    }
+    let bits = value.to_bits();
+    let negative = bits >> 63 != 0;
+    let exponent = ((bits >> 52) & 0x7ff) as i32;
+    let fraction = bits & 0x000f_ffff_ffff_ffff;
+    let (significand, binary_exponent) = if exponent == 0 {
+        (fraction, -1074)
+    } else {
+        ((1_u64 << 52) | fraction, exponent - 1023 - 52)
+    };
+    let mut numerator = BigInt::from(significand);
+    if negative {
+        numerator = -numerator;
+    }
+    if binary_exponent >= 0 {
+        numerator <<= binary_exponent as usize;
+        Rational::new(numerator, BigInt::one())
+    } else {
+        let denominator = BigInt::one() << (-binary_exponent) as usize;
+        Rational::new(numerator, denominator)
+    }
+}
+
+fn enforce_error_bounds(
+    left: &NumericValue,
+    right: &NumericValue,
+    actual: &NumericValue,
+    operator: NumericOperator,
+    contract: NumericContract,
+) -> Result<(), NumericRuntimeError> {
+    let left = left.exact_real_rational()?;
+    let right = right.exact_real_rational()?;
+    let expected = match operator {
+        NumericOperator::Add => left.checked_add(&right),
+        NumericOperator::Subtract => left.checked_sub(&right),
+        NumericOperator::Multiply => left.checked_mul(&right),
+        NumericOperator::Divide => left.checked_div(&right)?,
+        _ => return Err(NumericRuntimeError::UnsupportedOperation),
+    };
+    let actual = actual.exact_real_rational()?;
+    let error = actual.checked_sub(&expected).abs();
+
+    if let Some(tolerance) = contract.absolute_error {
+        let maximum = Rational::new(
+            BigInt::from(tolerance.numerator()),
+            BigInt::from(tolerance.denominator()),
+        )?;
+        if error.cmp_exact(&maximum).is_gt() {
+            return Err(NumericRuntimeError::ErrorBoundExceeded);
+        }
+    }
+
+    if let Some(tolerance) = contract.relative_error {
+        if expected.is_zero() {
+            if !error.is_zero() {
+                return Err(NumericRuntimeError::ErrorBoundExceeded);
+            }
+        } else {
+            let maximum = Rational::new(
+                BigInt::from(tolerance.numerator()),
+                BigInt::from(tolerance.denominator()),
+            )?;
+            let relative = error.checked_div(&expected.abs())?;
+            if relative.cmp_exact(&maximum).is_gt() {
+                return Err(NumericRuntimeError::ErrorBoundExceeded);
+            }
+        }
+    }
+    Ok(())
+}
+
 fn decimal_to_f64(value: &DecimalValue) -> Result<f64, NumericRuntimeError> {
     if value.is_nan() {
         return Ok(f64::NAN);
@@ -936,6 +1010,28 @@ mod tests {
                 value: BigInt::from(2),
             }
         );
+    }
+
+    #[test]
+    fn absolute_and_relative_error_contracts_are_checked_exactly() {
+        let left = NumericValue::Float(BinaryFloat::from_f64(
+            0.1,
+            super::super::float::FloatFormat::F32,
+        ));
+        let right = NumericValue::Float(BinaryFloat::from_f64(
+            0.2,
+            super::super::float::FloatFormat::F32,
+        ));
+        let mut strict = contract(NumericType::F32);
+        strict.absolute_error = Some(crate::numeric::RationalTolerance::new(0, 1).unwrap());
+        assert_eq!(
+            left.binary(&right, NumericOperator::Add, strict),
+            Err(NumericRuntimeError::ErrorBoundExceeded)
+        );
+        let mut tolerant = contract(NumericType::F32);
+        tolerant.absolute_error =
+            Some(crate::numeric::RationalTolerance::new(1, 1_000_000).unwrap());
+        assert!(left.binary(&right, NumericOperator::Add, tolerant).is_ok());
     }
 
     #[test]
