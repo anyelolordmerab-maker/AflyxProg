@@ -164,10 +164,10 @@ fn verify_function(
     }
 
     let mut predecessors = vec![Vec::<usize>::new(); n];
-    for block in &f.blocks {
+    for (from, block) in f.blocks.iter().enumerate() {
         for target in successors(&block.terminator) {
             match by_id.get(&target) {
-                Some(&to) => predecessors[to].push(block.id.0 as usize),
+                Some(&to) => predecessors[to].push(from),
                 None => errors.push(error(f, Some(block.id), None, format!("destino de bloque inexistente: {}", target.0))),
             }
         }
@@ -193,27 +193,30 @@ fn verify_function(
         }
         verify_terminator(f, block, &by_id, &definitions, errors);
     }
-    // A block argument is defined at the start of its target. Every incoming
-    // edge must supply exactly one value of the corresponding type.
-    for block in &f.blocks {
-        for pred_index in &predecessors[block.id.0 as usize] {
-            let pred = &f.blocks[*pred_index];
-            let args = edge_arguments(&pred.terminator, block.id);
-            if let Some(args) = args {
-                if args.len() != block.parameters.len() {
-                    errors.push(error(f, Some(pred.id), None, format!(
-                        "aridad de argumentos de bloque incorrecta hacia {}: se esperaban {}, llegaron {}",
-                        block.id.0, block.parameters.len(), args.len()
-                    )));
-                }
-                for (arg, (_, expected)) in args.iter().zip(&block.parameters) {
-                    if let Some(actual) = definitions.get(arg) {
-                        if actual.ty != *expected {
-                            errors.push(error(f, Some(pred.id), Some(*arg), "tipo incompatible en argumento de bloque SSA"));
-                        }
-                    }
+    // Validate every CFG edge independently, including both arms when they
+    // target the same block.
+    for pred in &f.blocks {
+        match &pred.terminator {
+            MirTerminator::Jump { target, arguments } => {
+                if let Some(&to) = by_id.get(target) {
+                    verify_edge_arguments(f, pred, &f.blocks[to], arguments, &definitions, errors);
                 }
             }
+            MirTerminator::Branch {
+                then_target,
+                then_arguments,
+                else_target,
+                else_arguments,
+                ..
+            } => {
+                if let Some(&to) = by_id.get(then_target) {
+                    verify_edge_arguments(f, pred, &f.blocks[to], then_arguments, &definitions, errors);
+                }
+                if let Some(&to) = by_id.get(else_target) {
+                    verify_edge_arguments(f, pred, &f.blocks[to], else_arguments, &definitions, errors);
+                }
+            }
+            MirTerminator::Return(_) | MirTerminator::Unreachable => {}
         }
     }
 }
@@ -284,7 +287,10 @@ fn check_use(f: &MirFunction, use_block: BlockId, use_pos: usize, id: ValueId,
         if def.position >= use_pos {
             errors.push(error(f, Some(use_block), Some(id), "uso SSA antes de su definición"));
         }
-    } else if reachable.get(u) == Some(&true) && (!reachable.get(d).copied().unwrap_or(false) || !dom[u].contains(&d)) {
+    } else if !reachable.get(u).copied().unwrap_or(false)
+        || !reachable.get(d).copied().unwrap_or(false)
+        || !dom.get(u).is_some_and(|set| set.contains(&d))
+    {
         errors.push(error(f, Some(use_block), Some(id), "la definición SSA no domina su uso"));
     }
 }
@@ -326,7 +332,7 @@ fn verify_operation(f: &MirFunction, block: &MirBlock, i: &MirInstruction,
         MirOperation::Copy(v) if ty(v) != Some(i.ty) => fail("copia SSA con tipo incompatible", errors),
         MirOperation::Unary { operator, operand } => {
             let valid = match (operator.as_str(), ty(operand)) {
-                ("-", Some(t @ MirType::Integer { .. })) => t == i.ty,
+                ("-", Some(t @ MirType::Integer { signed: true, .. })) => t == i.ty,
                 ("!", Some(MirType::Bool)) => i.ty == MirType::Bool,
                 _ => false,
             };
@@ -356,10 +362,16 @@ fn verify_operation(f: &MirFunction, block: &MirBlock, i: &MirInstruction,
 }
 
 fn fits_signed(v: i128, ty: MirType) -> bool {
+    if !ty.valid() {
+        return false;
+    }
     match ty { MirType::Integer { bits: 128, signed: true } => true,
         MirType::Integer { bits, signed: true } if bits < 128 => { let b = 1_i128 << (bits - 1); v >= -b && v < b }, _ => false }
 }
 fn fits_unsigned(v: u128, ty: MirType) -> bool {
+    if !ty.valid() {
+        return false;
+    }
     match ty { MirType::Integer { bits: 128, signed: false } => true,
         MirType::Integer { bits, signed: false } if bits < 128 => v < (1_u128 << bits), _ => false }
 }
@@ -384,6 +396,41 @@ fn verify_terminator(f: &MirFunction, b: &MirBlock, ids: &HashMap<BlockId, usize
             }
         }
         _ => {}
+    }
+}
+
+fn verify_edge_arguments(
+    f: &MirFunction,
+    pred: &MirBlock,
+    target: &MirBlock,
+    arguments: &[ValueId],
+    definitions: &HashMap<ValueId, Definition>,
+    errors: &mut Vec<MirValidationError>,
+) {
+    if arguments.len() != target.parameters.len() {
+        errors.push(error(
+            f,
+            Some(pred.id),
+            None,
+            format!(
+                "aridad de argumentos de bloque incorrecta hacia {}: se esperaban {}, llegaron {}",
+                target.id.0,
+                target.parameters.len(),
+                arguments.len()
+            ),
+        ));
+    }
+    for (argument, (_, expected)) in arguments.iter().zip(&target.parameters) {
+        if let Some(actual) = definitions.get(argument) {
+            if actual.ty != *expected {
+                errors.push(error(
+                    f,
+                    Some(pred.id),
+                    Some(*argument),
+                    "tipo incompatible en argumento de bloque SSA",
+                ));
+            }
+        }
     }
 }
 
