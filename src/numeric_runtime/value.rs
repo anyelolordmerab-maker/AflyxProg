@@ -3218,4 +3218,40 @@ mod tests {
         assert!(!floor_status.overflow);
     }
 
+    #[test]
+    fn decimal_nan_and_infinity_conversion_failures_are_explicit() {
+        for text in ["NaN", "Infinity", "-Infinity"] {
+            let decimal = NumericValue::Decimal {
+                format: DecimalFormat::Decimal64,
+                value: DecimalValue::parse(text, DecimalContext::decimal64())
+                    .unwrap()
+                    .value,
+            };
+            assert_eq!(
+                decimal.convert_to(
+                    NumericType::Rational,
+                    RoundingMode::TiesToEven,
+                    OverflowMode::Checked,
+                ),
+                Err(NumericRuntimeError::NonFinite),
+                "{text}"
+            );
+        }
+
+        let decimal_nan = NumericValue::Decimal {
+            format: DecimalFormat::Decimal64,
+            value: DecimalValue::parse("NaN", DecimalContext::decimal64())
+                .unwrap()
+                .value,
+        };
+        assert_eq!(
+            decimal_nan.convert_to(
+                NumericType::Interval64,
+                RoundingMode::TiesToEven,
+                OverflowMode::Checked,
+            ),
+            Err(NumericRuntimeError::InvalidInterval)
+        );
+    }
+
 }
