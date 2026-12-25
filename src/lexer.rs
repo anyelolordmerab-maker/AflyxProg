@@ -174,8 +174,6 @@ impl<'a> Lexer<'a> {
         {
             let prefix = self.peek();
             self.advance();
-            self.advance();
-            self.advance();
             let radix = match prefix {
                 Some('x' | 'X') => 16,
                 Some('b' | 'B') => 2,
