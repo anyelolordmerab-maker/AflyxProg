@@ -3472,6 +3472,7 @@ mod tests {
             .unwrap();
         assert_eq!(quantized.value.raw(), 3);
         assert!(!quantized.saturated);
+        assert!(quantized.inexact);
 
         let large = NumericValue::BigInt(BigInteger::parse("1000", 10).unwrap());
         let saturated = large
@@ -3484,6 +3485,7 @@ mod tests {
             .unwrap();
         assert_eq!(saturated.value.raw(), 127);
         assert!(saturated.saturated);
+        assert!(!saturated.inexact);
     }
 
     #[test]
