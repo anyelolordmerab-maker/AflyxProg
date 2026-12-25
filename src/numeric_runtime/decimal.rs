@@ -757,6 +757,26 @@ impl DecimalValue {
         Ok(result)
     }
 
+    pub fn partial_cmp_numeric(&self, rhs: &Self) -> Option<Ordering> {
+        match (self.special, rhs.special) {
+            (DecimalSpecial::NaN, _) | (_, DecimalSpecial::NaN) => None,
+            (DecimalSpecial::Infinity, DecimalSpecial::Infinity) => {
+                match (self.negative, rhs.negative) {
+                    (true, false) => Some(Ordering::Less),
+                    (false, true) => Some(Ordering::Greater),
+                    _ => Some(Ordering::Equal),
+                }
+            }
+            (DecimalSpecial::Infinity, DecimalSpecial::Finite) => {
+                Some(if self.negative { Ordering::Less } else { Ordering::Greater })
+            }
+            (DecimalSpecial::Finite, DecimalSpecial::Infinity) => {
+                Some(if rhs.negative { Ordering::Greater } else { Ordering::Less })
+            }
+            (DecimalSpecial::Finite, DecimalSpecial::Finite) => self.cmp_exact(rhs).ok(),
+        }
+    }
+
     pub fn cmp_exact(&self, rhs: &Self) -> Result<Ordering, NumericRuntimeError> {
         if !self.is_finite() || !rhs.is_finite() {
             return Err(NumericRuntimeError::NonFinite);
