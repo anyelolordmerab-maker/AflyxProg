@@ -836,6 +836,7 @@ impl NumericValue {
                         Rational::new(numerator, denominator)?
                     }
                 }
+                Self::Decimal { .. } => return Err(NumericRuntimeError::NonFinite),
                 _ => return Err(NumericRuntimeError::UnsupportedOperation),
             };
             return Ok(Self::Rational(value));
@@ -3029,6 +3030,26 @@ mod tests {
         assert_eq!(
             complex.binary(&complex, NumericOperator::Add, complex_directed),
             Err(NumericRuntimeError::UnsupportedOperation)
+        );
+    }
+
+    #[test]
+    fn non_finite_binary_float_cannot_be_converted_to_exact_rational() {
+        let value = NumericValue::Float(BinaryFloat::from_f64(
+            f64::INFINITY,
+            super::float::FloatFormat::F64,
+        ));
+        assert_eq!(
+            NumericType::F64.conversion_to(NumericType::Rational),
+            crate::numeric::ConversionKind::Checked
+        );
+        assert_eq!(
+            value.convert_to(
+                NumericType::Rational,
+                RoundingMode::TiesToEven,
+                OverflowMode::Checked,
+            ),
+            Err(NumericRuntimeError::NonFinite)
         );
     }
 
