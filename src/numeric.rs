@@ -1637,4 +1637,25 @@ mod tests {
         );
     }
 
+    #[test]
+    fn quantized_output_builder_validates_dtype_scale_and_zero_point() {
+        let contract = NumericContract::checked(NumericType::QInt8)
+            .with_quantized_output(0.25, 10)
+            .unwrap();
+        assert_eq!(
+            contract.quantized_output_scale.unwrap().value(),
+            0.25
+        );
+        assert_eq!(contract.quantized_output_zero_point, Some(10));
+
+        assert_eq!(
+            NumericContract::checked(NumericType::F64).with_quantized_output(1.0, 0),
+            Err(ContractError::QuantizationPolicyNotApplicable)
+        );
+        assert_eq!(
+            NumericContract::checked(NumericType::QUInt8).with_quantized_output(1.0, -1),
+            Err(ContractError::InvalidQuantizedOutputZeroPoint)
+        );
+    }
+
 }
