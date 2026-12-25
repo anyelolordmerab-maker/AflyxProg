@@ -368,7 +368,7 @@ impl DecimalValue {
                 .map_err(|_| NumericRuntimeError::InvalidPrecision)?;
             let digits = value.abs().to_str_radix(10).len();
             if drop > digits {
-                return Ok(0);
+                return Err(NumericRuntimeError::InvalidPrecision);
             }
             let divisor = BigInt::from(10_u8).pow(
                 u32::try_from(drop).map_err(|_| NumericRuntimeError::InvalidPrecision)?,
