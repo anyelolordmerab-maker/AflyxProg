@@ -422,10 +422,28 @@ impl<'a> Interpreter<'a> {
                     NumericValue::integer(ty, BigInt::from(*value)).map_err(numeric_error)?,
                 ))
             }
-            MirOperation::BigInteger(value) => Ok(RuntimeValue::Numeric(NumericValue::BigInt(
-                BigInteger::parse(value, 10).map_err(numeric_error)?,
-            ))),
+            MirOperation::BigInteger(value) => {
+                if (value.len() as u64).saturating_mul(4) > self.limits.max_numeric_bits {
+                    return Err(Self::error(
+                        name,
+                        Some(block),
+                        span,
+                        "BigInt literal exceeds configured bit budget",
+                    ));
+                }
+                Ok(RuntimeValue::Numeric(NumericValue::BigInt(
+                    BigInteger::parse(value, 10).map_err(numeric_error)?,
+                )))
+            },
             MirOperation::Decimal { ty, value } => {
+                if (value.len() as u64).saturating_mul(4) > self.limits.max_numeric_bits {
+                    return Err(Self::error(
+                        name,
+                        Some(block),
+                        span,
+                        "Decimal literal exceeds configured numeric budget",
+                    ));
+                }
                 let format = decimal_format(*ty).ok_or_else(|| {
                     Self::error(name, Some(block), span, "invalid Decimal MIR type")
                 })?;
@@ -596,10 +614,28 @@ impl<'a> Interpreter<'a> {
                     NumericValue::integer(ty, BigInt::from(*value)).map_err(numeric_error)?,
                 ))
             }
-            MirContractExprKind::BigInteger(value) => Ok(RuntimeValue::Numeric(
-                NumericValue::BigInt(BigInteger::parse(value, 10).map_err(numeric_error)?),
-            )),
+            MirContractExprKind::BigInteger(value) => {
+                if (value.len() as u64).saturating_mul(4) > self.limits.max_numeric_bits {
+                    return Err(Self::error(
+                        name,
+                        None,
+                        span,
+                        "BigInt contract literal exceeds configured bit budget",
+                    ));
+                }
+                Ok(RuntimeValue::Numeric(
+                    NumericValue::BigInt(BigInteger::parse(value, 10).map_err(numeric_error)?),
+                ))
+            },
             MirContractExprKind::Decimal { ty, value } => {
+                if (value.len() as u64).saturating_mul(4) > self.limits.max_numeric_bits {
+                    return Err(Self::error(
+                        name,
+                        None,
+                        span,
+                        "Decimal contract literal exceeds configured numeric budget",
+                    ));
+                }
                 let format = decimal_format(*ty).ok_or_else(|| {
                     Self::error(name, None, span, "invalid Decimal contract type")
                 })?;
