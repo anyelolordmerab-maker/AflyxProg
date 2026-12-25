@@ -355,6 +355,7 @@ impl NumericValue {
                     NumericOperator::Subtract => FloatOperation::Subtract,
                     NumericOperator::Multiply => FloatOperation::Multiply,
                     NumericOperator::Divide => FloatOperation::Divide,
+                    NumericOperator::Power => FloatOperation::Power,
                     _ => return Err(NumericRuntimeError::UnsupportedOperation),
                 };
                 if contract.trap_fp_exceptions
@@ -383,6 +384,7 @@ impl NumericValue {
                             NumericOperator::Subtract => left.checked_sub(*right),
                             NumericOperator::Multiply => left.checked_mul(*right),
                             NumericOperator::Divide => left.checked_div(*right)?,
+                            NumericOperator::Power => left.powc(*right),
                             _ => return Err(NumericRuntimeError::UnsupportedOperation),
                         })
                     }
@@ -392,6 +394,7 @@ impl NumericValue {
                             NumericOperator::Subtract => left.checked_sub(*right),
                             NumericOperator::Multiply => left.checked_mul(*right),
                             NumericOperator::Divide => left.checked_div(*right)?,
+                            NumericOperator::Power => left.powc(*right),
                             _ => return Err(NumericRuntimeError::UnsupportedOperation),
                         })
                     }
