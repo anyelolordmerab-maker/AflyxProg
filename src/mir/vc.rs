@@ -256,10 +256,12 @@ fn bind_edge(
     types: &HashMap<ValueId, MirType>,
 ) {
     for ((parameter, ty), argument) in target.parameters.iter().zip(arguments) {
-        state.values.insert(
-            *parameter,
-            value(state, *argument, types.get(argument).copied().unwrap_or(*ty)),
+        let incoming = value(
+            state,
+            *argument,
+            types.get(argument).copied().unwrap_or(*ty),
         );
+        state.values.insert(*parameter, incoming);
     }
 }
 
