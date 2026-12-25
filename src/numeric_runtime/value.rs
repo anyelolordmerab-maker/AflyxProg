@@ -694,7 +694,9 @@ impl NumericValue {
                 if status.any() {
                     return Err(NumericRuntimeError::FloatingPointException);
                 }
-            } else if operation_is_inexact(self, rhs, &result, operator)? {
+            } else if !contract.result_type.is_interval()
+                && operation_is_inexact(self, rhs, &result, operator)?
+            {
                 return Err(NumericRuntimeError::FloatingPointException);
             }
         }
