@@ -1155,11 +1155,15 @@ fn rejects_non_boolean_contract_expressions() {
         "    retornar x\n",
     ));
     assert!(
-        errors.iter().any(|error| error.contains("cláusula 'requiere' debe producir Booleano")),
+        errors
+            .iter()
+            .any(|error| error.contains("cláusula 'requiere' debe producir Booleano")),
         "{errors:?}"
     );
     assert!(
-        errors.iter().any(|error| error.contains("cláusula 'garantiza' debe producir Booleano")),
+        errors
+            .iter()
+            .any(|error| error.contains("cláusula 'garantiza' debe producir Booleano")),
         "{errors:?}"
     );
 }

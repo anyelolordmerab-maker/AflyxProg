@@ -381,7 +381,10 @@ fn parses_contract_clauses_without_executing_them_as_body_statements() {
     assert_eq!(function.preconditions.len(), 1);
     assert_eq!(function.postconditions.len(), 1);
     assert_eq!(function.body.statements.len(), 1);
-    assert!(matches!(function.body.statements[0], Statement::Return { .. }));
+    assert!(matches!(
+        function.body.statements[0],
+        Statement::Return { .. }
+    ));
 }
 
 #[test]
@@ -393,7 +396,9 @@ fn rejects_contract_clauses_after_function_body_started() {
     );
     let (_, errors) = parse_program(source);
     assert!(
-        errors.iter().any(|error| error.message.contains("deben preceder al cuerpo")),
+        errors
+            .iter()
+            .any(|error| error.message.contains("deben preceder al cuerpo")),
         "{errors:#?}"
     );
 }

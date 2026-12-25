@@ -626,7 +626,10 @@ impl<'a> ProgramParser<'a> {
                         continue;
                     }
                     if line.len() < 2 {
-                        self.error("La cláusula de contrato requiere una expresión", line[0].span);
+                        self.error(
+                            "La cláusula de contrato requiere una expresión",
+                            line[0].span,
+                        );
                         continue;
                     }
                     let expression =
