@@ -292,7 +292,7 @@ impl<'a> Lexer<'a> {
             self.advance();
         }
         let digits_end = self.position;
-        let digits = &self.source[digits_start..digits_end];
+        let digits = self.source[digits_start..digits_end].to_owned();
 
         let closed = if self.peek() == Some('}') {
             self.advance();
@@ -317,7 +317,7 @@ impl<'a> Lexer<'a> {
             return None;
         }
 
-        match u32::from_str_radix(digits, 16).ok().and_then(char::from_u32) {
+        match u32::from_str_radix(&digits, 16).ok().and_then(char::from_u32) {
             Some(character) => Some(character),
             None => {
                 self.error("El escape Unicode no representa un escalar Unicode válido", escape_start);
