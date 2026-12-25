@@ -228,10 +228,10 @@ impl TensorType {
         let kl = self.shape[self.rank() - 1];
         let kr = other.shape[other.rank() - 2];
         let n = other.shape[other.rank() - 1];
-        if let (Some(a), Some(b)) = (kl, kr) {
-            if a != b {
-                return Err(ShapeError::MatmulInnerDimension { left: a, right: b });
-            }
+        if let (Some(a), Some(b)) = (kl, kr)
+            && a != b
+        {
+            return Err(ShapeError::MatmulInnerDimension { left: a, right: b });
         }
         let left = Self {
             shape: self.shape[..self.rank() - 2].to_vec(),
@@ -290,10 +290,10 @@ impl TensorType {
             weight.shape[2],
             weight.shape[3],
         );
-        if let Some(output_channels) = outputs {
-            if output_channels % groups != 0 {
-                return Err(ShapeError::ConvolutionChannels);
-            }
+        if let Some(output_channels) = outputs
+            && !output_channels.is_multiple_of(groups)
+        {
+            return Err(ShapeError::ConvolutionChannels);
         }
         let mut constraints = self
             .constraints
@@ -357,10 +357,10 @@ impl TensorType {
         let new_count = new_shape
             .iter()
             .try_fold(1_u64, |n, d| n.checked_mul((*d)?));
-        if let (Some(old), Some(new)) = (old_count, new_count) {
-            if old != new {
-                return Err(ShapeError::ReshapeElementCount { old, new });
-            }
+        if let (Some(old), Some(new)) = (old_count, new_count)
+            && old != new
+        {
+            return Err(ShapeError::ReshapeElementCount { old, new });
         }
         let mut constraints = self.constraints.clone();
         if old_count.is_none() || new_count.is_none() {
