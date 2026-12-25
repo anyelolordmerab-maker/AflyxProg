@@ -171,7 +171,7 @@ No se asignan umbrales de rendimiento absolutos sin baseline medido. No se convi
 1. Definir SourceMap/SourceId y diagnósticos estructurados.
 2. Formalizar Unicode XID/NFC/security y fidelidad de literales.
 3. Congelar gramática del subset y alinear lexer/parser/AST.
-4. Unificar SymbolId y tipos canónicos entre resolver, semántica y HIR.
+4. Integrar SymbolId/Resolution en todo el type checker y publicar TypeckResults por body; los tipos canónicos semantic/HIR ya están unificados.
 5. Ampliar resolución multiarchivo/imports antes de ampliar sintaxis.
 
 ### Track B — MIR / ownership
@@ -237,7 +237,14 @@ Los tracks comparten contratos de tipos, spans, efectos, source mapping y prueba
 - Rust/Swift/LLVM/MLIR son proyectos de escala y madurez muy superiores; Aflyx debe adoptar sus invariantes por etapas, no copiar sus volúmenes o complejidad.
 - Esta auditoría es estática. La validación ejecutable del HEAD de la rama sigue pendiente de toolchain Rust y CI.
 
-## 8. Estado de validación del frontend\n\n- Rama: `work/frontend-foundation`, derivada de `work/b09-professional`.\n- Cambios pendientes de `cargo fmt --check`, Clippy `-D warnings`, suite completa, release, CLI smoke, `git diff --check` y CI en SHA exacto.\n- La existencia de tests nuevos no constituye evidencia de que compilen o pasen.\n\n## 9. Historial de validación de B09
+## 8. Estado de validación del frontend
+
+- CI #902 validó el SHA `0915eea2198f539494e4b02c0e01f582d8e00dcb`: fmt, Clippy estricto, 297 tests, release, CLI smoke, diff y Android ARM64/Bionic pasaron.
+- Ese run cubre lexer XID/NFC, escapes, precedencia, recuperación y las reparaciones B09 de esa revisión.
+- La unificación posterior de `src/types.rs` y el uso de ese tipo en semantic/HIR son cambios nuevos y quedan pendientes de CI en el SHA actualizado.
+- La existencia de tests nuevos no constituye evidencia hasta que el SHA exacto complete todos los jobs.
+
+## 9. Historial de validación de B09
 
 - SHA inicial de la PR: 278bfad7bc1f9767cc87eeb28bc32edfa24aceac.
 - Run #882: FAILURE en formato, Clippy, compilación/tests y Android ARM64/Bionic.
