@@ -1305,6 +1305,39 @@ mod tests {
         assert_eq!(contract.overflow, crate::numeric::OverflowMode::Wrapping);
         assert!(contract.validate().is_ok());
 
+        let result = crate::mir::execute::execute(
+            &program,
+            "sumar",
+            vec![
+                crate::mir::execute::RuntimeValue::Numeric(
+                    crate::numeric_runtime::NumericValue::integer(
+                        crate::numeric::NumericType::I8,
+                        num_bigint::BigInt::from(127),
+                    )
+                    .unwrap(),
+                ),
+                crate::mir::execute::RuntimeValue::Numeric(
+                    crate::numeric_runtime::NumericValue::integer(
+                        crate::numeric::NumericType::I8,
+                        num_bigint::BigInt::from(1),
+                    )
+                    .unwrap(),
+                ),
+            ],
+            crate::mir::execute::ExecutionLimits::default(),
+        )
+        .expect("wrapping arithmetic should execute");
+        assert_eq!(
+            result,
+            crate::mir::execute::RuntimeValue::Numeric(
+                crate::numeric_runtime::NumericValue::integer(
+                    crate::numeric::NumericType::I8,
+                    num_bigint::BigInt::from(-128),
+                )
+                .unwrap(),
+            )
+        );
+
         let real_program = lower_source(concat!(
             "funcion sumar_real(x: Real32, y: Real32) -> Real32 numerico rounding=toward_positive finito=verdadero trampa_fp=verdadero:\n",
             "    retornar x + y\n",
