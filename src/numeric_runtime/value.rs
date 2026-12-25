@@ -1675,6 +1675,47 @@ mod tests {
     }
 
     #[test]
+    fn floating_remainder_floor_and_euclidean_remainder_are_distinct() {
+        let left = NumericValue::Float(BinaryFloat::from_f64(
+            -7.5,
+            super::super::float::FloatFormat::F64,
+        ));
+        let right = NumericValue::Float(BinaryFloat::from_f64(
+            2.0,
+            super::super::float::FloatFormat::F64,
+        ));
+        let ordinary = left
+            .binary(&right, NumericOperator::Remainder, contract(NumericType::F64))
+            .unwrap();
+        let euclidean = left
+            .binary(
+                &right,
+                NumericOperator::EuclideanRemainder,
+                contract(NumericType::F64),
+            )
+            .unwrap();
+        let floor = left
+            .binary(
+                &right,
+                NumericOperator::FloorDivide,
+                contract(NumericType::F64),
+            )
+            .unwrap();
+        let NumericValue::Float(ordinary) = ordinary else {
+            panic!("expected float remainder");
+        };
+        let NumericValue::Float(euclidean) = euclidean else {
+            panic!("expected Euclidean float remainder");
+        };
+        let NumericValue::Float(floor) = floor else {
+            panic!("expected float floor quotient");
+        };
+        assert_eq!(ordinary.to_f64(), -1.5);
+        assert_eq!(euclidean.to_f64(), 0.5);
+        assert_eq!(floor.to_f64(), -4.0);
+    }
+
+    #[test]
     fn floating_and_complex_power_operations_execute() {
         let two = NumericValue::Float(BinaryFloat::from_f64(
             2.0,
