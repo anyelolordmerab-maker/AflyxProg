@@ -719,3 +719,92 @@ pub fn lower(program: &HirProgram) -> Result<MirProgram, Vec<MirLoweringError>> 
     }
     Ok(result)
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::hir::lower_program;
+    use crate::program::parse_program;
+    use crate::symbols::resolve;
+
+    fn lower_source(source: &str) -> MirProgram {
+        let (program, diagnostics) = parse_program(source);
+        assert!(diagnostics.is_empty(), "parse diagnostics: {diagnostics:#?}");
+        let resolution = resolve(&program);
+        assert!(
+            resolution.is_valid(),
+            "resolution diagnostics: {:#?}",
+            resolution.diagnostics
+        );
+        let hir = lower_program(&program, &resolution)
+            .expect("valid source should lower to HIR");
+        lower(&hir).expect("valid HIR should lower to verified MIR")
+    }
+
+    #[test]
+    fn lowers_if_else_with_uninitialized_local_into_ssa_merge() {
+        let program = lower_source(
+            "modulo prueba\n\
+             funcion elegir(x: Entero64) -> Entero64:\n\
+             \x20   var resultado: Entero64\n\
+             \x20   si x > 0:\n\
+             \x20       resultado = 1\n\
+             \x20   sino:\n\
+             \x20       resultado = 2\n\
+             \x20   retornar resultado\n\
+             principal:\n\
+             \x20   let salida = elegir(3)\n",
+        );
+        let function = program
+            .functions
+            .iter()
+            .find(|function| function.name == "elegir")
+            .expect("function must be lowered");
+        assert!(
+            function.blocks.iter().any(|block| !block.parameters.is_empty()),
+            "branch merge must carry SSA block parameters"
+        );
+        assert!(program.verify().is_ok());
+    }
+
+    #[test]
+    fn lowers_loop_backedge_break_and_continue() {
+        let program = lower_source(
+            "modulo prueba\n\
+             funcion contar(n: Entero64) -> Entero64:\n\
+             \x20   var i: Entero64 = 0\n\
+             \x20   mientras i < n:\n\
+             \x20       i = i + 1\n\
+             \x20       si i == 2:\n\
+             \x20           continuar\n\
+             \x20       si i == 5:\n\
+             \x20           romper\n\
+             \x20   retornar i\n\
+             principal:\n\
+             \x20   let salida = contar(8)\n",
+        );
+        let function = program
+            .functions
+            .iter()
+            .find(|function| function.name == "contar")
+            .expect("function must be lowered");
+        let branch = function
+            .blocks
+            .iter()
+            .find(|block| matches!(block.terminator, MirTerminator::Branch { .. }))
+            .expect("loop header must branch");
+        let backedges = function
+            .blocks
+            .iter()
+            .filter(|block| {
+                matches!(
+                    block.terminator,
+                    MirTerminator::Jump { target, .. } if target == branch.id
+                )
+            })
+            .count();
+        assert!(backedges >= 2, "loop needs preheader and backedge");
+        assert!(program.verify().is_ok());
+    }
+}
