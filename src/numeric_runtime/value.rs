@@ -1089,6 +1089,7 @@ mod tests {
         let mut decimal_accumulator = contract(NumericType::I8);
         decimal_accumulator.accumulation_type = NumericType::Decimal32;
         decimal_accumulator.result_type = NumericType::Decimal32;
+        decimal_accumulator.division = crate::numeric::DivisionMode::Rounded;
         let result = a
             .binary(&b, NumericOperator::Add, decimal_accumulator)
             .unwrap();
