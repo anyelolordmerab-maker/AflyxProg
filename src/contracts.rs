@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use crate::Span;
 use crate::hir::{HirBlock, HirExpr, HirExprKind, HirFunction, HirProgram, HirStatement, HirType};
 use crate::symbols::SymbolId;
+use crate::relational::DifferenceBounds;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ContractStatus {
@@ -404,7 +405,7 @@ fn integer_type_bounds(ty: HirType) -> Option<(i128, i128)> {
                     Some((-limit, limit - 1))
                 }
             } else if bits == 128 {
-                Some((0, i128::MAX))
+                None
             } else {
                 Some((0, (1_i128 << bits) - 1))
             }
@@ -586,12 +587,373 @@ fn postcondition_value(
     }
 }
 
+#[derive(Debug, Clone, Copy)]
+struct HirDifferenceForm {
+    positive: Option<SymbolId>,
+    negative: Option<SymbolId>,
+    constant: i128,
+}
+
+impl HirDifferenceForm {
+    fn constant(value: i128) -> Self {
+        Self {
+            positive: None,
+            negative: None,
+            constant: value,
+        }
+    }
+
+    fn local(symbol: SymbolId) -> Self {
+        Self {
+            positive: Some(symbol),
+            negative: None,
+            constant: 0,
+        }
+    }
+
+    fn add(self, rhs: Self) -> Option<Self> {
+        let positive = match (self.positive, rhs.positive) {
+            (Some(_), Some(_)) => return None,
+            (Some(value), None) | (None, Some(value)) => Some(value),
+            (None, None) => None,
+        };
+        let negative = match (self.negative, rhs.negative) {
+            (Some(_), Some(_)) => return None,
+            (Some(value), None) | (None, Some(value)) => Some(value),
+            (None, None) => None,
+        };
+        let mut result = Self {
+            positive,
+            negative,
+            constant: self.constant.checked_add(rhs.constant)?,
+        };
+        if result.positive.is_some() && result.positive == result.negative {
+            result.positive = None;
+            result.negative = None;
+        }
+        Some(result)
+    }
+
+    fn negate(self) -> Option<Self> {
+        Some(Self {
+            positive: self.negative,
+            negative: self.positive,
+            constant: self.constant.checked_neg()?,
+        })
+    }
+
+    fn subtract(self, rhs: Self) -> Option<Self> {
+        self.add(rhs.negate()?)
+    }
+}
+
+fn hir_difference_form(expression: &HirExpr) -> Option<HirDifferenceForm> {
+    match &expression.kind {
+        HirExprKind::Local(symbol) => Some(HirDifferenceForm::local(*symbol)),
+        HirExprKind::Integer(value) => value
+            .replace('_', "")
+            .parse::<i128>()
+            .ok()
+            .map(HirDifferenceForm::constant),
+        HirExprKind::Unary { operator, operand } if operator == "+" => {
+            hir_difference_form(operand)
+        }
+        HirExprKind::Unary { operator, operand } if operator == "-" => {
+            hir_difference_form(operand)?.negate()
+        }
+        HirExprKind::Binary {
+            left,
+            operator,
+            right,
+        } if operator == "+" => {
+            hir_difference_form(left)?.add(hir_difference_form(right)?)
+        }
+        HirExprKind::Binary {
+            left,
+            operator,
+            right,
+        } if operator == "-" => {
+            hir_difference_form(left)?.subtract(hir_difference_form(right)?)
+        }
+        _ => None,
+    }
+}
+
+fn form_le(state: &DifferenceBounds, form: HirDifferenceForm, strict: bool) -> bool {
+    let Some(mut bound) = form.constant.checked_neg() else {
+        return false;
+    };
+    if strict {
+        let Some(strict_bound) = bound.checked_sub(1) else {
+            return false;
+        };
+        bound = strict_bound;
+    }
+    state.entails_difference(form.positive, form.negative, bound)
+}
+
+fn prove_difference_comparison(
+    state: &DifferenceBounds,
+    operator: &str,
+    form: HirDifferenceForm,
+) -> Option<bool> {
+    if form.positive.is_none() && form.negative.is_none() {
+        return Some(match operator {
+            "==" => form.constant == 0,
+            "!=" => form.constant != 0,
+            "<" => form.constant < 0,
+            "<=" => form.constant <= 0,
+            ">" => form.constant > 0,
+            ">=" => form.constant >= 0,
+            _ => return None,
+        });
+    }
+    let reverse = form.negate()?;
+    let less = form_le(state, form, true);
+    let less_or_equal = form_le(state, form, false);
+    let greater = form_le(state, reverse, true);
+    let greater_or_equal = form_le(state, reverse, false);
+    match operator {
+        "<" if less => Some(true),
+        "<" if greater_or_equal => Some(false),
+        "<=" if less_or_equal => Some(true),
+        "<=" if greater => Some(false),
+        ">" if greater => Some(true),
+        ">" if less_or_equal => Some(false),
+        ">=" if greater_or_equal => Some(true),
+        ">=" if less => Some(false),
+        "==" if less || greater => Some(false),
+        "==" if less_or_equal && greater_or_equal => Some(true),
+        "!=" if less || greater => Some(true),
+        "!=" if less_or_equal && greater_or_equal => Some(false),
+        _ => None,
+    }
+}
+
+fn hir_prove_condition(expression: &HirExpr, state: &DifferenceBounds) -> Option<bool> {
+    match &expression.kind {
+        HirExprKind::Bool(value) => Some(*value),
+        HirExprKind::Unary { operator, operand } if operator == "!" => {
+            hir_prove_condition(operand, state).map(|value| !value)
+        }
+        HirExprKind::Binary {
+            left,
+            operator,
+            right,
+        } if operator == "y" || operator == "&&" => {
+            match (
+                hir_prove_condition(left, state),
+                hir_prove_condition(right, state),
+            ) {
+                (Some(false), _) | (_, Some(false)) => Some(false),
+                (Some(true), Some(true)) => Some(true),
+                _ => None,
+            }
+        }
+        HirExprKind::Binary {
+            left,
+            operator,
+            right,
+        } if operator == "o" || operator == "||" => {
+            match (
+                hir_prove_condition(left, state),
+                hir_prove_condition(right, state),
+            ) {
+                (Some(true), _) | (_, Some(true)) => Some(true),
+                (Some(false), Some(false)) => Some(false),
+                _ => None,
+            }
+        }
+        HirExprKind::Binary {
+            left,
+            operator,
+            right,
+        } if matches!(operator.as_str(), "==" | "!=" | "<" | "<=" | ">" | ">=") => {
+            let form = hir_difference_form(left)?.subtract(hir_difference_form(right)?)?;
+            prove_difference_comparison(state, operator, form)
+        }
+        _ => None,
+    }
+}
+
+fn hir_assume_condition(
+    expression: &HirExpr,
+    truth: bool,
+    state: &mut DifferenceBounds,
+) {
+    match &expression.kind {
+        HirExprKind::Bool(value) => {
+            if *value != truth {
+                *state = DifferenceBounds::bottom();
+            }
+        }
+        HirExprKind::Unary { operator, operand } if operator == "!" => {
+            hir_assume_condition(operand, !truth, state);
+        }
+        HirExprKind::Binary {
+            left,
+            operator,
+            right,
+        } if ((operator == "y" || operator == "&&") && truth)
+            || ((operator == "o" || operator == "||") && !truth) =>
+        {
+            hir_assume_condition(left, truth, state);
+            hir_assume_condition(right, truth, state);
+        }
+        HirExprKind::Binary {
+            left,
+            operator,
+            right,
+        } if matches!(operator.as_str(), "==" | "!=" | "<" | "<=" | ">" | ">=") => {
+            let operator = if truth {
+                operator.as_str()
+            } else {
+                match operator.as_str() {
+                    "==" => "!=",
+                    "!=" => "==",
+                    "<" => ">=",
+                    "<=" => ">",
+                    ">" => "<=",
+                    ">=" => "<",
+                    _ => return,
+                }
+            };
+            let Some(form) = hir_difference_form(left)
+                .and_then(|left| hir_difference_form(right).and_then(|right| left.subtract(right)))
+            else {
+                return;
+            };
+            match operator {
+                "<" => {
+                    if let Some(bound) = form.constant.checked_neg().and_then(|value| value.checked_sub(1)) {
+                        state.constrain_difference(form.positive, form.negative, bound);
+                    }
+                }
+                "<=" => {
+                    if let Some(bound) = form.constant.checked_neg() {
+                        state.constrain_difference(form.positive, form.negative, bound);
+                    }
+                }
+                ">" => {
+                    if let Some(bound) = form.constant.checked_sub(1) {
+                        state.constrain_difference(form.negative, form.positive, bound);
+                    }
+                }
+                ">=" => {
+                    state.constrain_difference(
+                        form.negative,
+                        form.positive,
+                        form.constant,
+                    );
+                }
+                "==" => {
+                    if let Some(bound) = form.constant.checked_neg() {
+                        state.constrain_difference(form.positive, form.negative, bound);
+                        state.constrain_difference(form.negative, form.positive, form.constant);
+                    }
+                }
+                _ => {}
+            }
+        }
+        _ => {}
+    }
+}
+
+fn hir_contract_state(
+    parameters: &[crate::hir::HirParameter],
+    preconditions: &[HirExpr],
+) -> Option<DifferenceBounds> {
+    let mut state = DifferenceBounds::new();
+    for parameter in parameters {
+        if let Some((lower, upper)) = integer_type_bounds(parameter.ty) {
+            state.constrain_interval(parameter.symbol, Some(lower), Some(upper));
+        }
+    }
+    for precondition in preconditions {
+        hir_assume_condition(precondition, true, &mut state);
+    }
+    (!state.is_bottom()).then_some(state)
+}
+
+fn substitute_hir_result(expression: &HirExpr, return_value: &HirExpr) -> HirExpr {
+    let kind = match &expression.kind {
+        HirExprKind::Result => return_value.kind.clone(),
+        HirExprKind::Unary { operator, operand } => HirExprKind::Unary {
+            operator: operator.clone(),
+            operand: Box::new(substitute_hir_result(operand, return_value)),
+        },
+        HirExprKind::Binary {
+            left,
+            operator,
+            right,
+        } => HirExprKind::Binary {
+            left: Box::new(substitute_hir_result(left, return_value)),
+            operator: operator.clone(),
+            right: Box::new(substitute_hir_result(right, return_value)),
+        },
+        HirExprKind::Call {
+            function,
+            arguments,
+        } => HirExprKind::Call {
+            function: *function,
+            arguments: arguments
+                .iter()
+                .map(|argument| substitute_hir_result(argument, return_value))
+                .collect(),
+        },
+        other => other.clone(),
+    };
+    HirExpr {
+        kind,
+        ty: expression.ty,
+        span: expression.span,
+    }
+}
+
+fn difference_form_bounds(
+    state: &DifferenceBounds,
+    form: HirDifferenceForm,
+) -> Option<(i128, i128)> {
+    let upper = state
+        .difference_bound(form.positive, form.negative)?
+        .checked_add(form.constant)?;
+    let lower = state
+        .difference_bound(form.negative, form.positive)?
+        .checked_neg()?
+        .checked_add(form.constant)?;
+    Some((lower, upper))
+}
+
+fn relational_postcondition_value(
+    expression: &HirExpr,
+    return_value: &HirExpr,
+    parameters: &[crate::hir::HirParameter],
+    preconditions: &[HirExpr],
+) -> Option<bool> {
+    let state = hir_contract_state(parameters, preconditions)?;
+    let return_form = hir_difference_form(return_value)?;
+    let (lower, upper) = difference_form_bounds(&state, return_form)?;
+    let (type_lower, type_upper) = integer_type_bounds(return_value.ty)?;
+    if lower < type_lower || upper > type_upper {
+        return None;
+    }
+    let substituted = substitute_hir_result(expression, return_value);
+    hir_prove_condition(&substituted, &state)
+}
+
 fn classify_postcondition(
     expression: &HirExpr,
     return_value: &HirExpr,
+    parameters: &[crate::hir::HirParameter],
     preconditions: &[HirExpr],
 ) -> (ContractStatus, String) {
-    match postcondition_value(expression, return_value, preconditions) {
+    let relational = relational_postcondition_value(
+        expression,
+        return_value,
+        parameters,
+        preconditions,
+    );
+    match relational.or_else(|| postcondition_value(expression, return_value, preconditions)) {
         Some(true) => (
             ContractStatus::Proven,
             "La postcondición se demuestra por sustitución, identidad o relación afín segura del retorno."
@@ -718,7 +1080,12 @@ pub fn verify_contracts(program: &HirProgram) -> ContractReport {
                     "El HIR contiene invariantes inválidos.".into(),
                 )
             } else if let Some(return_value) = single_return(function) {
-                classify_postcondition(postcondition, return_value, &function.preconditions)
+                classify_postcondition(
+                    postcondition,
+                    return_value,
+                    &function.parameters,
+                    &function.preconditions,
+                )
             } else {
                 (
                     ContractStatus::Unknown,
