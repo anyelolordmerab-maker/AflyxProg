@@ -80,30 +80,17 @@ impl Type {
     }
 
     fn is_integer(self) -> bool {
-        matches!(
-            self,
-            Self::Int8 | Self::Int16 | Self::Int32 | Self::Int64 | Self::Int128 | Self::Natural
-        )
+        self.numeric_type().is_some_and(crate::numeric::NumericType::is_integer)
     }
 
     fn is_signed_integer(self) -> bool {
-        matches!(
-            self,
-            Self::Int8 | Self::Int16 | Self::Int32 | Self::Int64 | Self::Int128
-        )
+        self.numeric_type().is_some_and(crate::numeric::NumericType::is_signed_integer)
     }
 
     fn integer_range(self) -> Option<(i128, u128)> {
-        let (bits, signed) = match self {
-            Self::Int8 => (8, true),
-            Self::Int16 => (16, true),
-            Self::Int32 => (32, true),
-            Self::Int64 => (64, true),
-            Self::Int128 => (128, true),
-            Self::Natural => (128, false),
-            _ => return None,
-        };
-        crate::numeric::integer_bounds(bits, signed)
+        let ty = self.numeric_type()?;
+        let bits = ty.integer_bits()?;
+        crate::numeric::integer_bounds(bits, ty.is_signed_integer())
     }
 }
 

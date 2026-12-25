@@ -47,10 +47,14 @@ impl HirType {
                 bits: 128,
                 signed: true,
             },
-            "Natural" => Self::Integer {
+            "Natural" | "U128" => Self::Integer {
                 bits: 128,
                 signed: false,
             },
+            "U8" | "Natural8" => Self::Integer { bits: 8, signed: false },
+            "U16" | "Natural16" => Self::Integer { bits: 16, signed: false },
+            "U32" | "Natural32" => Self::Integer { bits: 32, signed: false },
+            "U64" | "Natural64" => Self::Integer { bits: 64, signed: false },
             _ => Self::Numeric(crate::numeric::NumericType::from_source_name(name)?),
         })
     }
@@ -74,12 +78,12 @@ impl HirType {
         }
     }
 
-    pub const fn is_integer(self) -> bool {
-        matches!(self, Self::Integer { .. })
+    pub fn is_integer(self) -> bool {
+        self.numeric_type().is_some_and(crate::numeric::NumericType::is_integer)
     }
 
-    pub const fn is_signed_integer(self) -> bool {
-        matches!(self, Self::Integer { signed: true, .. })
+    pub fn is_signed_integer(self) -> bool {
+        self.numeric_type().is_some_and(crate::numeric::NumericType::is_signed_integer)
     }
 
     pub fn numeric_type(self) -> Option<crate::numeric::NumericType> {
@@ -159,19 +163,27 @@ impl HirType {
                 bits: 128,
                 signed: true,
             },
-            N::U128 => Self::Integer {
-                bits: 128,
-                signed: false,
-            },
+            N::U8 => Self::Integer { bits: 8, signed: false },
+            N::U16 => Self::Integer { bits: 16, signed: false },
+            N::U32 => Self::Integer { bits: 32, signed: false },
+            N::U64 => Self::Integer { bits: 64, signed: false },
+            N::U128 => Self::Integer { bits: 128, signed: false },
             N::Bool => Self::Bool,
             _ => Self::Numeric(ty),
         }
     }
 
     fn accepts_integer(self, literal: &str) -> bool {
-        let Self::Integer { bits, signed } = self else {
+        let Some(ty) = self.numeric_type() else {
             return false;
         };
+        let Some(bits) = ty.integer_bits() else {
+            return false;
+        };
+        if !ty.is_integer() {
+            return false;
+        }
+        let signed = ty.is_signed_integer();
         let Some(value) = crate::numeric::parse_integer_literal(literal) else {
             return false;
         };
@@ -179,9 +191,15 @@ impl HirType {
     }
 
     fn accepts_negative_integer(self, magnitude: &str) -> bool {
-        let Self::Integer { bits, signed: true } = self else {
+        let Some(ty) = self.numeric_type() else {
             return false;
         };
+        let Some(bits) = ty.integer_bits() else {
+            return false;
+        };
+        if !ty.is_signed_integer() {
+            return false;
+        }
         let Some(value) = crate::numeric::parse_integer_literal(magnitude) else {
             return false;
         };

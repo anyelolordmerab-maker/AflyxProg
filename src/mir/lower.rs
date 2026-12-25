@@ -29,12 +29,11 @@ fn lower_type(ty: HirType) -> Option<MirType> {
 }
 
 fn signed_minimum_literal(ty: MirType, operand: &HirExpr) -> Option<i128> {
-    let MirType::Integer { bits, signed: true } = ty else {
-        return None;
-    };
-    if !matches!(bits, 8 | 16 | 32 | 64 | 128) {
+    let numeric = ty.numeric_type()?;
+    if !numeric.is_signed_integer() {
         return None;
     }
+    let bits = numeric.integer_bits()?;
     let HirExprKind::Integer(magnitude) = &operand.kind else {
         return None;
     };
@@ -65,13 +64,15 @@ fn lower_contract_expression(
         HirExprKind::Integer(value) => {
             let magnitude = crate::numeric::parse_integer_literal(value)
                 .ok_or_else(|| fail("literal entero de contrato fuera de rango MIR".into()))?;
-            match ty {
-                MirType::Integer { signed: true, .. } => {
+            match ty.numeric_type() {
+                Some(numeric) if numeric.is_signed_integer() => {
                     MirContractExprKind::Integer(i128::try_from(magnitude).map_err(|_| {
                         fail("literal entero de contrato fuera de rango MIR".into())
                     })?)
                 }
-                MirType::Integer { signed: false, .. } => MirContractExprKind::Natural(magnitude),
+                Some(numeric) if numeric.integer_bits().is_some() && !numeric.is_signed_integer() => {
+                    MirContractExprKind::Natural(magnitude)
+                }
                 _ => return Err(fail("literal entero de contrato con tipo no entero".into())),
             }
         }
@@ -291,8 +292,8 @@ impl Builder<'_> {
                     self.error(expression.span, "literal entero fuera del rango MIR");
                     return None;
                 };
-                match result_type {
-                    MirType::Integer { signed: true, .. } => {
+                match result_type.numeric_type() {
+                    Some(ty) if ty.is_signed_integer() => {
                         let Ok(value) = i128::try_from(magnitude) else {
                             self.error(
                                 expression.span,
@@ -302,7 +303,9 @@ impl Builder<'_> {
                         };
                         MirOperation::Integer(value)
                     }
-                    MirType::Integer { signed: false, .. } => MirOperation::Natural(magnitude),
+                    Some(ty) if ty.integer_bits().is_some() && !ty.is_signed_integer() => {
+                        MirOperation::Natural(magnitude)
+                    }
                     _ => {
                         self.error(expression.span, "literal entero con tipo no entero");
                         return None;
