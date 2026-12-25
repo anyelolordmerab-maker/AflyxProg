@@ -2,17 +2,13 @@ use std::hint::black_box;
 use std::time::Instant;
 
 use aflyx::numeric::{NumericContract, NumericType};
-use aflyx::numeric_runtime::{BigInteger, NumericOperator, NumericValue, Rational};
 use aflyx::numeric_runtime::decimal::{DecimalContext, DecimalFormat, DecimalValue};
 use aflyx::numeric_runtime::float::{BinaryFloat, FloatFormat};
 use aflyx::numeric_runtime::interval::Interval64;
 use aflyx::numeric_runtime::quantized::{Quantized, QuantizedDType};
+use aflyx::numeric_runtime::{BigInteger, NumericOperator, NumericValue, Rational};
 
-fn measure(
-    name: &str,
-    iterations: u64,
-    mut operation: impl FnMut(),
-) {
+fn measure(name: &str, iterations: u64, mut operation: impl FnMut()) {
     let start = Instant::now();
     for _ in 0..iterations {
         operation();
@@ -125,12 +121,10 @@ fn main() {
         );
     });
 
-    let quantized_left = NumericValue::Quantized(
-        Quantized::new(QuantizedDType::QInt8, 12, 0.25, 0).unwrap(),
-    );
-    let quantized_right = NumericValue::Quantized(
-        Quantized::new(QuantizedDType::QInt8, 4, 0.25, 0).unwrap(),
-    );
+    let quantized_left =
+        NumericValue::Quantized(Quantized::new(QuantizedDType::QInt8, 12, 0.25, 0).unwrap());
+    let quantized_right =
+        NumericValue::Quantized(Quantized::new(QuantizedDType::QInt8, 4, 0.25, 0).unwrap());
     let quantized_contract = NumericContract::checked(NumericType::QInt8);
     measure("qint8-add", 100_000, || {
         black_box(
