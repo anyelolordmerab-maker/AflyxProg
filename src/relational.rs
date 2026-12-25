@@ -801,9 +801,31 @@ fn assign_expression(
 
     let target_range = ranges.get(&target).copied().unwrap_or((None, None));
     if let Some(source) = form.positive {
-        if source == target || (form.constant != 0 && target_range == (None, None)) {
-            // Self-updates and untyped affine targets need a richer transfer function.
-            state.forget(target);
+        if source == target {
+            if form.constant == 0 {
+                return;
+            }
+            if target_range == (None, None) {
+                state.forget(target);
+                return;
+            }
+            let (state_lower, state_upper) = state.interval_bounds(source);
+            let (declared_lower, declared_upper) =
+                ranges.get(&source).copied().unwrap_or((None, None));
+            let source_lower = intersect_lower(state_lower, declared_lower);
+            let source_upper = intersect_upper(state_upper, declared_upper);
+            let (Some(lower), Some(upper)) = (
+                shift_bound(source_lower, form.constant),
+                shift_bound(source_upper, form.constant),
+            ) else {
+                state.forget(target);
+                return;
+            };
+            if !fits_type(lower, upper, target_range) {
+                state.forget(target);
+                return;
+            }
+            state.assign_offset(target, form.constant);
             return;
         }
         let (state_lower, state_upper) = state.interval_bounds(source);
