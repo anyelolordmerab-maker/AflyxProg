@@ -1478,3 +1478,8 @@ CI #865 confirmed Clippy and Android Bionic cross-check pass. It exposed two tes
 ### S1 precision/trap corrections
 
 The decimal precision parser now reads numeric tokens directly (`precision=3`); decimal precision propagates through operand conversion and arithmetic. With `trampa_fp=verdadero`, inexact decimal conversion/arithmetic traps inexact and underflow status. Added a source-level regression for Decimal32 division at precision 3 and the FP trap. CI #866 confirmed the integer property matrix and all other tests pass; it exposed the precision-token parser gap, now fixed. Final rerun pending.
+
+
+### S1 decimal trap plumbing correction
+
+CI #867 found one missing argument in the unary numeric-conversion path after adding decimal precision traps. The trap flag is now propagated there as well as through binary arithmetic and conversion helpers. Rerun pending.
