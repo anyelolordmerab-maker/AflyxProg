@@ -852,6 +852,15 @@ impl NumericValue {
                 DecimalFormat::Decimal64
             };
             let context = decimal_context(format, rounding)?;
+            if let Self::Float(value) = self {
+                let real = value.to_f64();
+                if real == 0.0 {
+                    return Ok(Self::Decimal {
+                        format,
+                        value: DecimalValue::zero(real.is_sign_negative(), context),
+                    });
+                }
+            }
             let result = match self {
                 Self::Rational(value) => {
                     DecimalValue::from_ratio(value.numerator(), value.denominator(), context)?
@@ -3283,6 +3292,25 @@ mod tests {
                 .unwrap(),
             NumericValue::Interval64(Interval64::empty())
         );
+    }
+
+    #[test]
+    fn float_to_decimal_conversion_preserves_negative_zero() {
+        let negative_zero = NumericValue::Float(BinaryFloat::from_f64(
+            -0.0,
+            super::float::FloatFormat::F64,
+        ));
+        let decimal = negative_zero
+            .convert_to(
+                NumericType::Decimal64,
+                RoundingMode::TiesToEven,
+                OverflowMode::Checked,
+            )
+            .unwrap();
+        assert!(matches!(
+            decimal,
+            NumericValue::Decimal { value, .. } if value.is_zero() && value.sign_negative()
+        ));
     }
 
 }
