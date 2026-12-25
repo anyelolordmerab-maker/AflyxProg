@@ -1,6 +1,6 @@
-//! Outward-rounded interval arithmetic. Endpoints enclose every exact result.
-//! Arithmetic operations may close endpoints conservatively; set operations and exact unary
-//! transforms preserve endpoint openness.
+//! Outward-rounded interval arithmetic with open and closed endpoints.
+//! Arithmetic tracks whether extrema are attained; transcendental functions without a
+//! certified libm error bound use deliberately broad enclosures.
 use super::NumericRuntimeError;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
