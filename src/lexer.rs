@@ -398,24 +398,78 @@ impl<'a> Lexer<'a> {
                         self.emit(TokenKind::Greater, start);
                     }
                 }
-                '∀' => { self.advance(); self.emit(TokenKind::ForAll, start); }
-                '∃' => { self.advance(); self.emit(TokenKind::Exists, start); }
-                '∈' => { self.advance(); self.emit(TokenKind::In, start); }
-                '∉' => { self.advance(); self.emit(TokenKind::NotIn, start); }
-                '⊂' => { self.advance(); self.emit(TokenKind::Subset, start); }
-                '⊆' => { self.advance(); self.emit(TokenKind::SubsetEqual, start); }
-                '∪' => { self.advance(); self.emit(TokenKind::Union, start); }
-                '∩' => { self.advance(); self.emit(TokenKind::Intersection, start); }
-                '∧' => { self.advance(); self.emit(TokenKind::And, start); }
-                '∨' => { self.advance(); self.emit(TokenKind::Or, start); }
-                '¬' => { self.advance(); self.emit(TokenKind::Bang, start); }
-                '⇒' => { self.advance(); self.emit(TokenKind::Implies, start); }
-                '⇔' => { self.advance(); self.emit(TokenKind::Iff, start); }
-                '≠' => { self.advance(); self.emit(TokenKind::BangEqual, start); }
-                '≤' => { self.advance(); self.emit(TokenKind::LessEqual, start); }
-                '≥' => { self.advance(); self.emit(TokenKind::GreaterEqual, start); }
-                '×' => { self.advance(); self.emit(TokenKind::Star, start); }
-                '÷' => { self.advance(); self.emit(TokenKind::Slash, start); }
+                '∀' => {
+                    self.advance();
+                    self.emit(TokenKind::ForAll, start);
+                }
+                '∃' => {
+                    self.advance();
+                    self.emit(TokenKind::Exists, start);
+                }
+                '∈' => {
+                    self.advance();
+                    self.emit(TokenKind::In, start);
+                }
+                '∉' => {
+                    self.advance();
+                    self.emit(TokenKind::NotIn, start);
+                }
+                '⊂' => {
+                    self.advance();
+                    self.emit(TokenKind::Subset, start);
+                }
+                '⊆' => {
+                    self.advance();
+                    self.emit(TokenKind::SubsetEqual, start);
+                }
+                '∪' => {
+                    self.advance();
+                    self.emit(TokenKind::Union, start);
+                }
+                '∩' => {
+                    self.advance();
+                    self.emit(TokenKind::Intersection, start);
+                }
+                '∧' => {
+                    self.advance();
+                    self.emit(TokenKind::And, start);
+                }
+                '∨' => {
+                    self.advance();
+                    self.emit(TokenKind::Or, start);
+                }
+                '¬' => {
+                    self.advance();
+                    self.emit(TokenKind::Bang, start);
+                }
+                '⇒' => {
+                    self.advance();
+                    self.emit(TokenKind::Implies, start);
+                }
+                '⇔' => {
+                    self.advance();
+                    self.emit(TokenKind::Iff, start);
+                }
+                '≠' => {
+                    self.advance();
+                    self.emit(TokenKind::BangEqual, start);
+                }
+                '≤' => {
+                    self.advance();
+                    self.emit(TokenKind::LessEqual, start);
+                }
+                '≥' => {
+                    self.advance();
+                    self.emit(TokenKind::GreaterEqual, start);
+                }
+                '×' => {
+                    self.advance();
+                    self.emit(TokenKind::Star, start);
+                }
+                '÷' => {
+                    self.advance();
+                    self.emit(TokenKind::Slash, start);
+                }
                 other => {
                     self.advance();
                     self.error(format!("Carácter no válido: {other}"), start);
