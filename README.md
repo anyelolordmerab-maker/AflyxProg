@@ -37,3 +37,11 @@ La crate `aflyx::math` ya ofrece racionales exactos checked, conjuntos finitos, 
 ## Desarrollo
 
 GitHub es la fuente de verdad y GitHub Actions ejecuta CI. No se requiere ejecutar Actions en Termux. Android ARM64/Bionic debe seguir siendo compatible; no asumir glibc ni proot. La comprobación CI Android es compilación cruzada y no demuestra ejecución nativa dentro de Termux.
+
+- `docs/08_SCIENTIFIC_COMPUTING_AND_AI.md` — catálogo matemático, tipos numéricos, tensores, autodiferenciación, IA, GPU e interoperabilidad.
+
+### Nuevos fundamentos científicos (experimentales)
+
+Se añadieron módulos internos para cálculo simbólico y derivación, unidades SI y cantidades dimensionales, y semántica de metadatos tensoriales (shapes, broadcasting, batch matmul, convolución, reducción y transformaciones), además de dual numbers y tipos numéricos orientados a ML. El lexer amplía literales radix/exponentes y notación matemática; parser/checker incorporan potencia entera, división de piso, shifts y operadores bitwise.
+
+Esto no significa que Aflyx ya entrene modelos, ejecute tensores, genere kernels CUDA o implemente bindings PyTorch/Python. Son fundamentos y análisis de formas; esas capacidades requieren runtime, AD reverse-mode, kernels, FFI y pruebas en hardware. Ver el estado detallado en `docs/08_SCIENTIFIC_COMPUTING_AND_AI.md`.
