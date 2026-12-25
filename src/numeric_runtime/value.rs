@@ -105,7 +105,31 @@ impl NumericValue {
                 } else if contract.accumulation_type.is_fixed_integer() {
                     apply_overflow(raw, contract.accumulation_type, contract.overflow)?
                 } else {
-                    return Err(NumericRuntimeError::UnsupportedOperation);
+                    let left_accumulated = self.convert_to(
+                        contract.accumulation_type,
+                        contract.rounding,
+                        contract.overflow,
+                    )?;
+                    let right_accumulated = rhs.convert_to(
+                        contract.accumulation_type,
+                        contract.rounding,
+                        contract.overflow,
+                    )?;
+                    let mut accumulated_contract =
+                        NumericContract::checked(contract.accumulation_type);
+                    accumulated_contract.rounding = contract.rounding;
+                    accumulated_contract.require_finite = contract.require_finite;
+                    accumulated_contract.trap_fp_exceptions = contract.trap_fp_exceptions;
+                    let accumulated_result = left_accumulated.binary(
+                        &right_accumulated,
+                        operator,
+                        accumulated_contract,
+                    )?;
+                    return accumulated_result.convert_to(
+                        contract.result_type,
+                        contract.rounding,
+                        contract.overflow,
+                    );
                 };
                 if contract.accumulation_type == NumericType::BigInt {
                     Self::BigInt(BigInteger::parse(&accumulated.to_str_radix(10), 10)?)
