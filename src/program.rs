@@ -949,14 +949,32 @@ impl<'a> ProgramParser<'a> {
                         return self.error("Rango numérico inválido", value_token.span);
                     };
                     let range_index = *index + minimum_tokens;
+                    let range_kind = line.get(range_index).map(|token| &token.kind);
+                    let inclusive = matches!(range_kind, Some(TokenKind::RangeInclusive));
                     if !matches!(
-                        line.get(range_index).map(|token| &token.kind),
+                        range_kind,
                         Some(TokenKind::Range | TokenKind::RangeInclusive)
                     ) {
                         None
                     } else {
                         let maximum_index = range_index + 1;
-                        let maximum = parse_integer_bound(line, maximum_index);
+                        let maximum = parse_integer_bound(line, maximum_index).and_then(
+                            |(maximum, maximum_tokens)| {
+                                let maximum = if inclusive {
+                                    Some(maximum)
+                                } else {
+                                    match maximum {
+                                        crate::numeric::IntegerBound::Signed(value) => value
+                                            .checked_sub(1)
+                                            .map(crate::numeric::IntegerBound::Signed),
+                                        crate::numeric::IntegerBound::Unsigned(value) => value
+                                            .checked_sub(1)
+                                            .map(crate::numeric::IntegerBound::Unsigned),
+                                    }
+                                }?;
+                                Some((maximum, maximum_tokens))
+                            },
+                        );
                         if let Some((maximum, maximum_tokens)) = maximum {
                             consumed = minimum_tokens + 1 + maximum_tokens;
                             Some(

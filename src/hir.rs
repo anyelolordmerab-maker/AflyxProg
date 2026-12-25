@@ -732,6 +732,16 @@ const FLOW_RETURNS: u8 = 2;
 const FLOW_BREAKS: u8 = 4;
 const FLOW_CONTINUES: u8 = 8;
 
+fn checked_signed_left_shift(value: i128, shift: u32) -> Option<i128> {
+    let shifted = value.checked_shl(shift)?;
+    (shifted >> shift == value).then_some(shifted)
+}
+
+fn checked_unsigned_left_shift(value: u128, shift: u32) -> Option<u128> {
+    let shifted = value.checked_shl(shift)?;
+    (shifted >> shift == value).then_some(shifted)
+}
+
 fn constant_integer(expression: &HirExpr) -> Option<i128> {
     match &expression.kind {
         HirExprKind::Integer(value) => value.parse().ok(),
@@ -760,7 +770,7 @@ fn constant_integer(expression: &HirExpr) -> Option<i128> {
                 "^" => Some(left ^ right),
                 "<<" => u32::try_from(right)
                     .ok()
-                    .and_then(|shift| left.checked_shl(shift)),
+                    .and_then(|shift| checked_signed_left_shift(left, shift)),
                 ">>" => u32::try_from(right)
                     .ok()
                     .and_then(|shift| left.checked_shr(shift)),
@@ -795,7 +805,7 @@ fn constant_unsigned(expression: &HirExpr) -> Option<u128> {
                 "^" => Some(left ^ right),
                 "<<" => u32::try_from(right)
                     .ok()
-                    .and_then(|shift| left.checked_shl(shift)),
+                    .and_then(|shift| checked_unsigned_left_shift(left, shift)),
                 ">>" => u32::try_from(right)
                     .ok()
                     .and_then(|shift| left.checked_shr(shift)),
@@ -1201,6 +1211,16 @@ fn check_result_usage_expr(
         HirExprKind::Binary { left, right, .. } => {
             check_result_usage_expr(left, expected_result, allow_result, errors);
             check_result_usage_expr(right, expected_result, allow_result, errors);
+        }
+        HirExprKind::Quantized {
+            raw,
+            scale,
+            zero_point,
+            ..
+        } => {
+            check_result_usage_expr(raw, expected_result, allow_result, errors);
+            check_result_usage_expr(scale, expected_result, allow_result, errors);
+            check_result_usage_expr(zero_point, expected_result, allow_result, errors);
         }
         _ => {}
     }
@@ -3257,5 +3277,36 @@ mod shared_numeric_type_tests {
 
         let quantized = HirType::Numeric(crate::numeric::NumericType::QInt8);
         assert!(quantized.numeric_contract().is_none());
+    }
+
+    #[test]
+    fn constant_left_shifts_reject_lost_significant_bits() {
+        assert_eq!(super::checked_signed_left_shift(i128::MAX, 1), None);
+        assert_eq!(super::checked_signed_left_shift(-1, 127), Some(i128::MIN));
+        assert_eq!(super::checked_unsigned_left_shift(u128::MAX, 1), None);
+        assert_eq!(super::checked_unsigned_left_shift(1, 127), Some(1_u128 << 127));
+    }
+
+    #[test]
+    fn result_usage_validation_visits_quantized_constructor_operands() {
+        let expected = HirType::Numeric(NumericType::QInt8);
+        let result_expression = || super::HirExpr {
+            kind: super::HirExprKind::Result,
+            ty: expected,
+            span: super::Span::new(0, 0),
+        };
+        let expression = super::HirExpr {
+            kind: super::HirExprKind::Quantized {
+                ty: NumericType::QInt8,
+                raw: Box::new(result_expression()),
+                scale: Box::new(result_expression()),
+                zero_point: Box::new(result_expression()),
+            },
+            ty: expected,
+            span: super::Span::new(0, 0),
+        };
+        let mut errors = Vec::new();
+        super::check_result_usage_expr(&expression, expected, false, &mut errors);
+        assert_eq!(errors.len(), 3);
     }
 }

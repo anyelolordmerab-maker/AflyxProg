@@ -1285,7 +1285,7 @@ mod tests {
     #[test]
     fn source_numeric_policy_reaches_verified_mir() {
         let program = lower_source(concat!(
-            "funcion sumar(x: Entero8, z: Entero8) -> Entero8 numerico overflow=wrapping division=truncating rango=-128..127:\n",
+            "funcion sumar(x: Entero8, z: Entero8) -> Entero8 numerico overflow=wrapping division=truncating rango=-128..=127:\n",
             "    retornar x + z\n",
             "principal:\n",
             "    let dummy = 0\n",
@@ -1419,9 +1419,9 @@ mod tests {
         assert!(real_result.to_f64() > f64::from(1.0_f32 / 25.0_f32));
 
         let range_program = lower_source(concat!(
-            "funcion sumar_en_rango(x: Entero8, z: Entero8) -> Entero8 numerico rango=-10..10:\n",
+            "funcion sumar_en_rango(x: Entero8, z: Entero8) -> Entero8 numerico rango=-10..=10:\n",
             "    retornar x + z\n",
-            "funcion sumar_en_rango_negativo(x: Entero8, z: Entero8) -> Entero8 numerico rango=-10..-1:\n",
+            "funcion sumar_en_rango_negativo(x: Entero8, z: Entero8) -> Entero8 numerico rango=-10..=-1:\n",
             "    retornar x + z\n",
             "principal:\n",
             "    let dummy = 0\n",

@@ -1409,7 +1409,7 @@ La implementación de política numérica descrita arriba se incorporó después
 
 La política fuente `numerico` se amplía para transportar al `NumericContract`:
 - cotas de error absoluto y relativo como racionales exactos (`error_abs=n/d`, `error_rel=n/d`);
-- rango entero inclusivo (`rango=min..max`);
+- rango entero: `rango=min..max` excluye el límite superior y `rango=min..=max` lo incluye;
 - escala de salida y punto cero de cuantización (`escala_salida=x`, `punto_cero=n`).
 
 La implementación está en progreso y todavía requiere compilación, pruebas de parser, propagación HIR/MIR y ejecución del contrato. No se considera cerrada hasta validar el mismo SHA final con CI.
@@ -1438,7 +1438,7 @@ Auditar operación por operación el camino `NumericPolicy` → AST/Function →
 
 Se añadieron pruebas de lowering y ejecución para:
 - `error_abs` y `error_rel` como tolerancias racionales exactas;
-- `rango=min..max` con límites inclusivos y validación contra el tipo;
+- `rango=min..=max` con límites inclusivos, `rango=min..max` con límite superior exclusivo y validación contra el tipo;
 - `escala_salida` y `punto_cero` para contratos cuantizados;
 - rechazo en runtime cuando el resultado de una operación incumple una cota de error.
 
