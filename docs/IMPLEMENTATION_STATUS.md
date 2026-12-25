@@ -467,3 +467,20 @@ Este bloque completa y conecta capacidades que ya existían parcialmente; no int
 **Validación #406:** 81 pruebas unitarias de biblioteca superadas; todas las suites de integración, formato, Clippy estricto, build release, smoke CLI, artefacto Linux, diff whitespace y Android ARM64/Bionic cross-check correctos.
 
 **Límites:** es un lowering inicial, no un backend. No genera código C ni ejecutables desde MIR; aún no representa memoria, ownership/borrowing/lifetimes, efectos/capacidades, excepciones, concurrencia ni UI-IR. Las llamadas MIR conservan el nombre de función, no el SymbolId; las instrucciones MIR aún no preservan spans de origen. No declarar MIR ni el compilador completos.
+
+
+## Bloque 1.13 — Análisis relacional DBM sobre CFG e integración con intervalos
+
+**Implementado y validado en GitHub Actions #425 sobre el SHA exacto `945c97fb532b0cd7ed1a6104d2051f6d4e7d4143`.**
+
+- Añade análisis de flujo de datos DBM por función y bloque CFG, con estados de entrada/salida, predecesores y propagación por aristas.
+- Refina comparaciones enteras de diferencia, incluyendo formas `x - y + c`, desigualdades estrictas/no estrictas y igualdades.
+- Reconoce asignaciones afines `x = y + c` y constantes cuando puede demostrar que el resultado cabe en el tipo destino.
+- Añade widening DBM que elimina restricciones que se debilitan, para convergencia en ciclos.
+- Integra los estados DBM en el análisis de intervalos: refina cotas, combina pruebas de ambos dominios y detecta ramas contradictorias.
+- Si los dominios discrepan, el análisis conserva ambas ramas; no permite que una contradicción entre aproximaciones se convierta en una prueba.
+- Las transferencias afines se descartan cuando puede haber overflow entero; se conserva el comportamiento conservador de intervalos.
+
+**Validación #425:** 86 pruebas unitarias, suites de integración, rustfmt, Clippy estricto, build release, smoke CLI, artefacto Linux, diff whitespace y Android ARM64/Bionic cross-check correctos.
+
+**Límites:** la reducción actual fluye principalmente de DBM hacia intervalos; no es todavía un producto reducido simétrico con congruencias. Las autoasignaciones como `x = x + c` olvidan las relaciones de `x` en lugar de transformar su fila/columna. Las disequaciones no convexas y expresiones fuera de la forma de diferencias quedan sin refinar. No hay todavía octágonos, poliedros, SMT ni certificados.
