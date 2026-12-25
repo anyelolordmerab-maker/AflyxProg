@@ -798,6 +798,13 @@ impl NumericContract {
         }
 
         if self.trap_fp_exceptions
+            && (self.accumulation_type.is_float() || self.accumulation_type.is_complex())
+            && !(self.result_type.is_float() || self.result_type.is_complex())
+        {
+            return Err(ContractError::FloatingExceptionPolicyNotApplicable);
+        }
+
+        if self.trap_fp_exceptions
             && !(self.accumulation_type.is_float()
                 || self.accumulation_type.is_complex()
                 || self.result_type.is_float()
@@ -1544,6 +1551,17 @@ mod tests {
         assert_eq!(
             rational_to_interval.validate(),
             Err(ContractError::ErrorBoundPolicyNotApplicable)
+        );
+    }
+
+    #[test]
+    fn floating_exception_traps_reject_unsupported_fp_to_decimal_result_paths() {
+        let mut float_to_decimal = NumericContract::checked(NumericType::F32);
+        float_to_decimal.result_type = NumericType::Decimal64;
+        float_to_decimal.trap_fp_exceptions = true;
+        assert_eq!(
+            float_to_decimal.validate(),
+            Err(ContractError::FloatingExceptionPolicyNotApplicable)
         );
     }
 
