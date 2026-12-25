@@ -1632,7 +1632,7 @@ fn analyze_expr_expected(
                             );
                             return Type::Unknown;
                         }
-                        Err(_) => {
+                        None => {
                             diagnostic(diagnostics, "Literal negativo inválido", *span);
                             return Type::Unknown;
                         }
