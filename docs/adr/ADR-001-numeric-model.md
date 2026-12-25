@@ -1,40 +1,66 @@
 # ADR-001 — Modelo numérico compartido y contratos
 
-- **Estado:** aceptado para la frontera semántica/HIR/MIR; ejecución en runtime/backend queda fuera de S1 y sigue pendiente.
-- **Alcance:** S1.1–S1.4.
+- **Estado:** S1 EN CURSO. La decisión anterior de excluir runtime/backend numérico de S1 queda reemplazada.
+- **Alcance:** S1 completa, desde la semántica fuente hasta la ejecución numérica, los contratos y la verificación sound de los fragmentos soportados.
 - **Fecha:** 2026-12-25.
+
+## Objetivo vinculante
+
+Un dominio numérico no se considera implementado por existir en el catálogo, en AST/HIR/MIR o en un constructor. Para declarar soporte completo debe disponer de representación runtime, operaciones, conversiones, comportamiento de error, lowering ejecutable y pruebas end-to-end. El checker debe modelar la semántica real o devolver UNKNOWN.
 
 ## Dominios
 
-Aflyx mantiene un catálogo único en src/numeric.rs. Los dominios son enteros fijos (I/U8–128), BigInt, racionales, Decimal32/64, IEEE-754 F16/BF16/F32/F64, complejos C64/C128, intervalos y dtypes cuantizados QInt4/QInt8/QUInt8.
+Aflyx mantiene un catálogo único en `src/numeric.rs`: enteros fijos con y sin signo I/U8–128, BigInt, racionales, Decimal32/64, IEEE-754 F16/BF16/F32/F64, complejos C64/C128, intervalos y dtypes cuantizados QInt4/QInt8/QUInt8.
 
-Decimal32 y Decimal64 representan formatos decimales IEEE con 7 y 16 dígitos significativos; no son alias de f32/f64. Los dtypes cuantizados describen almacenamiento: escala y zero-point deben acompañar cada conversión. Los descriptores no implican runtime disponible; los constructores indicados sí están integrados a semantic/HIR/MIR.
+### Requisitos por dominio
 
-Estado fuente: Entero8/16/32/64/128, Natural, EnteroArbitrario, Racional, Decimal32/64, Real32/64, Complejo64/128, Intervalo32/64 y CuantizadoInt4/Int8/Natural8 se conectan a semántica, HIR y MIR. Los decimales usan sufijos d32/d64; Racional(n, d) construye racionales exactos; Complejo64/128(re, im) e Intervalo32/64(lo, hi) conservan sus componentes; los intervalos constantes comprueban lo <= hi; los cuantizados requieren raw, scale y zero_point constantes con rangos válidos. finito(x) y abs(x) permiten cláusulas numéricas fuente. Los operadores/casts soportados se clasifican y bajan con promoción conservadora. La ejecución de estos dominios en runtime/backend, las pruebas diferenciales de ejecución y la aritmética cuantizada siguen pendientes.
+- **Enteros fijos:** límites matemáticos exactos, operaciones checked por defecto y políticas wrapping/saturating/trap explícitas. División, resto, división euclidiana, shifts y conversiones tienen semántica definida y nunca dependen del overflow indefinido de C.
+- **BigInt:** precisión arbitraria limitada solo por recursos configurables; parsing radix, suma, resta, multiplicación, división, resto, comparación, bitwise, shifts y conversiones checked.
+- **Rational:** numerador/denominador arbitrarios, denominador no nulo y positivo, normalización por gcd, operaciones exactas, comparación sin convertir a float y división por cero explícita.
+- **Decimal32/64:** formatos decimales IEEE con precisión y exponentes del formato (7 y 16 dígitos significativos respectivamente), representación decimal exacta, signed zero y valores especiales; contexto explícito de precisión, exponentes, redondeo, flags/señales y traps. No son alias de binarios ni un decimal arbitrario sin límites.
+- **IEEE-754 binario:** F16/BF16/F32/F64; NaN, infinities, signed zero, subnormales, conversiones, modos de redondeo y excepciones. El optimizador debe preservar las garantías del modo elegido y no asumir asociatividad por defecto.
+- **Complex:** operaciones cartesianas básicas, división numéricamente estable, igualdad, funciones elementales soportadas y comportamiento ante valores especiales; no se define orden total.
+- **Interval:** endpoints con redondeo dirigido hacia fuera, inclusión garantizada, operaciones básicas, división solo si el divisor excluye cero, intervalos vacíos/degenerados y estado/decoraciones para resultados parciales. No se puede llamar certificado a un cálculo con redondeo ordinario.
+- **Quantized:** raw dtype, escala positiva finita, zero-point/rango, cuantización y dequantización, redondeo, saturación, operaciones, acumulación ampliada y kernels CPU de referencia. Los metadatos aislados no constituyen soporte.
 
-## Promoción segura
+## Promoción y conversiones
 
-1. Booleanos y cuantizados no se promueven implícitamente con otros dominios.
-2. Enteros del mismo signo eligen el ancho mayor.
-3. Enteros mixtos eligen un tipo cuyo rango contiene ambos; I64+U64→I128 e I128+U128→BigInt.
-4. Entero→racional es exacto.
-5. Decimal→decimal elige precisión mayor. Decimal+entero solo es seguro cuando la precisión decimal contiene todos los dígitos del rango entero.
-6. F16+BF16→F32; otros binarios eligen el formato de mayor precisión.
-7. Entero/binario, racional/binario, complejo/entero y decimal/binario requieren conversión explícita.
-8. Intervalos solo se combinan con intervalos en esta versión.
-9. Cuantizados requieren parámetros de cuantización explícitos.
-
-Las conversiones se clasifican como Exact, Checked, Rounded, PotentiallyLossy o Unsupported. La clasificación no ejecuta la conversión.
+Las reglas de promoción son únicas y compartidas por semantic, HIR, MIR y runtime. Cada conversión se ejecuta y se clasifica como exacta, checked, redondeada, potencialmente con pérdida o no soportada. Las conversiones que pierden información nunca ocurren implícitamente. Se documentan precisión de almacenamiento, acumulación y resultado por separado.
 
 ## Contratos
 
-NumericContract separa tipo de almacenamiento, acumulación y resultado; declara rango entero, overflow (Checked, Wrapping, Saturating, Trap), redondeo, división, finitud y excepciones IEEE. Las cotas absoluta y relativa se expresan como racionales exactos normalizados. Los casts solo se aceptan en contratos cuando la conversión es exacta; los redondeados o comprobados quedan fuera de la prueba automática. Las combinaciones inválidas se rechazan. El descriptor predeterminado es checked; los operadores fuente aún no consumen automáticamente todos estos campos.
+NumericContract debe controlar realmente las operaciones y expresar, según el dominio: rango, overflow, división por cero, finitud, redondeo, precisión, tipo de acumulación, tolerancia absoluta/relativa, error y excepciones. Una política almacenada pero no aplicada no satisface el contrato.
 
-- Enteros fijos: overflow checked predeterminado; wrapping/saturating requieren selección explícita futura.
-- División entera / y euclidiana // conservan la semántica existente; la división racional exacta es distinta.
-- IEEE-754 define NaN, infinitos, signed zero y subnormales; require_finite puede ser precondición contractual.
-- No se reordenan operaciones flotantes ni se asume asociatividad sin autorización semántica explícita.
+Los contratos generan checks dinámicos u obligaciones estáticas sound. Un resultado UNKNOWN conserva los checks y nunca autoriza una optimización insegura. Los invariantes de bucle y los caminos con ciclos deben probarse o permanecer explícitamente no demostrados.
 
-## Integración y límites
+## Verificación y límites
 
-El parser conserva lexemas y spans. semantic, HIR y MIR comparten el parser radix/rango de enteros. science::NumericType es alias del catálogo común y usa sus promociones. Runtime BigInt/decimal/complex/interval/quantized, kernels cuantizados y backend numérico C quedan pendientes.
+- Diferenciar aritmética de enteros, bit-vectors, racionales/reales y IEEE-754; no traducir todas a átomos proposicionales.
+- SAT/UNSAT/UNKNOWN con límites de recursos, supuestos y teoría identificados.
+- No afirmar prueba formal si no hay certificado/kernel o una justificación sound del fragmento.
+- Los intervalos certificados requieren redondeo dirigido real.
+- Las llamadas opacas, teorías no soportadas y ciclos no demostrados quedan UNKNOWN.
+- El checker no debe confundir estimación, tolerancia, error observado y cota matemática certificada.
+
+## Integración y aceptación
+
+S1 exige el recorrido fuente → AST → semantic → HIR → MIR → runtime para todos los dominios listados, además de pruebas directas de cada operación y conversiones. El camino de ejecución debe estar preparado para el backend portable y conservar semántica en todas las plataformas soportadas.
+
+Pruebas obligatorias: límites y casos especiales; unitarias; property-based; fuzz/adversariales; diferenciales contra referencias independientes; regresiones; reproducibilidad entre targets; tests de integración fuente-a-runtime; y benchmarks para detectar regresiones graves.
+
+Android ARM64/Bionic requiere compilación y ejecución nativa de los tests numéricos en Termux, sin proot/glibc. El cross-check de CI no sustituye esta validación.
+
+## Arquitectura y peso
+
+El núcleo conserva semántica y operaciones fundamentales sin cargar bibliotecas científicas completas. La implementación runtime puede usar componentes puros Rust compatibles con los targets requeridos. Bibliotecas especializadas y aceleradores se cargan/enlazan solo cuando se usan. El coste de BigInt, Decimal, Interval y Quantized es explícito y no se impone a programas que no los utilizan.
+
+## Fuentes normativas y técnicas
+
+- IEEE 754-2019: formatos binarios/decimales, operaciones y excepciones.
+- General Decimal Arithmetic Specification: contexto, precisión, redondeo y señales.
+- ISO/IEC 10967-1 y -3: aritmética entera/flotante y operaciones complejas.
+- IEEE 1788.1-2017: subconjunto práctico de aritmética de intervalos.
+- SMT-LIB 2.7: teorías de enteros, reales, bit-vectors y punto flotante.
+- NIST DLMF §3.1: aritmética de intervalos y cómputo validado.
+
+Estas referencias orientan la semántica y las pruebas; no implican conformidad automática. Cada garantía se demuestra mediante implementación y tests específicos.
