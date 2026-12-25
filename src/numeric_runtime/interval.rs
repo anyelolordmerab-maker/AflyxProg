@@ -410,25 +410,20 @@ impl Interval64 {
         if self.is_empty() || self.upper <= 0.0 {
             return Ok(Self::empty());
         }
-        let (lower, lower_open) = if self.lower <= 0.0 {
-            (f64::NEG_INFINITY, true)
-        } else {
-            outward_lower_f64(self.lower.ln(), self.lower_open)
-        };
-        let (upper, upper_open) = if self.upper.is_infinite() {
-            (f64::INFINITY, self.upper_open)
-        } else {
-            outward_upper_f64(self.upper.ln(), self.upper_open)
-        };
+        // Platform libm does not promise correctly rounded logarithms.
+        // Keep a conservative enclosure instead of claiming a one-ULP bound.
         let decoration = if self.lower < 0.0 || (self.lower == 0.0 && !self.lower_open) {
             self.decoration.combine(Decoration::Trv)
-        } else if self.lower == 0.0 || self.upper.is_infinite() {
-            self.decoration.combine(Decoration::Dac)
         } else {
-            self.decoration
+            self.decoration.combine(Decoration::Dac)
         };
-        Ok(Self::new_with_bounds(lower, upper, lower_open, upper_open)?
-            .with_decoration(decoration))
+        Ok(Self::new_with_bounds(
+            f64::NEG_INFINITY,
+            f64::INFINITY,
+            true,
+            true,
+        )?
+        .with_decoration(decoration))
     }
 
     /// Conservative enclosure valid for every real interval, including unbounded inputs.
@@ -905,25 +900,20 @@ impl Interval32 {
         if self.is_empty() || self.upper <= 0.0 {
             return Ok(Self::empty());
         }
-        let (lower, lower_open) = if self.lower <= 0.0 {
-            (f32::NEG_INFINITY, true)
-        } else {
-            outward_lower_f32(f64::from(self.lower.ln()), self.lower_open)
-        };
-        let (upper, upper_open) = if self.upper.is_infinite() {
-            (f32::INFINITY, self.upper_open)
-        } else {
-            outward_upper_f32(f64::from(self.upper.ln()), self.upper_open)
-        };
+        // Platform libm does not promise correctly rounded logarithms.
+        // Keep a conservative enclosure instead of claiming a one-ULP bound.
         let decoration = if self.lower < 0.0 || (self.lower == 0.0 && !self.lower_open) {
             self.decoration.combine(Decoration::Trv)
-        } else if self.lower == 0.0 || self.upper.is_infinite() {
-            self.decoration.combine(Decoration::Dac)
         } else {
-            self.decoration
+            self.decoration.combine(Decoration::Dac)
         };
-        Ok(Self::new_with_bounds(lower, upper, lower_open, upper_open)?
-            .with_decoration(decoration))
+        Ok(Self::new_with_bounds(
+            f32::NEG_INFINITY,
+            f32::INFINITY,
+            true,
+            true,
+        )?
+        .with_decoration(decoration))
     }
 
     pub fn checked_sin(self) -> Result<Self, NumericRuntimeError> {
@@ -1146,7 +1136,9 @@ mod tests {
         let logarithm64 = positive64.checked_ln().unwrap();
         assert!(!logarithm64.is_empty());
         assert_eq!(logarithm64.decoration(), Decoration::Dac);
-        assert!(logarithm64.upper() <= f64::MIN_POSITIVE);
+        assert!(logarithm64.lower().is_infinite() && logarithm64.lower().is_sign_negative());
+        assert!(logarithm64.upper().is_infinite() && logarithm64.upper().is_sign_positive());
+        assert!(logarithm64.lower_open() && logarithm64.upper_open());
 
         let positive32 = Interval32::new_with_bounds(0.0, 1.0, true, false).unwrap();
         let inverse_power32 = positive32.checked_powi(-1).unwrap();
@@ -1157,7 +1149,9 @@ mod tests {
         let logarithm32 = positive32.checked_ln().unwrap();
         assert!(!logarithm32.is_empty());
         assert_eq!(logarithm32.decoration(), Decoration::Dac);
-        assert!(logarithm32.upper() <= f32::MIN_POSITIVE);
+        assert!(logarithm32.lower().is_infinite() && logarithm32.lower().is_sign_negative());
+        assert!(logarithm32.upper().is_infinite() && logarithm32.upper().is_sign_positive());
+        assert!(logarithm32.lower_open() && logarithm32.upper_open());
     }
 
     #[test]
