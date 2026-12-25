@@ -352,7 +352,7 @@ fn round_rational_to_integer(
             std::cmp::Ordering::Equal => (&quotient & BigInt::one()) != BigInt::zero(),
             std::cmp::Ordering::Less => false,
         },
-        RoundingMode::TiesAway => doubled_remainder >= *denominator,
+        RoundingMode::TiesAway => doubled_remainder.cmp(denominator) != std::cmp::Ordering::Less,
         RoundingMode::TowardZero => false,
         RoundingMode::TowardPositive => !numerator.is_negative(),
         RoundingMode::TowardNegative => numerator.is_negative(),
