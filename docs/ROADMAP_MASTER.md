@@ -1433,3 +1433,13 @@ La implementación está en progreso y todavía requiere compilación, pruebas d
 ### Próximo gate técnico obligatorio
 
 Auditar operación por operación el camino `NumericPolicy` → AST/Function → HIR → MIR → verificador → intérprete. Para cada campo de contrato debe existir al menos una prueba fuente→MIR→runtime de efecto observable y una prueba negativa de política incompatible. El intérprete debe rechazar explícitamente cualquier combinación no implementada; no puede aceptar una política y omitirla. Ejecutar todos los gates juntos en un SHA final y registrar la evidencia exacta antes de fusionar PR #11.
+
+### S1 implementation evidence — source policy fields
+
+Se añadieron pruebas de lowering y ejecución para:
+- `error_abs` y `error_rel` como tolerancias racionales exactas;
+- `rango=min..max` con límites inclusivos y validación contra el tipo;
+- `escala_salida` y `punto_cero` para contratos cuantizados;
+- rechazo en runtime cuando el resultado de una operación incumple una cota de error.
+
+La política ampliada todavía está pendiente de CI sobre el SHA final. Resultado type y validación de la matriz completa continúan abiertos.
