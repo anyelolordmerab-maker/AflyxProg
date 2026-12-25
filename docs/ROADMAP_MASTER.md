@@ -200,6 +200,17 @@ Los estados siguientes describen el código y la evidencia vigentes. S1 quedó c
 | B20 | Debugger, profiler y trazas | NO INICIADO | Sin integración runtime/IDE. |
 | B23 | Registry, firma y supply-chain | NO INICIADO | Sin registry, firma de paquetes ni política de vulnerabilidades. |
 
+
+
+### Auditoría de madurez de HIR, MIR y LIR
+
+La evaluación técnica y las brechas de diseño están desarrolladas en [docs/13_IR_ARCHITECTURE.md](13_IR_ARCHITECTURE.md). Conclusión vigente: HIR y MIR son bases funcionales para el subconjunto actual, pero todavía no cubren la semántica general de Aflyx; la LIR actual es una traducción casi isomórfica de MIR y aún no es una IR low-level suficientemente diferenciada para un backend general.
+
+- B04/HIR: tipos algebraicos, genéricos, módulos, nodos estables/internados y lowering completo pendientes.
+- B05/MIR: place/projection, moves, borrowing/loans, drops/storage, memoria agregada, calls con control de errores/unwind y operaciones atómicas pendientes; no afirmar borrow checker.
+- B09/LIR: reemplazar operadores textuales por opcodes tipados y legalizables, definir memoria/layout/calls/control explícitos, verificador completo de LIR y una frontera separada entre LIR neutral y machine IR.
+- THIR no se añadirá por imitación: se incorporará cuando pattern matching exhaustivo, coerciones, closures, async o desugaring complejo necesiten una frontera tipada intermedia verificable.
+
 ### 2.1 Frontend, semántica e IR
 
 - Lexer/parser: existen archivos y gramática funcional para un subconjunto del lenguaje; faltan construcciones de la especificación final. Los tokens matemáticos reconocidos no implican que tengan gramática o semántica fuente.
