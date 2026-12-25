@@ -1413,3 +1413,23 @@ La política fuente `numerico` se amplía para transportar al `NumericContract`:
 - escala de salida y punto cero de cuantización (`escala_salida=x`, `punto_cero=n`).
 
 La implementación está en progreso y todavía requiere compilación, pruebas de parser, propagación HIR/MIR y ejecución del contrato. No se considera cerrada hasta validar el mismo SHA final con CI.
+
+## Auditoría de continuidad — CI #856 y políticas numéricas ampliadas (2026-12-25)
+
+**Evidencia CI:** run [#856](https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/51822434704), SUCCESS sobre el SHA exacto `7f86c2e8a15f316d66fcc035347c9ccde446f780`. Linux x86_64: fmt, Clippy estricto, 645 tests, release build, CLI smoke, artefacto y diff check. Android ARM64/Bionic: `cargo check --target aarch64-linux-android --locked`. Esto no demuestra ejecución Aflyx nativa en Termux.
+
+### Evidencia de código inspeccionada en `work/congruence-analysis`
+
+- `src/numeric.rs`: `NumericContract` y `NumericPolicy` incluyen tipo de acumulación/resultado, overflow, rounding, division, finitud, traps FP, tolerancias racionales absolutas/relativas, rango entero y parámetros de cuantización. `NumericPolicy::apply` valida el contrato concreto.
+- `src/program.rs`: la función contiene `numeric_policy`; el parser reconoce políticas de rango, tolerancias y cuantización, además de overflow/redondeo/división/finito/trampa FP.
+- `src/mir.rs`: las operaciones unarias/binarias pueden transportar un `NumericContract`; el verificador exige contrato en las operaciones aritméticas que lo requieren.
+- `src/mir/execute.rs`: el intérprete consume contratos en varias rutas aritméticas y de conversión. La auditoría encontró todavía rutas con defaults de respaldo cuando el contrato es `None`; esto requiere demostrar que el verificador hace imposible alcanzarlas para toda operación numérica fuente, o convertirlas en error explícito. No se debe aceptar un fallback silencioso como prueba de propagación completa.
+- El parser/AST de expresiones sigue siendo un subconjunto (literales, nombres, llamadas, unarios y binarios); la gramática y la cobertura completa del lenguaje no se deben confundir con el cierre del runtime numérico.
+
+### Estado de S1 después de esta auditoría
+
+**S1 permanece EXPERIMENTAL / ABIERTA; no autoriza merge.** CI #856 acredita calidad de compilación y tests del SHA indicado, pero no cierra la matriz semántica. El roadmap y la PR deben mantener como gates pendientes la cobertura completa tipo × operador × conversión, validación de rango/tolerancias/resultado/cuántización en ejecución, semántica IEEE (flags, subnormales, NaN/Inf, ties y modos dirigidos), regresiones #830/#838, corpus dorado, property/fuzz y diferencial independiente.
+
+### Próximo gate técnico obligatorio
+
+Auditar operación por operación el camino `NumericPolicy` → AST/Function → HIR → MIR → verificador → intérprete. Para cada campo de contrato debe existir al menos una prueba fuente→MIR→runtime de efecto observable y una prueba negativa de política incompatible. El intérprete debe rechazar explícitamente cualquier combinación no implementada; no puede aceptar una política y omitirla. Ejecutar todos los gates juntos en un SHA final y registrar la evidencia exacta antes de fusionar PR #11.
