@@ -600,11 +600,13 @@ Este bloque completa y conecta capacidades que ya existían parcialmente; no int
 
 ## Bloque 1.19 — Lowering de contratos a metadatos tipados de MIR
 
-**Estado: implementado en la rama de trabajo; validación CI del SHA integrado pendiente.**
+**Estado: implementado y validado en GitHub Actions #511 sobre el SHA exacto `ee559465f871a51d0cdb4f3c3d68a66d53632b40`.**
 
 - `MirFunction` conserva las cláusulas `requiere` y `garantiza` como metadatos tipados de MIR.
 - Las expresiones de contrato se convierten a una representación MIR propia: parámetros por índice de firma, referencia especial `resultado` y llamadas por nombre de función.
 - El verificador MIR comprueba que cada cláusula sea Booleano, que los tipos de operandos sean compatibles, que los índices de parámetros y el tipo de `resultado` sean válidos, que las llamadas respeten sus firmas y que los literales enteros respeten el ancho declarado.
 - `aflyx check` y `aflyx verify` pasan por el lowering/verificador MIR mediante el análisis compartido del programa.
+
+**Validación #511:** Linux x86_64 pasó rustfmt, Clippy estricto, tests, release build, CLI smoke y diff whitespace; Android ARM64/Bionic cross-check también pasó. Esto no demuestra ejecución nativa dentro de Termux.
 
 **Límites:** las cláusulas son metadatos tipados separados de las instrucciones SSA ejecutables. Todavía no se insertan checks en cada retorno ni se generan VCs por ruta; el verificador de contratos conserva su alcance conservador de retornos directos y argumentos concretos. No hay todavía pruebas generales de cuerpos con ramas/bucles, contraejemplos, certificados ni fallback runtime. Este bloque no implementa backend ni ejecución.
