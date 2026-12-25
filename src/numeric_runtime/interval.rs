@@ -754,7 +754,10 @@ mod tests {
     fn interval_multiplication_handles_zero_and_unbounded_endpoints() {
         let zero = Interval64::point(0.0).unwrap();
         let unbounded = Interval64::new(f64::NEG_INFINITY, f64::INFINITY).unwrap();
-        assert_eq!(zero.checked_mul(unbounded), Ok(zero));
+        let zero_product = zero.checked_mul(unbounded).unwrap();
+        assert_eq!(zero_product.lower(), 0.0);
+        assert_eq!(zero_product.upper(), 0.0);
+        assert_eq!(zero_product.decoration(), Decoration::Dac);
         let positive = Interval64::new(0.0, 1.0).unwrap();
         let half_line = Interval64::new(1.0, f64::INFINITY).unwrap();
         let product = positive.checked_mul(half_line).unwrap();
