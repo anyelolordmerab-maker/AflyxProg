@@ -155,7 +155,7 @@ impl NumericType {
             )
     }
 
-    pub const fn supports_binary_operator(self, operator: &str) -> bool {
+    pub fn supports_binary_operator(self, operator: &str) -> bool {
         match operator {
             "+" | "-" | "*" | "/" => self.supports_arithmetic(),
             "//" | "%" => {
@@ -1477,6 +1477,31 @@ mod tests {
             interval.validate(),
             Err(ContractError::OverflowPolicyNotApplicable)
         );
+    }
+
+    #[test]
+    fn numeric_operator_support_matrix_matches_runtime_domains() {
+        use NumericType as N;
+
+        for operator in ["+", "-", "*", "/"] {
+            assert!(N::F64.supports_binary_operator(operator));
+            assert!(N::C128.supports_binary_operator(operator));
+            assert!(N::Interval64.supports_binary_operator(operator));
+            assert!(N::QInt8.supports_binary_operator(operator));
+        }
+        for operator in ["//", "%"] {
+            assert!(N::F64.supports_binary_operator(operator));
+            assert!(N::Decimal64.supports_binary_operator(operator));
+            assert!(N::Rational.supports_binary_operator(operator));
+            assert!(!N::C128.supports_binary_operator(operator));
+            assert!(!N::Interval64.supports_binary_operator(operator));
+            assert!(!N::QInt8.supports_binary_operator(operator));
+        }
+        assert!(N::C128.supports_binary_operator("**"));
+        assert!(N::Interval64.supports_binary_operator("**"));
+        assert!(!N::QInt8.supports_binary_operator("**"));
+        assert!(N::I8.supports_binary_operator("<<"));
+        assert!(!N::F64.supports_binary_operator("<<"));
     }
 
 }
