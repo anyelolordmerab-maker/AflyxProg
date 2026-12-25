@@ -168,9 +168,12 @@ impl<'a> Lexer<'a> {
 
     fn scan_number(&mut self, start: usize) {
         // Radix-prefixed integers preserve their spelling for later typed parsing.
-        if self.source[start..].starts_with("0x") || self.source[start..].starts_with("0X")
-            || self.source[start..].starts_with("0b") || self.source[start..].starts_with("0B")
-            || self.source[start..].starts_with("0o") || self.source[start..].starts_with("0O")
+        if self.source[start..].starts_with("0x")
+            || self.source[start..].starts_with("0X")
+            || self.source[start..].starts_with("0b")
+            || self.source[start..].starts_with("0B")
+            || self.source[start..].starts_with("0o")
+            || self.source[start..].starts_with("0O")
         {
             let prefix = self.peek();
             self.advance();
@@ -180,7 +183,10 @@ impl<'a> Lexer<'a> {
                 _ => 8,
             };
             let digits_start = self.position;
-            while self.peek().is_some_and(|c| c == '_' || c.to_digit(radix).is_some()) {
+            while self
+                .peek()
+                .is_some_and(|c| c == '_' || c.to_digit(radix).is_some())
+            {
                 self.advance();
             }
             if self.position == digits_start {
@@ -191,21 +197,27 @@ impl<'a> Lexer<'a> {
                 while self.peek().is_some_and(|c| c.is_alphanumeric() || c == '_') {
                     self.advance();
                 }
-                self.error(format!("Dígito o separador no válido para base {radix}"), invalid_start);
+                self.error(
+                    format!("Dígito o separador no válido para base {radix}"),
+                    invalid_start,
+                );
             }
             let digits = &self.source[digits_start..self.position];
             if digits.starts_with('_') || digits.ends_with('_') || digits.contains("__") {
                 self.error("Separadores numéricos mal colocados", start);
             }
-            self.emit(TokenKind::Number(self.source[start..self.position].to_owned()), start);
+            self.emit(
+                TokenKind::Number(self.source[start..self.position].to_owned()),
+                start,
+            );
             return;
         }
 
         while self.peek().is_some_and(|c| c.is_ascii_digit() || c == '_') {
             self.advance();
         }
-        let decimal_literal = self.peek() == Some('.')
-            && self.peek_next().is_some_and(|c| c.is_ascii_digit());
+        let decimal_literal =
+            self.peek() == Some('.') && self.peek_next().is_some_and(|c| c.is_ascii_digit());
         if decimal_literal {
             self.advance();
             while self.peek().is_some_and(|c| c.is_ascii_digit() || c == '_') {
@@ -214,7 +226,9 @@ impl<'a> Lexer<'a> {
         }
         if matches!(self.peek(), Some('e' | 'E')) {
             self.advance();
-            if matches!(self.peek(), Some('+' | '-')) { self.advance(); }
+            if matches!(self.peek(), Some('+' | '-')) {
+                self.advance();
+            }
             let exponent_start = self.position;
             while self.peek().is_some_and(|c| c.is_ascii_digit() || c == '_') {
                 self.advance();
@@ -224,9 +238,10 @@ impl<'a> Lexer<'a> {
             }
         }
         let literal = &self.source[start..self.position];
-        if literal.split(|ch| ch == 'e' || ch == 'E').any(|part| {
-            part.starts_with('_') || part.ends_with('_') || part.contains("__")
-        }) {
+        if literal
+            .split(|ch| ch == 'e' || ch == 'E')
+            .any(|part| part.starts_with('_') || part.ends_with('_') || part.contains("__"))
+        {
             self.error("Separadores numéricos mal colocados", start);
         }
         self.emit(TokenKind::Number(literal.to_owned()), start);
@@ -542,29 +557,98 @@ impl<'a> Lexer<'a> {
                     self.advance();
                     self.emit(TokenKind::Slash, start);
                 }
-                '∑' => { self.advance(); self.emit(TokenKind::Summation, start); }
-                '∏' => { self.advance(); self.emit(TokenKind::Product, start); }
-                '∫' => { self.advance(); self.emit(TokenKind::Integral, start); }
-                '∂' => { self.advance(); self.emit(TokenKind::Partial, start); }
-                '∇' => { self.advance(); self.emit(TokenKind::Nabla, start); }
-                '√' => { self.advance(); self.emit(TokenKind::SquareRoot, start); }
-                '∞' => { self.advance(); self.emit(TokenKind::Infinity, start); }
-                '≈' => { self.advance(); self.emit(TokenKind::ApproxEqual, start); }
-                '≡' => { self.advance(); self.emit(TokenKind::Equivalent, start); }
-                '∝' => { self.advance(); self.emit(TokenKind::Proportional, start); }
-                '⊗' => { self.advance(); self.emit(TokenKind::TensorProduct, start); }
-                '⊕' => { self.advance(); self.emit(TokenKind::DirectSum, start); }
-                '·' => { self.advance(); self.emit(TokenKind::InnerProduct, start); }
-                'ℝ' => { self.advance(); self.emit(TokenKind::RealNumbers, start); }
-                'ℤ' => { self.advance(); self.emit(TokenKind::IntegerNumbers, start); }
-                'ℕ' => { self.advance(); self.emit(TokenKind::NaturalNumbers, start); }
-                'ℚ' => { self.advance(); self.emit(TokenKind::RationalNumbers, start); }
-                'ℂ' => { self.advance(); self.emit(TokenKind::ComplexNumbers, start); }
-                'ℙ' => { self.advance(); self.emit(TokenKind::PrimeNumbers, start); }
-                '±' => { self.advance(); self.emit(TokenKind::PlusMinus, start); }
-                '∓' => { self.advance(); self.emit(TokenKind::MinusPlus, start); }
-                '∣' => { self.advance(); self.emit(TokenKind::Divides, start); }
-                '∠' => { self.advance(); self.emit(TokenKind::Angle, start); }
+                '∑' => {
+                    self.advance();
+                    self.emit(TokenKind::Summation, start);
+                }
+                '∏' => {
+                    self.advance();
+                    self.emit(TokenKind::Product, start);
+                }
+                '∫' => {
+                    self.advance();
+                    self.emit(TokenKind::Integral, start);
+                }
+                '∂' => {
+                    self.advance();
+                    self.emit(TokenKind::Partial, start);
+                }
+                '∇' => {
+                    self.advance();
+                    self.emit(TokenKind::Nabla, start);
+                }
+                '√' => {
+                    self.advance();
+                    self.emit(TokenKind::SquareRoot, start);
+                }
+                '∞' => {
+                    self.advance();
+                    self.emit(TokenKind::Infinity, start);
+                }
+                '≈' => {
+                    self.advance();
+                    self.emit(TokenKind::ApproxEqual, start);
+                }
+                '≡' => {
+                    self.advance();
+                    self.emit(TokenKind::Equivalent, start);
+                }
+                '∝' => {
+                    self.advance();
+                    self.emit(TokenKind::Proportional, start);
+                }
+                '⊗' => {
+                    self.advance();
+                    self.emit(TokenKind::TensorProduct, start);
+                }
+                '⊕' => {
+                    self.advance();
+                    self.emit(TokenKind::DirectSum, start);
+                }
+                '·' => {
+                    self.advance();
+                    self.emit(TokenKind::InnerProduct, start);
+                }
+                'ℝ' => {
+                    self.advance();
+                    self.emit(TokenKind::RealNumbers, start);
+                }
+                'ℤ' => {
+                    self.advance();
+                    self.emit(TokenKind::IntegerNumbers, start);
+                }
+                'ℕ' => {
+                    self.advance();
+                    self.emit(TokenKind::NaturalNumbers, start);
+                }
+                'ℚ' => {
+                    self.advance();
+                    self.emit(TokenKind::RationalNumbers, start);
+                }
+                'ℂ' => {
+                    self.advance();
+                    self.emit(TokenKind::ComplexNumbers, start);
+                }
+                'ℙ' => {
+                    self.advance();
+                    self.emit(TokenKind::PrimeNumbers, start);
+                }
+                '±' => {
+                    self.advance();
+                    self.emit(TokenKind::PlusMinus, start);
+                }
+                '∓' => {
+                    self.advance();
+                    self.emit(TokenKind::MinusPlus, start);
+                }
+                '∣' => {
+                    self.advance();
+                    self.emit(TokenKind::Divides, start);
+                }
+                '∠' => {
+                    self.advance();
+                    self.emit(TokenKind::Angle, start);
+                }
                 other => {
                     self.advance();
                     self.error(format!("Carácter no válido: {other}"), start);
@@ -580,7 +664,6 @@ impl<'a> Lexer<'a> {
         (self.tokens, self.diagnostics)
     }
 }
-
 
 #[cfg(test)]
 mod tests {
@@ -633,9 +716,7 @@ mod tests {
     #[test]
     fn recognizes_unicode_logic_and_set_notation() {
         assert_eq!(
-            kinds(
-                "∀x ∃y x ∈ A ∉ B ⊂ C ⊆ D ∪ E ∩ F ∧ G ∨ H ¬I ⇒ J ⇔ K ≠ L ≤ M ≥ N × O ÷ P"
-            ),
+            kinds("∀x ∃y x ∈ A ∉ B ⊂ C ⊆ D ∪ E ∩ F ∧ G ∨ H ¬I ⇒ J ⇔ K ≠ L ≤ M ≥ N × O ÷ P"),
             vec![
                 TokenKind::ForAll,
                 TokenKind::Identifier("x".into()),
@@ -717,14 +798,30 @@ mod tests {
         assert_eq!(
             kinds("∑ ∏ ∫ ∂ ∇ √ ∞ ≈ ≡ ∝ ⊗ ⊕ · ℝ ℤ ℕ ℚ ℂ ℙ ± ∓ ∣ ∠"),
             vec![
-                TokenKind::Summation, TokenKind::Product, TokenKind::Integral,
-                TokenKind::Partial, TokenKind::Nabla, TokenKind::SquareRoot,
-                TokenKind::Infinity, TokenKind::ApproxEqual, TokenKind::Equivalent,
-                TokenKind::Proportional, TokenKind::TensorProduct, TokenKind::DirectSum,
-                TokenKind::InnerProduct, TokenKind::RealNumbers, TokenKind::IntegerNumbers,
-                TokenKind::NaturalNumbers, TokenKind::RationalNumbers, TokenKind::ComplexNumbers,
-                TokenKind::PrimeNumbers, TokenKind::PlusMinus, TokenKind::MinusPlus,
-                TokenKind::Divides, TokenKind::Angle, TokenKind::Eof,
+                TokenKind::Summation,
+                TokenKind::Product,
+                TokenKind::Integral,
+                TokenKind::Partial,
+                TokenKind::Nabla,
+                TokenKind::SquareRoot,
+                TokenKind::Infinity,
+                TokenKind::ApproxEqual,
+                TokenKind::Equivalent,
+                TokenKind::Proportional,
+                TokenKind::TensorProduct,
+                TokenKind::DirectSum,
+                TokenKind::InnerProduct,
+                TokenKind::RealNumbers,
+                TokenKind::IntegerNumbers,
+                TokenKind::NaturalNumbers,
+                TokenKind::RationalNumbers,
+                TokenKind::ComplexNumbers,
+                TokenKind::PrimeNumbers,
+                TokenKind::PlusMinus,
+                TokenKind::MinusPlus,
+                TokenKind::Divides,
+                TokenKind::Angle,
+                TokenKind::Eof,
             ]
         );
     }
@@ -734,5 +831,4 @@ mod tests {
         let (_, diagnostics) = Lexer::new("0x 1e+ 0b102 1__2").tokenize();
         assert_eq!(diagnostics.len(), 4);
     }
-
 }
