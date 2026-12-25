@@ -1114,6 +1114,8 @@ mod tests {
 
     #[test]
     fn executes_complex_interval_and_rational_source_constructors() {
+        use crate::numeric_runtime::float::FloatFormat;
+
         let program = lower_source(concat!(
             "funcion complejo() -> Complejo128:\n",
             "    retornar Complejo128(1.0, -2.0)\n",
