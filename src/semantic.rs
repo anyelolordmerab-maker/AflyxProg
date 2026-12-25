@@ -1,100 +1,9 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::parser::Expr;
+use crate::types::Type;
 use crate::program::{Block, Function, Item, Program, Statement};
 use crate::{Diagnostic, Span};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Type {
-    Unit,
-    Int8,
-    Int16,
-    Int32,
-    Int64,
-    Int128,
-    Natural,
-    Numeric(crate::numeric::NumericType),
-    String,
-    Bool,
-    Unknown,
-}
-
-impl Type {
-    fn from_name(name: &str) -> Option<Self> {
-        match name {
-            "Unidad" => Some(Self::Unit),
-            "Entero8" => Some(Self::Int8),
-            "Entero16" => Some(Self::Int16),
-            "Entero32" => Some(Self::Int32),
-            "Entero64" => Some(Self::Int64),
-            "Entero128" => Some(Self::Int128),
-            "Natural" => Some(Self::Natural),
-            "Cadena" | "Texto" => Some(Self::String),
-            "Booleano" => Some(Self::Bool),
-            _ => crate::numeric::NumericType::from_source_name(name).map(Self::Numeric),
-        }
-    }
-
-    fn name(self) -> &'static str {
-        match self {
-            Self::Unit => "Unidad",
-            Self::Int8 => "Entero8",
-            Self::Int16 => "Entero16",
-            Self::Int32 => "Entero32",
-            Self::Int64 => "Entero64",
-            Self::Int128 => "Entero128",
-            Self::Natural => "Natural",
-            Self::Numeric(ty) => ty.source_name(),
-            Self::String => "Cadena",
-            Self::Bool => "Booleano",
-            Self::Unknown => "desconocido",
-        }
-    }
-
-    fn numeric_type(self) -> Option<crate::numeric::NumericType> {
-        use crate::numeric::NumericType as N;
-        match self {
-            Self::Int8 => Some(N::I8),
-            Self::Int16 => Some(N::I16),
-            Self::Int32 => Some(N::I32),
-            Self::Int64 => Some(N::I64),
-            Self::Int128 => Some(N::I128),
-            Self::Natural => Some(N::U128),
-            Self::Numeric(ty) => Some(ty),
-            _ => None,
-        }
-    }
-
-    fn from_numeric_type(ty: crate::numeric::NumericType) -> Self {
-        use crate::numeric::NumericType as N;
-        match ty {
-            N::I8 => Self::Int8,
-            N::I16 => Self::Int16,
-            N::I32 => Self::Int32,
-            N::I64 => Self::Int64,
-            N::I128 => Self::Int128,
-            N::U128 => Self::Natural,
-            N::Bool => Self::Bool,
-            _ => Self::Numeric(ty),
-        }
-    }
-
-    fn is_integer(self) -> bool {
-        self.numeric_type()
-            .is_some_and(crate::numeric::NumericType::is_integer)
-    }
-
-    fn is_signed_integer(self) -> bool {
-        self.numeric_type()
-            .is_some_and(crate::numeric::NumericType::is_signed_integer)
-    }
-
-    fn integer_range(self) -> Option<(i128, u128)> {
-        let ty = self.numeric_type()?;
-        let bits = ty.integer_bits()?;
-        crate::numeric::integer_bounds(bits, ty.is_signed_integer())
-    }
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Flow(u8);
@@ -1728,7 +1637,7 @@ fn analyze_expr_expected(
             if wants_big_integer {
                 return Type::Numeric(crate::numeric::NumericType::BigInt);
             }
-            let ty = expected.filter(|ty| ty.is_integer()).unwrap_or(Type::Int64);
+            let ty = expected.filter(|ty| ty.is_integer()).unwrap_or(Type::Integer { bits: 64, signed: true });
             match magnitude {
                 Some(magnitude) if magnitude <= ty.integer_range().unwrap().1 => ty,
                 _ => {
@@ -1741,7 +1650,7 @@ fn analyze_expr_expected(
                 }
             }
         }
-        Expr::String(..) => Type::String,
+        Expr::String(..) => Type::Text,
         Expr::Bool(..) => Type::Bool,
 
         Expr::Name(name, span) => match scope.get(name) {
@@ -1818,11 +1727,11 @@ fn analyze_expr_expected(
                     return Type::Numeric(target);
                 }
 
-                if expected == Some(Type::Natural)
+                if expected == Some(Type::Integer { bits: 128, signed: false })
                     && let Expr::Number(value, _) = operand.as_ref()
                 {
                     if parse_u128_literal(value).is_some_and(|magnitude| magnitude == 0) {
-                        return Type::Natural;
+                        return Type::Integer { bits: 128, signed: false };
                     }
                     diagnostic(
                         diagnostics,
@@ -1841,7 +1750,7 @@ fn analyze_expr_expected(
                 if let Expr::Number(value, _) = operand.as_ref() {
                     let required = expected
                         .filter(|ty| ty.is_signed_integer())
-                        .unwrap_or(Type::Int64);
+                        .unwrap_or(Type::Integer { bits: 64, signed: true });
                     match parse_u128_literal(value) {
                         Some(magnitude) => {
                             let minimum = required.integer_range().map(|range| range.0);
@@ -1989,7 +1898,7 @@ fn analyze_expr_expected(
             }
 
             match operator.as_str() {
-                "+" if left_type == Type::String && right_type == Type::String => Type::String,
+                "+" if left_type == Type::Text && right_type == Type::Text => Type::Text,
                 "+" | "-" | "*" | "/" | "//" | "%" | "**" => {
                     let promoted = left_type
                         .numeric_type()
@@ -2227,7 +2136,7 @@ fn analyze_expr_expected(
                     {
                         let target_numeric = target.numeric_type().unwrap();
                         let unsigned = target_numeric == crate::numeric::NumericType::QUInt8;
-                        let integer_type = if unsigned { Type::Natural } else { Type::Int8 };
+                        let integer_type = if unsigned { Type::Integer { bits: 128, signed: false } } else { Type::Integer { bits: 8, signed: true } };
                         let scale_type = Type::Numeric(crate::numeric::NumericType::F32);
                         let raw = analyze_expr_expected(
                             &arguments[0],
@@ -2405,16 +2314,16 @@ fn analyze_expr_expected(
                             functions,
                             scope,
                             diagnostics,
-                            Some(Type::Int128),
+                            Some(Type::Integer { bits: 128, signed: true }),
                         );
                         let denominator = analyze_expr_expected(
                             &arguments[1],
                             functions,
                             scope,
                             diagnostics,
-                            Some(Type::Natural),
+                            Some(Type::Integer { bits: 128, signed: false }),
                         );
-                        if !numerator.is_signed_integer() || denominator != Type::Natural {
+                        if !numerator.is_signed_integer() || denominator != Type::Integer { bits: 128, signed: false } {
                             diagnostic(
                                 diagnostics,
                                 "Racional(numerador, denominador) requiere numerador Entero y denominador Natural",
