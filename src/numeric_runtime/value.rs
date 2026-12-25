@@ -100,11 +100,20 @@ impl NumericValue {
 
         let result = match (self, rhs) {
             (Self::Integer { value: left, .. }, Self::Integer { value: right, .. }) => {
-                let raw = integer_operation(left, right, operator, contract.division)?;
-                let accumulated = if contract.accumulation_type == NumericType::BigInt {
-                    raw
-                } else if contract.accumulation_type.is_fixed_integer() {
-                    apply_overflow(raw, contract.accumulation_type, contract.overflow)?
+                if contract.accumulation_type == NumericType::BigInt
+                    || contract.accumulation_type.is_fixed_integer()
+                {
+                    let raw = integer_operation(left, right, operator, contract.division)?;
+                    let accumulated = if contract.accumulation_type == NumericType::BigInt {
+                        raw
+                    } else {
+                        apply_overflow(raw, contract.accumulation_type, contract.overflow)?
+                    };
+                    if contract.accumulation_type == NumericType::BigInt {
+                        Self::BigInt(BigInteger::parse(&accumulated.to_str_radix(10), 10)?)
+                    } else {
+                        Self::integer(contract.accumulation_type, accumulated)?
+                    }
                 } else {
                     let left_accumulated = self.convert_to(
                         contract.accumulation_type,
@@ -133,11 +142,6 @@ impl NumericValue {
                         contract.rounding,
                         contract.overflow,
                     );
-                };
-                if contract.accumulation_type == NumericType::BigInt {
-                    Self::BigInt(BigInteger::parse(&accumulated.to_str_radix(10), 10)?)
-                } else {
-                    Self::integer(contract.accumulation_type, accumulated)?
                 }
             }
             (Self::BigInt(left), Self::BigInt(right))
