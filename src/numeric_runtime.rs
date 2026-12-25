@@ -40,6 +40,13 @@ impl BigInteger {
         if !(2..=36).contains(&radix) {
             return Err(NumericRuntimeError::InvalidRadix);
         }
+        if text.is_empty()
+            || text.starts_with('_')
+            || text.ends_with('_')
+            || text.contains("__")
+        {
+            return Err(NumericRuntimeError::InvalidLiteral);
+        }
         let clean = text.replace('_', "");
         InnerBigInt::parse_bytes(clean.as_bytes(), radix)
             .map(Self)
