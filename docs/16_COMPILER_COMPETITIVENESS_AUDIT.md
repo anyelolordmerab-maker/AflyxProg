@@ -48,7 +48,7 @@ No se atribuyen a Aflyx garantías de ownership/borrowing, seguridad de memoria 
 - XID_Start/XID_Continue y NFC ya implementados mediante unicode-ident 1.0.27 y unicode-normalization 0.1.26; falta documentar exactamente la versión Unicode de las tablas y verificar en CI.
 - Rechazo inicial de controles bidi, ZWNJ/ZWJ y whitespace Unicode fuera de strings; falta escanear comentarios y política de confusables/homoglifos.
 - Preservar spelling original, valor cocinado y subspans de escapes.
-- Añadidos escapes `\\0` y `\\u{HEX}` con validación de escalares; faltan raw/multiline strings, subspans de escapes y política de bidi en comentarios.
+- Añadidos escapes `\0` y `\u{HEX}` con validación de escalares; faltan raw/multiline strings, subspans de escapes y política de bidi en comentarios.
 - Alinear tokens con gramática y AST: token reconocido no significa feature soportada.
 - Fuzz/property tests con garantía de progreso, spans UTF-8 válidos y cero panic.
 
