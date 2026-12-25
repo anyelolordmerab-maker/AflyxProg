@@ -671,3 +671,14 @@ Este bloque completa y conecta capacidades que ya existían parcialmente; no int
 - Documentación de alcance y roadmap: docs/08_SCIENTIFIC_COMPUTING_AND_AI.md, README, núcleo del lenguaje y criterios de aceptación.
 - **Límite:** los módulos científicos son todavía primitivas internas/shape inference; no existe storage tensorial, kernel CPU/GPU, reverse-mode AD, entrenamiento de modelos, integración de Python/PyTorch/CUDA ni CAS completo. Los símbolos de cálculo y teoría de conjuntos aún no están todos integrados a AST/HIR/MIR. No declarar esas capacidades como disponibles en código fuente.
 - **Estado:** código y documentación en commits desde d41c6a6 hasta ec7f5a3. CI del SHA actual pendiente; requiere rustfmt, Clippy, tests, release build, CLI smoke, whitespace y Android ARM64/Bionic cross-check. El cross-check Android sigue sin demostrar ejecución nativa Termux/Bionic.
+
+
+## Bloque 1.25 — Álgebra lineal densa inicial
+
+**Estado: implementado; pendiente de CI.**
+
+- Matriz densa F64 con dimensiones comprobadas, acceso seguro y rechazo de valores no finitos.
+- Suma, transposición y multiplicación matricial.
+- Factorización LU con pivoteo parcial, determinante y solución de sistemas lineales cuadrados.
+- QR por Gram–Schmidt modificado, limitado a matrices de rango completo y con tolerancia explícita.
+- No equivale todavía a una biblioteca BLAS/LAPACK: faltan Householder, SVD, Cholesky, eigenvalores, matrices dispersas y benchmarks.

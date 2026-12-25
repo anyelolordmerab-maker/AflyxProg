@@ -102,6 +102,13 @@ El backend host de Termux/Android debe seguir funcionando sin CUDA ni GPU dedica
 
 ## 6. Primitivas ya añadidas en el compilador
 
+### Álgebra lineal — módulo linear_algebra
+- Matrices densas F64 con validación de dimensiones y valores finitos.
+- Suma, transposición y multiplicación matricial checked.
+- Factorización LU con pivoteo parcial, determinante y resolución de sistemas lineales cuadrados.
+- QR mediante Gram–Schmidt modificado para matrices de rango completo; no sustituye Householder/SVD en problemas mal condicionados.
+- No hay todavía matrices/tensores de precisión configurable ni kernels SIMD/GPU.
+
 ### Matemática exacta y discreta — módulo math
 - Racionales normalizados con operaciones checked sobre i128/u128.
 - Conjuntos finitos y operaciones de unión, intersección, diferencia, pertenencia y subconjunto.
