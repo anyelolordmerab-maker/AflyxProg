@@ -239,6 +239,9 @@ impl Parser {
 
                         if matches!(self.peek().kind, TokenKind::Comma) {
                             self.advance();
+                            if matches!(self.peek().kind, TokenKind::RightParen) {
+                                break;
+                            }
                             continue;
                         }
                         break;
@@ -340,6 +343,16 @@ mod extended_operator_tests {
     }
 
     #[test]
+    fn accepts_trailing_commas_in_call_arguments() {
+        let (expr, diagnostics) = parse_expression("f(1, 2,)");
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert!(matches!(
+            expr,
+            Some(Expr::Call { arguments, .. }) if arguments.len() == 2
+        ));
+    }
+
+    #[test]
     fn parses_spanish_logical_negation() {
         let (expr, diagnostics) = parse_expression("no verdadero");
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
@@ -352,7 +365,9 @@ mod extended_operator_tests {
 
     #[test]
     fn malformed_and_truncated_expressions_never_panic() {
-        for source in ["", "-", "(", "foo(", "foo(1,", "1 +", "2 **", "!!", "1 + (2 *"] {
+        for source in [
+            "", "-", "(", "foo(", "foo(1,", "1 +", "2 **", "!!", "1 + (2 *",
+        ] {
             let _ = parse_expression(source);
         }
     }
