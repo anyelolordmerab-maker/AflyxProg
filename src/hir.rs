@@ -1587,7 +1587,7 @@ fn validate_expr(
                     }
                     _ => false,
                 },
-                "interval" => match expression.ty.numeric_type() {
+                "interval" | "interval_open" | "interval_open_lower" | "interval_open_upper" => match expression.ty.numeric_type() {
                     Some(crate::numeric::NumericType::Interval32) => {
                         left.ty.numeric_type() == Some(crate::numeric::NumericType::F32)
                             && right.ty.numeric_type() == Some(crate::numeric::NumericType::F32)
@@ -2368,7 +2368,9 @@ impl HirLowerer<'_> {
                             span,
                         };
                     }
-                    if arguments.len() == 2
+                    if (arguments.len() == 2
+                        || (arguments.len() == 4
+                            && target.numeric_type().is_some_and(|numeric| numeric.is_interval())))
                         && matches!(
                             target.numeric_type(),
                             Some(
@@ -2409,8 +2411,30 @@ impl HirLowerer<'_> {
                         }
                         let operator = if target_numeric.is_complex() {
                             "complex"
-                        } else {
+                        } else if arguments.len() == 2 {
                             "interval"
+                        } else {
+                            match (&arguments[2], &arguments[3]) {
+                                (Expr::Bool(true, _), Expr::Bool(true, _)) => "interval_open",
+                                (Expr::Bool(true, _), Expr::Bool(false, _)) => {
+                                    "interval_open_lower"
+                                }
+                                (Expr::Bool(false, _), Expr::Bool(true, _)) => {
+                                    "interval_open_upper"
+                                }
+                                (Expr::Bool(false, _), Expr::Bool(false, _)) => "interval",
+                                _ => {
+                                    self.error(
+                                        "Los indicadores de apertura del intervalo deben ser booleanos literales",
+                                        span,
+                                    );
+                                    return HirExpr {
+                                        kind: HirExprKind::Error,
+                                        ty: HirType::Unknown,
+                                        span,
+                                    };
+                                }
+                            }
                         };
                         return HirExpr {
                             kind: HirExprKind::Binary {

@@ -2303,7 +2303,9 @@ fn analyze_expr_expected(
                         }
                         return target;
                     }
-                    if arguments.len() == 2
+                    if (arguments.len() == 2
+                        || (arguments.len() == 4
+                            && target.numeric_type().is_some_and(|numeric| numeric.is_interval())))
                         && matches!(
                             target.numeric_type(),
                             Some(
@@ -2362,6 +2364,34 @@ fn analyze_expr_expected(
                                 *span,
                             );
                             return Type::Unknown;
+                        }
+                        if arguments.len() == 4 {
+                            let lower_open_type = analyze_expr_expected(
+                                &arguments[2],
+                                functions,
+                                scope,
+                                diagnostics,
+                                Some(Type::Bool),
+                            );
+                            let upper_open_type = analyze_expr_expected(
+                                &arguments[3],
+                                functions,
+                                scope,
+                                diagnostics,
+                                Some(Type::Bool),
+                            );
+                            if lower_open_type != Type::Bool
+                                || upper_open_type != Type::Bool
+                                || !matches!(&arguments[2], Expr::Bool(..))
+                                || !matches!(&arguments[3], Expr::Bool(..))
+                            {
+                                diagnostic(
+                                    diagnostics,
+                                    "Los indicadores de apertura del intervalo deben ser booleanos literales",
+                                    *span,
+                                );
+                                return Type::Unknown;
+                            }
                         }
                         return target;
                     }

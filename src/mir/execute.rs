@@ -1729,21 +1729,36 @@ fn eval_binary_value(
                 crate::numeric_runtime::Rational::new(left.into_inner(), right.into_inner())?;
             Ok(RuntimeValue::Numeric(NumericValue::Rational(rational)))
         }
-        "interval" => {
+        "interval" | "interval_open" | "interval_open_lower" | "interval_open_upper" => {
             let (RuntimeValue::Numeric(left), RuntimeValue::Numeric(right)) = (left, right) else {
                 return Err(NumericRuntimeError::UnsupportedOperation);
             };
             let (lower, upper) = (numeric_to_f64(left)?, numeric_to_f64(right)?);
+            let (lower_open, upper_open) = match operator {
+                "interval_open" => (true, true),
+                "interval_open_lower" => (true, false),
+                "interval_open_upper" => (false, true),
+                _ => (false, false),
+            };
             match result_type.numeric_type() {
                 Some(NumericType::Interval32) => Ok(RuntimeValue::Numeric(
-                    NumericValue::Interval32(crate::numeric_runtime::interval::Interval32::new(
-                        lower as f32,
-                        upper as f32,
-                    )?),
+                    NumericValue::Interval32(
+                        crate::numeric_runtime::interval::Interval32::new_with_bounds(
+                            lower as f32,
+                            upper as f32,
+                            lower_open,
+                            upper_open,
+                        )?,
+                    ),
                 )),
                 Some(NumericType::Interval64) => {
                     Ok(RuntimeValue::Numeric(NumericValue::Interval64(
-                        crate::numeric_runtime::interval::Interval64::new(lower, upper)?,
+                        crate::numeric_runtime::interval::Interval64::new_with_bounds(
+                            lower,
+                            upper,
+                            lower_open,
+                            upper_open,
+                        )?,
                     )))
                 }
                 _ => Err(NumericRuntimeError::UnsupportedOperation),
