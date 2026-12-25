@@ -316,14 +316,20 @@ impl<'a> Lexer<'a> {
         };
 
         if !closed || has_invalid_tail || digits.is_empty() || digits.len() > 6 {
-            self.error("Escape Unicode inválido; utiliza entre 1 y 6 dígitos hexadecimales", escape_start);
+            self.error(
+                "Escape Unicode inválido; utiliza entre 1 y 6 dígitos hexadecimales",
+                escape_start,
+            );
             return None;
         }
 
         match u32::from_str_radix(&digits, 16).ok().and_then(char::from_u32) {
             Some(character) => Some(character),
             None => {
-                self.error("El escape Unicode no representa un escalar Unicode válido", escape_start);
+                self.error(
+                    "El escape Unicode no representa un escalar Unicode válido",
+                    escape_start,
+                );
                 None
             }
         }
@@ -923,7 +929,9 @@ mod tests {
             Lexer::new(r#""\u{}" "\u{110000}" "\u{1G}" "ok""#).tokenize();
         assert_eq!(diagnostics.len(), 3, "{diagnostics:?}");
         assert!(matches!(tokens.last().map(|token| &token.kind), Some(TokenKind::Eof)));
-        assert!(tokens.iter().any(|token| matches!(&token.kind, TokenKind::String(value) if value == "ok")));
+        assert!(tokens.iter().any(
+            |token| matches!(&token.kind, TokenKind::String(value) if value == "ok")
+        ));
     }
 
     #[test]
