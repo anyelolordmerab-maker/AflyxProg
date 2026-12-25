@@ -20,6 +20,7 @@ pub use value::{NumericOperator, NumericValue};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NumericRuntimeError {
     DivisionByZero,
+    InexactDivision,
     InvalidLiteral,
     InvalidRadix,
     Overflow,
