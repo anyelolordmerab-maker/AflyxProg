@@ -610,6 +610,55 @@ impl<'a> Interpreter<'a> {
         eval_unary(operand, operator, result_type)
     }
 
+    fn check_numeric_growth_budget(
+        &self,
+        left: &RuntimeValue,
+        right: &RuntimeValue,
+        operator: &str,
+    ) -> Result<(), NumericRuntimeError> {
+        let (RuntimeValue::Numeric(left), RuntimeValue::Numeric(right)) = (left, right) else {
+            return Ok(());
+        };
+        let left_type = left.numeric_type();
+        let right_type = right.numeric_type();
+        if !matches!(left_type, NumericType::BigInt | NumericType::Rational)
+            || left_type != right_type
+        {
+            return Ok(());
+        }
+
+        let left_bits = left.estimated_bits().max(1);
+        let right_bits = right.estimated_bits().max(1);
+        let bound = match operator {
+            "+" | "-" if left_type == NumericType::BigInt => {
+                left_bits.max(right_bits).saturating_add(1)
+            }
+            "*" if left_type == NumericType::BigInt => {
+                left_bits.saturating_add(right_bits)
+            }
+            "<<" if left_type == NumericType::BigInt => {
+                let shift = numeric_i64(&RuntimeValue::Numeric(right.clone()))
+                    .filter(|value| *value >= 0)
+                    .ok_or(NumericRuntimeError::InvalidPrecision)? as u64;
+                left_bits.saturating_add(shift)
+            }
+            "**" => {
+                let exponent = numeric_i64(&RuntimeValue::Numeric(right.clone()))
+                    .ok_or(NumericRuntimeError::InvalidPrecision)?;
+                left_bits.saturating_mul(exponent.unsigned_abs().max(1))
+            }
+            "+" | "-" | "*" | "/" | "//" | "%" => left_bits
+                .saturating_add(right_bits)
+                .saturating_mul(2)
+                .saturating_add(2),
+            _ => left_bits.saturating_add(right_bits).saturating_add(1),
+        };
+        if bound > self.limits.max_numeric_bits {
+            return Err(NumericRuntimeError::InvalidPrecision);
+        }
+        Ok(())
+    }
+
     fn eval_binary(
         &mut self,
         left: RuntimeValue,
@@ -617,6 +666,7 @@ impl<'a> Interpreter<'a> {
         operator: &str,
         result_type: MirType,
     ) -> Result<RuntimeValue, NumericRuntimeError> {
+        self.check_numeric_growth_budget(&left, &right, operator)?;
         if let Some(target) = result_type.numeric_type()
             && (target.is_float() || target.is_complex())
             && let Some(numeric_operator) = NumericOperator::from_source(operator)
