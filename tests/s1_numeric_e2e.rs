@@ -3,7 +3,7 @@ use aflyx::mir::execute::{execute_detailed, ExecutionLimits, RuntimeValue};
 use aflyx::mir::{self, MirProgram};
 use aflyx::numeric::NumericType;
 use aflyx::numeric_runtime::{
-    NumericValue, Rational,
+    DecimalContext, DecimalValue, NumericValue, Rational,
     complex::Complex128,
     interval::Interval64,
     quantized::QuantizedDType,
