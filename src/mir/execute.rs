@@ -646,7 +646,9 @@ impl<'a> Interpreter<'a> {
         ) = (&operand, &result)
         {
             let status = float_unary_status(*input, *output, operator);
-            if numeric_contract.is_some_and(|contract| contract.trap_fp_exceptions) && status.any() {
+            if numeric_contract.is_some_and(|contract| contract.trap_fp_exceptions)
+                && status.any()
+            {
                 return Err(NumericRuntimeError::FloatingPointException);
             }
             self.record_float_status(status);
