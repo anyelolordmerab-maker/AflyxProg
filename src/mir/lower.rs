@@ -1341,6 +1341,8 @@ mod tests {
         let real_program = lower_source(concat!(
             "funcion sumar_real(x: Real32, y: Real32) -> Real32 numerico rounding=toward_positive finito=verdadero trampa_fp=falso:\n",
             "    retornar x / y\n",
+            "funcion raiz_segura(x: Real32) -> Real32 numerico trampa_fp=verdadero:\n",
+            "    retornar sqrt(x)\n",
             "principal:\n",
             "    let dummy = 0\n",
         ));
@@ -1394,6 +1396,21 @@ mod tests {
             panic!("real function must return a float");
         };
         assert!(real_result.to_f64() > f64::from(1.0_f32 / 3.0_f32));
+
+        let trapped = crate::mir::execute::execute(
+            &real_program,
+            "raiz_segura",
+            vec![crate::mir::execute::RuntimeValue::Numeric(
+                crate::numeric_runtime::NumericValue::Float(
+                    crate::numeric_runtime::float::BinaryFloat::from_f64(
+                        -1.0,
+                        crate::numeric_runtime::float::FloatFormat::F32,
+                    ),
+                ),
+            )],
+            crate::mir::execute::ExecutionLimits::default(),
+        );
+        assert!(trapped.is_err(), "invalid sqrt must honor trampa_fp");
 
         let (invalid, diagnostics) = parse_program(concat!(
             "funcion invalida(x: Real32, y: Real32) -> Real32 numerico overflow=wrapping:\n",
