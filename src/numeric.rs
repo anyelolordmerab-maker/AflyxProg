@@ -565,6 +565,23 @@ pub struct IntegerRange {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct QuantizedOutputScale(u32);
+
+impl QuantizedOutputScale {
+    pub fn new(value: f32) -> Result<Self, ContractError> {
+        if value.is_finite() && value > 0.0 {
+            Ok(Self(value.to_bits()))
+        } else {
+            Err(ContractError::InvalidQuantizedOutputScale)
+        }
+    }
+
+    pub fn value(self) -> f32 {
+        f32::from_bits(self.0)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NumericContract {
     pub value_type: NumericType,
     pub accumulation_type: NumericType,
@@ -577,6 +594,8 @@ pub struct NumericContract {
     pub absolute_error: Option<RationalTolerance>,
     pub relative_error: Option<RationalTolerance>,
     pub integer_range: Option<IntegerRange>,
+    pub quantized_output_scale: Option<QuantizedOutputScale>,
+    pub quantized_output_zero_point: Option<i16>,
 }
 
 const fn default_division(ty: NumericType) -> DivisionMode {
@@ -682,6 +701,8 @@ impl NumericContract {
             absolute_error: None,
             relative_error: None,
             integer_range: None,
+            quantized_output_scale: None,
+            quantized_output_zero_point: None,
         }
     }
 
@@ -803,6 +824,26 @@ impl NumericContract {
             return Err(ContractError::ErrorBoundPolicyNotApplicable);
         }
 
+        let quantized_contract = self.value_type.is_quantized()
+            && self.accumulation_type.is_quantized()
+            && self.result_type.is_quantized();
+        if (self.quantized_output_scale.is_some() || self.quantized_output_zero_point.is_some()) {
+            if !quantized_contract {
+                return Err(ContractError::QuantizationPolicyNotApplicable);
+            }
+            if let Some(zero_point) = self.quantized_output_zero_point {
+                let (minimum, maximum) = match self.result_type {
+                    NumericType::QInt4 => (-8, 7),
+                    NumericType::QInt8 => (i16::MIN, i8::MAX as i16),
+                    NumericType::QUInt8 => (0, u8::MAX as i16),
+                    _ => return Err(ContractError::QuantizationPolicyNotApplicable),
+                };
+                if zero_point < minimum || zero_point > maximum {
+                    return Err(ContractError::InvalidQuantizedOutputZeroPoint);
+                }
+            }
+        }
+
         if self.trap_fp_exceptions
             && (self.accumulation_type.is_float() || self.accumulation_type.is_complex())
             && !(self.result_type.is_float() || self.result_type.is_complex())
@@ -844,6 +885,9 @@ pub enum ContractError {
     RangePolicyNotApplicable,
     InvalidIntegerRange,
     ErrorBoundPolicyNotApplicable,
+    QuantizationPolicyNotApplicable,
+    InvalidQuantizedOutputScale,
+    InvalidQuantizedOutputZeroPoint,
 }
 
 /// Inclusive range (minimum, maximum); unsigned 128-bit uses u128::MAX.
