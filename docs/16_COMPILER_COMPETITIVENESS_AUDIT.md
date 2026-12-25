@@ -232,3 +232,11 @@ Los tracks comparten contratos de tipos, spans, efectos, source mapping y prueba
 - CompCert ofrece un estándar formal mucho más fuerte que pruebas de regresión; no afirmar que Aflyx hereda su garantía.
 - Rust/Swift/LLVM/MLIR son proyectos de escala y madurez muy superiores; Aflyx debe adoptar sus invariantes por etapas, no copiar sus volúmenes o complejidad.
 - Esta auditoría es estática. La validación ejecutable del HEAD de la rama sigue pendiente de toolchain Rust y CI.
+
+## 8. Historial de validación de B09
+
+- SHA inicial de la PR: 278bfad7bc1f9767cc87eeb28bc32edfa24aceac.
+- Run #882: FAILURE en formato, Clippy, compilación/tests y Android ARM64/Bionic.
+- Causas confirmadas en logs: formato pendiente en benches/backend, patrón de operands con tipo Option incorrecto en el encoder, variable no utilizada en TargetError y whitespace introducido en documentos.
+- Correcciones aplicadas en work/b09-foundation: formato Rust de los archivos reportados, extracción correcta de SelectedOperand::Value, uso del campo de InvalidCpuFeature y limpieza de trailing whitespace/EOF en documentación.
+- La corrección no se considera validada hasta que un nuevo run complete todos los jobs sobre el nuevo HEAD. El primer run no se reutiliza como evidencia de éxito.
