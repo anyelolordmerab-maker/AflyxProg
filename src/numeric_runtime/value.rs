@@ -131,6 +131,9 @@ impl NumericValue {
                     NumericOperator::Divide
                     | NumericOperator::Remainder
                     | NumericOperator::EuclideanRemainder => {
+                        if right.is_zero() {
+                            return Err(NumericRuntimeError::DivisionByZero);
+                        }
                         let (quotient, remainder) =
                             left.as_inner().div_rem(right.as_inner());
                         if operator == NumericOperator::Divide {
@@ -522,6 +525,19 @@ mod tests {
             max.binary(&one, NumericOperator::Add, saturating),
             Ok(max)
         );
+
+        let a = NumericValue::integer(NumericType::I8, BigInt::from(100)).unwrap();
+        let b = NumericValue::integer(NumericType::I8, BigInt::from(100)).unwrap();
+        let mut widened_saturating = contract(NumericType::I8);
+        widened_saturating.accumulation_type = NumericType::I16;
+        widened_saturating.overflow = OverflowMode::Saturating;
+        assert_eq!(
+            a.binary(&b, NumericOperator::Add, widened_saturating),
+            Ok(NumericValue::Integer {
+                ty: NumericType::I8,
+                value: BigInt::from(127),
+            })
+        );
     }
 
     #[test]
@@ -580,6 +596,70 @@ mod tests {
         let third = NumericValue::Rational(Rational::new(1, 3).unwrap());
         let sum = half.binary(&third, NumericOperator::Add, contract(NumericType::Rational)).unwrap();
         assert_eq!(sum, NumericValue::Rational(Rational::new(5, 6).unwrap()));
+    }
+
+    #[test]
+    fn integer_division_modes_are_distinct_and_checked() {
+        let minus_seven = NumericValue::integer(NumericType::I32, BigInt::from(-7)).unwrap();
+        let three = NumericValue::integer(NumericType::I32, BigInt::from(3)).unwrap();
+        let euclidean = minus_seven
+            .binary(&three, NumericOperator::Divide, contract(NumericType::I32))
+            .unwrap();
+        assert_eq!(
+            euclidean,
+            NumericValue::Integer {
+                ty: NumericType::I32,
+                value: BigInt::from(-3),
+            }
+        );
+        let mut truncating = contract(NumericType::I32);
+        truncating.division = crate::numeric::DivisionMode::Truncating;
+        let truncated = minus_seven
+            .binary(&three, NumericOperator::Divide, truncating)
+            .unwrap();
+        assert_eq!(
+            truncated,
+            NumericValue::Integer {
+                ty: NumericType::I32,
+                value: BigInt::from(-2),
+            }
+        );
+        let mut exact = contract(NumericType::I32);
+        exact.division = crate::numeric::DivisionMode::Exact;
+        assert_eq!(
+            minus_seven.binary(&three, NumericOperator::Divide, exact),
+            Err(NumericRuntimeError::InexactDivision)
+        );
+    }
+
+    #[test]
+    fn bigint_division_modes_and_zero_division_are_checked() {
+        let left = NumericValue::BigInt(BigInteger::from(-7_i128));
+        let right = NumericValue::BigInt(BigInteger::from(3_i128));
+        assert_eq!(
+            left.binary(&right, NumericOperator::Divide, contract(NumericType::BigInt)),
+            Ok(NumericValue::BigInt(BigInteger::from(-3_i128)))
+        );
+        let mut truncating = contract(NumericType::BigInt);
+        truncating.division = crate::numeric::DivisionMode::Truncating;
+        assert_eq!(
+            left.binary(&right, NumericOperator::Divide, truncating),
+            Ok(NumericValue::BigInt(BigInteger::from(-2_i128)))
+        );
+        let mut exact = contract(NumericType::BigInt);
+        exact.division = crate::numeric::DivisionMode::Exact;
+        assert_eq!(
+            left.binary(&right, NumericOperator::Divide, exact),
+            Err(NumericRuntimeError::InexactDivision)
+        );
+        assert_eq!(
+            left.binary(
+                &NumericValue::BigInt(BigInteger::from(0_i128)),
+                NumericOperator::Divide,
+                contract(NumericType::BigInt),
+            ),
+            Err(NumericRuntimeError::DivisionByZero)
+        );
     }
 
     #[test]
