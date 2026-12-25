@@ -1055,8 +1055,17 @@ fn eval_unsigned_arithmetic(left: u128, operator: &str, right: u128) -> Option<C
         "+" => left.checked_add(right).map(ConstValue::UInt),
         "-" => left.checked_sub(right).map(ConstValue::UInt),
         "*" => left.checked_mul(right).map(ConstValue::UInt),
-        "/" => left.checked_div(right).map(ConstValue::UInt),
+        "/" | "//" => left.checked_div(right).map(ConstValue::UInt),
         "%" => left.checked_rem(right).map(ConstValue::UInt),
+        "**" => u32::try_from(right).ok().and_then(|power| left.checked_pow(power)).map(ConstValue::UInt),
+        "&" => Some(ConstValue::UInt(left & right)),
+        "|" => Some(ConstValue::UInt(left | right)),
+        "^" => Some(ConstValue::UInt(left ^ right)),
+        "<<" => u32::try_from(right).ok().filter(|shift| *shift < 128).and_then(|shift| {
+            let shifted = left.checked_shl(shift)?;
+            (shifted >> shift == left).then_some(ConstValue::UInt(shifted))
+        }),
+        ">>" => u32::try_from(right).ok().filter(|shift| *shift < 128).map(|shift| ConstValue::UInt(left >> shift)),
         _ => None,
     }
 }
@@ -1133,9 +1142,17 @@ fn eval_constant(expr: &Expr) -> Option<ConstValue> {
                 (ConstValue::Int(a), "*", ConstValue::Int(b)) => {
                     a.checked_mul(b).map(ConstValue::Int)
                 }
-                (ConstValue::Int(a), "/", ConstValue::Int(b)) => {
-                    a.checked_div(b).map(ConstValue::Int)
-                }
+                (ConstValue::Int(a), "/", ConstValue::Int(b)) => a.checked_div(b).map(ConstValue::Int),
+                (ConstValue::Int(a), "//", ConstValue::Int(b)) => a.checked_div_euclid(b).map(ConstValue::Int),
+                (ConstValue::Int(a), "**", ConstValue::Int(b)) => u32::try_from(b).ok().and_then(|power| a.checked_pow(power)).map(ConstValue::Int),
+                (ConstValue::Int(a), "&", ConstValue::Int(b)) => Some(ConstValue::Int(a & b)),
+                (ConstValue::Int(a), "|", ConstValue::Int(b)) => Some(ConstValue::Int(a | b)),
+                (ConstValue::Int(a), "^", ConstValue::Int(b)) => Some(ConstValue::Int(a ^ b)),
+                (ConstValue::Int(a), "<<", ConstValue::Int(b)) => u32::try_from(b).ok().filter(|shift| *shift < 128).and_then(|shift| {
+                    let shifted = a.checked_shl(shift)?;
+                    (shifted >> shift == a).then_some(ConstValue::Int(shifted))
+                }),
+                (ConstValue::Int(a), ">>", ConstValue::Int(b)) => u32::try_from(b).ok().filter(|shift| *shift < 128).map(|shift| ConstValue::Int(a >> shift))
                 (ConstValue::Int(a), "%", ConstValue::Int(b)) => {
                     a.checked_rem(b).map(ConstValue::Int)
                 }
@@ -1148,14 +1165,22 @@ fn eval_constant(expr: &Expr) -> Option<ConstValue> {
                 (ConstValue::UInt(a), "*", ConstValue::UInt(b)) => {
                     a.checked_mul(b).map(ConstValue::UInt)
                 }
-                (ConstValue::UInt(a), "/", ConstValue::UInt(b)) => {
-                    a.checked_div(b).map(ConstValue::UInt)
-                }
+                (ConstValue::UInt(a), "/", ConstValue::UInt(b)) => a.checked_div(b).map(ConstValue::UInt),
+                (ConstValue::UInt(a), "//", ConstValue::UInt(b)) => a.checked_div(b).map(ConstValue::UInt),
+                (ConstValue::UInt(a), "**", ConstValue::UInt(b)) => u32::try_from(b).ok().and_then(|power| a.checked_pow(power)).map(ConstValue::UInt),
+                (ConstValue::UInt(a), "&", ConstValue::UInt(b)) => Some(ConstValue::UInt(a & b)),
+                (ConstValue::UInt(a), "|", ConstValue::UInt(b)) => Some(ConstValue::UInt(a | b)),
+                (ConstValue::UInt(a), "^", ConstValue::UInt(b)) => Some(ConstValue::UInt(a ^ b)),
+                (ConstValue::UInt(a), "<<", ConstValue::UInt(b)) => u32::try_from(b).ok().filter(|shift| *shift < 128).and_then(|shift| {
+                    let shifted = a.checked_shl(shift)?;
+                    (shifted >> shift == a).then_some(ConstValue::UInt(shifted))
+                }),
+                (ConstValue::UInt(a), ">>", ConstValue::UInt(b)) => u32::try_from(b).ok().filter(|shift| *shift < 128).map(|shift| ConstValue::UInt(a >> shift))
                 (ConstValue::UInt(a), "%", ConstValue::UInt(b)) => {
                     a.checked_rem(b).map(ConstValue::UInt)
                 }
                 (ConstValue::Int(a), op, ConstValue::UInt(b))
-                    if a >= 0 && matches!(op, "+" | "-" | "*" | "/" | "%") =>
+                    if a >= 0 && matches!(op, "+" | "-" | "*" | "/" | "//" | "%" | "**" | "&" | "|" | "^" | "<<" | ">>") =>
                 {
                     eval_unsigned_arithmetic(a as u128, op, b)
                 }
@@ -1413,7 +1438,7 @@ fn validate_constant_integer_arithmetic(
         return;
     };
 
-    if !matches!(operator.as_str(), "+" | "-" | "*" | "/" | "%")
+    if !matches!(operator.as_str(), "+" | "-" | "*" | "/" | "//" | "%" | "**" | "&" | "|" | "^" | "<<" | ">>")
         || eval_constant(left).is_none()
         || eval_constant(right).is_none()
     {
@@ -1466,7 +1491,7 @@ fn is_contextual_integer_expr(expression: &Expr) -> bool {
             operator,
             right,
             ..
-        } if matches!(operator.as_str(), "+" | "-" | "*" | "/" | "%") => {
+        } if matches!(operator.as_str(), "+" | "-" | "*" | "/" | "//" | "%" | "**" | "&" | "|" | "^" | "<<" | ">>") => {
             is_contextual_integer_expr(left) && is_contextual_integer_expr(right)
         }
         _ => false,
@@ -1642,7 +1667,7 @@ fn analyze_expr_expected(
             right,
             span,
         } => {
-            let arithmetic = matches!(operator.as_str(), "+" | "-" | "*" | "/" | "%");
+            let arithmetic = matches!(operator.as_str(), "+" | "-" | "*" | "/" | "//" | "%" | "**" | "&" | "|" | "^" | "<<" | ">>");
             let logical = matches!(operator.as_str(), "y" | "o");
             let contextual = if arithmetic {
                 expected.filter(|ty| ty.is_integer())
@@ -1697,7 +1722,7 @@ fn analyze_expr_expected(
 
             match operator.as_str() {
                 "+" if left_type == Type::String && right_type == Type::String => Type::String,
-                "+" | "-" | "*" | "/" | "%" => {
+                "+" | "-" | "*" | "/" | "//" | "%" | "**" | "&" | "|" | "^" | "<<" | ">>" => {
                     if !left_type.is_integer() || left_type != right_type {
                         diagnostic(
                             diagnostics,
