@@ -55,13 +55,17 @@ jobs:
         if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
         run: cargo clippy --all-targets --locked --keep-going -- -D warnings
 
+      - name: Compile every test target (collect all build errors)
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
+        run: cargo build --tests --locked --keep-going
+
       - name: Tests (collect all failures)
-        if: always() && steps.toolchain.outcome == 'success'
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
         run: cargo test --locked --no-fail-fast
 
       - name: Release build
         id: build
-        if: always() && steps.toolchain.outcome == 'success'
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
         run: cargo build --release --locked
 
       - name: CLI smoke tests
