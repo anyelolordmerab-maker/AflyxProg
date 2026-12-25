@@ -651,16 +651,16 @@ Este bloque completa y conecta capacidades que ya existían parcialmente; no int
 - Run #51713221707 (#566) PASS completo sobre `5a4785c114804114e18106aba4b7aba7daf2945c`; valida la documentación final del bloque 1.22 y todo el código previo.
 - **Estado: implementado y validado en GitHub Actions #562 sobre el SHA exacto `3c5a7db292fa41930a33175637392082cf962505`.**
 
-## Bloque 1.23 — Fundamentos matemáticos y ampliación léxica (CI pendiente)
+## Bloque 1.23 — Fundamentos matemáticos y ampliación léxica
 
 - Se añade src/math.rs, exportado como aflyx::math: racionales exactos normalizados con operaciones checked; conjuntos finitos genéricos con unión/intersección/diferencia/pertenencia/subconjunto; divisibilidad entera; congruencia modular; cuantificadores forall/exists sobre dominios finitos.
 - Los racionales no pasan a f64: si una operación excede la representación i128/u128, devuelve MathError::Overflow; la división por cero es explícita. Comparación exacta también falla explícitamente si el producto cruzado no cabe.
 - Se amplía el lexer con tokens para potencia, desplazamientos, rangos, flecha de match, separador de ruta, operadores bitwise y notación matemática Unicode: cuantificadores, pertenencia, subconjuntos, unión/intersección, conectivos, implicación/equivalencia, desigualdad y operadores de multiplicación/división.
 - Se añaden pruebas unitarias de operadores, Unicode, racionales, conjuntos, divisibilidad, congruencia y leyes de cuantificadores finitos.
 - Límite importante: estos son fundamentos de biblioteca/lexer. Los nuevos tokens matemáticos todavía no están integrados como expresiones Aflyx en parser, AST, HIR, checker o MIR; los cuantificadores finitos no demuestran propiedades sobre dominios infinitos. No anunciar racionales, teoría de conjuntos ni lógica de primer orden como características disponibles en programas fuente.
-- Estado: código añadido en commits 258bc33, 75564de, b3baad7, 357d534, 8ce112f, 577e30d, 0a79494, 4a47ea9, 5f918db, 5911aa4, e5b7a0a y ca4070a. CI del HEAD exacto pendiente; no se declara validado hasta que pasen rustfmt, Clippy, tests, release, CLI y Android cross-check.
+- Estado: código añadido en commits 258bc33, 75564de, b3baad7, 357d534, 8ce112f, 577e30d, 0a79494, 4a47ea9, 5f918db, 5911aa4, e5b7a0a y ca4070a. Validado por GitHub Actions #51720949648 sobre el SHA exacto `408ca9ae151a88ade014c7eba933d368190c41e5`.
 
-## Bloque 1.24 — Matemática avanzada, ciencia e IA (CI pendiente)
+## Bloque 1.24 — Matemática avanzada, ciencia e IA
 
 - Se amplía la matemática discreta en src/math.rs: GCD/LCM, factorial, coeficientes binomiales, primalidad determinista para u64 y potencias enteras checked; pruebas de overflow y resultados exactos.
 - Se añade src/symbolic.rs: AST de expresiones escalares, constantes racionales exactas, simplificación conservadora, derivación simbólica (producto, cociente, potencia, sin/cos/exp/ln/sqrt) y evaluación f64 con errores explícitos de dominio/división por cero/variable ausente.
@@ -670,12 +670,12 @@ Este bloque completa y conecta capacidades que ya existían parcialmente; no int
 - Parser y checker añaden potencia entera asociativa a derecha, división de piso, shifts y operadores bitwise. El checker evalúa constantes y reconoce literales radix/separadores.
 - Documentación de alcance y roadmap: docs/08_SCIENTIFIC_COMPUTING_AND_AI.md, README, núcleo del lenguaje y criterios de aceptación.
 - **Límite:** los módulos científicos son todavía primitivas internas/shape inference; no existe storage tensorial, kernel CPU/GPU, reverse-mode AD, entrenamiento de modelos, integración de Python/PyTorch/CUDA ni CAS completo. Los símbolos de cálculo y teoría de conjuntos aún no están todos integrados a AST/HIR/MIR. No declarar esas capacidades como disponibles en código fuente.
-- **Estado:** código y documentación en commits desde d41c6a6 hasta ec7f5a3. CI del SHA actual pendiente; requiere rustfmt, Clippy, tests, release build, CLI smoke, whitespace y Android ARM64/Bionic cross-check. El cross-check Android sigue sin demostrar ejecución nativa Termux/Bionic.
+- **Estado:** código y documentación en commits desde d41c6a6 hasta ec7f5a3. Validado por GitHub Actions #51720949648 sobre el SHA exacto `408ca9ae151a88ade014c7eba933d368190c41e5`. El cross-check Android sigue sin demostrar ejecución nativa Termux/Bionic.
 
 
 ## Bloque 1.25 — Álgebra lineal densa inicial
 
-**Estado: implementado; pendiente de CI.**
+**Estado: implementado y validado en GitHub Actions #51720949648 (SHA `408ca9ae151a88ade014c7eba933d368190c41e5`).**
 
 - Matriz densa F64 con dimensiones comprobadas, acceso seguro y rechazo de valores no finitos.
 - Suma, transposición y multiplicación matricial.
