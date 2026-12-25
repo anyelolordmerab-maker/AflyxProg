@@ -11,7 +11,8 @@
 **Estado global:** EN DESARROLLO. Aflyx todavía no es un lenguaje de uso general funcional de extremo a extremo.
 **Autoridad:** este documento es la única fuente de verdad para alcance, orden, criterios de cierre y estado de bloques.
 
-**Gramática del subset implementado:** [docs/02_LANGUAGE_GRAMMAR.md](02_LANGUAGE_GRAMMAR.md).\n**Tipos canónicos y THIR:** [docs/19_CANONICAL_TYPES_AND_THIR.md](19_CANONICAL_TYPES_AND_THIR.md).
+**Gramática del subset implementado:** [docs/02_LANGUAGE_GRAMMAR.md](02_LANGUAGE_GRAMMAR.md).
+**Tipos canónicos y THIR:** [docs/19_CANONICAL_TYPES_AND_THIR.md](19_CANONICAL_TYPES_AND_THIR.md).
 
 **Auditoría comparativa vigente:** [docs/16_COMPILER_COMPETITIVENESS_AUDIT.md](16_COMPILER_COMPETITIVENESS_AUDIT.md) registra la comparación externa de lexer, parser, semántica, HIR/THIR/MIR/LIR y B09. Sus dictámenes son auditoría estática; no sustituyen la validación del SHA por Rust/CI.
 
