@@ -200,12 +200,8 @@ impl<'a> Interpreter<'a> {
                 )
             })?;
         let mut values = HashMap::<ValueId, RuntimeValue>::new();
-        for ((id, _), argument) in entry.parameters.iter().zip(arguments.iter()) {
-            values.insert(*id, argument.clone());
-        }
-
         let mut block_id = function.entry;
-        let mut incoming = Vec::<RuntimeValue>::new();
+        let mut incoming = arguments.clone();
         loop {
             let block = function
                 .blocks
