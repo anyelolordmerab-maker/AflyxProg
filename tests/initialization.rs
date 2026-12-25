@@ -128,3 +128,73 @@ fn uninitialized_let_is_rejected_and_var_requires_a_type() {
     assert!(!immutable_errors.is_empty());
     assert!(!untyped_errors.is_empty());
 }
+
+#[test]
+fn definite_initialization_uses_constant_true_branch_edges() {
+    let errors = diagnostics(concat!(
+        "principal:\n",
+        "    var valor: Entero64\n",
+        "    si verdadero:\n",
+        "        valor = 1\n",
+        "    let copia = valor\n",
+    ));
+    assert!(errors.is_empty(), "{errors:#?}");
+}
+
+#[test]
+fn definite_initialization_uses_only_break_exits_from_constant_true_loops() {
+    let errors = diagnostics(concat!(
+        "principal:\n",
+        "    var valor: Entero64\n",
+        "    mientras verdadero:\n",
+        "        valor = 1\n",
+        "        romper\n",
+        "    let copia = valor\n",
+    ));
+    assert!(errors.is_empty(), "{errors:#?}");
+}
+
+#[test]
+fn constant_false_branches_do_not_initialize_values() {
+    let errors = diagnostics(concat!(
+        "principal:\n",
+        "    var valor: Entero64\n",
+        "    si falso:\n",
+        "        valor = 1\n",
+        "    let copia = valor\n",
+    ));
+    assert!(
+        errors
+            .iter()
+            .any(|error| error.contains("se utiliza antes de estar inicializada")),
+        "{errors:#?}"
+    );
+}
+
+#[test]
+fn interval_infeasible_nested_branch_does_not_create_false_uninitialized_reads() {
+    let errors = diagnostics(concat!(
+        "funcion comprobar(valor: Entero32) -> Entero32:\n",
+        "    var resultado: Entero32\n",
+        "    si valor > 0:\n",
+        "        si valor < 0:\n",
+        "            let imposible = resultado\n",
+        "        sino:\n",
+        "            resultado = 1\n",
+        "    sino:\n",
+        "        resultado = 2\n",
+        "    retornar resultado\n",
+    ));
+    assert!(
+        errors.iter().any(
+            |error| error.contains("Código inalcanzable demostrado por análisis de intervalos")
+        ),
+        "{errors:#?}"
+    );
+    assert!(
+        !errors
+            .iter()
+            .any(|error| error.contains("se utiliza antes de estar inicializada")),
+        "{errors:#?}"
+    );
+}

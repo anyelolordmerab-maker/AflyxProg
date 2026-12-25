@@ -2,15 +2,9 @@ name: Aflyx CI
 
 on:
   push:
-    branches: [main]
-    paths-ignore:
-      - 'docs/**'
-      - 'README.md'
+    branches: [main, "work/**"]
   pull_request:
     branches: [main]
-    paths-ignore:
-      - 'docs/**'
-      - 'README.md'
   workflow_dispatch:
 
 permissions:
@@ -31,13 +25,15 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Install Rust toolchain
         id: toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: 1.101.0
-          components: rustfmt
+          components: rustfmt, clippy
 
       - name: Cache Cargo registry and build
         uses: actions/cache@v4
@@ -53,6 +49,10 @@ jobs:
       - name: Format
         if: steps.toolchain.outcome == 'success'
         run: cargo fmt --all -- --check
+
+      - name: Clippy (warnings are errors)
+        if: always() && steps.toolchain.outcome == 'success'
+        run: cargo clippy --all-targets --locked -- -D warnings
 
       - name: Tests (collect all failures)
         if: always() && steps.toolchain.outcome == 'success'
@@ -82,7 +82,14 @@ jobs:
 
       - name: Diff whitespace
         if: always()
-        run: git diff --check
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -n "$BASE_SHA" ] && git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            git diff --check "$BASE_SHA...$GITHUB_SHA"
+          else
+            git diff --check HEAD^ HEAD
+          fi
 
   android-target:
     name: Android ARM64 Bionic target check

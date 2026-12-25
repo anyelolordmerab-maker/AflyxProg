@@ -61,6 +61,10 @@ pub enum CfgValidationError {
     BlockIdMismatch { index: usize, actual: BlockId },
     OpenTerminator(BlockId),
     InvalidSuccessor { from: BlockId, to: BlockId },
+    EntryEqualsExit(BlockId),
+    EntryHasPredecessors(BlockId),
+    ExitTerminatorNotStop(BlockId),
+    StopOutsideExit(BlockId),
 }
 
 impl ControlFlowGraph {
@@ -160,6 +164,9 @@ impl ControlFlowGraph {
         if self.exit >= count {
             errors.push(CfgValidationError::InvalidExit(self.exit));
         }
+        if self.entry < count && self.entry == self.exit {
+            errors.push(CfgValidationError::EntryEqualsExit(self.entry));
+        }
         for (index, block) in self.blocks.iter().enumerate() {
             if block.id != index {
                 errors.push(CfgValidationError::BlockIdMismatch {
@@ -170,6 +177,9 @@ impl ControlFlowGraph {
             if matches!(block.terminator, Terminator::Open) {
                 errors.push(CfgValidationError::OpenTerminator(block.id));
             }
+            if matches!(block.terminator, Terminator::Stop) && index != self.exit {
+                errors.push(CfgValidationError::StopOutsideExit(index));
+            }
             for target in block.terminator.successors() {
                 if target >= count {
                     errors.push(CfgValidationError::InvalidSuccessor {
@@ -177,6 +187,15 @@ impl ControlFlowGraph {
                         to: target,
                     });
                 }
+            }
+        }
+        if self.exit < count && !matches!(self.blocks[self.exit].terminator, Terminator::Stop) {
+            errors.push(CfgValidationError::ExitTerminatorNotStop(self.exit));
+        }
+        if self.entry < count && self.entry != self.exit {
+            let predecessors = self.predecessors();
+            if !predecessors[self.entry].is_empty() {
+                errors.push(CfgValidationError::EntryHasPredecessors(self.entry));
             }
         }
         if errors.is_empty() {
@@ -312,6 +331,7 @@ impl Builder {
         current
     }
 
+    #[allow(clippy::too_many_arguments)] // explicit CFG construction context
     fn lower_if_chain(
         &mut self,
         decision: BlockId,

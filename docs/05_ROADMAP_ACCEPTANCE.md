@@ -64,3 +64,17 @@ No existe garantía matemática de run verde antes de ejecutarlo. La política e
 8. comprobar el SHA exacto en GitHub.
 
 Un run anterior nunca valida un commit posterior.
+
+
+## Estado de gates existentes — revisión 1.8
+
+| Gate | Estado de implementación | Límite explícito |
+|---|---|---|
+| Lexer/parser/AST/spans | Comentarios, validación de módulo, recuperación, corpus adversarial determinista (512 casos) y límites de profundidad de expresión/bloque | No equivale a gramática completa de v6 ni a normalización Unicode NFC |
+| Símbolos y semántica | Resolución léxica, tipos enteros/unidad/texto, concatenación de texto, inferencia de retorno por punto fijo y flujo constante acotado | Sin decimales hasta ADR, genéricos, tipos algebraicos ni contratos |
+| CFG/dataflow | CFG verificado, SymbolId, inicialización definida sensible a alcance, liveness, reaching definitions y aristas factibles por intervalos | Análisis conservador; no prueba formal ni ownership |
+| Intervalos | Punto fijo por CFG, refinamiento de ramas, widening y diagnóstico de divisiones/módulos por cero | Dominio no relacional; no sustituye MIR/VC |
+| HIR | Lowering tipado y verificador de tipos, retornos, identidad, ámbito, módulos, control de bucles y propagación de efectos, nombres únicos por ámbito y mutabilidad de parámetros | No es MIR/SSA ni código ejecutable |
+| CLI/CI | check integra las pasadas; CLI sin ramas inalcanzables, diagnósticos deduplicados y CI con 294 tests, Clippy estricto, release y Android cross-check | Android cross-check no demuestra ejecución nativa Termux |
+
+Un gate solo cambia a **Validado** cuando CI pasa sobre el SHA exacto. Los componentes que figuran fuera de la tabla —MIR, contratos verificables, ownership/borrowing/lifetimes, backend/runtime, módulos ejecutables, concurrencia, optimizador y UI-IR/IDE— siguen pendientes y no se consideran completados por esta revisión.

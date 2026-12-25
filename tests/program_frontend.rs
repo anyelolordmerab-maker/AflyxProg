@@ -219,3 +219,148 @@ fn parses_explicit_local_type_annotations() {
             if name == "activo" && ty == "Booleano"
     ));
 }
+
+#[test]
+fn parses_qualified_module_paths() {
+    let source = "modulo app.usuarios.modelo\n\nprincipal:\n    let id = 1\n";
+    let (program, errors) = parse_program(source);
+    assert!(errors.is_empty(), "{errors:#?}");
+    assert_eq!(program.module.as_deref(), Some("app.usuarios.modelo"));
+}
+
+#[test]
+fn rejects_malformed_qualified_module_paths() {
+    for source in [
+        "modulo app..usuarios\n\nprincipal:\n    let id = 1\n",
+        "modulo app.\n\nprincipal:\n    let id = 1\n",
+        "modulo .usuarios\n\nprincipal:\n    let id = 1\n",
+    ] {
+        let (_, errors) = parse_program(source);
+        assert!(!errors.is_empty(), "accepted invalid module path: {source}");
+    }
+}
+
+#[test]
+fn hash_line_comments_are_ignored_without_consuming_newlines() {
+    let source = "# módulo de ejemplo\nprincipal:\n    let valor = 1 # comentario final\n    let texto = \"# no es comentario\"\n";
+    let (program, errors) = parse_program(source);
+    assert!(errors.is_empty(), "{errors:#?}");
+    let Item::Principal(block) = &program.items[0] else {
+        panic!("Falta principal");
+    };
+    assert_eq!(block.statements.len(), 2);
+}
+
+#[test]
+fn empty_module_declaration_has_one_precise_diagnostic() {
+    let (_, errors) = parse_program("modulo\n\nprincipal:\n    let valor = 1\n");
+    assert_eq!(
+        errors
+            .iter()
+            .filter(|error| error.message.contains("módulo"))
+            .count(),
+        1,
+        "{errors:#?}"
+    );
+}
+
+#[test]
+fn malformed_program_and_expression_corpus_never_panics() {
+    let programs = [
+        "",
+        " ",
+        "principal",
+        "principal:",
+        "principal:\n    ",
+        "principal:\n  let x = 1\n",
+        "funcion",
+        "funcion f(",
+        "funcion f(x: Entero32)\n",
+        "modulo",
+        "modulo app..core\nprincipal:\n    retornar\n",
+        "principal:\n    let x = (1 + 2\n",
+        "principal:\n    si verdadero:\n        romper\n",
+        "principal:\n    mientras verdadero:\n",
+        "principal:\n    let x = \"sin cerrar\n",
+        "principal:\n    let x = @@@\n",
+    ];
+    for source in programs {
+        assert!(
+            std::panic::catch_unwind(|| parse_program(source)).is_ok(),
+            "parse_program panicked for {source:?}"
+        );
+    }
+
+    let expressions = ["", "(", "1 +", "1 + )", "f(", "!", "-", "\"sin cerrar"];
+    for source in expressions {
+        assert!(
+            std::panic::catch_unwind(|| aflyx::parser::parse_expression(source)).is_ok(),
+            "parse_expression panicked for {source:?}"
+        );
+    }
+}
+
+#[test]
+fn parser_survives_deterministic_malformed_source_corpus() {
+    const ALPHABET: &[&str] = &[
+        "a", "Z", "á", "1", "0", "_", ".", ":", "(", ")", "[", "]", "{", "}", "\"", "'", "\\", "#",
+        "@", "\n", "\t", " ", "-", "+", "=", "<", ">",
+    ];
+    let mut state = 0xAF1E_2026_u64;
+    for case in 0..512 {
+        state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1);
+        let length = (state as usize % 48) + 1;
+        let mut source = String::new();
+        for _ in 0..length {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1);
+            source.push_str(ALPHABET[state as usize % ALPHABET.len()]);
+        }
+        assert!(
+            std::panic::catch_unwind(|| parse_program(&source)).is_ok(),
+            "parse_program panicked in generated case {case}: {source:?}"
+        );
+        assert!(
+            std::panic::catch_unwind(|| aflyx::parser::parse_expression(&source)).is_ok(),
+            "parse_expression panicked in generated case {case}: {source:?}"
+        );
+    }
+}
+
+#[test]
+fn expression_parser_rejects_excessive_nesting_without_panicking() {
+    let source = format!("{}1{}", "(".repeat(300), ")".repeat(300));
+    let (expression, diagnostics) = aflyx::parser::parse_expression(&source);
+    assert!(expression.is_none());
+    assert!(
+        diagnostics.iter().any(|diagnostic| {
+            diagnostic
+                .message
+                .contains("profundidad máxima de anidamiento de expresiones")
+        }),
+        "{diagnostics:#?}"
+    );
+}
+
+#[test]
+fn program_parser_rejects_excessive_block_nesting_without_panicking() {
+    let mut source = String::from("principal:\n");
+    for depth in 1..=140 {
+        source.push_str(&" ".repeat(depth * 4));
+        source.push_str("si verdadero:\n");
+    }
+    source.push_str(&" ".repeat(141 * 4));
+    source.push_str("let valor = 1\n");
+    let (_, diagnostics) = parse_program(&source);
+    assert!(
+        diagnostics.iter().any(|diagnostic| {
+            diagnostic
+                .message
+                .contains("profundidad máxima de anidamiento de bloques")
+        }),
+        "{diagnostics:#?}"
+    );
+}

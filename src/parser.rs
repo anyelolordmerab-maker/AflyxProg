@@ -70,9 +70,12 @@ impl Expr {
     }
 }
 
+const MAX_EXPRESSION_DEPTH: usize = 256;
+
 pub struct Parser {
     tokens: Vec<Token>,
     current: usize,
+    expression_depth: usize,
     diagnostics: Vec<Diagnostic>,
 }
 
@@ -93,6 +96,7 @@ impl Parser {
         Self {
             tokens,
             current: 0,
+            expression_depth: 0,
             diagnostics: Vec::new(),
         }
     }
@@ -191,6 +195,20 @@ impl Parser {
     }
 
     fn expression(&mut self, min_precedence: u8) -> Option<Expr> {
+        if self.expression_depth >= MAX_EXPRESSION_DEPTH {
+            self.error(
+                "Se excedió la profundidad máxima de anidamiento de expresiones",
+                self.peek().span,
+            );
+            return None;
+        }
+        self.expression_depth += 1;
+        let result = self.expression_inner(min_precedence);
+        self.expression_depth -= 1;
+        result
+    }
+
+    fn expression_inner(&mut self, min_precedence: u8) -> Option<Expr> {
         let mut left = self.prefix()?;
 
         loop {
@@ -200,9 +218,7 @@ impl Parser {
 
                 if !matches!(self.peek().kind, TokenKind::RightParen) {
                     loop {
-                        let Some(argument) = self.expression(0) else {
-                            return None;
-                        };
+                        let argument = self.expression(0)?;
                         arguments.push(argument);
 
                         if matches!(self.peek().kind, TokenKind::Comma) {

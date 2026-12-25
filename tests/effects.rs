@@ -90,3 +90,46 @@ fn principal_is_the_host_authority_boundary() {
 
     assert!(diagnostics.is_empty(), "{diagnostics:#?}");
 }
+
+#[test]
+fn checks_effects_in_conditions_nested_branches_loops_and_returns() {
+    let diagnostics = check_effects(concat!(
+        "funcion disponible() -> Booleano necesita Fs:\n",
+        "    retornar verdadero\n",
+        "funcion usar() -> Booleano:\n",
+        "    si disponible():\n",
+        "        retornar disponible()\n",
+        "    sino si disponible():\n",
+        "        mientras disponible():\n",
+        "            retornar disponible()\n",
+        "    retornar falso\n",
+    ));
+    assert_eq!(
+        diagnostics
+            .iter()
+            .filter(|message| message.contains("falta la capacidad 'Fs'"))
+            .count(),
+        5,
+        "{diagnostics:#?}"
+    );
+}
+
+#[test]
+fn checks_effects_in_nested_call_arguments() {
+    let diagnostics = check_effects(concat!(
+        "funcion interno() -> Entero64 necesita Fs:\n",
+        "    retornar 1\n",
+        "funcion externo(valor: Entero64) -> Entero64:\n",
+        "    retornar valor\n",
+        "funcion usar() -> Entero64:\n",
+        "    retornar externo(interno())\n",
+    ));
+    assert_eq!(
+        diagnostics
+            .iter()
+            .filter(|message| message.contains("falta la capacidad 'Fs'"))
+            .count(),
+        1,
+        "{diagnostics:#?}"
+    );
+}

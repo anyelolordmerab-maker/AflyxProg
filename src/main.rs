@@ -1,9 +1,10 @@
-use std::{env, fs, path::Path, process};
+#![forbid(unsafe_code)]
+
+use std::{collections::HashSet, env, fs, path::Path, process};
 
 use aflyx::{
-    Diagnostic, cfg::build_program, dataflow::check_definite_initialization, effects,
-    hir::lower_program, parser::parse_expression, program::parse_program, semantic::analyze,
-    symbols::resolve,
+    Diagnostic, cfg::build_program, hir::lower_program, parser::parse_expression,
+    program::parse_program, semantic::analyze_with_resolution, symbols::resolve,
 };
 
 const USAGE: &str = "Aflyx compiler
@@ -20,6 +21,32 @@ Comandos:
 
 Los archivos fuente deben utilizar la extensión .aflyx.";
 
+fn display_width(text: &str) -> usize {
+    text.chars().fold(0, |column, character| {
+        if character == '\t' {
+            column + (4 - column % 4)
+        } else {
+            column + 1
+        }
+    })
+}
+
+fn expand_tabs(text: &str) -> String {
+    let mut expanded = String::new();
+    let mut column = 0;
+    for character in text.chars() {
+        if character == '\t' {
+            let spaces = 4 - column % 4;
+            expanded.push_str(&" ".repeat(spaces));
+            column += spaces;
+        } else {
+            expanded.push(character);
+            column += 1;
+        }
+    }
+    expanded
+}
+
 fn print_diagnostics(source: &str, diagnostics: &[Diagnostic]) {
     for diagnostic in diagnostics {
         let offset = diagnostic.span.start.min(source.len());
@@ -28,16 +55,40 @@ fn print_diagnostics(source: &str, diagnostics: &[Diagnostic]) {
             .find(|candidate| source.is_char_boundary(*candidate))
             .unwrap_or(0);
         let prefix = &source[..safe_offset];
-        let line = prefix.bytes().filter(|b| *b == b'\n').count() + 1;
-        let column = prefix.rsplit('\n').next().unwrap_or("").chars().count() + 1;
+        let line = prefix.bytes().filter(|byte| *byte == b'\n').count() + 1;
+        let line_start = prefix.rfind('\n').map_or(0, |index| index + 1);
+        let line_end = source[safe_offset..]
+            .find('\n')
+            .map_or(source.len(), |index| safe_offset + index);
+        let line_text = source[line_start..line_end]
+            .strip_suffix('\r')
+            .unwrap_or(&source[line_start..line_end]);
+        let before = &source[line_start..safe_offset];
+        let column = display_width(before) + 1;
+        let end = diagnostic.span.end.min(source.len()).max(safe_offset);
+        let safe_end = (safe_offset..=end)
+            .rev()
+            .find(|candidate| source.is_char_boundary(*candidate))
+            .unwrap_or(safe_offset);
+        let marked = source[safe_offset..safe_end]
+            .split('\n')
+            .next()
+            .unwrap_or("");
+        let underline_width = display_width(marked).max(1);
+        let line_number_width = line.to_string().len();
+        let underline = format!("^{}", "~".repeat(underline_width.saturating_sub(1)));
 
+        eprintln!("error[{line}:{column}]: {}", diagnostic.message);
+        eprintln!(" {:>line_number_width$} |", "");
+        eprintln!("{line:>line_number_width$} | {}", expand_tabs(line_text));
         eprintln!(
-            "error[{line}:{column}]: {} (bytes {}..{})",
-            diagnostic.message, diagnostic.span.start, diagnostic.span.end
+            " {:>line_number_width$} | {}{}",
+            "",
+            " ".repeat(display_width(before)),
+            underline
         );
     }
 }
-
 fn usage() {
     println!("{USAGE}");
 }
@@ -65,11 +116,19 @@ fn main() {
         process::exit(2);
     }
 
-    let command = args[1].as_str();
-    if !matches!(command, "expr" | "check") {
-        usage();
-        fail(format!("Comando desconocido: '{command}'"), 2);
+    #[derive(Clone, Copy)]
+    enum Command {
+        Expr,
+        Check,
     }
+    let command = match args[1].as_str() {
+        "expr" => Command::Expr,
+        "check" => Command::Check,
+        unknown => {
+            usage();
+            fail(format!("Comando desconocido: '{unknown}'"), 2);
+        }
+    };
 
     let path = Path::new(&args[2]);
     if path
@@ -89,7 +148,7 @@ fn main() {
         .unwrap_or_else(|error| fail(format!("No se pudo leer '{}': {error}", path.display()), 1));
 
     match command {
-        "expr" => {
+        Command::Expr => {
             let (expression, diagnostics) = parse_expression(&source);
             if !diagnostics.is_empty() {
                 print_diagnostics(&source, &diagnostics);
@@ -100,23 +159,39 @@ fn main() {
                 None => fail("No se pudo construir el AST.", 1),
             }
         }
-        "check" => {
+        Command::Check => {
             let (program, diagnostics) = parse_program(&source);
             if !diagnostics.is_empty() {
                 print_diagnostics(&source, &diagnostics);
                 process::exit(1);
             }
 
-            let mut diagnostics = analyze(&program);
             let resolution = resolve(&program);
-            diagnostics.extend(resolution.diagnostics.iter().cloned());
-            diagnostics.extend(effects::analyze(&program));
-            diagnostics.extend(check_definite_initialization(&program));
-
-            if diagnostics.is_empty() {
-                if let Err(hir_diagnostics) = lower_program(&program, &resolution) {
-                    diagnostics.extend(hir_diagnostics);
+            let mut diagnostics = analyze_with_resolution(&program, &resolution);
+            let mut seen_diagnostics = diagnostics
+                .iter()
+                .map(|diagnostic| {
+                    (
+                        diagnostic.message.clone(),
+                        diagnostic.span.start,
+                        diagnostic.span.end,
+                    )
+                })
+                .collect::<HashSet<_>>();
+            for diagnostic in resolution.diagnostics.iter().cloned() {
+                if seen_diagnostics.insert((
+                    diagnostic.message.clone(),
+                    diagnostic.span.start,
+                    diagnostic.span.end,
+                )) {
+                    diagnostics.push(diagnostic);
                 }
+            }
+
+            if diagnostics.is_empty()
+                && let Err(hir_diagnostics) = lower_program(&program, &resolution)
+            {
+                diagnostics.extend(hir_diagnostics);
             }
 
             if diagnostics.is_empty() {
@@ -137,6 +212,5 @@ fn main() {
 
             println!("Aflyx: sintaxis, semántica, efectos, HIR y CFG válidos");
         }
-        _ => unreachable!("el comando se valida antes de leer el archivo"),
     }
 }

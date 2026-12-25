@@ -119,7 +119,7 @@ fn infers_boolean_comparison_and_unary_type() {
 }
 
 #[test]
-fn unknown_function_return_type_does_not_cascade() {
+fn infers_unannotated_function_return_types_without_cascading() {
     let errors =
         check("funcion obtener():\n    retornar 1\n\nprincipal:\n    let x = obtener() + 2\n");
     assert!(errors.is_empty(), "{errors:?}");
@@ -596,7 +596,7 @@ fn rejects_decimal_literals_until_decimal_types_are_implemented() {
     assert!(
         errors
             .iter()
-            .any(|e| e.contains("literales decimales aún no están soportados")),
+            .any(|e| e.contains("requiere un ADR de representación y precisión")),
         "{errors:?}"
     );
 }
@@ -826,4 +826,311 @@ fn rejects_negation_of_signed_128_bit_minimum() {
             .any(|e| e.contains("Desbordamiento en negación constante de Entero128")),
         "{errors:?}"
     );
+}
+
+#[test]
+fn comparison_literals_infer_the_type_of_a_typed_variable_on_either_side() {
+    let errors = check(concat!(
+        "funcion menor_izquierda(x: Entero32) -> Booleano:\n",
+        "    retornar x < 5\n",
+        "funcion menor_derecha(x: Entero32) -> Booleano:\n",
+        "    retornar 5 < x\n",
+    ));
+    assert!(errors.is_empty(), "{errors:#?}");
+}
+
+#[test]
+fn nested_literal_arithmetic_infers_a_natural_operand_type() {
+    let errors = check(concat!(
+        "funcion menor(x: Natural) -> Booleano:\n",
+        "    retornar 5 + 2 < x\n",
+    ));
+    assert!(errors.is_empty(), "{errors:#?}");
+}
+
+#[test]
+fn invalid_return_in_principal_still_checks_its_expression() {
+    let errors = check("principal:\n    retornar nombre_inexistente\n");
+    assert!(
+        errors
+            .iter()
+            .any(|error| error.contains("solo puede utilizarse dentro de una función")),
+        "{errors:#?}"
+    );
+    assert!(
+        errors
+            .iter()
+            .any(|error| error.contains("Nombre no definido 'nombre_inexistente'")),
+        "{errors:#?}"
+    );
+}
+
+#[test]
+fn supports_unit_functions_with_implicit_or_explicit_empty_returns() {
+    let errors = check(concat!(
+        "funcion implicita() -> Unidad:\n",
+        "    let valor = 1\n",
+        "funcion explicita() -> Unidad:\n",
+        "    retornar\n",
+        "principal:\n",
+        "    let resultado: Unidad = explicita()\n",
+    ));
+    assert!(errors.is_empty(), "{errors:#?}");
+}
+
+#[test]
+fn unit_functions_reject_value_returns() {
+    let errors = check("funcion invalida() -> Unidad:\n    retornar 1\n");
+    assert!(
+        errors
+            .iter()
+            .any(|error| error.contains("Tipo de retorno incompatible")),
+        "{errors:#?}"
+    );
+}
+
+#[test]
+fn unit_functions_may_not_fall_through_when_returning_a_value_type() {
+    let errors = check("funcion invalida() -> Entero32:\n    let valor = 1\n");
+    assert!(
+        errors
+            .iter()
+            .any(|error| error.contains("ruta sin retornar")),
+        "{errors:#?}"
+    );
+}
+
+#[test]
+fn unary_negation_preserves_a_typed_signed_variable_width() {
+    let errors = check(concat!(
+        "funcion negar(valor: Entero32) -> Entero32:\n",
+        "    retornar -valor\n",
+    ));
+    assert!(errors.is_empty(), "{errors:#?}");
+}
+
+#[test]
+fn unary_negation_rejects_unsigned_natural_values() {
+    let errors = check(concat!(
+        "funcion negar(valor: Natural) -> Natural:\n",
+        "    retornar -valor\n",
+    ));
+    assert!(
+        errors
+            .iter()
+            .any(|error| error.contains("entero con signo")),
+        "{errors:#?}"
+    );
+}
+
+#[test]
+fn interval_analysis_reports_division_by_a_proven_zero_variable() {
+    let errors = check(concat!(
+        "principal:\n",
+        "    var divisor: Entero32\n",
+        "    divisor = 0\n",
+        "    let resultado = 10 / divisor\n",
+    ));
+    assert!(
+        errors
+            .iter()
+            .any(|error| error.contains("División por cero demostrada por análisis de intervalos")),
+        "{errors:#?}"
+    );
+}
+
+#[test]
+fn interval_refinement_does_not_report_division_inside_a_positive_branch() {
+    let errors = check(concat!(
+        "funcion dividir(divisor: Entero32) -> Entero32:\n",
+        "    si divisor > 0:\n",
+        "        retornar 10 / divisor\n",
+        "    retornar 0\n",
+    ));
+    assert!(errors.is_empty(), "{errors:#?}");
+}
+
+#[test]
+fn interval_refinement_reports_zero_inside_an_equality_branch() {
+    let errors = check(concat!(
+        "funcion dividir(divisor: Entero32) -> Entero32:\n",
+        "    si divisor == 0:\n",
+        "        retornar 10 / divisor\n",
+        "    retornar 0\n",
+    ));
+    assert!(
+        errors
+            .iter()
+            .any(|error| error.contains("División por cero demostrada por análisis de intervalos")),
+        "{errors:#?}"
+    );
+}
+
+#[test]
+fn infers_unannotated_function_return_types_through_calls_and_recursion() {
+    let errors = check(concat!(
+        "funcion obtener():\n",
+        "    retornar 41\n",
+        "funcion consumir():\n",
+        "    retornar obtener() + 1\n",
+        "funcion recursiva(n: Entero32):\n",
+        "    si n == 0:\n",
+        "        retornar n\n",
+        "    sino:\n",
+        "        retornar recursiva(n - 1)\n",
+    ));
+    assert!(errors.is_empty(), "{errors:#?}");
+}
+
+#[test]
+fn infers_unit_for_functions_without_value_returns() {
+    let errors = check(concat!(
+        "funcion inicializar():\n",
+        "    let valor = 1\n",
+        "funcion detener():\n",
+        "    retornar\n",
+        "principal:\n",
+        "    let resultado: Unidad = inicializar()\n",
+        "    let parada: Unidad = detener()\n",
+    ));
+    assert!(errors.is_empty(), "{errors:#?}");
+}
+
+#[test]
+fn rejects_unannotated_functions_with_conflicting_return_types() {
+    let errors = check(concat!(
+        "funcion inconsistente():\n",
+        "    si verdadero:\n",
+        "        retornar 1\n",
+        "    sino:\n",
+        "        retornar \"texto\"\n",
+    ));
+    assert!(
+        errors
+            .iter()
+            .any(|error| error.contains("devuelve tipos incompatibles")),
+        "{errors:#?}"
+    );
+}
+
+#[test]
+fn requires_explicit_return_types_for_unresolved_recursive_cycles() {
+    let errors = check(concat!(
+        "funcion primero(n: Entero32):\n",
+        "    retornar segundo(n)\n",
+        "funcion segundo(n: Entero32):\n",
+        "    retornar primero(n)\n",
+    ));
+    assert!(
+        errors
+            .iter()
+            .any(|error| error.contains("No se pudo inferir el tipo de retorno")),
+        "{errors:#?}"
+    );
+}
+
+#[test]
+fn interval_analysis_reports_modulo_by_a_proven_zero_variable() {
+    let errors = check(concat!(
+        "principal:\n",
+        "    var divisor: Entero32\n",
+        "    divisor = 0\n",
+        "    let resultado = 10 % divisor\n",
+    ));
+    assert!(
+        errors
+            .iter()
+            .any(|error| error.contains("Módulo por cero demostrado por análisis de intervalos")),
+        "{errors:#?}"
+    );
+}
+
+#[test]
+fn nonzero_natural_branch_refinement_proves_division_safe() {
+    let errors = check(concat!(
+        "funcion dividir(divisor: Natural) -> Natural:\n",
+        "    si divisor != 0:\n",
+        "        retornar 10 / divisor\n",
+        "    sino:\n",
+        "        retornar 0\n",
+    ));
+    assert!(errors.is_empty(), "{errors:#?}");
+}
+
+#[test]
+fn interval_analysis_proves_identical_variable_subtraction_is_zero() {
+    let errors = check(concat!(
+        "funcion dividir(valor: Entero32) -> Entero32:\n",
+        "    retornar 10 / (valor - valor)\n",
+    ));
+    assert!(
+        errors
+            .iter()
+            .any(|error| error.contains("División por cero demostrada por análisis de intervalos")),
+        "{errors:#?}"
+    );
+}
+
+#[test]
+fn identical_symbol_condition_proves_a_return_path() {
+    let errors = check(concat!(
+        "funcion obtener(valor: Entero32):\n",
+        "    si valor == valor:\n",
+        "        retornar valor\n",
+    ));
+    assert!(errors.is_empty(), "{errors:#?}");
+}
+
+#[test]
+fn identical_symbol_loop_condition_proves_non_fallthrough() {
+    let errors = check(concat!(
+        "funcion esperar(valor: Entero32) -> Entero32:\n",
+        "    mientras valor == valor:\n",
+        "        continuar\n",
+    ));
+    assert!(errors.is_empty(), "{errors:#?}");
+}
+
+#[test]
+fn decimal_types_are_rejected_until_representation_and_precision_are_specified() {
+    let errors = check(concat!(
+        "funcion calcular(importe: Decimal32):\n",
+        "    retornar\n",
+    ));
+    assert!(
+        errors
+            .iter()
+            .any(|error| { error.contains("requiere un ADR de representación y precisión") }),
+        "{errors:#?}"
+    );
+}
+
+#[test]
+fn accepts_text_concatenation_in_function_returns() {
+    let errors = check(concat!(
+        "funcion saludar(nombre: Texto) -> Texto:\n",
+        "    retornar \"Hola, \" + nombre\n",
+    ));
+    assert!(errors.is_empty(), "{errors:#?}");
+}
+
+#[test]
+fn rejects_mixed_text_and_integer_addition() {
+    let errors = check("principal:\n    let invalido = \"valor: \" + 1\n");
+    assert!(
+        errors
+            .iter()
+            .any(|error| error.contains("operandos enteros del mismo tipo")),
+        "{errors:#?}"
+    );
+}
+
+#[test]
+fn constant_text_concatenation_proves_returning_branch() {
+    let errors = check(concat!(
+        "funcion elegir() -> Entero32:\n",
+        "    si \"A\" + \"B\" == \"AB\":\n",
+        "        retornar 1\n",
+    ));
+    assert!(errors.is_empty(), "{errors:#?}");
 }

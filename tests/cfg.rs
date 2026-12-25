@@ -325,3 +325,36 @@ fn validates_cfg_and_reports_invalid_edges_and_open_blocks() {
     }));
     assert!(errors.contains(&CfgValidationError::OpenTerminator(cfg.exit)));
 }
+
+#[test]
+fn rejects_stop_terminators_outside_the_exit_block() {
+    let mut cfg = graph("principal:\n    let valor = 1\n");
+    cfg.blocks[cfg.entry].terminator = Terminator::Stop;
+    let errors = cfg.validate().unwrap_err();
+    assert!(errors.contains(&CfgValidationError::StopOutsideExit(cfg.entry)));
+}
+
+#[test]
+fn requires_the_exit_block_to_have_a_stop_terminator() {
+    let mut cfg = graph("principal:\n    let valor = 1\n");
+    cfg.blocks[cfg.exit].terminator = Terminator::Jump(cfg.entry);
+    let errors = cfg.validate().unwrap_err();
+    assert!(errors.contains(&CfgValidationError::ExitTerminatorNotStop(cfg.exit)));
+}
+
+#[test]
+fn rejects_entry_exit_aliasing_and_back_edges_into_entry() {
+    let mut aliased = graph("principal:\n    let valor = 1\n");
+    aliased.exit = aliased.entry;
+    assert!(
+        aliased
+            .validate()
+            .unwrap_err()
+            .contains(&CfgValidationError::EntryEqualsExit(aliased.entry))
+    );
+
+    let mut back_edge = graph("principal:\n    let valor = 1\n");
+    back_edge.blocks[back_edge.exit].terminator = Terminator::Jump(back_edge.entry);
+    let errors = back_edge.validate().unwrap_err();
+    assert!(errors.contains(&CfgValidationError::EntryHasPredecessors(back_edge.entry)));
+}

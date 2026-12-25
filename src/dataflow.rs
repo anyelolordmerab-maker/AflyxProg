@@ -325,13 +325,12 @@ fn collect_symbol_uses(
 
     match expression {
         Expr::Name(_, span) => {
-            if let Some(id) = resolution.reference_at(span.start) {
-                if resolution
+            if let Some(id) = resolution.reference_at(span.start)
+                && resolution
                     .symbol(id)
                     .is_some_and(|symbol| symbol.kind != SymbolKind::Function)
-                {
-                    uses.insert(id);
-                }
+            {
+                uses.insert(id);
             }
         }
         Expr::Call {
@@ -443,20 +442,82 @@ fn symbol_block_facts(
         .collect()
 }
 
+fn symbol_successors(cfg: &ControlFlowGraph, block: usize) -> Vec<usize> {
+    match &cfg.blocks[block].terminator {
+        Terminator::Branch {
+            condition,
+            then_block,
+            else_block,
+        } => match crate::semantic::constant_boolean(condition) {
+            Some(true) => vec![*then_block],
+            Some(false) => vec![*else_block],
+            None => vec![*then_block, *else_block],
+        },
+        terminator => terminator.successors(),
+    }
+}
+
+fn symbol_reachability(cfg: &ControlFlowGraph) -> (Vec<bool>, Vec<Vec<usize>>) {
+    let count = cfg.blocks.len();
+    let mut reachable = vec![false; count];
+    let mut predecessors = vec![Vec::new(); count];
+    if cfg.entry >= count {
+        return (reachable, predecessors);
+    }
+
+    let mut pending = std::collections::VecDeque::from([cfg.entry]);
+    reachable[cfg.entry] = true;
+    while let Some(block) = pending.pop_front() {
+        for successor in symbol_successors(cfg, block) {
+            if successor >= count {
+                continue;
+            }
+            predecessors[successor].push(block);
+            if !reachable[successor] {
+                reachable[successor] = true;
+                pending.push_back(successor);
+            }
+        }
+    }
+    (reachable, predecessors)
+}
+
 /// Analyze liveness, reaching definitions and definite initialization using
 /// SymbolId keys. The legacy analyze API remains available for name-based consumers.
 pub fn analyze_with_symbols(
     cfg: &ControlFlowGraph,
     resolution: &crate::symbols::Resolution,
 ) -> SymbolDataFlowAnalysis {
+    let (reachable, predecessors) = symbol_reachability(cfg);
+    analyze_with_feasible_edges(cfg, resolution, &reachable, &predecessors)
+}
+
+pub(crate) fn analyze_with_feasible_edges(
+    cfg: &ControlFlowGraph,
+    resolution: &crate::symbols::Resolution,
+    reachable: &[bool],
+    predecessors: &[Vec<usize>],
+) -> SymbolDataFlowAnalysis {
     use crate::symbols::SymbolId;
 
     let count = cfg.blocks.len();
-    let reachable = cfg.reachable_blocks();
-    let predecessors = cfg.predecessors();
+    let reachable = reachable.to_vec();
+    let predecessors = predecessors.to_vec();
+    let mut successors = vec![Vec::new(); count];
+    for (target, incoming) in predecessors.iter().enumerate() {
+        for predecessor in incoming {
+            if *predecessor < count {
+                successors[*predecessor].push(target);
+            }
+        }
+    }
     let facts = symbol_block_facts(cfg, resolution);
 
-    let parameter_ids = resolution.parameter_symbols(&cfg.name);
+    let parameter_ids = if cfg.parameters.is_empty() {
+        Vec::new()
+    } else {
+        resolution.parameter_symbols(&cfg.name)
+    };
     let parameters: BTreeSet<_> = parameter_ids.iter().copied().collect();
     let parameter_definitions: BTreeMap<_, _> = parameter_ids
         .iter()
@@ -473,9 +534,9 @@ pub fn analyze_with_symbols(
                 continue;
             }
             let mut next_out = BTreeSet::new();
-            for successor in cfg.blocks[block].terminator.successors() {
-                if successor < count && reachable[successor] {
-                    next_out.extend(live_in[successor].iter().copied());
+            for successor in &successors[block] {
+                if *successor < count && reachable[*successor] {
+                    next_out.extend(live_in[*successor].iter().copied());
                 }
             }
             let defined: BTreeSet<_> = facts[block].definitions.keys().copied().collect();
@@ -580,6 +641,17 @@ pub fn analyze_with_symbols(
         }
     }
 
+    for block in 0..count {
+        initialized_in[block] = initialized_in[block]
+            .intersection(&live_in[block])
+            .copied()
+            .collect();
+        initialized_out[block] = initialized_out[block]
+            .intersection(&live_out[block])
+            .copied()
+            .collect();
+    }
+
     SymbolDataFlowAnalysis {
         live_in,
         live_out,
@@ -639,11 +711,34 @@ fn check_expression_reads(
 /// locals remain independent and loop bodies are not assumed to execute.
 pub fn check_definite_initialization(program: &Program) -> Vec<Diagnostic> {
     let resolution = crate::symbols::resolve(program);
+    check_definite_initialization_with_resolution(program, &resolution)
+}
+
+/// Reuse an existing symbol resolution when composing compiler passes.
+pub fn check_definite_initialization_with_resolution(
+    program: &Program,
+    resolution: &crate::symbols::Resolution,
+) -> Vec<Diagnostic> {
+    let interval_analyses = crate::interval::analyze_program(program, resolution);
+    check_definite_initialization_with_intervals(program, resolution, &interval_analyses)
+}
+
+/// Reuse one interval-analysis result across all static checker passes.
+pub(crate) fn check_definite_initialization_with_intervals(
+    program: &Program,
+    resolution: &crate::symbols::Resolution,
+    interval_analyses: &[crate::interval::IntervalAnalysis],
+) -> Vec<Diagnostic> {
     let graphs = crate::cfg::build_program(program);
     let mut diagnostics = Vec::new();
 
-    for graph in &graphs {
-        let analysis = analyze_with_symbols(graph, &resolution);
+    for (graph, intervals) in graphs.iter().zip(interval_analyses) {
+        let analysis = analyze_with_feasible_edges(
+            graph,
+            resolution,
+            &intervals.reachable,
+            &intervals.predecessors,
+        );
 
         for block in &graph.blocks {
             if !analysis.reachable.get(block.id).copied().unwrap_or(false) {
@@ -654,14 +749,14 @@ pub fn check_definite_initialization(program: &Program) -> Vec<Diagnostic> {
             for statement in &block.statements {
                 match statement {
                     Statement::Let { value, span, .. } => {
-                        check_expression_reads(value, &resolution, &initialized, &mut diagnostics);
+                        check_expression_reads(value, resolution, &initialized, &mut diagnostics);
                         if let Some(id) = resolution.declaration_at(span.start) {
                             initialized.insert(id);
                         }
                     }
                     Statement::Declare { .. } => {}
                     Statement::Assign { value, span, .. } => {
-                        check_expression_reads(value, &resolution, &initialized, &mut diagnostics);
+                        check_expression_reads(value, resolution, &initialized, &mut diagnostics);
                         if let Some(id) = resolution.reference_at(span.start) {
                             initialized.insert(id);
                         }
@@ -670,7 +765,7 @@ pub fn check_definite_initialization(program: &Program) -> Vec<Diagnostic> {
                         if let Some(value) = value {
                             check_expression_reads(
                                 value,
-                                &resolution,
+                                resolution,
                                 &initialized,
                                 &mut diagnostics,
                             );
@@ -679,7 +774,7 @@ pub fn check_definite_initialization(program: &Program) -> Vec<Diagnostic> {
                     Statement::If { condition, .. } | Statement::While { condition, .. } => {
                         check_expression_reads(
                             condition,
-                            &resolution,
+                            resolution,
                             &initialized,
                             &mut diagnostics,
                         );
@@ -690,10 +785,10 @@ pub fn check_definite_initialization(program: &Program) -> Vec<Diagnostic> {
 
             match &block.terminator {
                 Terminator::Branch { condition, .. } => {
-                    check_expression_reads(condition, &resolution, &initialized, &mut diagnostics);
+                    check_expression_reads(condition, resolution, &initialized, &mut diagnostics);
                 }
                 Terminator::Return(Some(value)) => {
-                    check_expression_reads(value, &resolution, &initialized, &mut diagnostics);
+                    check_expression_reads(value, resolution, &initialized, &mut diagnostics);
                 }
                 Terminator::Open
                 | Terminator::Jump(_)

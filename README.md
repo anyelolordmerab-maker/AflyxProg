@@ -16,7 +16,7 @@ Aflyx es un lenguaje de programación generalista, multiparadigma, seguro por de
 
 ## Estado
 
-El repositorio implementa actualmente una parte del frontend, análisis semántico básico, CFG y análisis de flujo de datos inicial. **Existe una HIR estructural tipada inicial; todavía no existe MIR, backend C, checker formal completo ni optimizador.** Consulta [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) para el estado preciso.
+El frontend actual incluye lexer/parser con límites de profundidad y corpus adversarial, resolución léxica de símbolos, tipos enteros/texto y retorno inferido, concatenación de texto, efectos tipados, CFG validado, inicialización definida sensible al alcance, análisis de intervalos integrado y HIR tipada con verificador estructural, de ámbitos y propagación de efectos. El comando `aflyx check` ejecuta estas pasadas. **Todavía no existe MIR, backend C/runtime, ownership/borrowing, contratos verificables completos, sistema de paquetes, concurrencia ni optimizador.** Consulta [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) para el estado preciso.
 
 ## Documentación
 
@@ -29,4 +29,4 @@ El repositorio implementa actualmente una parte del frontend, análisis semánti
 
 ## Desarrollo
 
-GitHub es la fuente de verdad y GitHub Actions ejecuta CI. No se requiere ejecutar Actions en Termux. Android ARM64/Bionic debe seguir siendo compatible; no asumir glibc ni proot.
+GitHub es la fuente de verdad y GitHub Actions ejecuta CI. No se requiere ejecutar Actions en Termux. Android ARM64/Bionic debe seguir siendo compatible; no asumir glibc ni proot. La comprobación CI Android es compilación cruzada y no demuestra ejecución nativa dentro de Termux.

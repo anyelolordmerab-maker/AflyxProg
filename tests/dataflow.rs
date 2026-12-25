@@ -2,7 +2,7 @@ use aflyx::{
     cfg::build_program,
     dataflow::{Definition, analyze, analyze_with_symbols},
     program::parse_program,
-    symbols::resolve,
+    symbols::{SymbolKind, resolve},
 };
 
 fn graph(source: &str) -> aflyx::cfg::ControlFlowGraph {
@@ -214,4 +214,33 @@ fn symbol_aware_dataflow_scopes_same_named_parameters_to_their_function() {
     assert!(!first_flow.initialized_in[first_cfg.entry].contains(&second[0]));
     assert!(second_flow.initialized_in[second_cfg.entry].contains(&second[0]));
     assert!(!second_flow.initialized_in[second_cfg.entry].contains(&first[0]));
+}
+
+#[test]
+fn function_named_principal_does_not_leak_parameters_into_the_principal_block() {
+    let source = concat!(
+        "funcion principal(entrada: Entero64) -> Entero64:\n",
+        "    retornar entrada\n",
+        "principal:\n",
+        "    var entrada: Entero64\n",
+        "    let copia = entrada\n",
+    );
+    let (program, errors) = parse_program(source);
+    assert!(errors.is_empty(), "{errors:#?}");
+    let resolution = resolve(&program);
+    assert!(resolution.is_valid(), "{:#?}", resolution.diagnostics);
+    let parameter = resolution.parameter_symbols("principal")[0];
+    let local = resolution
+        .symbols
+        .iter()
+        .find(|symbol| symbol.name == "entrada" && symbol.kind == SymbolKind::Local)
+        .unwrap()
+        .id;
+    let principal = build_program(&program)
+        .into_iter()
+        .find(|cfg| cfg.name == "principal" && cfg.parameters.is_empty())
+        .unwrap();
+    let analysis = analyze_with_symbols(&principal, &resolution);
+    assert!(!analysis.initialized_in[principal.entry].contains(&parameter));
+    assert!(!analysis.initialized_in[principal.entry].contains(&local));
 }
