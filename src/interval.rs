@@ -1810,10 +1810,7 @@ mod tests {
     }
     #[test]
     fn conflicting_abstract_proofs_disable_branch_refinement() {
-        assert_eq!(
-            combine_proofs(Some(true), Some(false), None),
-            (None, true)
-        );
+        assert_eq!(combine_proofs(Some(true), Some(false), None), (None, true));
         assert_eq!(
             combine_proofs(Some(true), None, Some(true)),
             (Some(true), false)
