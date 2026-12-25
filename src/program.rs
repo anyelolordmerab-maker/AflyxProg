@@ -752,10 +752,10 @@ impl<'a> ProgramParser<'a> {
             let parse_signed_integer = |tokens: &[Token], start: usize| {
                 let (negative, number_index) =
                     if matches!(&tokens.get(start)?.kind, TokenKind::Minus) {
-                    (true, start + 1)
-                } else {
-                    (false, start)
-                };
+                        (true, start + 1)
+                    } else {
+                        (false, start)
+                    };
                 let TokenKind::Number(raw) = &tokens.get(number_index)?.kind else {
                     return None;
                 };
@@ -911,9 +911,7 @@ impl<'a> ProgramParser<'a> {
                     }
                 }
                 ("rango", _) | ("range", _) => {
-                    let Some((minimum, minimum_tokens)) =
-                        parse_signed_integer(line, *index)
-                    else {
+                    let Some((minimum, minimum_tokens)) = parse_signed_integer(line, *index) else {
                         return self.error("Rango numérico inválido", value_token.span);
                     };
                     let range_index = *index + minimum_tokens;
@@ -951,9 +949,7 @@ impl<'a> ProgramParser<'a> {
                     scale.and_then(|scale| {
                         crate::numeric::QuantizedOutputScale::new(scale)
                             .ok()
-                            .map(|scale| {
-                                policy.quantized_output_scale.replace(scale).is_none()
-                            })
+                            .map(|scale| policy.quantized_output_scale.replace(scale).is_none())
                     })
                 }
                 ("punto_cero", _) | ("zero_point", _) => {

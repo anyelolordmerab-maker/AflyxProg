@@ -1501,7 +1501,9 @@ mod tests {
             })
             .expect("quantized operation must carry its source contract");
         assert_eq!(
-            quantized_contract.quantized_output_scale.map(|scale| scale.value()),
+            quantized_contract
+                .quantized_output_scale
+                .map(|scale| scale.value()),
             Some(0.25)
         );
         assert_eq!(quantized_contract.quantized_output_zero_point, Some(0));
