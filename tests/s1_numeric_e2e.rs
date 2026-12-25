@@ -69,6 +69,18 @@ fn s1_numeric_domains_execute_from_source_through_mir() {
         "    retornar 5.5 // 2.0\n",
         "funcion potencia_float() -> Real64:\n",
         "    retornar 2.0 ** 3.0\n",
+        "funcion resto_racional() -> Racional:\n",
+        "    retornar Racional(7, 3) % Racional(2, 3)\n",
+        "funcion piso_racional() -> Racional:\n",
+        "    retornar Racional(7, 3) // Racional(2, 3)\n",
+        "funcion potencia_racional() -> Racional:\n",
+        "    retornar Racional(2, 3) ** Racional(2, 1)\n",
+        "funcion resto_decimal() -> Decimal64:\n",
+        "    retornar Decimal64(7.0) % Decimal64(2.0)\n",
+        "funcion piso_decimal() -> Decimal64:\n",
+        "    retornar Decimal64(7.0) // Decimal64(2.0)\n",
+        "funcion potencia_decimal() -> Decimal64:\n",
+        "    retornar Decimal64(2.0) ** Decimal64(3.0)\n",
         "funcion suma_cuantizada_exacta() -> CuantizadoInt8:\n",
         "    let grande = CuantizadoInt8(5, 1.0, 0)\n",
         "    let pequeno = CuantizadoInt8(1, 1.0e-30, 0)\n",
@@ -163,6 +175,44 @@ fn s1_numeric_domains_execute_from_source_through_mir() {
         power.value,
         RuntimeValue::Numeric(NumericValue::Float(value))
             if value.to_f64() == 8.0
+    ));
+
+    let rational_remainder = run(&program, "resto_racional");
+    assert!(matches!(
+        rational_remainder.value,
+        RuntimeValue::Numeric(NumericValue::Rational(value))
+            if value == Rational::new(1, 3).unwrap()
+    ));
+    let rational_floor = run(&program, "piso_racional");
+    assert!(matches!(
+        rational_floor.value,
+        RuntimeValue::Numeric(NumericValue::Rational(value))
+            if value == Rational::integer(3)
+    ));
+    let rational_power = run(&program, "potencia_racional");
+    assert!(matches!(
+        rational_power.value,
+        RuntimeValue::Numeric(NumericValue::Rational(value))
+            if value == Rational::new(4, 9).unwrap()
+    ));
+
+    let decimal_remainder = run(&program, "resto_decimal");
+    assert!(matches!(
+        decimal_remainder.value,
+        RuntimeValue::Numeric(NumericValue::Decimal { value, .. })
+            if value.to_string() == "1"
+    ));
+    let decimal_floor = run(&program, "piso_decimal");
+    assert!(matches!(
+        decimal_floor.value,
+        RuntimeValue::Numeric(NumericValue::Decimal { value, .. })
+            if value.to_string() == "3"
+    ));
+    let decimal_power = run(&program, "potencia_decimal");
+    assert!(matches!(
+        decimal_power.value,
+        RuntimeValue::Numeric(NumericValue::Decimal { value, .. })
+            if value.to_string() == "8"
     ));
 
     let quantized_sum = run(&program, "suma_cuantizada_exacta");
