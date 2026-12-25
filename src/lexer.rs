@@ -166,6 +166,7 @@ impl<'a> Lexer<'a> {
             "falso" => TokenKind::False,
             "y" => TokenKind::And,
             "o" => TokenKind::Or,
+            "no" => TokenKind::Bang,
             _ => TokenKind::Identifier(normalized),
         };
         self.emit(kind, start);
@@ -919,6 +920,14 @@ mod tests {
         assert_eq!(diagnostics.len(), 2, "{diagnostics:?}");
         assert!(matches!(tokens.last().map(|token| &token.kind), Some(TokenKind::Eof)));
         assert!(tokens.iter().any(|token| matches!(&token.kind, TokenKind::String(value) if value == "ok")));
+    }
+
+    #[test]
+    fn recognizes_spanish_logical_negation_keyword() {
+        assert_eq!(
+            kinds("no verdadero"),
+            vec![TokenKind::Bang, TokenKind::True, TokenKind::Eof]
+        );
     }
 
     #[test]
