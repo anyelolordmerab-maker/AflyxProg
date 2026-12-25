@@ -917,6 +917,27 @@ fn eval_binary_value(
             )?;
             Ok(RuntimeValue::Numeric(NumericValue::Rational(rational)))
         }
+        "interval" => {
+            let (RuntimeValue::Numeric(left), RuntimeValue::Numeric(right)) = (left, right) else {
+                return Err(NumericRuntimeError::UnsupportedOperation);
+            };
+            let (lower, upper) = (numeric_to_f64(left)?, numeric_to_f64(right)?);
+            match result_type.numeric_type() {
+                Some(NumericType::Interval32) => Ok(RuntimeValue::Numeric(
+                    NumericValue::Interval32(crate::numeric_runtime::interval::Interval32::new(
+                        lower as f32,
+                        upper as f32,
+                    )?),
+                )),
+                Some(NumericType::Interval64) => Ok(RuntimeValue::Numeric(
+                    NumericValue::Interval64(crate::numeric_runtime::interval::Interval64::new(
+                        lower,
+                        upper,
+                    )?),
+                )),
+                _ => Err(NumericRuntimeError::UnsupportedOperation),
+            }
+        }
         "complex" => {
             let (RuntimeValue::Numeric(left), RuntimeValue::Numeric(right)) = (left, right) else {
                 return Err(NumericRuntimeError::UnsupportedOperation);
@@ -1089,6 +1110,42 @@ mod tests {
         assert!(resolution.is_valid(), "resolve: {:#?}", resolution.diagnostics);
         let hir = crate::hir::lower_program(&program, &resolution).expect("HIR lowering");
         crate::mir::lower::lower(&hir).expect("MIR lowering")
+    }
+
+    #[test]
+    fn executes_complex_interval_and_rational_source_constructors() {
+        let program = lower_source(concat!(
+            "funcion complejo() -> Complejo128:\n",
+            "    retornar Complejo128(1.0, -2.0)\n",
+            "funcion intervalo() -> Intervalo64:\n",
+            "    retornar Intervalo64(-1.0, 2.0)\n",
+            "funcion mitad() -> Racional:\n",
+            "    retornar Racional(1, 2)\n",
+            "principal:\n",
+            "    let z = complejo()\n",
+            "    let i = intervalo()\n",
+            "    let r = mitad()\n",
+        ));
+        let complex = execute(&program, "complejo", Vec::new(), ExecutionLimits::default()).unwrap();
+        assert!(matches!(complex, RuntimeValue::Numeric(NumericValue::Complex128(value))
+            if value.re == 1.0 && value.im == -2.0));
+
+        let interval = execute(&program, "intervalo", Vec::new(), ExecutionLimits::default()).unwrap();
+        assert!(matches!(interval, RuntimeValue::Numeric(NumericValue::Interval64(value))
+            if value.lower() <= -1.0 && value.upper() >= 2.0));
+
+        let rational = execute(&program, "mitad", Vec::new(), ExecutionLimits::default()).unwrap();
+        assert_eq!(
+            rational,
+            RuntimeValue::Numeric(NumericValue::Rational(
+                crate::numeric_runtime::Rational::new(1, 2).unwrap(),
+            )),
+        );
+
+        assert_eq!(
+            execute(&program, "__aflyx_principal", Vec::new(), ExecutionLimits::default()).unwrap(),
+            RuntimeValue::Unit,
+        );
     }
 
     #[test]
