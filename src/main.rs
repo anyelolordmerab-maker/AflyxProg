@@ -14,10 +14,12 @@ Uso:
   aflyx --version
   aflyx expr <archivo.aflyx>
   aflyx check <archivo.aflyx>
+  aflyx verify <archivo.aflyx>
 
 Comandos:
   expr   Analiza una expresión e imprime su AST.
-  check  Valida sintaxis y semántica del programa.
+  check  Valida sintaxis, semántica y representaciones intermedias.
+  verify Verifica contratos; UNKNOWN no se considera éxito.
 
 Los archivos fuente deben utilizar la extensión .aflyx.";
 
@@ -98,6 +100,84 @@ fn fail(message: impl std::fmt::Display, code: i32) -> ! {
     process::exit(code);
 }
 
+
+fn analyze_source(source: &str) -> Result<aflyx::hir::HirProgram, Vec<Diagnostic>> {
+    let (program, parse_diagnostics) = parse_program(source);
+    if !parse_diagnostics.is_empty() {
+        return Err(parse_diagnostics);
+    }
+
+    let resolution = resolve(&program);
+    let mut diagnostics = analyze_with_resolution(&program, &resolution);
+    let mut seen_diagnostics = diagnostics
+        .iter()
+        .map(|diagnostic| {
+            (
+                diagnostic.message.clone(),
+                diagnostic.span.start,
+                diagnostic.span.end,
+            )
+        })
+        .collect::<HashSet<_>>();
+    for diagnostic in resolution.diagnostics.iter().cloned() {
+        if seen_diagnostics.insert((
+            diagnostic.message.clone(),
+            diagnostic.span.start,
+            diagnostic.span.end,
+        )) {
+            diagnostics.push(diagnostic);
+        }
+    }
+
+    let hir = if diagnostics.is_empty() {
+        match lower_program(&program, &resolution) {
+            Ok(hir) => Some(hir),
+            Err(hir_diagnostics) => {
+                diagnostics.extend(hir_diagnostics);
+                None
+            }
+        }
+    } else {
+        None
+    };
+
+    if diagnostics.is_empty()
+        && let Some(hir) = hir.as_ref()
+        && let Err(errors) = aflyx::mir::lower::lower(hir)
+    {
+        diagnostics.extend(errors.into_iter().map(|error| Diagnostic {
+            message: format!("MIR inválida en '{}': {}", error.function, error.message),
+            span: error.span,
+        }));
+    }
+
+    if diagnostics.is_empty() {
+        for graph in build_program(&program) {
+            if let Err(errors) = graph.validate() {
+                diagnostics.extend(errors.into_iter().map(|error| Diagnostic {
+                    message: format!("CFG inválido: {error:?}"),
+                    span: aflyx::Span::new(0, 0),
+                }));
+            }
+        }
+    }
+
+    if diagnostics.is_empty() {
+        Ok(hir.expect("validated HIR must exist"))
+    } else {
+        Err(diagnostics)
+    }
+}
+
+fn contract_status_name(status: ContractStatus) -> &'static str {
+    match status {
+        ContractStatus::Proven => "PROVEN",
+        ContractStatus::Refuted => "REFUTED",
+        ContractStatus::Unknown => "UNKNOWN",
+        ContractStatus::Invalid => "INVALID",
+    }
+}
+
 fn main() {
     let args: Vec<String> = env::args().collect();
 
@@ -120,10 +200,12 @@ fn main() {
     enum Command {
         Expr,
         Check,
+        Verify,
     }
     let command = match args[1].as_str() {
         "expr" => Command::Expr,
         "check" => Command::Check,
+        "verify" => Command::Verify,
         unknown => {
             usage();
             fail(format!("Comando desconocido: '{unknown}'"), 2);
@@ -159,74 +241,64 @@ fn main() {
                 None => fail("No se pudo construir el AST.", 1),
             }
         }
-        Command::Check => {
-            let (program, diagnostics) = parse_program(&source);
-            if !diagnostics.is_empty() {
+        Command::Check => match analyze_source(&source) {
+            Ok(_) => println!("Aflyx: sintaxis, semántica, efectos, HIR, MIR y CFG válidos"),
+            Err(diagnostics) => {
                 print_diagnostics(&source, &diagnostics);
                 process::exit(1);
             }
-
-            let resolution = resolve(&program);
-            let mut diagnostics = analyze_with_resolution(&program, &resolution);
-            let mut seen_diagnostics = diagnostics
-                .iter()
-                .map(|diagnostic| {
-                    (
-                        diagnostic.message.clone(),
-                        diagnostic.span.start,
-                        diagnostic.span.end,
-                    )
-                })
-                .collect::<HashSet<_>>();
-            for diagnostic in resolution.diagnostics.iter().cloned() {
-                if seen_diagnostics.insert((
-                    diagnostic.message.clone(),
-                    diagnostic.span.start,
-                    diagnostic.span.end,
-                )) {
-                    diagnostics.push(diagnostic);
+        },
+        Command::Verify => {
+            let hir = match analyze_source(&source) {
+                Ok(hir) => hir,
+                Err(diagnostics) => {
+                    print_diagnostics(&source, &diagnostics);
+                    process::exit(1);
                 }
-            }
-
-            let hir = if diagnostics.is_empty() {
-                match lower_program(&program, &resolution) {
-                    Ok(hir) => Some(hir),
-                    Err(hir_diagnostics) => {
-                        diagnostics.extend(hir_diagnostics);
-                        None
-                    }
-                }
-            } else {
-                None
             };
-
-            if diagnostics.is_empty()
-                && let Some(hir) = hir.as_ref()
-                && let Err(errors) = aflyx::mir::lower::lower(hir)
-            {
-                diagnostics.extend(errors.into_iter().map(|error| Diagnostic {
-                    message: format!("MIR inválida en '{}': {}", error.function, error.message),
-                    span: error.span,
-                }));
+            let report = verify_contracts(&hir);
+            if report.obligations.is_empty() {
+                println!("No hay obligaciones de contrato.");
+                return;
             }
-
-            if diagnostics.is_empty() {
-                for graph in build_program(&program) {
-                    if let Err(errors) = graph.validate() {
-                        diagnostics.extend(errors.into_iter().map(|error| Diagnostic {
-                            message: format!("CFG inválido: {error:?}"),
-                            span: aflyx::Span::new(0, 0),
-                        }));
-                    }
-                }
+            for obligation in &report.obligations {
+                let kind = match obligation.kind {
+                    ContractObligationKind::Postcondition => "postcondición",
+                    ContractObligationKind::CallPrecondition => "precondición de llamada",
+                };
+                let caller = obligation
+                    .caller
+                    .as_ref()
+                    .map(|caller| format!(" desde '{caller}'"))
+                    .unwrap_or_default();
+                println!(
+                    "{} {} '{}'{} cláusula {} ({}..{}): {}",
+                    contract_status_name(obligation.status),
+                    kind,
+                    obligation.function,
+                    caller,
+                    obligation.clause_index + 1,
+                    obligation.span.start,
+                    obligation.span.end,
+                    obligation.explanation
+                );
             }
-
-            if !diagnostics.is_empty() {
-                print_diagnostics(&source, &diagnostics);
+            if report.obligations.iter().any(|obligation| {
+                matches!(
+                    obligation.status,
+                    ContractStatus::Refuted | ContractStatus::Invalid
+                )
+            }) {
                 process::exit(1);
             }
-
-            println!("Aflyx: sintaxis, semántica, efectos, HIR, MIR y CFG válidos");
+            if report
+                .obligations
+                .iter()
+                .any(|obligation| obligation.status == ContractStatus::Unknown)
+            {
+                process::exit(2);
+            }
+            println!("Todas las obligaciones de contrato están PROVEN.");
         }
     }
 }
