@@ -2654,4 +2654,120 @@ mod tests {
         );
     }
 
+    fn representative_numeric_value(ty: NumericType) -> NumericValue {
+        match ty {
+            NumericType::I8
+            | NumericType::I16
+            | NumericType::I32
+            | NumericType::I64
+            | NumericType::I128
+            | NumericType::U8
+            | NumericType::U16
+            | NumericType::U32
+            | NumericType::U64
+            | NumericType::U128 => NumericValue::integer(ty, BigInt::one()).unwrap(),
+            NumericType::BigInt => NumericValue::BigInt(BigInteger::parse("1", 10).unwrap()),
+            NumericType::Rational => NumericValue::Rational(Rational::new(3, 2).unwrap()),
+            NumericType::Decimal32 => NumericValue::Decimal {
+                format: DecimalFormat::Decimal32,
+                value: DecimalValue::parse("1.5", DecimalContext::decimal32())
+                    .unwrap()
+                    .value,
+            },
+            NumericType::Decimal64 => NumericValue::Decimal {
+                format: DecimalFormat::Decimal64,
+                value: DecimalValue::parse("1.5", DecimalContext::decimal64())
+                    .unwrap()
+                    .value,
+            },
+            NumericType::F16 | NumericType::BF16 | NumericType::F32 | NumericType::F64 => {
+                let format = match ty {
+                    NumericType::F16 => FloatFormat::F16,
+                    NumericType::BF16 => FloatFormat::BF16,
+                    NumericType::F32 => FloatFormat::F32,
+                    NumericType::F64 => FloatFormat::F64,
+                    _ => unreachable!(),
+                };
+                NumericValue::Float(BinaryFloat::from_f64(1.5, format))
+            }
+            NumericType::C64 => NumericValue::Complex64(Complex64::new(1.5, 0.5)),
+            NumericType::C128 => NumericValue::Complex128(Complex128::new(1.5, 0.5)),
+            NumericType::Interval32 => {
+                NumericValue::Interval32(Interval32::point(1.5).unwrap())
+            }
+            NumericType::Interval64 => {
+                NumericValue::Interval64(Interval64::point(1.5).unwrap())
+            }
+            NumericType::QInt4 | NumericType::QInt8 | NumericType::QUInt8 => {
+                let dtype = match ty {
+                    NumericType::QInt4 => QuantizedDType::QInt4,
+                    NumericType::QInt8 => QuantizedDType::QInt8,
+                    NumericType::QUInt8 => QuantizedDType::QUInt8,
+                    _ => unreachable!(),
+                };
+                NumericValue::Quantized(
+                    Quantized::quantize(1.5, dtype, 0.5, 0, RoundingMode::TiesToEven)
+                        .unwrap()
+                        .value,
+                )
+            }
+            NumericType::Bool => unreachable!("Bool is not a NumericValue domain"),
+        }
+    }
+
+    #[test]
+    fn conversion_classifier_matches_executable_numeric_conversion_matrix() {
+        let types = [
+            NumericType::I8,
+            NumericType::I16,
+            NumericType::I32,
+            NumericType::I64,
+            NumericType::I128,
+            NumericType::U8,
+            NumericType::U16,
+            NumericType::U32,
+            NumericType::U64,
+            NumericType::U128,
+            NumericType::BigInt,
+            NumericType::Rational,
+            NumericType::Decimal32,
+            NumericType::Decimal64,
+            NumericType::F16,
+            NumericType::BF16,
+            NumericType::F32,
+            NumericType::F64,
+            NumericType::C64,
+            NumericType::C128,
+            NumericType::Interval32,
+            NumericType::Interval64,
+            NumericType::QInt4,
+            NumericType::QInt8,
+            NumericType::QUInt8,
+        ];
+
+        for source_type in types {
+            let source = representative_numeric_value(source_type);
+            for target_type in types {
+                let result = source.convert_to(
+                    target_type,
+                    RoundingMode::TiesToEven,
+                    OverflowMode::Checked,
+                );
+                let classification = source_type.conversion_to(target_type);
+                if classification == crate::numeric::ConversionKind::Unsupported {
+                    assert_eq!(
+                        result,
+                        Err(NumericRuntimeError::UnsupportedOperation),
+                        "{source_type:?} -> {target_type:?} was classified unsupported"
+                    );
+                } else {
+                    assert!(
+                        result.is_ok(),
+                        "{source_type:?} -> {target_type:?} classified {classification:?} but failed: {result:?}"
+                    );
+                }
+            }
+        }
+    }
+
 }
