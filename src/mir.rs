@@ -533,9 +533,7 @@ fn verify_contract_expression(
                 "-" | "*" | "/" | "%" => {
                     left.ty.is_integer() && left.ty == right.ty && expression.ty == left.ty
                 }
-                "==" | "!=" => {
-                    left.ty == right.ty && expression.ty == MirType::Bool
-                }
+                "==" | "!=" => left.ty == right.ty && expression.ty == MirType::Bool,
                 "<" | "<=" | ">" | ">=" => {
                     left.ty.is_integer() && left.ty == right.ty && expression.ty == MirType::Bool
                 }
