@@ -1121,10 +1121,16 @@ mod tests {
             "    retornar Intervalo64(-1.0, 2.0)\n",
             "funcion mitad() -> Racional:\n",
             "    retornar Racional(1, 2)\n",
+            "funcion cuantizado() -> CuantizadoInt8:\n",
+            "    retornar CuantizadoInt8(2, 0.5, 0)\n",
+            "funcion sumar_cuantizados() -> CuantizadoInt8:\n",
+            "    retornar CuantizadoInt8(2, 0.5, 0) + CuantizadoInt8(2, 0.5, 0)\n",
             "principal:\n",
             "    let z = complejo()\n",
             "    let i = intervalo()\n",
             "    let r = mitad()\n",
+            "    let q = cuantizado()\n",
+            "    let qs = sumar_cuantizados()\n",
         ));
         let complex = execute(&program, "complejo", Vec::new(), ExecutionLimits::default()).unwrap();
         assert!(matches!(complex, RuntimeValue::Numeric(NumericValue::Complex128(value))
@@ -1141,6 +1147,24 @@ mod tests {
                 crate::numeric_runtime::Rational::new(1, 2).unwrap(),
             )),
         );
+
+        let quantized = execute(
+            &program,
+            "cuantizado",
+            Vec::new(),
+            ExecutionLimits::default(),
+        ).unwrap();
+        assert!(matches!(quantized, RuntimeValue::Numeric(NumericValue::Quantized(value))
+            if value.dequantize() == 1.0));
+
+        let quantized_sum = execute(
+            &program,
+            "sumar_cuantizados",
+            Vec::new(),
+            ExecutionLimits::default(),
+        ).unwrap();
+        assert!(matches!(quantized_sum, RuntimeValue::Numeric(NumericValue::Quantized(value))
+            if value.dequantize() == 2.0));
 
         assert_eq!(
             execute(&program, "__aflyx_principal", Vec::new(), ExecutionLimits::default()).unwrap(),
