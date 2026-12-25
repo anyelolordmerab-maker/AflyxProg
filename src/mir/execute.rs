@@ -641,6 +641,30 @@ impl<'a> Interpreter<'a> {
             return Err(NumericRuntimeError::NonFinite);
         }
         if let Some(contract) = numeric_contract
+            && (contract.quantized_output_scale.is_some()
+                || contract.quantized_output_zero_point.is_some())
+        {
+            let RuntimeValue::Numeric(NumericValue::Quantized(value)) = &result else {
+                return Err(NumericRuntimeError::InvalidContract);
+            };
+            let scale = contract
+                .quantized_output_scale
+                .map_or_else(|| value.scale(), |scale| scale.get());
+            let zero_point = contract
+                .quantized_output_zero_point
+                .unwrap_or_else(|| value.zero_point());
+            let quantized = NumericValue::Quantized(value.clone()).quantize_to(
+                contract.result_type,
+                scale,
+                zero_point,
+                contract.rounding,
+            )?;
+            if quantized.saturated && contract.overflow != OverflowMode::Saturating {
+                return Err(NumericRuntimeError::Overflow);
+            }
+            result = RuntimeValue::Numeric(NumericValue::Quantized(quantized.value));
+        }
+        if let Some(contract) = numeric_contract
             && let Some(range) = contract.integer_range
         {
             if operator != "cast"

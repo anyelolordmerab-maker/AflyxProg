@@ -423,3 +423,53 @@ fn unary_numeric_contracts_enforce_range_precision_and_fp_traps() {
         "{trapped:?}"
     );
 }
+
+
+#[test]
+fn quantized_unary_contracts_apply_output_scale_zero_point_and_saturation() {
+    let program = compile(concat!(
+        "funcion abs_reescalado(x: CuantizadoInt8) -> CuantizadoInt8 numerico escala_salida=0.25 punto_cero=10:\n",
+        "    retornar abs(x)\n",
+        "funcion abs_saturado(x: CuantizadoInt8) -> CuantizadoInt8 numerico escala_salida=0.01 punto_cero=0 overflow=saturating:\n",
+        "    retornar abs(x)\n",
+        "principal:\n",
+        "    let listo = 1\n",
+    ));
+    let input = |value| {
+        Quantized::quantize(
+            value,
+            QuantizedDType::QInt8,
+            0.5,
+            0,
+            RoundingMode::TiesToEven,
+        )
+        .unwrap()
+        .value
+    };
+
+    let scaled = run_with_args(
+        &program,
+        "abs_reescalado",
+        vec![RuntimeValue::Numeric(NumericValue::Quantized(input(-2.0)))],
+    )
+    .unwrap();
+    let RuntimeValue::Numeric(NumericValue::Quantized(scaled)) = scaled.value else {
+        panic!("expected quantized result");
+    };
+    assert_eq!(scaled.raw(), 18);
+    assert_eq!(scaled.scale(), 0.25);
+    assert_eq!(scaled.zero_point(), 10);
+
+    let saturated = run_with_args(
+        &program,
+        "abs_saturado",
+        vec![RuntimeValue::Numeric(NumericValue::Quantized(input(2.0)))],
+    )
+    .unwrap();
+    let RuntimeValue::Numeric(NumericValue::Quantized(saturated)) = saturated.value else {
+        panic!("expected quantized result");
+    };
+    assert_eq!(saturated.raw(), 127);
+    assert_eq!(saturated.scale(), 0.01);
+    assert_eq!(saturated.zero_point(), 0);
+}
