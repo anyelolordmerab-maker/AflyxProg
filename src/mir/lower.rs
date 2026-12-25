@@ -1415,6 +1415,35 @@ mod tests {
         };
         assert!(real_result.to_f64() > f64::from(1.0_f32 / 25.0_f32));
 
+        let range_program = lower_source(concat!(
+            "funcion sumar_en_rango(x: Entero8, z: Entero8) -> Entero8 numerico rango=-10..10:\n",
+            "    retornar x + z\n",
+            "principal:\n",
+            "    let dummy = 0\n",
+        ));
+        let range_result = crate::mir::execute::execute(
+            &range_program,
+            "sumar_en_rango",
+            vec![
+                crate::mir::execute::RuntimeValue::Numeric(
+                    crate::numeric_runtime::NumericValue::integer(
+                        crate::numeric::NumericType::I8,
+                        num_bigint::BigInt::from(11),
+                    )
+                    .unwrap(),
+                ),
+                crate::mir::execute::RuntimeValue::Numeric(
+                    crate::numeric_runtime::NumericValue::integer(
+                        crate::numeric::NumericType::I8,
+                        num_bigint::BigInt::from(0),
+                    )
+                    .unwrap(),
+                ),
+            ],
+            crate::mir::execute::ExecutionLimits::default(),
+        );
+        assert!(range_result.is_err(), "integer range must be enforced at runtime");
+
         let tolerance_program = lower_source(concat!(
             "funcion sumar_con_tolerancia(x: Entero8, z: Entero8) -> Entero8 numerico error_abs=1/100 error_rel=1/200:\n",
             "    retornar x + z\n",
@@ -1508,6 +1537,45 @@ mod tests {
         );
         assert_eq!(quantized_contract.quantized_output_zero_point, Some(0));
         assert!(quantized_contract.validate().is_ok());
+        let quantized_result = crate::mir::execute::execute(
+            &quantized_program,
+            "sumar_cuantizado",
+            vec![
+                crate::mir::execute::RuntimeValue::Numeric(
+                    crate::numeric_runtime::NumericValue::Quantized(
+                        crate::numeric_runtime::quantized::Quantized::new(
+                            crate::numeric_runtime::quantized::QuantizedDType::QInt8,
+                            2,
+                            0.5,
+                            0,
+                        )
+                        .unwrap(),
+                    ),
+                ),
+                crate::mir::execute::RuntimeValue::Numeric(
+                    crate::numeric_runtime::NumericValue::Quantized(
+                        crate::numeric_runtime::quantized::Quantized::new(
+                            crate::numeric_runtime::quantized::QuantizedDType::QInt8,
+                            2,
+                            0.5,
+                            0,
+                        )
+                        .unwrap(),
+                    ),
+                ),
+            ],
+            crate::mir::execute::ExecutionLimits::default(),
+        )
+        .expect("quantized output contract should execute");
+        let crate::mir::execute::RuntimeValue::Numeric(
+            crate::numeric_runtime::NumericValue::Quantized(quantized_result),
+        ) = quantized_result
+        else {
+            panic!("quantized function must return a quantized value");
+        };
+        assert_eq!(quantized_result.raw(), 8);
+        assert_eq!(quantized_result.scale(), 0.25);
+        assert_eq!(quantized_result.zero_point(), 0);
 
         let trapped = crate::mir::execute::execute(
             &real_program,
