@@ -1445,4 +1445,32 @@ fn supports_source_numeric_finiteness_and_range_contracts() {
         "    retornar valor\n",
     ));
     assert!(errors.is_empty(), "{errors:#?}");
+#[test]
+fn supports_float_remainder_floor_division_and_power() {
+    let errors = check(concat!(
+        "funcion resto() -> Real64:\n",
+        "    retornar 5.5 % 2.0\n",
+        "funcion piso() -> Real64:\n",
+        "    retornar 5.5 // 2.0\n",
+        "funcion potencia() -> Real64:\n",
+        "    retornar 2.0 ** 3.0\n",
+    ));
+    assert!(errors.is_empty(), "{errors:#?}");
+}
+
+#[test]
+fn rejects_operators_not_implemented_for_complex_and_quantized_domains() {
+    let errors = check(concat!(
+        "funcion resto_complejo() -> Complejo128:\n",
+        "    retornar Complejo128(5.0, 1.0) % Complejo128(2.0, 0.0)\n",
+        "funcion potencia_cuantizada() -> CuantizadoInt8:\n",
+        "    retornar CuantizadoInt8(5, 1.0, 0) ** CuantizadoInt8(2, 1.0, 0)\n",
+    ));
+    assert_eq!(
+        errors.iter().filter(|error| error.contains("no está soportado")).count(),
+        2,
+        "{errors:#?}"
+    );
+}
+
 }
