@@ -1093,6 +1093,9 @@ pub(crate) fn constant_boolean(expr: &Expr) -> Option<bool> {
 }
 
 fn parse_u128_literal(value: &str) -> Option<u128> {
+    if value.starts_with('_') || value.ends_with('_') || value.contains("__") {
+        return None;
+    }
     let normalized = value.replace('_', "");
     if let Some(digits) = normalized.strip_prefix("0x").or_else(|| normalized.strip_prefix("0X")) {
         u128::from_str_radix(digits, 16).ok()
@@ -1540,11 +1543,11 @@ fn analyze_expr_expected(
 ) -> Type {
     match expr {
         Expr::Number(value, span) => {
-            if value.contains('.') {
+            if value.contains('.') || value.contains('e') || value.contains('E') {
                 diagnostic(
                     diagnostics,
                     format!(
-                        "El literal decimal '{value}' requiere un ADR de representación y precisión"
+                        "El literal decimal/científico '{value}' requiere un ADR de representación y precisión"
                     ),
                     *span,
                 );
