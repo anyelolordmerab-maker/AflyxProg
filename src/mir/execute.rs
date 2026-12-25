@@ -219,9 +219,9 @@ impl<'a> Interpreter<'a> {
         let peak = self.memory_bytes_in_use.saturating_add(incoming_bytes);
         if projected > self.limits.max_memory_bytes || peak > self.limits.max_memory_bytes {
             return Err(Self::error(
-                site.function,
-                Some(site.block),
-                site.span,
+                function,
+                Some(block),
+                span,
                 "runtime memory budget exceeded",
             ));
         }
