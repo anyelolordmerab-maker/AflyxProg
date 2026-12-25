@@ -117,7 +117,6 @@ fn affine_return_comparison_proves_simple_increment_postcondition() {
     );
 }
 
-
 #[test]
 fn affine_return_without_overflow_precondition_remains_unknown() {
     let hir = lower(concat!(
