@@ -1617,6 +1617,35 @@ mod tests {
     }
 
     #[test]
+    fn floating_and_complex_power_operations_execute() {
+        let two = NumericValue::Float(BinaryFloat::from_f64(
+            2.0,
+            super::super::float::FloatFormat::F32,
+        ));
+        let three = NumericValue::Float(BinaryFloat::from_f64(
+            3.0,
+            super::super::float::FloatFormat::F32,
+        ));
+        let result = two
+            .binary(&three, NumericOperator::Power, contract(NumericType::F32))
+            .unwrap();
+        let NumericValue::Float(result) = result else {
+            panic!("expected float result");
+        };
+        assert_eq!(result.to_f64(), 8.0);
+
+        let imaginary = NumericValue::Complex128(Complex128::new(0.0, 1.0));
+        let squared = imaginary
+            .binary(
+                &imaginary,
+                NumericOperator::Power,
+                contract(NumericType::C128),
+            )
+            .unwrap();
+        assert_eq!(squared, NumericValue::Complex128(Complex128::new(-1.0, 0.0)));
+    }
+
+    #[test]
     fn integer_euclidean_remainder_is_nonnegative() {
         let left = NumericValue::integer(NumericType::I32, BigInt::from(-7)).unwrap();
         let right = NumericValue::integer(NumericType::I32, BigInt::from(3)).unwrap();
