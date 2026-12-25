@@ -61,3 +61,18 @@ Se corrigió también un hueco de seguridad de recursos que las pruebas posterio
 - Se añadió NumericRuntimeError::NumericBitBudgetExceeded para distinguir el agotamiento del presupuesto de un error de precisión matemática.
 - Commits de esta corrección incremental: cff1ba410d6e2308906d31dd495e0f35a3262292, 1732c7d9d984476c819716e1f4a2f2f9fec6528d, daaa8edd6c921a02bdee5f3f7359f431a009d74a, d7780ec5bd0703470378605012ebfade05ca2aed y bc9bc699e99b69e0c4b26a7c02d80bbfaffeb571.
 - No validado: estos cambios no se han compilado ni ejecutado en el SHA actual. No cambian el estado de S1 a Validado ni cierran el gate.
+
+
+## Auditoría S1 — ampliación runtime posterior al último run
+
+HEAD de trabajo: cd7af586c5e8f7bdd0d526b000f2ce221a2aed1d. No existe un run de CI para este SHA; todos los commits incrementales usan [skip ci] para reservar una única validación final.
+
+Cambios de implementación y pruebas añadidos desde la última auditoría:
+- Matriz de coherencia clasificador↔runtime para conversiones entre los 25 dominios numéricos; corrección de conversiones explícitas de enteros, racionales y decimales a complejos.
+- Conversiones float/decimal→Rational y float/decimal→Interval se clasifican como checked cuando NaN/Inf puede impedir la conversión; NaN→Interval y no finitos→Rational devuelven errores explícitos.
+- Aritmética IEEE finita usa racionales exactos como intermediario para aplicar redondeo dirigido en add/sub/mul/div/rem/floor-div y potencias enteras acotadas. Potencia no entera con redondeo dirigido y redondeo complejo no implementado se rechazan explícitamente, no se ignoran.
+- Se añadieron pruebas de redondeo dirigido F16/BF16/F32/F64, overflow/underflow, signed zero y flags de funciones trascendentales; el intérprete registra invalid, division-by-zero, overflow, underflow, inexact y subnormal donde se puede determinar.
+- Prueba exhaustiva de las 65.536 combinaciones de suma I8 para checked/wrapping/saturating; pruebas de ejecución fuente→MIR de overflow y flags IEEE.
+- Preflight de crecimiento BigInt/Rational y cota decimal de literales más ajustada; Interval32 cero×no acotado exacto.
+
+Límites que impiden cerrar S1: no existe aún sintaxis fuente para seleccionar todos los campos NumericContract; operaciones complejas con redondeo dirigido y potencias flotantes no enteras con redondeo dirigido siguen explícitamente no soportadas; intervalos exp/ln/sin/cos conservan cotas amplias sound; backend Cranelift AOT no está integrado, Cargo.toml/Cargo.lock no incluyen Cranelift, no existen aflyx build/emit-obj ni ejecución ELF nativa. Estos cambios siguen sin compilarse ni ejecutarse en el SHA actual. No declarar S1 validada.
