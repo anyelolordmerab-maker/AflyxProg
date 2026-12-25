@@ -1730,6 +1730,7 @@ fn apply_overflow(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::numeric::ContractError;
 
     fn contract(ty: NumericType) -> NumericContract {
         NumericContract::checked(ty)
