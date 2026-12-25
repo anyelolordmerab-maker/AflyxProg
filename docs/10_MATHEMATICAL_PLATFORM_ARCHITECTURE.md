@@ -28,7 +28,7 @@ Perfiles previstos (a definir con métricas, no nombres vacíos):
 
 Los perfiles no pueden cambiar el resultado semántico de un programa; solo disponibilidad y rendimiento.
 
-S1 cubre el catálogo numérico, contratos, constructores fuente, lowering HIR/MIR y ejecución verificable de los dominios admitidos. El candidato de trabajo integra el intérprete MIR acotado y aflyx run, límites de pasos/profundidad/presupuesto de bits, flags IEEE-754 y decimales, intervalos con extremos abiertos/cerrados y cuantizados con acumulación/requantización. El último CI verde (#868) valida d8bad26, no el candidato posterior; S1 permanece EN VALIDACIÓN hasta que el SHA exacto de PR #11 pase todos los gates. Kernels científicos/GPU y backend nativo de producción siguen fuera del alcance de S1.
+S1 cubre el catálogo numérico, contratos, constructores fuente, lowering HIR/MIR y ejecución verificable de los dominios admitidos. La implementación integrada incluye el intérprete MIR acotado y `aflyx run`, límites de pasos/profundidad/presupuesto de bits, flags IEEE-754 y decimales, intervalos con extremos abiertos/cerrados y cuantizados con acumulación/requantización. S1 quedó CERRADA e integrada mediante PR #11 en merge `970697ebeb88bdfa9623f194c593f28a6afbc483`; CI #880 validó el HEAD de PR #11 y CI #881 validó el merge en `main` (680 tests). Este documento conserva los requisitos matemáticos; el trabajo posterior de B09 no está validado por esos runs. Kernels científicos/GPU y backend nativo de producción siguen fuera del alcance de S1.
 
 ## 3. Mapa de cobertura
 
