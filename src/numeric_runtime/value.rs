@@ -961,6 +961,40 @@ mod tests {
     }
 
     #[test]
+    fn numeric_accumulation_contract_selects_real_execution_precision() {
+        let one = NumericValue::Float(BinaryFloat::from_f64(
+            1.0,
+            super::super::float::FloatFormat::F32,
+        ));
+        let epsilon = NumericValue::Float(BinaryFloat::from_f64(
+            2.0_f64.powi(-24),
+            super::super::float::FloatFormat::F32,
+        ));
+        let mut wide = contract(NumericType::F32);
+        wide.accumulation_type = NumericType::F64;
+        wide.result_type = NumericType::F64;
+        let result = one.binary(&epsilon, NumericOperator::Add, wide).unwrap();
+        let NumericValue::Float(result) = result else {
+            panic!("expected floating result");
+        };
+        assert_eq!(result.format(), super::super::float::FloatFormat::F64);
+        assert_eq!(result.to_f64(), 1.0 + 2.0_f64.powi(-24));
+
+        let a = NumericValue::integer(NumericType::I8, BigInt::from(100)).unwrap();
+        let b = NumericValue::integer(NumericType::I8, BigInt::from(100)).unwrap();
+        let mut decimal_accumulator = contract(NumericType::I8);
+        decimal_accumulator.accumulation_type = NumericType::Decimal32;
+        decimal_accumulator.result_type = NumericType::Decimal32;
+        let result = a
+            .binary(&b, NumericOperator::Add, decimal_accumulator)
+            .unwrap();
+        let NumericValue::Decimal { value, .. } = result else {
+            panic!("expected decimal result");
+        };
+        assert_eq!(value.to_string(), "200");
+    }
+
+    #[test]
     fn runtime_enforces_finiteness_and_contract_type() {
         let infinity = NumericValue::Float(BinaryFloat::from_f64(
             f64::INFINITY,
