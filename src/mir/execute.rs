@@ -739,6 +739,7 @@ impl<'a> Interpreter<'a> {
                         .saturating_add(left_den)
                         .saturating_mul(exponent.unsigned_abs().max(1))
                 }
+                "//" if left_zero || right_zero || right_unit => left_bits,
                 "//" => left_num
                     .saturating_add(right_den)
                     .max(left_den.saturating_add(right_num))
@@ -2592,6 +2593,29 @@ mod tests {
         assert_eq!(big_integer_literal_bit_bound("9"), 4);
         assert!(big_integer_literal_bit_bound(&"9".repeat(1_000)) >= 3_322);
         assert!(big_integer_literal_bit_bound(&"9".repeat(1_000)) <= 3_323);
+    }
+
+    #[test]
+    fn bigint_unit_power_does_not_consume_growth_budget() {
+        let program = numeric_binary_program(NumericType::BigInt, "**");
+        let value = |text: &str| {
+            RuntimeValue::Numeric(NumericValue::BigInt(BigInteger::parse(text, 10).unwrap()))
+        };
+        let report = execute(
+            &program,
+            "operar",
+            vec![value("1"), value("1000")],
+            ExecutionLimits {
+                max_steps: 100,
+                max_call_depth: 8,
+                max_numeric_bits: 64,
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            report,
+            RuntimeValue::Numeric(NumericValue::BigInt(BigInteger::parse("1", 10).unwrap()))
+        );
     }
 
     #[test]
