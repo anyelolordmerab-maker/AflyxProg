@@ -94,7 +94,6 @@ fn guarded_or_symbolic_call_preconditions_remain_unknown() {
     );
 }
 
-
 #[test]
 fn affine_return_comparison_proves_simple_increment_postcondition() {
     let hir = lower(concat!(
