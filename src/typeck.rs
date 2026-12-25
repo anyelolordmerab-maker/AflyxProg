@@ -452,7 +452,8 @@ impl TypeckResults {
                         Self::collect_expression(body_id, value, body, semantic, diagnostics);
                     } else if expected_return.is_some_and(|ty| ty != Type::Unit) {
                         diagnostics.push(Diagnostic {
-                            message: "TypeckResults: falta el valor de retorno requerido".to_owned(),
+                            message: "TypeckResults: falta el valor de retorno requerido"
+                                .to_owned(),
                             span: *span,
                         });
                     }
@@ -502,7 +503,9 @@ impl TypeckResults {
                     }
                 }
                 HirStatement::While {
-                    condition, body: loop_body, ..
+                    condition,
+                    body: loop_body,
+                    ..
                 } => {
                     Self::verify_boolean_expression(condition, "condición mientras", diagnostics);
                     Self::collect_expression(body_id, condition, body, semantic, diagnostics);
@@ -570,7 +573,11 @@ mod tests {
         let (program, parse_errors) = parse_program(source);
         assert!(parse_errors.is_empty(), "{parse_errors:#?}");
         let resolution = resolve(&program);
-        assert!(resolution.diagnostics.is_empty(), "{:#?}", resolution.diagnostics);
+        assert!(
+            resolution.diagnostics.is_empty(),
+            "{:#?}",
+            resolution.diagnostics
+        );
         let (semantic, diagnostics) = analyze_with_results(&program, &resolution);
         assert!(diagnostics.is_empty(), "{diagnostics:#?}");
         let hir = lower_program_with_semantic_model(&program, &semantic).expect("valid HIR");
@@ -591,10 +598,13 @@ mod tests {
         assert!(!body.expressions().is_empty());
         let first = body.expressions()[0];
         assert_eq!(results.expression_type(first.id), Some(first.ty));
-        assert_eq!(results.type_of_symbol(function.parameters[0].symbol), Some(Type::Integer {
-            bits: 64,
-            signed: true,
-        }));
+        assert_eq!(
+            results.type_of_symbol(function.parameters[0].symbol),
+            Some(Type::Integer {
+                bits: 64,
+                signed: true,
+            })
+        );
         assert!(results.function_signature(function.symbol).is_some());
     }
 
@@ -608,6 +618,10 @@ mod tests {
         *ty = Type::Bool;
 
         let errors = TypeckResults::from_hir(&hir, &semantic).expect_err("type mismatch");
-        assert!(errors.iter().any(|error| error.message.contains("tipo de declaración local")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.message.contains("tipo de declaración local"))
+        );
     }
 }
