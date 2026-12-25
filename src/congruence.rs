@@ -349,7 +349,6 @@ mod tests {
     }
 }
 
-
 pub type CongruenceEnvironment = HashMap<SymbolId, Congruence>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -433,8 +432,7 @@ fn evaluate(
                 "-" => left.sub(evaluate(right, resolution, environment)),
                 "*" => left.mul(evaluate(right, resolution, environment)),
                 "%" => {
-                    let Some(divisor) = integer_constant(right).and_then(i128::checked_abs)
-                    else {
+                    let Some(divisor) = integer_constant(right).and_then(i128::checked_abs) else {
                         return Congruence::top();
                     };
                     if divisor == 0 {
@@ -826,7 +824,7 @@ fn analyze_cfg(
                     if assume_condition(&condition, true, resolution, &mut then_state) {
                         propagate_state(
                             block_id,
-                            then_block,
+                            *then_block,
                             then_state,
                             &mut in_states,
                             &mut queue,
@@ -840,7 +838,7 @@ fn analyze_cfg(
                     if assume_condition(&condition, false, resolution, &mut else_state) {
                         propagate_state(
                             block_id,
-                            else_block,
+                            *else_block,
                             else_state,
                             &mut in_states,
                             &mut queue,
