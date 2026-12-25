@@ -35,6 +35,27 @@ pub enum TokenKind {
     Greater,
     GreaterEqual,
     Arrow,
+    FatArrow,
+    DoubleColon,
+    Power,
+    Range,
+    RangeInclusive,
+    Ampersand,
+    Pipe,
+    Caret,
+    Tilde,
+    Question,
+    At,
+    ForAll,
+    Exists,
+    In,
+    NotIn,
+    Subset,
+    SubsetEqual,
+    Union,
+    Intersection,
+    Implies,
+    Iff,
 
     Newline,
     Indent,
@@ -226,7 +247,12 @@ impl<'a> Lexer<'a> {
                 }
                 '*' => {
                     self.advance();
-                    self.emit(TokenKind::Star, start);
+                    if self.peek() == Some('*') {
+                        self.advance();
+                        self.emit(TokenKind::Power, start);
+                    } else {
+                        self.emit(TokenKind::Star, start);
+                    }
                 }
                 '/' => {
                     self.advance();
@@ -235,6 +261,40 @@ impl<'a> Lexer<'a> {
                 '%' => {
                     self.advance();
                     self.emit(TokenKind::Percent, start);
+                }
+                '&' => {
+                    self.advance();
+                    if self.peek() == Some('&') {
+                        self.advance();
+                        self.emit(TokenKind::And, start);
+                    } else {
+                        self.emit(TokenKind::Ampersand, start);
+                    }
+                }
+                '|' => {
+                    self.advance();
+                    if self.peek() == Some('|') {
+                        self.advance();
+                        self.emit(TokenKind::Or, start);
+                    } else {
+                        self.emit(TokenKind::Pipe, start);
+                    }
+                }
+                '^' => {
+                    self.advance();
+                    self.emit(TokenKind::Caret, start);
+                }
+                '~' => {
+                    self.advance();
+                    self.emit(TokenKind::Tilde, start);
+                }
+                '?' => {
+                    self.advance();
+                    self.emit(TokenKind::Question, start);
+                }
+                '@' => {
+                    self.advance();
+                    self.emit(TokenKind::At, start);
                 }
                 '(' => {
                     self.advance();
@@ -266,7 +326,12 @@ impl<'a> Lexer<'a> {
                 }
                 ':' => {
                     self.advance();
-                    self.emit(TokenKind::Colon, start);
+                    if self.peek() == Some(':') {
+                        self.advance();
+                        self.emit(TokenKind::DoubleColon, start);
+                    } else {
+                        self.emit(TokenKind::Colon, start);
+                    }
                 }
                 ';' => {
                     self.advance();
@@ -274,13 +339,26 @@ impl<'a> Lexer<'a> {
                 }
                 '.' => {
                     self.advance();
-                    self.emit(TokenKind::Dot, start);
+                    if self.peek() == Some('.') {
+                        self.advance();
+                        if self.peek() == Some('=') {
+                            self.advance();
+                            self.emit(TokenKind::RangeInclusive, start);
+                        } else {
+                            self.emit(TokenKind::Range, start);
+                        }
+                    } else {
+                        self.emit(TokenKind::Dot, start);
+                    }
                 }
                 '=' => {
                     self.advance();
                     if self.peek() == Some('=') {
                         self.advance();
                         self.emit(TokenKind::EqualEqual, start);
+                    } else if self.peek() == Some('>') {
+                        self.advance();
+                        self.emit(TokenKind::FatArrow, start);
                     } else {
                         self.emit(TokenKind::Equal, start);
                     }
@@ -308,10 +386,32 @@ impl<'a> Lexer<'a> {
                     if self.peek() == Some('=') {
                         self.advance();
                         self.emit(TokenKind::GreaterEqual, start);
+                    } else if self.peek() == Some('>') {
+                        self.advance();
+                        self.emit(TokenKind::Greater, start);
+                        self.emit(TokenKind::Greater, self.position - 1);
                     } else {
                         self.emit(TokenKind::Greater, start);
                     }
                 }
+                '∀' => { self.advance(); self.emit(TokenKind::ForAll, start); }
+                '∃' => { self.advance(); self.emit(TokenKind::Exists, start); }
+                '∈' => { self.advance(); self.emit(TokenKind::In, start); }
+                '∉' => { self.advance(); self.emit(TokenKind::NotIn, start); }
+                '⊂' => { self.advance(); self.emit(TokenKind::Subset, start); }
+                '⊆' => { self.advance(); self.emit(TokenKind::SubsetEqual, start); }
+                '∪' => { self.advance(); self.emit(TokenKind::Union, start); }
+                '∩' => { self.advance(); self.emit(TokenKind::Intersection, start); }
+                '∧' => { self.advance(); self.emit(TokenKind::And, start); }
+                '∨' => { self.advance(); self.emit(TokenKind::Or, start); }
+                '¬' => { self.advance(); self.emit(TokenKind::Bang, start); }
+                '⇒' => { self.advance(); self.emit(TokenKind::Implies, start); }
+                '⇔' => { self.advance(); self.emit(TokenKind::Iff, start); }
+                '≠' => { self.advance(); self.emit(TokenKind::BangEqual, start); }
+                '≤' => { self.advance(); self.emit(TokenKind::LessEqual, start); }
+                '≥' => { self.advance(); self.emit(TokenKind::GreaterEqual, start); }
+                '×' => { self.advance(); self.emit(TokenKind::Star, start); }
+                '÷' => { self.advance(); self.emit(TokenKind::Slash, start); }
                 other => {
                     self.advance();
                     self.error(format!("Carácter no válido: {other}"), start);
@@ -325,5 +425,79 @@ impl<'a> Lexer<'a> {
         });
 
         (self.tokens, self.diagnostics)
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::{Lexer, TokenKind};
+
+    fn kinds(source: &str) -> Vec<TokenKind> {
+        let (tokens, diagnostics) = Lexer::new(source).tokenize();
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        tokens.into_iter().map(|token| token.kind).collect()
+    }
+
+    #[test]
+    fn recognizes_extended_operator_families() {
+        assert_eq!(
+            kinds("a ** b .. c ..= d => e :: f && g || h & i | j ^ k ~ ? @"),
+            vec![
+                TokenKind::Identifier("a".into()), TokenKind::Power,
+                TokenKind::Identifier("b".into()), TokenKind::Range,
+                TokenKind::Identifier("c".into()), TokenKind::RangeInclusive,
+                TokenKind::Identifier("d".into()), TokenKind::FatArrow,
+                TokenKind::Identifier("e".into()), TokenKind::DoubleColon,
+                TokenKind::Identifier("f".into()), TokenKind::And,
+                TokenKind::Identifier("g".into()), TokenKind::Or,
+                TokenKind::Identifier("h".into()), TokenKind::Ampersand,
+                TokenKind::Identifier("i".into()), TokenKind::Pipe,
+                TokenKind::Identifier("j".into()), TokenKind::Caret,
+                TokenKind::Identifier("k".into()), TokenKind::Tilde,
+                TokenKind::Question, TokenKind::At, TokenKind::Eof,
+            ]
+        );
+    }
+
+    #[test]
+    fn recognizes_unicode_logic_and_set_notation() {
+        assert_eq!(
+            kinds("∀x ∃y x ∈ A ∉ B ⊂ C ⊆ D ∪ E ∩ F ∧ G ∨ H ¬I ⇒ J ⇔ K ≠ L ≤ M ≥ N × O ÷ P"),
+            vec![
+                TokenKind::ForAll, TokenKind::Identifier("x".into()),
+                TokenKind::Exists, TokenKind::Identifier("y".into()),
+                TokenKind::Identifier("x".into()), TokenKind::In,
+                TokenKind::Identifier("A".into()), TokenKind::NotIn,
+                TokenKind::Identifier("B".into()), TokenKind::Subset,
+                TokenKind::Identifier("C".into()), TokenKind::SubsetEqual,
+                TokenKind::Identifier("D".into()), TokenKind::Union,
+                TokenKind::Identifier("E".into()), TokenKind::Intersection,
+                TokenKind::Identifier("F".into()), TokenKind::And,
+                TokenKind::Identifier("G".into()), TokenKind::Or,
+                TokenKind::Identifier("H".into()), TokenKind::Bang,
+                TokenKind::Identifier("I".into()), TokenKind::Implies,
+                TokenKind::Identifier("J".into()), TokenKind::Iff,
+                TokenKind::Identifier("K".into()), TokenKind::BangEqual,
+                TokenKind::Identifier("L".into()), TokenKind::LessEqual,
+                TokenKind::Identifier("M".into()), TokenKind::GreaterEqual,
+                TokenKind::Identifier("N".into()), TokenKind::Star,
+                TokenKind::Identifier("O".into()), TokenKind::Slash,
+                TokenKind::Identifier("P".into()), TokenKind::Eof,
+            ]
+        );
+    }
+
+    #[test]
+    fn unicode_identifiers_remain_identifiers() {
+        assert_eq!(
+            kinds("π café λ₂"),
+            vec![
+                TokenKind::Identifier("π".into()),
+                TokenKind::Identifier("café".into()),
+                TokenKind::Identifier("λ₂".into()),
+                TokenKind::Eof,
+            ]
+        );
     }
 }
