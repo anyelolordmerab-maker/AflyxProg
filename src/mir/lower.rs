@@ -911,13 +911,26 @@ mod tests {
         assert_eq!(function.contracts.len(), 2);
         assert_eq!(function.contracts[0].kind, MirContractKind::Precondition);
         assert_eq!(function.contracts[1].kind, MirContractKind::Postcondition);
+        assert_eq!(function.contracts[0].expression.ty, MirType::Bool);
         assert!(matches!(
-            function.contracts[0].expression.kind,
-            MirContractExprKind::Binary { .. }
+            &function.contracts[0].expression.kind,
+            MirContractExprKind::Binary {
+                left,
+                operator,
+                right,
+            } if operator == "<"
+                && matches!(&left.kind, MirContractExprKind::Parameter(0))
+                && matches!(&right.kind, MirContractExprKind::Integer(i64::MAX as i128))
         ));
         assert!(matches!(
-            function.contracts[1].expression.kind,
-            MirContractExprKind::Binary { .. }
+            &function.contracts[1].expression.kind,
+            MirContractExprKind::Binary {
+                left,
+                operator,
+                right,
+            } if operator == ">"
+                && matches!(&left.kind, MirContractExprKind::Result)
+                && matches!(&right.kind, MirContractExprKind::Parameter(0))
         ));
         assert!(program.verify().is_ok());
     }
