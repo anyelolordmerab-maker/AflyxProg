@@ -23,8 +23,8 @@ S1 incluye el modelo numérico completo desde los literales y tipos fuente hasta
 | Precisión y error | Descriptores de contrato | Precisión de almacenamiento/acumulación/salida, tolerancias absolutas/relativas, propagación y distinción entre estimación y cota certificada |
 | Contratos numéricos | Metadatos HIR/MIR y VCs conservadoras | Overflow, finitud, división por cero, rango, precisión y cotas deben generar checks/obligaciones correctas; ninguna política declarada puede ser ignorada |
 | Checker | SAT proposicional + cotas de diferencias (DBM) + congruencias/residuos integradas a VCs; pruebas de implicaciones modulares y caminos incompatibles añadidas. **Pendiente de validación.** | Ampliar vectores aritméticos, mantener soundness/UNKNOWN conservador y rechazo de bucles sin invariantes |
-| Runtime/MIR | Intérprete MIR acotado (`src/mir/execute.rs`): valida MIR, ejecuta SSA/CFG, llamadas, contratos, operaciones y constructores numéricos; limita pasos, profundidad y tamaño BigInt/Decimal; `execute_detailed` reporta flags IEEE-754 y decimales; CLI `run`. **Aún sin build/tests verificados.** | Compilar y ejecutar todas las rutas fuente→MIR→runtime; resolver cualquier fallo, verificar spans/errores y confirmar que ninguna operación catalogada quede sin implementación |
-| Backend | Backend de producción aún no existe | La semántica numérica debe preservarse en el camino de ejecución disponible y quedar preparada para backend portable; no asumir comportamiento indefinido de C |
+| Runtime/MIR | Intérprete MIR acotado (`src/mir/execute.rs`): valida MIR, ejecuta SSA/CFG, llamadas, contratos, operaciones y constructores numéricos; limita pasos, profundidad y bits; incluye preflight de crecimiento BigInt/Rational antes de operaciones expansivas. **Aún sin build/tests verificados.** | Compilar y ejecutar todas las rutas fuente→MIR→runtime; comprobar que el preflight no sobre-rechaza, no permite asignaciones excesivas y cubre operandos mixtos |
+| Backend | Cranelift AOT seleccionado y especificado en docs/11_NATIVE_CODEGEN.md; integración no implementada | MIR verificada→Cranelift IR→ELF→linker/runtime; ejecución Linux y Termux/Bionic y equivalencia diferencial con el intérprete |
 | Android | Cross-check de compilación Bionic | Compilar y ejecutar pruebas numéricas nativas en Termux Android ARM64/Bionic, sin proot/glibc |
 | Pruebas | Se añadieron tests del intérprete: llamadas, contratos, ramas SSA, bucles, presupuesto de ejecución y operaciones BigInt/Rational/Decimal/IEEE/Complex/Interval/Quantized. **Pendientes de ejecutar y corregir.** | Unitarias, property-based, fuzz/adversariales, diferenciales contra referencias independientes, límites, regresiones, reproducibilidad y benchmarks |
 | Documentación | Hay ADRs y estado disperso | Especificación normativa de cada tipo/operador, ejemplos ejecutables, errores, garantías, límites y matriz de soporte actualizada |
@@ -51,3 +51,13 @@ S1 incluye el modelo numérico completo desde los literales y tipos fuente hasta
 ## Otras áreas
 
 Los módulos científicos, simbólicos, unidades, autodiferenciación, estadísticas y formas tensoriales tienen estados propios y no se consideran runtime completo por existir como módulos. Su integración científica más amplia permanece separada de S1, salvo que una funcionalidad sea necesaria para completar un dominio numérico incluido arriba.
+
+
+## Auditoría incremental de S1 — HEAD posterior al run #518036
+
+Se corrigió también un hueco de seguridad de recursos que las pruebas posteriores deben cubrir:
+- Interval32::checked_mul ahora trata explícitamente punto-cero × intervalo no acotado, igual que Interval64; se unificó la expectativa contradictoria de la prueba F64 y se añadió prueba F32.
+- El intérprete preevalúa cotas superiores de crecimiento para BigInt y Rational antes de ejecutar multiplicación, potencia y shift izquierdo, para evitar crear primero un valor arbitrariamente grande y comprobar el presupuesto solo después.
+- Se añadió NumericRuntimeError::NumericBitBudgetExceeded para distinguir el agotamiento del presupuesto de un error de precisión matemática.
+- Commits de esta corrección incremental: cff1ba410d6e2308906d31dd495e0f35a3262292, 1732c7d9d984476c819716e1f4a2f2f9fec6528d, daaa8edd6c921a02bdee5f3f7359f431a009d74a, d7780ec5bd0703470378605012ebfade05ca2aed y bc9bc699e99b69e0c4b26a7c02d80bbfaffeb571.
+- No validado: estos cambios no se han compilado ni ejecutado en el SHA actual. No cambian el estado de S1 a Validado ni cierran el gate.
