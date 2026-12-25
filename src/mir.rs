@@ -1043,14 +1043,12 @@ fn verify_operation(
                 },
                 "interval" => match i.ty.numeric_type() {
                     Some(crate::numeric::NumericType::Interval32) => {
-                        l.and_then(MirType::numeric_type)
-                            == Some(crate::numeric::NumericType::F32)
+                        l.and_then(MirType::numeric_type) == Some(crate::numeric::NumericType::F32)
                             && r.and_then(MirType::numeric_type)
                                 == Some(crate::numeric::NumericType::F32)
                     }
                     Some(crate::numeric::NumericType::Interval64) => {
-                        l.and_then(MirType::numeric_type)
-                            == Some(crate::numeric::NumericType::F64)
+                        l.and_then(MirType::numeric_type) == Some(crate::numeric::NumericType::F64)
                             && r.and_then(MirType::numeric_type)
                                 == Some(crate::numeric::NumericType::F64)
                     }

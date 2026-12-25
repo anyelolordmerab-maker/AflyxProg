@@ -1493,6 +1493,28 @@ fn validate_expr(
                 errors,
             );
             let valid = match operator.as_str() {
+                "complex" => match expression.ty.numeric_type() {
+                    Some(crate::numeric::NumericType::C64) => {
+                        left.ty.numeric_type() == Some(crate::numeric::NumericType::F32)
+                            && right.ty.numeric_type() == Some(crate::numeric::NumericType::F32)
+                    }
+                    Some(crate::numeric::NumericType::C128) => {
+                        left.ty.numeric_type() == Some(crate::numeric::NumericType::F64)
+                            && right.ty.numeric_type() == Some(crate::numeric::NumericType::F64)
+                    }
+                    _ => false,
+                },
+                "interval" => match expression.ty.numeric_type() {
+                    Some(crate::numeric::NumericType::Interval32) => {
+                        left.ty.numeric_type() == Some(crate::numeric::NumericType::F32)
+                            && right.ty.numeric_type() == Some(crate::numeric::NumericType::F32)
+                    }
+                    Some(crate::numeric::NumericType::Interval64) => {
+                        left.ty.numeric_type() == Some(crate::numeric::NumericType::F64)
+                            && right.ty.numeric_type() == Some(crate::numeric::NumericType::F64)
+                    }
+                    _ => false,
+                },
                 "rational" => {
                     left.ty.is_integer()
                         && right.ty.is_integer()

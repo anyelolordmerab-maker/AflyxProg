@@ -1473,7 +1473,8 @@ mod tests {
             "principal:\n",
             "    let dummy = 0\n",
         ));
-        assert!(program.verify().is_ok());
+        let verification = program.verify();
+        assert!(verification.is_ok(), "{verification:#?}");
 
         let operators = program
             .functions

@@ -805,13 +805,11 @@ pub fn parse_decimal_literal(source: &str) -> Option<NumericType> {
         .or_else(|| source.strip_suffix("D32"))
     {
         (NumericType::Decimal32, value)
-    } else if let Some(value) = source
-        .strip_suffix("d64")
-        .or_else(|| source.strip_suffix("D64"))
-    {
-        (NumericType::Decimal64, value)
     } else {
-        return None;
+        let value = source
+            .strip_suffix("d64")
+            .or_else(|| source.strip_suffix("D64"))?;
+        (NumericType::Decimal64, value)
     };
     if !is_valid_decimal_literal_body(value) {
         return None;
@@ -835,7 +833,7 @@ fn is_valid_decimal_literal_body(value: &str) -> bool {
         }
     }
 
-    let exponent_index = value.find(|character| matches!(character, 'e' | 'E'));
+    let exponent_index = value.find(['e', 'E']);
     let (mantissa, exponent) = if let Some(index) = exponent_index {
         let (mantissa, exponent) = value.split_at(index);
         (mantissa, Some(&exponent[1..]))
