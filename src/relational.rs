@@ -523,7 +523,6 @@ fn form_bound(form: DifferenceForm, strict: bool) -> Option<i128> {
 
 fn constrain_form(state: &mut DifferenceBounds, form: DifferenceForm, strict: bool) {
     let Some(bound) = form_bound(form, strict) else {
-        state.bottom = true;
         return;
     };
     if form.positive.is_none() && form.negative.is_none() {
@@ -764,6 +763,7 @@ fn transfer_statement(
     }
 }
 
+#[allow(clippy::too_many_arguments)] // explicit CFG worklist state
 fn propagate_state(
     source: usize,
     target: usize,
@@ -983,4 +983,88 @@ pub fn analyze_program(
             analyze_cfg(&cfg, resolution, initial)
         })
         .collect()
+}
+
+
+#[cfg(test)]
+mod analysis_tests {
+    use super::*;
+    use crate::parser::Expr;
+    use crate::program::{parse_program, Terminator};
+    use crate::symbols::resolve;
+
+    fn analyze(source: &str, name: &str) -> (crate::cfg::ControlFlowGraph, RelationalAnalysis) {
+        let (program, diagnostics) = parse_program(source);
+        assert!(diagnostics.is_empty(), "parse diagnostics: {diagnostics:#?}");
+        let resolution = resolve(&program);
+        assert!(resolution.is_valid(), "resolution diagnostics: {:#?}", resolution.diagnostics);
+        let cfg = crate::cfg::build_program(&program)
+            .into_iter()
+            .find(|cfg| cfg.name == name)
+            .expect("CFG must exist");
+        let analysis = analyze_program(&program, &resolution)
+            .into_iter()
+            .find(|analysis| analysis.name == name)
+            .expect("relational analysis must exist");
+        (cfg, analysis)
+    }
+
+    #[test]
+    fn assignment_affine_relation_proves_comparison_and_prunes_branch() {
+        let (cfg, analysis) = analyze(
+            "modulo prueba\n\
+             funcion ordenar(a: Entero64, b: Entero64) -> Entero64:\n\
+             \x20   var x: Entero64 = b + 3\n\
+             \x20   si x <= b + 3:\n\
+             \x20       retornar 1\n\
+             \x20   retornar 0\n\
+             principal:\n\
+             \x20   let resultado = ordenar(1, 2)\n",
+            "ordenar",
+        );
+        let (then_block, else_block) = cfg
+            .blocks
+            .iter()
+            .find_map(|block| match &block.terminator {
+                Terminator::Branch {
+                    condition: Expr::Binary { operator, .. },
+                    then_block,
+                    else_block,
+                } if operator == "<=" => Some((*then_block, *else_block)),
+                _ => None,
+            })
+            .expect("comparison branch must exist");
+        assert!(analysis.in_states[then_block].is_some());
+        assert!(analysis.in_states[else_block].is_none());
+    }
+
+    #[test]
+    fn nested_contradictory_order_branch_is_unreachable() {
+        let (cfg, analysis) = analyze(
+            "modulo prueba\n\
+             funcion ordenar(x: Entero64, y: Entero64) -> Entero64:\n\
+             \x20   si x < y:\n\
+             \x20       si x >= y:\n\
+             \x20           retornar 1\n\
+             \x20       retornar 2\n\
+             \x20   retornar 3\n\
+             principal:\n\
+             \x20   let resultado = ordenar(1, 2)\n",
+            "ordenar",
+        );
+        let impossible = cfg
+            .blocks
+            .iter()
+            .find_map(|block| match &block.terminator {
+                Terminator::Branch {
+                    condition: Expr::Binary { operator, .. },
+                    then_block,
+                    ..
+                } if operator == ">=" => Some(*then_block),
+                _ => None,
+            })
+            .expect("nested comparison branch must exist");
+        assert!(analysis.in_states[impossible].is_none());
+        assert!(!analysis.reachable[impossible]);
+    }
 }
