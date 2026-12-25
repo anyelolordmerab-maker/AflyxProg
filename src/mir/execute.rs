@@ -1304,7 +1304,7 @@ mod tests {
     }
 
     #[test]
-    fn decimal_status_flags_survive_mir_execution_and_nested_calls() {
+    fn decimal_status_flags_survive_mir_execution() {
         use crate::numeric_runtime::decimal::{DecimalContext, DecimalFormat, DecimalValue};
 
         let context = DecimalContext::decimal32();

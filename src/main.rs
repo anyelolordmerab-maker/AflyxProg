@@ -273,16 +273,23 @@ fn main() {
                 Ok(mir) => mir,
                 Err(errors) => fail(format!("No se pudo bajar a MIR: {errors:?}"), 1),
             };
-            match aflyx::mir::execute::execute(
+            match aflyx::mir::execute::execute_detailed(
                 &mir,
                 "__aflyx_principal",
                 Vec::new(),
                 aflyx::mir::execute::ExecutionLimits::default(),
             ) {
-                Ok(aflyx::mir::execute::RuntimeValue::Unit) => {
-                    println!("Ejecución completada correctamente.");
+                Ok(report) => {
+                    if report.decimal_status != Default::default() {
+                        println!("Estado decimal: {:?}", report.decimal_status);
+                    }
+                    match report.value {
+                        aflyx::mir::execute::RuntimeValue::Unit => {
+                            println!("Ejecución completada correctamente.");
+                        }
+                        value => println!("Resultado: {value:?}"),
+                    }
                 }
-                Ok(value) => println!("Resultado: {value:?}"),
                 Err(error) => fail(error, 1),
             }
         }
