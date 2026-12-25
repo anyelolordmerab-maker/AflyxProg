@@ -130,10 +130,10 @@ impl NumericValue {
             {
                 let context = decimal_context(*format, contract.rounding)?;
                 let result = match operator {
-                    NumericOperator::Add => left.add(right, context)?,
-                    NumericOperator::Subtract => left.sub(right, context)?,
-                    NumericOperator::Multiply => left.mul(right, context)?,
-                    NumericOperator::Divide => left.div(right, context)?,
+                    NumericOperator::Add => left.checked_add(right, context)?,
+                    NumericOperator::Subtract => left.checked_sub(right, context)?,
+                    NumericOperator::Multiply => left.checked_mul(right, context)?,
+                    NumericOperator::Divide => left.checked_div(right, context)?,
                     _ => return Err(NumericRuntimeError::UnsupportedOperation),
                 };
                 Ok(Self::Decimal { format: *format, value: result.value })
@@ -189,7 +189,7 @@ impl NumericValue {
                 let output_zero_point = left.zero_point;
                 let rounding = contract.rounding;
                 let result = match operator {
-                    NumericOperator::Add => left.add(*right, output_scale, output_zero_point, rounding)?,
+                    NumericOperator::Add => left.checked_add(*right, output_scale, output_zero_point, rounding)?,
                     NumericOperator::Multiply => left.multiply(*right, output_scale, output_zero_point, rounding)?,
                     _ => return Err(NumericRuntimeError::UnsupportedOperation),
                 };
