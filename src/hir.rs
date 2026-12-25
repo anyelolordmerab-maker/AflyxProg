@@ -118,6 +118,8 @@ pub struct HirFunction {
     pub return_type: Option<HirType>,
     pub required_capabilities: Vec<HirEffect>,
     pub possible_failures: Vec<HirEffect>,
+    pub preconditions: Vec<HirExpr>,
+    pub postconditions: Vec<HirExpr>,
     pub body: HirBlock,
     pub span: Span,
 }
@@ -211,6 +213,7 @@ pub enum HirExprKind {
         operator: String,
         right: Box<HirExpr>,
     },
+    Result,
     Error,
 }
 
@@ -1446,6 +1449,8 @@ struct HirLowerer<'a> {
     resolution: &'a Resolution,
     signatures: HashMap<SymbolId, FunctionSignature>,
     diagnostics: Vec<Diagnostic>,
+    lowering_postcondition: bool,
+    current_result_type: Option<HirType>,
 }
 
 impl HirLowerer<'_> {
@@ -1549,6 +1554,17 @@ impl HirLowerer<'_> {
                 HirExpr {
                     kind: HirExprKind::Bool(*value),
                     ty: HirType::Bool,
+                    span,
+                }
+            }
+            Expr::Name(name, _) if self.lowering_postcondition && name == "resultado" => {
+                let ty = self.current_result_type.unwrap_or(HirType::Unit);
+                if let Some(expected) = expected {
+                    self.compatible(ty, expected, span, "resultado");
+                }
+                HirExpr {
+                    kind: HirExprKind::Result,
+                    ty,
                     span,
                 }
             }
@@ -2004,6 +2020,21 @@ impl HirLowerer<'_> {
             });
         }
 
+        let preconditions = function
+            .preconditions
+            .iter()
+            .map(|condition| self.lower_expr(condition, &environment, Some(HirType::Bool)))
+            .collect();
+        self.current_result_type = Some(return_type.unwrap_or(HirType::Unit));
+        self.lowering_postcondition = true;
+        let postconditions = function
+            .postconditions
+            .iter()
+            .map(|condition| self.lower_expr(condition, &environment, Some(HirType::Bool)))
+            .collect();
+        self.lowering_postcondition = false;
+        self.current_result_type = None;
+
         let body = self.lower_block(&function.body, &mut environment, return_type);
         Some(HirFunction {
             symbol,
@@ -2026,6 +2057,8 @@ impl HirLowerer<'_> {
                     span: effect.span,
                 })
                 .collect(),
+            preconditions,
+            postconditions,
             body,
             span: function.span,
         })
@@ -2046,6 +2079,8 @@ pub fn lower_program(
         resolution,
         signatures: HashMap::new(),
         diagnostics: Vec::new(),
+        lowering_postcondition: false,
+        current_result_type: None,
     };
 
     for item in &program.items {
