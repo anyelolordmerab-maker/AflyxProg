@@ -520,4 +520,45 @@ mod tests {
         .unwrap();
         assert_eq!(output.value.raw(), 12);
     }
+    #[test]
+    fn quantized_addition_keeps_small_scale_contributions_before_rounding() {
+        let large = Quantized::new(QuantizedDType::QInt8, 5, 1.0, 0).unwrap();
+        let tiny = Quantized::new(QuantizedDType::QInt8, 1, 1.0e-30, 0).unwrap();
+        let sum = large
+            .checked_add(tiny, 1.0, 0, RoundingMode::TiesToEven)
+            .unwrap();
+        assert_eq!(sum.value.raw(), 3);
+    }
+
+    #[test]
+    fn quantized_rounding_modes_are_applied_to_exact_ratios() {
+        let tie = Quantized::quantize(
+            2.5,
+            QuantizedDType::QInt8,
+            1.0,
+            0,
+            RoundingMode::TiesToEven,
+        )
+        .unwrap();
+        let away = Quantized::quantize(
+            2.5,
+            QuantizedDType::QInt8,
+            1.0,
+            0,
+            RoundingMode::TiesAway,
+        )
+        .unwrap();
+        let toward_zero = Quantized::quantize(
+            -2.5,
+            QuantizedDType::QInt8,
+            1.0,
+            0,
+            RoundingMode::TowardZero,
+        )
+        .unwrap();
+        assert_eq!(tie.value.raw(), 2);
+        assert_eq!(away.value.raw(), 3);
+        assert_eq!(toward_zero.value.raw(), -2);
+    }
+
 }
