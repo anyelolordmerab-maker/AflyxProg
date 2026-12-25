@@ -11,7 +11,7 @@ use super::{
     decimal::{DecimalContext, DecimalFormat, DecimalRounding, DecimalValue},
     float::{BinaryFloat, FloatOperation},
     interval::{Interval32, Interval64},
-    quantized::{Quantized, QuantizedDType},
+    quantized::{QuantizationResult, Quantized, QuantizedDType},
 };
 
 #[derive(Debug, Clone, PartialEq)]
@@ -835,6 +835,28 @@ impl NumericValue {
         }
 
         Err(NumericRuntimeError::UnsupportedOperation)
+    }
+
+    /// Converts a real-valued numeric value into an explicitly parameterized quantized dtype.
+    /// The returned saturation flag must not be discarded by callers that require exact range.
+    pub fn quantize_to(
+        &self,
+        target: NumericType,
+        scale: f32,
+        zero_point: i16,
+        rounding: RoundingMode,
+    ) -> Result<QuantizationResult, NumericRuntimeError> {
+        let dtype = QuantizedDType::from_numeric_type(target)
+            .ok_or(NumericRuntimeError::UnsupportedOperation)?;
+        let converted = self.convert_to(
+            NumericType::F64,
+            RoundingMode::TiesToEven,
+            OverflowMode::Checked,
+        )?;
+        let NumericValue::Float(value) = converted else {
+            return Err(NumericRuntimeError::UnsupportedOperation);
+        };
+        Quantized::quantize(value.to_f64(), dtype, scale, zero_point, rounding)
     }
 
     fn to_string_value(&self) -> Result<String, NumericRuntimeError> {

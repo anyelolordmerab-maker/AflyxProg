@@ -375,6 +375,23 @@ impl NumericType {
                 ConversionKind::Rounded
             };
         }
+        if self.is_quantized() {
+            if target == Rational {
+                return ConversionKind::Exact;
+            }
+            if target.is_integer() {
+                return ConversionKind::Checked;
+            }
+            if target == F64 || target == C128 {
+                return ConversionKind::Exact;
+            }
+            if target.is_float() || target.is_complex() || matches!(target, Decimal32 | Decimal64) {
+                return ConversionKind::Rounded;
+            }
+            if target.is_interval() {
+                return ConversionKind::PotentiallyLossy;
+            }
+        }
         ConversionKind::Unsupported
     }
 }
