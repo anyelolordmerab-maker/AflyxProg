@@ -688,6 +688,17 @@ const fn gcd(mut left: u128, mut right: u128) -> u128 {
 }
 
 impl NumericContract {
+    pub fn with_quantized_output(
+        mut self,
+        scale: f32,
+        zero_point: i16,
+    ) -> Result<Self, ContractError> {
+        self.quantized_output_scale = Some(QuantizedOutputScale::new(scale)?);
+        self.quantized_output_zero_point = Some(zero_point);
+        self.validate()?;
+        Ok(self)
+    }
+
     pub const fn checked(value_type: NumericType) -> Self {
         Self {
             value_type,
