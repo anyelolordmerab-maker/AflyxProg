@@ -120,6 +120,7 @@ fn apply_layout(source: &str, tokens: Vec<Token>) -> (Vec<Token>, Vec<Diagnostic
     let mut diagnostics = Vec::new();
     let mut levels = vec![0usize];
     let mut previous_line = 0usize;
+    let mut saw_code_line = false;
     let mut source_cursor = 0usize;
     let mut current_line = 1usize;
 
@@ -154,7 +155,19 @@ fn apply_layout(source: &str, tokens: Vec<Token>) -> (Vec<Token>, Vec<Diagnostic
 
         if line != previous_line {
             previous_line = line;
-            let (width, has_tab) = indentation(source, token.span.start);
+            let (mut width, has_tab) = indentation(source, token.span.start);
+
+            if !saw_code_line {
+                saw_code_line = true;
+                if width != 0 {
+                    diagnostics.push(Diagnostic {
+                        message: "El primer elemento del archivo no puede tener indentación".into(),
+                        span: token.span,
+                    });
+                    // Recover as a top-level line so the parser can continue.
+                    width = 0;
+                }
+            }
 
             if has_tab {
                 diagnostics.push(Diagnostic {
@@ -188,12 +201,6 @@ fn apply_layout(source: &str, tokens: Vec<Token>) -> (Vec<Token>, Vec<Diagnostic
                 }
             }
 
-            if line == 1 && width != 0 {
-                diagnostics.push(Diagnostic {
-                    message: "El archivo no puede comenzar con indentación".into(),
-                    span: token.span,
-                });
-            }
         }
 
         output.push(token);
@@ -1350,6 +1357,21 @@ mod layout_tests {
                 .count(),
             1
         );
+    }
+
+    #[test]
+    fn layout_rejects_indentation_on_first_code_line_after_blank_lines() {
+        let source = "\n\n    principal:\n        decir(1)\n";
+        let (tokens, lexical_errors) = Lexer::new(source).tokenize();
+        assert!(lexical_errors.is_empty(), "{lexical_errors:#?}");
+
+        let (tokens, layout_errors) = apply_layout(source, tokens);
+        assert_eq!(layout_errors.len(), 1, "{layout_errors:#?}");
+        assert!(layout_errors[0].message.contains("primer elemento"));
+
+        // Recovery keeps the top-level declaration parseable.
+        assert!(!matches!(tokens.first().map(|token| &token.kind), Some(TokenKind::Indent)));
+        assert!(tokens.iter().any(|token| matches!(token.kind, TokenKind::Identifier(ref name) if name == "principal")));
     }
 
     #[test]
