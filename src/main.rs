@@ -3,10 +3,14 @@
 use std::{collections::HashSet, env, fs, path::Path, process};
 
 use aflyx::{
-    Diagnostic, cfg::build_program,
+    Diagnostic,
+    cfg::build_program,
     contracts::{ContractObligationKind, ContractStatus, verify_contracts},
-    hir::lower_program, parser::parse_expression,
-    program::parse_program, semantic::analyze_with_resolution, symbols::resolve,
+    hir::lower_program,
+    parser::parse_expression,
+    program::parse_program,
+    semantic::analyze_with_resolution,
+    symbols::resolve,
 };
 
 const USAGE: &str = "Aflyx compiler
