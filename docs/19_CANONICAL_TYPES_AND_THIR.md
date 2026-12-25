@@ -46,8 +46,8 @@ Ahora `src/types.rs` es la única definición fuente-level:
 
 - Es un enum canónico por valor, todavía no un interner/TypeId global.
 - No hay TypeContext/arena por crate ni identidad para tipos nominales/compuestos/genéricos.
-- `semantic.rs` todavía mantiene scopes `HashMap<String, Binding>` y firmas `HashMap<String, FunctionInfo>`; resolver y HIR usan `SymbolId`. El checker debe migrar a identidad resuelta.
-- No hay TypeckResults por ID de expresión/HIR; el checker calcula tipos y diagnósticos sin publicar un modelo completo reutilizable.
+- `semantic.rs` publica ahora `SemanticModel`: firmas de funciones y tipos de parámetros/variables locales indexados por `SymbolId`. El checker aún mantiene scopes `HashMap<String, Binding>` y funciones por nombre para el análisis interno; la siguiente fase debe usar SymbolId también para cada lookup.
+- `SemanticModel` aún no publica tipos por ID de expresión/HIR ni ajustes/coerciones; el type checker calcula esos tipos durante el análisis sin conservar un mapa completo reutilizable.
 - `Unknown` aún sirve para recuperación; debe separarse formalmente en ErrorType, InferVar y DynamicType antes de ampliar el lenguaje.
 
 ## 3. Modelo de semántica y type-checking objetivo
@@ -61,7 +61,7 @@ Crear un `SemanticModel` por unidad de compilación con:
 - `FlowResults`: inicialización, mutabilidad, ownership y control-flow por identidad.
 
 Invariantes:
-1. Resolver es la única autoridad para identidad de nombres. El checker no vuelve a resolver por texto.
+1. Resolver es la única autoridad para identidad de nombres. El checker debe migrar los lookups internos a SymbolId; el SemanticModel ya publica las firmas y tipos de declaraciones por identidad.
 2. Tipos de declaraciones y expresiones se indexan por IDs estables, no por offsets sueltos ni nombres.
 3. Los errores se representan con ErrorType; no se usa Unknown como comodín compatible.
 4. Coerciones y promociones quedan registradas explícitamente en resultados semánticos.
@@ -140,8 +140,8 @@ Debe comprobar:
 
 ## 6. Próximo orden de implementación
 
-1. Integrar `Resolution` y `SymbolId` dentro del type checker; eliminar scopes paralelos por nombre.
-2. Publicar `SemanticModel`/TypeckResults por body y añadir verifier independiente.
+1. Integrar `Resolution` y `SymbolId` dentro de todos los lookups del type checker; eliminar scopes paralelos por nombre y dejar de resolver funciones por texto.
+2. Completar `SemanticModel`/TypeckResults con tipos de expresiones y ajustes por HIR ID/body, y añadir verifier independiente.
 3. Ampliar AST/HIR para tipos compuestos, acceso, agregados, patrones y llamadas indirectas antes de pretender THIR general.
 4. Añadir THIR real cuando coerciones, patterns, closures, temporales/ownership o async necesiten su frontera.
 5. Bajar THIR→MIR con pruebas diferenciales y preservar contratos/efectos/numeric metadata.
