@@ -2395,6 +2395,8 @@ mod tests {
 
     #[test]
     fn quantized_saturation_is_an_explicit_contract_policy() {
+        use crate::numeric::ContractError;
+
         let maximum = NumericValue::Quantized(
             Quantized::new(QuantizedDType::QInt8, 127, 1.0, 0).unwrap(),
         );
