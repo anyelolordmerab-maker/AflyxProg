@@ -14,6 +14,42 @@ use super::{
     quantized::{QuantizationResult, Quantized, QuantizedDType},
 };
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct FloatStatus {
+    pub invalid: bool,
+    pub division_by_zero: bool,
+    pub overflow: bool,
+    pub underflow: bool,
+    pub inexact: bool,
+    pub rounded: bool,
+    pub subnormal: bool,
+    pub uncertain: bool,
+}
+
+impl FloatStatus {
+    pub fn merge(&mut self, other: Self) {
+        self.invalid |= other.invalid;
+        self.division_by_zero |= other.division_by_zero;
+        self.overflow |= other.overflow;
+        self.underflow |= other.underflow;
+        self.inexact |= other.inexact;
+        self.rounded |= other.rounded;
+        self.subnormal |= other.subnormal;
+        self.uncertain |= other.uncertain;
+    }
+
+    pub fn any(self) -> bool {
+        self.invalid
+            || self.division_by_zero
+            || self.overflow
+            || self.underflow
+            || self.inexact
+            || self.rounded
+            || self.subnormal
+            || self.uncertain
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum NumericValue {
     Integer {
@@ -88,6 +124,48 @@ impl NumericValue {
             return Err(NumericRuntimeError::Overflow);
         }
         Ok(Self::Integer { ty, value })
+    }
+
+    pub fn binary_with_status(
+        &self,
+        rhs: &Self,
+        operator: NumericOperator,
+        contract: NumericContract,
+    ) -> Result<(Self, FloatStatus), NumericRuntimeError> {
+        let mut relaxed = contract.clone();
+        relaxed.trap_fp_exceptions = false;
+        let result = self.binary(rhs, operator, relaxed)?;
+        let mut status = FloatStatus::default();
+        let target = result.numeric_type();
+        if target.is_float() || target.is_complex() {
+            match operation_is_inexact(self, rhs, operator, &result) {
+                Ok(inexact) => {
+                    status.inexact = inexact;
+                    status.rounded = inexact;
+                }
+                Err(_) => status.uncertain = true,
+            }
+            status.invalid = numeric_is_nan(&result)
+                && !numeric_is_nan(self)
+                && !numeric_is_nan(rhs);
+            status.division_by_zero = operator == NumericOperator::Divide
+                && numeric_is_zero(rhs)
+                && !numeric_is_zero(self)
+                && self.is_finite();
+            status.overflow = numeric_has_infinity(&result)
+                && self.is_finite()
+                && rhs.is_finite()
+                && !status.division_by_zero
+                && !status.invalid;
+            status.subnormal = numeric_is_subnormal(&result);
+            status.underflow = (numeric_is_zero(&result) || status.subnormal)
+                && status.inexact
+                && !status.invalid;
+        }
+        if contract.trap_fp_exceptions && status.any() {
+            return Err(NumericRuntimeError::FloatingPointException);
+        }
+        Ok((result, status))
     }
 
     pub fn binary(
@@ -1171,6 +1249,62 @@ fn round_rational_to_integer(
     } else {
         quotient
     })
+}
+
+fn numeric_is_nan(value: &NumericValue) -> bool {
+    match value {
+        NumericValue::Float(value) => value.to_f64().is_nan(),
+        NumericValue::Complex64(value) => value.re.is_nan() || value.im.is_nan(),
+        NumericValue::Complex128(value) => value.re.is_nan() || value.im.is_nan(),
+        _ => false,
+    }
+}
+
+fn numeric_is_zero(value: &NumericValue) -> bool {
+    match value {
+        NumericValue::Integer { value, .. } => value.is_zero(),
+        NumericValue::BigInt(value) => value.is_zero(),
+        NumericValue::Rational(value) => value.is_zero(),
+        NumericValue::Decimal { value, .. } => value.is_zero(),
+        NumericValue::Float(value) => value.to_f64() == 0.0,
+        NumericValue::Complex64(value) => value.re == 0.0 && value.im == 0.0,
+        NumericValue::Complex128(value) => value.re == 0.0 && value.im == 0.0,
+        NumericValue::Quantized(value) => value.dequantize() == 0.0,
+        NumericValue::Interval32(value) => !value.is_empty() && value.lower() == 0.0 && value.upper() == 0.0,
+        NumericValue::Interval64(value) => !value.is_empty() && value.lower() == 0.0 && value.upper() == 0.0,
+    }
+}
+
+fn numeric_has_infinity(value: &NumericValue) -> bool {
+    match value {
+        NumericValue::Float(value) => value.to_f64().is_infinite(),
+        NumericValue::Complex64(value) => value.re.is_infinite() || value.im.is_infinite(),
+        NumericValue::Complex128(value) => value.re.is_infinite() || value.im.is_infinite(),
+        _ => false,
+    }
+}
+
+fn numeric_is_subnormal(value: &NumericValue) -> bool {
+    let subnormal = |value: f64, min_normal: f64| value != 0.0 && value.abs() < min_normal;
+    match value {
+        NumericValue::Float(value) => {
+            let min_normal = match value.format() {
+                super::float::FloatFormat::F16 => 2.0_f64.powi(-14),
+                super::float::FloatFormat::BF16 | super::float::FloatFormat::F32 => 2.0_f64.powi(-126),
+                super::float::FloatFormat::F64 => 2.0_f64.powi(-1022),
+            };
+            subnormal(value.to_f64(), min_normal)
+        }
+        NumericValue::Complex64(value) => {
+            subnormal(f64::from(value.re), 2.0_f64.powi(-126))
+                || subnormal(f64::from(value.im), 2.0_f64.powi(-126))
+        }
+        NumericValue::Complex128(value) => {
+            subnormal(value.re, 2.0_f64.powi(-1022))
+                || subnormal(value.im, 2.0_f64.powi(-1022))
+        }
+        _ => false,
+    }
 }
 
 fn decimal_context(
