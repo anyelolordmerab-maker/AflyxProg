@@ -236,6 +236,9 @@ impl Interval32 {
                 if rounded.is_sign_positive() { f32::INFINITY } else { -f32::MAX },
             );
         }
+        if f64::from(rounded) == value {
+            return Self::point(rounded);
+        }
         Self::new(next_down_f32(rounded), next_up_f32(rounded))
     }
 
