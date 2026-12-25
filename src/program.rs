@@ -428,7 +428,7 @@ impl<'a> ProgramParser<'a> {
             }
             "retornar" => {
                 let value = if line.len() > 1 {
-                    self.expression_from(line[1].span.start, line.last()?.span.end)
+                    Some(self.expression_from(line[1].span.start, line.last()?.span.end)?)
                 } else {
                     None
                 };
@@ -1370,7 +1370,10 @@ mod layout_tests {
         assert!(layout_errors[0].message.contains("primer elemento"));
 
         // Recovery keeps the top-level declaration parseable.
-        assert!(!matches!(tokens.first().map(|token| &token.kind), Some(TokenKind::Indent)));
+        assert!(!matches!(
+            tokens.iter().find(|token| !matches!(token.kind, TokenKind::Newline)).map(|token| &token.kind),
+            Some(TokenKind::Indent)
+        ));
         assert!(tokens.iter().any(
             |token| matches!(token.kind, TokenKind::Identifier(ref name) if name == "principal")
         ));
@@ -1444,6 +1447,16 @@ principal:
         {
             let _ = parse_program(&source[..end]);
         }
+    }
+
+    #[test]
+    fn malformed_return_expression_does_not_create_a_valid_return_node() {
+        let (program, diagnostics) = parse_program("principal:\n    retornar (\n");
+        assert!(!diagnostics.is_empty());
+        let Some(Item::Principal(block)) = program.items.first() else {
+            panic!("expected principal block");
+        };
+        assert!(block.statements.is_empty());
     }
 
     #[test]
