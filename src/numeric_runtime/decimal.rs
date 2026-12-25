@@ -335,6 +335,7 @@ impl DecimalValue {
             if digits > precision {
                 coefficient /= 10_u8;
                 exponent += 1;
+                digits -= 1;
             }
         }
 
