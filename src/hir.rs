@@ -1489,13 +1489,30 @@ fn validate_expr(
                         .is_some_and(|numeric| numeric != crate::numeric::NumericType::Bool)
                         && expression.ty == HirType::Bool
                 }
-                "abs" => {
+                "abs" | "valor_absoluto" => {
                     operand.ty.numeric_type().is_some_and(|numeric| {
-                        numeric.supports_arithmetic()
-                            && !numeric.is_complex()
-                            && !numeric.is_interval()
-                            && !numeric.is_quantized()
-                    }) && expression.ty == operand.ty
+                        let expected = match numeric {
+                            crate::numeric::NumericType::C64 => {
+                                HirType::from_numeric_type(crate::numeric::NumericType::F32)
+                            }
+                            crate::numeric::NumericType::C128 => {
+                                HirType::from_numeric_type(crate::numeric::NumericType::F64)
+                            }
+                            _ => operand.ty,
+                        };
+                        numeric.supports_arithmetic() && expression.ty == expected
+                    })
+                }
+                "sqrt" | "exp" | "ln" | "sin" | "cos" => {
+                    operand.ty.numeric_type().is_some_and(|numeric| {
+                        (numeric.is_float() || numeric.is_complex() || numeric.is_interval())
+                            && expression.ty == operand.ty
+                    })
+                }
+                "tan" | "sinh" | "cosh" | "tanh" | "conjugado" | "conj" => {
+                    operand.ty.numeric_type().is_some_and(|numeric| {
+                        (numeric.is_float() || numeric.is_complex()) && expression.ty == operand.ty
+                    })
                 }
                 "cast" => operand
                     .ty
@@ -2199,7 +2216,11 @@ impl HirLowerer<'_> {
                 callee, arguments, ..
             } => {
                 if let Expr::Name(name, _) = callee.as_ref()
-                    && matches!(name.as_str(), "finito" | "abs" | "valor_absoluto")
+                    && matches!(
+                        name.as_str(),
+                        "finito" | "abs" | "valor_absoluto" | "sqrt" | "exp" | "ln" | "sin"
+                            | "cos" | "tan" | "sinh" | "cosh" | "tanh" | "conjugado" | "conj"
+                    )
                 {
                     if arguments.len() != 1 {
                         self.error(
@@ -2224,17 +2245,31 @@ impl HirLowerer<'_> {
                             span,
                         };
                     };
+                    let is_abs = matches!(name.as_str(), "abs" | "valor_absoluto");
+                    let supported = if is_abs {
+                        numeric.supports_arithmetic()
+                    } else {
+                        match name.as_str() {
+                            "sqrt" | "exp" | "ln" | "sin" | "cos" => {
+                                numeric.is_float() || numeric.is_complex() || numeric.is_interval()
+                            }
+                            "tan" | "sinh" | "cosh" | "tanh" | "conjugado" | "conj" => {
+                                numeric.is_float() || numeric.is_complex()
+                            }
+                            _ => false,
+                        }
+                    };
                     let result_type = if name == "finito" {
                         HirType::Bool
-                    } else if numeric.supports_arithmetic()
-                        && !numeric.is_complex()
-                        && !numeric.is_interval()
-                        && !numeric.is_quantized()
-                    {
+                    } else if supported && is_abs && numeric == crate::numeric::NumericType::C64 {
+                        HirType::from_numeric_type(crate::numeric::NumericType::F32)
+                    } else if supported && is_abs && numeric == crate::numeric::NumericType::C128 {
+                        HirType::from_numeric_type(crate::numeric::NumericType::F64)
+                    } else if supported {
                         value.ty
                     } else {
                         self.error(
-                            "abs(valor) no está definido para este dominio numérico",
+                            format!("{name}(valor) no está definido para este dominio numérico"),
                             span,
                         );
                         return HirExpr {
@@ -2247,8 +2282,10 @@ impl HirLowerer<'_> {
                         kind: HirExprKind::Unary {
                             operator: if name == "finito" {
                                 "finito".into()
-                            } else {
+                            } else if is_abs {
                                 "abs".into()
+                            } else {
+                                name.clone()
                             },
                             operand: Box::new(value),
                         },
