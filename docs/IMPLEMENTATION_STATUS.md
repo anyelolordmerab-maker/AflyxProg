@@ -646,4 +646,5 @@ Este bloque completa y conecta capacidades que ya existían parcialmente; no int
 - `aflyx verify` intenta descargar postcondiciones `UNKNOWN` por todas las rutas normales cuando el CFG es acíclico y todas las VCs son tautologías proposicionales. Si falta una ruta, hay ciclo, llamada opaca o fórmula no tautológica, se conserva `UNKNOWN`.
 - Se añade una prueba CLI para una postcondición satisfecha en ambas ramas de un condicional.
 - Run #51712894504 (#559): rustfmt señaló varios plegados de líneas en `src/mir/vc.rs`; Clippy estricto, tests, release build, CLI smoke, whitespace y Android cross-check pasaron. Se aplicó el formato exacto en `4e2c2d52c6d6980ee002b620d4003f28f12176d7`; CI de ese SHA pendiente.
-- **Estado:** código implementado; CI del SHA que contiene este bloque pendiente.
+- Run #51713028696 (#562) PASS completo sobre `3c5a7db292fa41930a33175637392082cf962505`: rustfmt, Clippy estricto, tests, release build, CLI smoke, diff whitespace y Android ARM64/Bionic cross-check. Incluye la descarga proposicional conservadora y la prueba CLI de ambas ramas.
+- **Estado: implementado y validado en GitHub Actions #562 sobre el SHA exacto `3c5a7db292fa41930a33175637392082cf962505`.**
