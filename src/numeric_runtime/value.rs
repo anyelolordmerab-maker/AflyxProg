@@ -34,6 +34,7 @@ pub enum NumericOperator {
     Subtract,
     Multiply,
     Divide,
+    FloorDivide,
     Remainder,
     EuclideanRemainder,
     Power,
@@ -52,7 +53,7 @@ impl NumericOperator {
             "*" => Self::Multiply,
             "/" => Self::Divide,
             "%" => Self::Remainder,
-            "//" => Self::EuclideanRemainder,
+            "//" => Self::FloorDivide,
             "**" => Self::Power,
             "&" => Self::BitAnd,
             "|" => Self::BitOr,
@@ -145,6 +146,7 @@ impl NumericValue {
                     NumericOperator::Subtract => left.checked_sub(right),
                     NumericOperator::Multiply => left.checked_mul(right),
                     NumericOperator::Divide
+                    | NumericOperator::FloorDivide
                     | NumericOperator::Remainder
                     | NumericOperator::EuclideanRemainder => {
                         if right.is_zero() {
@@ -152,8 +154,15 @@ impl NumericValue {
                         }
                         let (quotient, remainder) =
                             left.as_inner().div_rem(right.as_inner());
-                        if operator == NumericOperator::Divide {
-                            match contract.division {
+                        if operator == NumericOperator::Divide
+                            || operator == NumericOperator::FloorDivide
+                        {
+                            let division = if operator == NumericOperator::FloorDivide {
+                                crate::numeric::DivisionMode::Euclidean
+                            } else {
+                                contract.division
+                            };
+                            match division {
                                 crate::numeric::DivisionMode::Truncating => {
                                     BigInteger::parse(&quotient.to_str_radix(10), 10)?
                                 }
@@ -818,6 +827,11 @@ fn integer_operation(
             if right.is_zero() {
                 return Err(NumericRuntimeError::DivisionByZero);
             }
+            let division = if operator == NumericOperator::FloorDivide {
+                crate::numeric::DivisionMode::Euclidean
+            } else {
+                division
+            };
             match division {
                 crate::numeric::DivisionMode::Truncating => left / right,
                 crate::numeric::DivisionMode::Euclidean => {
