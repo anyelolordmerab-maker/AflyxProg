@@ -3340,4 +3340,36 @@ mod tests {
         }
     }
 
+    #[test]
+    fn floating_ties_away_rounding_differs_from_ties_to_even() {
+        let one = NumericValue::Float(BinaryFloat::from_f64(
+            1.0,
+            super::float::FloatFormat::F32,
+        ));
+        let half_ulp = NumericValue::Float(BinaryFloat::from_f64(
+            2.0_f64.powi(-24),
+            super::float::FloatFormat::F32,
+        ));
+        let nearest = one
+            .binary(
+                &half_ulp,
+                NumericOperator::Add,
+                contract(NumericType::F32),
+            )
+            .unwrap();
+        let mut ties_away_contract = contract(NumericType::F32);
+        ties_away_contract.rounding = RoundingMode::TiesAway;
+        let ties_away = one
+            .binary(&half_ulp, NumericOperator::Add, ties_away_contract)
+            .unwrap();
+        let NumericValue::Float(nearest) = nearest else {
+            panic!("expected F32 result");
+        };
+        let NumericValue::Float(ties_away) = ties_away else {
+            panic!("expected F32 result");
+        };
+        assert_eq!(nearest.to_f64(), 1.0);
+        assert_eq!(ties_away.to_f64(), 1.0 + 2.0_f64.powi(-23));
+    }
+
 }
