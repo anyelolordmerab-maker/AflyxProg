@@ -163,6 +163,10 @@ fn source_transcendental_operations_report_ieee_exception_flags() {
         "    retornar ln(0.0)\n",
         "funcion dominio_invalido() -> Real64:\n",
         "    retornar sqrt(-1.0)\n",
+        "funcion subdesbordamiento() -> Real64:\n",
+        "    retornar exp(-1000.0)\n",
+        "funcion exacto() -> Real64:\n",
+        "    retornar sin(0.0)\n",
         "principal:\n",
         "    let listo = 1\n",
     ));
@@ -176,6 +180,13 @@ fn source_transcendental_operations_report_ieee_exception_flags() {
 
     let invalid = run(&program, "dominio_invalido");
     assert!(invalid.float_status.invalid);
+
+    let underflow = run(&program, "subdesbordamiento");
+    assert!(underflow.float_status.underflow);
+    assert!(underflow.float_status.inexact);
+
+    let exact = run(&program, "exacto");
+    assert!(!exact.float_status.inexact);
 }
 
 }
