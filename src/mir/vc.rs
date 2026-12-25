@@ -690,7 +690,7 @@ fn vc_congruence_form(
             i128::try_from(*value).ok().map(Congruence::constant)
         }
         VcExprKind::BigInteger(value) => value.parse().ok().map(Congruence::constant),
-        VcExprKind::Parameter(_) | VcExprKind::SsaValue(_) => {
+        VcExprKind::Parameter(_) | VcExprKind::SsaValue(_) if expression.ty.is_integer() => {
             let symbol = vc_symbol(expression)?;
             Some(state.values.get(&symbol).copied().unwrap_or_else(Congruence::top))
         }
@@ -709,7 +709,10 @@ fn vc_congruence_form(
         VcExprKind::Binary { left, operator, right } if operator == "*" => {
             Some(vc_congruence_form(left, state)?.mul(vc_congruence_form(right, state)?))
         }
-        VcExprKind::Binary { left, operator, right } if operator == "%" => {
+        VcExprKind::Binary { left, operator, right }
+            if operator == "%" && expression.ty.is_integer()
+                && left.ty.is_integer() && right.ty.is_integer() =>
+        {
             let divisor = vc_integer_constant(right)?.checked_abs()?;
             if divisor == 0 {
                 return None;
@@ -729,7 +732,11 @@ fn vc_modulo_constraint(expression: &VcExpr) -> Option<(SymbolId, i128)> {
     let VcExprKind::Binary { left, operator, right } = &expression.kind else {
         return None;
     };
-    if operator != "%" {
+    if operator != "%"
+        || !expression.ty.is_integer()
+        || !left.ty.is_integer()
+        || !right.ty.is_integer()
+    {
         return None;
     }
     let symbol = vc_symbol(left)?;
