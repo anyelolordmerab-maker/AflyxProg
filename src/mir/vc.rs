@@ -443,9 +443,7 @@ fn contains_call(expression: &VcExpr) -> bool {
     match &expression.kind {
         VcExprKind::Call { .. } => true,
         VcExprKind::Unary { operand, .. } => contains_call(operand),
-        VcExprKind::Binary { left, right, .. } => {
-            contains_call(left) || contains_call(right)
-        }
+        VcExprKind::Binary { left, right, .. } => contains_call(left) || contains_call(right),
         _ => false,
     }
 }
@@ -484,28 +482,30 @@ fn constant_boolean(expression: &VcExpr) -> Option<bool> {
                 (Some(true), Some(false)) => Some(false),
                 _ => None,
             },
-            "==" | "!=" if left == right && !contains_call(left) => {
-                Some(operator == "==")
-            }
+            "==" | "!=" if left == right && !contains_call(left) => Some(operator == "=="),
             "==" | "!=" => {
                 let equal = if left.ty == MirType::Bool && right.ty == MirType::Bool {
-                    constant_boolean(left).zip(constant_boolean(right)).map(|(a, b)| a == b)
+                    constant_boolean(left)
+                        .zip(constant_boolean(right))
+                        .map(|(a, b)| a == b)
                 } else if left.ty.is_integer() && right.ty.is_integer() {
-                    numeric_literal(left).zip(numeric_literal(right)).map(|(a, b)| a == b)
+                    numeric_literal(left)
+                        .zip(numeric_literal(right))
+                        .map(|(a, b)| a == b)
                 } else {
                     None
                 };
                 equal.map(|equal| if operator == "==" { equal } else { !equal })
             }
-            ">" | ">=" | "<" | "<=" => numeric_literal(left)
-                .zip(numeric_literal(right))
-                .map(|(left, right)| match operator.as_str() {
+            ">" | ">=" | "<" | "<=" => numeric_literal(left).zip(numeric_literal(right)).map(
+                |(left, right)| match operator.as_str() {
                     ">" => left > right,
                     ">=" => left >= right,
                     "<" => left < right,
                     "<=" => left <= right,
                     _ => unreachable!(),
-                }),
+                },
+            ),
             _ => None,
         },
         _ => None,
@@ -531,30 +531,16 @@ fn proposition(expression: &VcExpr) -> Option<Formula> {
             operator,
             right,
         } => match operator.as_str() {
-            "y" | "&&" => Some(Formula::and([
-                proposition(left)?,
-                proposition(right)?,
-            ])),
-            "o" | "||" => Some(Formula::or([
-                proposition(left)?,
-                proposition(right)?,
-            ])),
-            "=>" => Some(Formula::implies(
-                proposition(left)?,
-                proposition(right)?,
-            )),
+            "y" | "&&" => Some(Formula::and([proposition(left)?, proposition(right)?])),
+            "o" | "||" => Some(Formula::or([proposition(left)?, proposition(right)?])),
+            "=>" => Some(Formula::implies(proposition(left)?, proposition(right)?)),
             "==" if left.ty == MirType::Bool && right.ty == MirType::Bool => {
                 Some(Formula::iff(proposition(left)?, proposition(right)?))
             }
-            "!=" if left.ty == MirType::Bool && right.ty == MirType::Bool => {
-                Some(Formula::negate(Formula::iff(
-                    proposition(left)?,
-                    proposition(right)?,
-                )))
-            }
-            _ if expression.ty == MirType::Bool => {
-                Some(Formula::variable(expression.to_string()))
-            }
+            "!=" if left.ty == MirType::Bool && right.ty == MirType::Bool => Some(Formula::negate(
+                Formula::iff(proposition(left)?, proposition(right)?),
+            )),
+            _ if expression.ty == MirType::Bool => Some(Formula::variable(expression.to_string())),
             _ => None,
         },
         _ if expression.ty == MirType::Bool => Some(Formula::variable(expression.to_string())),
@@ -576,13 +562,15 @@ pub fn discharge_propositionally(
     if contains_call(&condition.formula) {
         return VcDischarge {
             status: VcProofStatus::Unknown,
-            explanation: "La obligación contiene llamadas opacas; no se presupone su pureza.".into(),
+            explanation: "La obligación contiene llamadas opacas; no se presupone su pureza."
+                .into(),
         };
     }
     let Some(formula) = proposition(&condition.formula) else {
         return VcDischarge {
             status: VcProofStatus::Unknown,
-            explanation: "La fórmula no puede abstraerse con seguridad a lógica proposicional.".into(),
+            explanation: "La fórmula no puede abstraerse con seguridad a lógica proposicional."
+                .into(),
         };
     };
     match crate::logic::solve(&Formula::negate(formula), decision_budget) {
@@ -907,7 +895,8 @@ mod tests {
             report.incomplete_paths[0].reason,
             IncompleteReason::LoopRequiresInvariant
         );
-    } 
+    }
+
     fn condition_with_formula(formula: VcExpr) -> MirVerificationCondition {
         MirVerificationCondition {
             function: "test".into(),
@@ -924,12 +913,7 @@ mod tests {
             ty: MirType::Bool,
             kind: VcExprKind::Parameter(0),
         };
-        let condition = condition_with_formula(binary(
-            MirType::Bool,
-            atom.clone(),
-            "=>",
-            atom,
-        ));
+        let condition = condition_with_formula(binary(MirType::Bool, atom.clone(), "=>", atom));
         let result = discharge_propositionally(&condition, 100);
         assert_eq!(result.status, VcProofStatus::Proven);
     }
@@ -966,5 +950,4 @@ mod tests {
         let result = discharge_propositionally(&condition, 100);
         assert_eq!(result.status, VcProofStatus::Unknown);
     }
-
 }
