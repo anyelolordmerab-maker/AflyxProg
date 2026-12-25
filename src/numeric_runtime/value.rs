@@ -2120,10 +2120,7 @@ mod tests {
     #[test]
     fn integer_range_contract_is_enforced_for_runtime_operands() {
         let mut bounded = contract(NumericType::I8);
-        bounded.integer_range = Some(crate::numeric::IntegerRange {
-            minimum: 0,
-            maximum: 10,
-        });
+        bounded.integer_range = Some(crate::numeric::IntegerRange::signed(0, 10));
         let four = NumericValue::integer(NumericType::I8, BigInt::from(4)).unwrap();
         let five = NumericValue::integer(NumericType::I8, BigInt::from(5)).unwrap();
         assert!(four.binary(&five, NumericOperator::Add, bounded).is_ok());
