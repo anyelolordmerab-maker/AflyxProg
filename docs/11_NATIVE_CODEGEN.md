@@ -40,11 +40,11 @@ LIR pertenece a Aflyx, es independiente de ISA/proveedor, y deriva exclusivament
 
 ### B09.4 — Asignación de registros
 
-`src/backend/regalloc.rs` ya calcula liveness por CFG hasta punto fijo mediante worklist de predecesores, construye intervalos conservadores sobre CFG, detecta valores vivos a través de calls y asigna registros con linear scan determinista. x86_64 usa caller-saved `rax/rcx/rdx/rsi/rdi/r8–r11` y callee-saved `rbx/r12–r15`; AArch64 usa caller-saved `x0–x15` y callee-saved `x19–x28` (evita x18 por plataforma Android). Bajo presión asigna spills lógicos. No inserta aún instrucciones de spill/reload; modela clobbers caller-saved en calls y RAX/RDX en división x86, pero no restricciones de resultados/argumentos ABI ni asignación a registros fijos. Tests cubren valores vivos en calls, ambos targets y presión alta; falta validación CI.
+`src/backend/regalloc.rs` calcula liveness CFG con worklist de predecesores, construye intervalos conservadores y asigna de forma determinista con linear scan. Detecta valores vivos a través de calls, caller-clobbers y restricciones RAX/RDX de división x86. x86_64 usa caller-saved `rax/rcx/rdx/rsi/rdi/r8–r11` y callee-saved `rbx/r12–r15`; AArch64 usa caller-saved `x0–x15` y callee-saved `x19–x28`, evitando `x18` por la plataforma Android. La presión alta genera spills lógicos, todavía sin inserción de spill/reload. La asignación actual no hace eviction/splitting de intervalos y usa intervalos conservadores que pueden sobreestimar liveness en CFG complejos; es una base determinista, no un allocator de producción terminado. Tests cubren call-crossing, clobbers, ambos targets y presión alta; falta validación CI.
 
 ### B09.5 — Stack frames, prólogo y epílogo
 
-`src/backend/frame.rs` genera un plan ABI-alineado con offsets negativos desde FP, slots de spill de 8 bytes, guardado/restauración de callee-saved y tamaño múltiplo de la alineación del target. Modela el frame record x86_64/AArch64 como acciones abstractas. Todavía no incluye locals, parámetros, outgoing argument area, codificación de prólogo/epílogo ni unwind. Tests verifican offsets, alineación y mismatch de target; falta validación CI.
+`src/backend/frame.rs` calcula offsets negativos desde FP, slots lógicos de spill, offsets de registros callee-saved y tamaño alineado. `src/backend/encode.rs` ya emite prólogos/epílogos reales para funciones leaf que necesitan preservar registros: x86-64 guarda/restaura `rbp` y registros preservados con slots relativos a FP; AArch64 guarda/restaura el frame record `x29/x30`, usa SP alineado y emite `STUR/LDUR` para `x19–x28`. Los retornos normales restauran el frame; traps no retornan. El encoder sigue rechazando spill slots porque aún no inserta reload/store por valor, y no incluye parámetros, locals addressables, outgoing argument area, calls ni unwind. Los tests de bytes recién añadidos no sustituyen desensamblado/CI; B09.5 permanece PARCIAL.
 
 ### B09.6 — Calls, returns, relocations y object writer
 
@@ -80,9 +80,12 @@ B09 solo cierra cuando los ocho subbloques están implementados y validados; AAr
 
 ## 7. Implementación inicial
 
-El primer incremento añade:
-- `src/backend/target.rs`: TargetSpec y perfiles Linux x86_64 / Android AArch64 con validación explícita.
-- `src/backend/lir.rs`: lowering exhaustivo desde MIR verificada, conservando contratos, NumericContract, spans y CFG; validador estructural.
-- `src/backend/mod.rs`: frontera del backend.
+El incremento inicial ya incluye:
+- `src/backend/target.rs`: TargetSpec y perfiles Linux x86_64 / Android AArch64.
+- `src/backend/lir.rs`: lowering desde MIR verificada y preservación de NumericContract, contratos, spans y CFG.
+- `src/backend/select.rs`: selector x86-64/AArch64.
+- `src/backend/regalloc.rs`: liveness y linear scan determinista.
+- `src/backend/frame.rs` y `src/backend/encode.rs`: plan de frame y emisión leaf con branches y preservación de registros callee-saved.
+- `src/backend/object_writer.rs`: ELF64 ET_REL para el subconjunto aceptado.
 
-Estos componentes son cimientos parciales B09.1/B09.2. No hay todavía selector, allocator, encoder, object writer, linker driver ni ejecutable nativo.
+Todo lo anterior sigue experimental y sin validación del SHA de trabajo. No hay aún spill/reload real, ABI de llamadas, relocations, linker driver, runtime ABI ni ejecutable nativo general.
