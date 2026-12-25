@@ -1250,10 +1250,17 @@ fn eval_unary_with_contract(
             ))
         }
         "conjugado" | "conj" | "exp" | "ln" | "sqrt" | "sin" | "cos" | "tan" | "sinh" | "cosh"
-        | "tanh" => Ok(RuntimeValue::Numeric(numeric_transcendental(
-            numeric_value(operand)?,
-            operator,
-        )?)),
+        | "tanh" => {
+            let value = numeric_value(operand)?;
+            let contract = numeric_contract
+                .unwrap_or_else(|| NumericContract::checked(value.numeric_type()));
+            if matches!(value, NumericValue::Float(_))
+                && contract.rounding != RoundingMode::TiesToEven
+            {
+                return Err(NumericRuntimeError::UnsupportedOperation);
+            }
+            Ok(RuntimeValue::Numeric(numeric_transcendental(value, operator)?))
+        }
         "cast" => {
             let target = result_type
                 .numeric_type()

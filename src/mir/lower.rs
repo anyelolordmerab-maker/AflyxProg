@@ -1356,6 +1356,8 @@ mod tests {
             "    retornar x / z\n",
             "funcion raiz_segura(x: Real32) -> Real32 numerico trampa_fp=verdadero:\n",
             "    retornar sqrt(x)\n",
+            "funcion raiz_dirigida(x: Real32) -> Real32 numerico rounding=toward_positive:\n",
+            "    retornar sqrt(x)\n",
             "principal:\n",
             "    let dummy = 0\n",
         ));
@@ -1740,6 +1742,23 @@ mod tests {
             crate::mir::execute::ExecutionLimits::default(),
         );
         assert!(trapped.is_err(), "invalid sqrt must honor trampa_fp");
+        let directed_sqrt = crate::mir::execute::execute(
+            &real_program,
+            "raiz_dirigida",
+            vec![crate::mir::execute::RuntimeValue::Numeric(
+                crate::numeric_runtime::NumericValue::Float(
+                    crate::numeric_runtime::float::BinaryFloat::from_f64(
+                        4.0,
+                        crate::numeric_runtime::float::FloatFormat::F32,
+                    ),
+                ),
+            )],
+            crate::mir::execute::ExecutionLimits::default(),
+        );
+        assert!(
+            directed_sqrt.is_err(),
+            "unsupported directed rounding for sqrt must not be silently ignored"
+        );
 
         let (invalid, diagnostics) = parse_program(concat!(
             "funcion invalida(x: Real32, z: Real32) -> Real32 numerico overflow=wrapping:\n",
