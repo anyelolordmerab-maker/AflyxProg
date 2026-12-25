@@ -143,7 +143,7 @@ impl<'a> Lexer<'a> {
     }
 
     fn identifier_start(ch: char) -> bool {
-        ch == '_' || ch.is_alphabetic()
+        ch == '_' || (ch.is_alphabetic() && !matches!(ch, 'ℝ' | 'ℤ' | 'ℕ' | 'ℚ' | 'ℂ' | 'ℙ'))
     }
 
     fn identifier_continue(ch: char) -> bool {
@@ -183,10 +183,7 @@ impl<'a> Lexer<'a> {
                 _ => 8,
             };
             let digits_start = self.position;
-            while self
-                .peek()
-                .is_some_and(|c| c == '_' || c.is_digit(radix))
-            {
+            while self.peek().is_some_and(|c| c == '_' || c.is_digit(radix)) {
                 self.advance();
             }
             if self.position == digits_start {
