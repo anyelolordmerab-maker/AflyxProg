@@ -1463,3 +1463,8 @@ The runtime test constructor was migrated to typed bounds. Signed negative-only 
 ### S1 precision and rounding guarantees
 
 The source numeric policy now accepts `precision=n` for Decimal32/Decimal64. The precision is carried into DecimalContext for conversions and arithmetic, and is bounded by the selected decimal format. Floating transcendental operations reject directed rounding modes that their current implementation cannot guarantee, rather than silently ignoring the contract. Source-to-MIR/runtime regression coverage is added; CI validation is pending.
+
+
+### S1 implementation — decimal precision and deterministic arithmetic checks
+
+`DecimalContext` now carries precision independently of Decimal32/Decimal64 format defaults; the source `precision=n` policy reaches conversion and arithmetic. Tests cover Decimal32 precision 3, Decimal64's 16-digit default, invalid precision domains, and exact output. A deterministic BigInt-reference matrix now checks add/subtract/multiply over all ten fixed-width signed/unsigned integer types. U8 and U128 dynamic overflow regressions are included. Current CI #864 exposed and drove fixes for Decimal64 default precision, negative-only range operands, and test sample overflow; rerun required.
