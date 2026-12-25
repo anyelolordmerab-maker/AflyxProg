@@ -137,3 +137,11 @@ Esta revisión incorpora trabajos primarios y documentación normativa. Las refe
 4. Validar cada pase de optimización de forma diferencial y registrar las transformaciones que quedaron fuera del límite.
 5. Definir ownership y aliasing antes de permitir reordenamiento de memoria o noalias.
 6. Mantener el runtime C libre de supuestos sobre overflow firmado o comportamiento indefinido que no estén autorizados por la semántica Aflyx.
+
+### Auditoría de las referencias Rattle y Blood
+
+- **Rattle (Anthropic):** [repositorio oficial](https://github.com/anthropics/rattle) y [guía del compilador](https://github.com/anthropics/rattle/blob/main/rattle/README.md). El proyecto documenta contratos escritos en AnTT, obligaciones generadas sobre MIR y un backend verificado para x86-64 Linux. También declara que el frontend de source a MIR sigue siendo parte confiada, que la superficie del lenguaje no tiene semántica definida actualmente y que el proyecto es un research preview no mantenido/no auditado para producción. Aflyx adopta la separación entre MIR, obligaciones y backend; no afirma reproducir su prueba de corrección ni su kernel.
+- **Blood (Anomaly):** [repositorio oficial](https://github.com/anomalyco/blood) y [README de diseño/estado](https://github.com/anomalyco/blood/blob/dev/README.md). El proyecto explora efectos tipados, ownership, concurrencia estructurada, compilación incremental y self-hosting. Su propio estado advierte que es pre-alpha, que el checker de ownership tiene huecos conocidos y que no existe compatibilidad estable antes de 1.0; sus garantías y benchmarks son afirmaciones del proyecto, no evidencia independiente de que Aflyx pueda copiarlos directamente.
+- **Desambiguación:** existe otro proyecto independiente llamado Blood (`jkindrix/blood`). Las referencias de Aflyx a typed effects/value semantics apuntan a `anomalyco/blood`; no mezclar sus especificaciones, repositorios ni resultados.
+
+**Decisión:** usar Rattle como estudio de arquitectura de pruebas MIR y backend formal, y Blood como estudio de efectos/ownership/concurrencia/incrementalidad. Ninguno se toma como estándar normativo de Aflyx. Las decisiones de Aflyx deben tener semántica propia, pruebas reproducibles y límites documentados.
