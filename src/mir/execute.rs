@@ -419,7 +419,7 @@ impl<'a> Interpreter<'a> {
                 ))
             }
             MirOperation::BigInteger(value) => {
-                if (value.len() as u64).saturating_mul(4) > self.limits.max_numeric_bits {
+                if big_integer_literal_bit_bound(value) > self.limits.max_numeric_bits {
                     return Err(Self::error(
                         name,
                         Some(block),
@@ -428,11 +428,11 @@ impl<'a> Interpreter<'a> {
                     ));
                 }
                 Ok(RuntimeValue::Numeric(NumericValue::BigInt(
-                    BigInteger::parse(value, 10).map_err(numeric_error)?,
+                    parse_big_integer_literal(value).map_err(numeric_error)?,
                 )))
             },
             MirOperation::Decimal { ty, value } => {
-                if (value.len() as u64).saturating_mul(4) > self.limits.max_numeric_bits {
+                if big_integer_literal_bit_bound(value) > self.limits.max_numeric_bits {
                     return Err(Self::error(
                         name,
                         Some(block),
@@ -655,7 +655,7 @@ impl<'a> Interpreter<'a> {
                     ));
                 }
                 Ok(RuntimeValue::Numeric(
-                    NumericValue::BigInt(BigInteger::parse(value, 10).map_err(numeric_error)?),
+                    NumericValue::BigInt(parse_big_integer_literal(value).map_err(numeric_error)?),
                 ))
             },
             MirContractExprKind::Decimal { ty, value } => {
@@ -737,6 +737,35 @@ fn lookup_values(
                 .ok_or_else(|| format!("SSA value {} is undefined", id.0))
         })
         .collect()
+}
+
+fn big_integer_literal_parts(value: &str) -> (u32, &str) {
+    if let Some(digits) = value.strip_prefix("0x").or_else(|| value.strip_prefix("0X")) {
+        (16, digits)
+    } else if let Some(digits) = value.strip_prefix("0b").or_else(|| value.strip_prefix("0B")) {
+        (2, digits)
+    } else if let Some(digits) = value.strip_prefix("0o").or_else(|| value.strip_prefix("0O")) {
+        (8, digits)
+    } else {
+        (10, value)
+    }
+}
+
+fn big_integer_literal_bit_bound(value: &str) -> u64 {
+    let (radix, digits) = big_integer_literal_parts(value);
+    let bits_per_digit = match radix {
+        2 => 1,
+        8 => 3,
+        16 => 4,
+        _ => 4,
+    };
+    (digits.bytes().filter(|byte| *byte != b'_').count() as u64)
+        .saturating_mul(bits_per_digit)
+}
+
+fn parse_big_integer_literal(value: &str) -> Result<BigInteger, NumericRuntimeError> {
+    let (radix, digits) = big_integer_literal_parts(value);
+    BigInteger::parse(digits, radix)
 }
 
 fn decimal_format(ty: NumericType) -> Option<DecimalFormat> {
@@ -1286,6 +1315,36 @@ mod tests {
             execute(&program, "__aflyx_principal", Vec::new(), ExecutionLimits::default()).unwrap(),
             RuntimeValue::Unit,
         );
+    }
+
+    #[test]
+    fn executes_bigint_radix_literals_without_losing_their_base() {
+        let program = lower_source(concat!(
+            "funcion hexadecimal() -> EnteroArbitrario:\n",
+            "    retornar 0xff\n",
+            "funcion binario() -> EnteroArbitrario:\n",
+            "    retornar 0b1010\n",
+            "funcion octal() -> EnteroArbitrario:\n",
+            "    retornar 0o755\n",
+            "principal:\n",
+            "    let h = hexadecimal()\n",
+            "    let b = binario()\n",
+            "    let o = octal()\n",
+        ));
+        for (function, expected) in [
+            ("hexadecimal", "255"),
+            ("binario", "10"),
+            ("octal", "493"),
+        ] {
+            let result = execute(
+                &program,
+                function,
+                Vec::new(),
+                ExecutionLimits::default(),
+            ).unwrap();
+            assert!(matches!(result, RuntimeValue::Numeric(NumericValue::BigInt(ref value))
+                if value.to_string_radix(10).unwrap() == expected));
+        }
     }
 
     #[test]
