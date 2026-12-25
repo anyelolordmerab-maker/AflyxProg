@@ -1430,4 +1430,21 @@ mod tests {
         );
     }
 
+    #[test]
+    fn trap_overflow_is_rejected_for_unbounded_and_interval_domains() {
+        let mut rational = NumericContract::checked(NumericType::Rational);
+        rational.overflow = OverflowMode::Trap;
+        assert_eq!(
+            rational.validate(),
+            Err(ContractError::OverflowPolicyNotApplicable)
+        );
+
+        let mut interval = NumericContract::checked(NumericType::Interval64);
+        interval.overflow = OverflowMode::Trap;
+        assert_eq!(
+            interval.validate(),
+            Err(ContractError::OverflowPolicyNotApplicable)
+        );
+    }
+
 }
