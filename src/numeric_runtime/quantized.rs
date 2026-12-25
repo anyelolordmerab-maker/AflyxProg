@@ -410,11 +410,18 @@ pub fn dot_requantize(
     rounding: RoundingMode,
 ) -> Result<QuantizationResult, NumericRuntimeError> {
     let accumulated = dot_accumulate(left, right)?;
-    let real = accumulated
-        .scale
-        .map_or(0.0, |scale| accumulated.accumulator as f64 * scale);
-    Quantized::quantize(
-        real,
+    let real = match (left.first(), right.first()) {
+        (Some(a), Some(b)) => {
+            let left_scale = rational_from_f32_exact(a.scale)?;
+            let right_scale = rational_from_f32_exact(b.scale)?;
+            Rational::integer(BigInt::from(accumulated.accumulator))
+                .checked_mul(&left_scale.checked_mul(&right_scale))
+        }
+        (None, None) => Rational::integer(0),
+        _ => return Err(NumericRuntimeError::InvalidQuantization),
+    };
+    Quantized::quantize_rational(
+        &real,
         output_dtype,
         output_scale,
         output_zero_point,
