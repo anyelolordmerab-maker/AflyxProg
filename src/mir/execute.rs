@@ -1078,7 +1078,13 @@ impl<'a> Interpreter<'a> {
                 ));
             }
         }
-        eval_binary_value(left, right, operator, result_type, numeric_contract)
+        let result = eval_binary_value(left, right, operator, result_type, numeric_contract)?;
+        if numeric_contract.is_some_and(|contract| contract.require_finite)
+            && matches!(&result, RuntimeValue::Numeric(value) if !value.is_finite())
+        {
+            return Err(NumericRuntimeError::NonFinite);
+        }
+        Ok(result)
     }
 
     fn eval_contract(

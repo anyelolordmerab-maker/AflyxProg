@@ -534,3 +534,35 @@ fn quantized_unary_contracts_apply_output_scale_zero_point_and_saturation() {
     .unwrap_err();
     assert!(checked.message.contains("overflow"), "{checked:?}");
 }
+
+
+#[test]
+fn require_finite_applies_to_complex_and_interval_constructors() {
+    let program = compile(concat!(
+        "funcion crear_complejo(x: Real64, y: Real64) -> Complejo128 numerico finito=verdadero:\n",
+        "    retornar Complejo128(x, y)\n",
+        "funcion crear_intervalo(x: Real64, y: Real64) -> Interval64 numerico finito=verdadero:\n",
+        "    retornar Interval64(x, y)\n",
+        "principal:\n",
+        "    let listo = 1\n",
+    ));
+    let infinity = RuntimeValue::Numeric(NumericValue::Float(
+        aflyx::numeric_runtime::float::BinaryFloat::from_f64(
+            f64::INFINITY,
+            aflyx::numeric_runtime::float::FloatFormat::F64,
+        ),
+    ));
+    let zero = RuntimeValue::Numeric(NumericValue::Float(
+        aflyx::numeric_runtime::float::BinaryFloat::from_f64(
+            0.0,
+            aflyx::numeric_runtime::float::FloatFormat::F64,
+        ),
+    ));
+
+    let complex = run_with_args(&program, "crear_complejo", vec![infinity.clone(), zero.clone()])
+        .unwrap_err();
+    assert!(complex.message.contains("finite"), "{complex:?}");
+
+    let interval = run_with_args(&program, "crear_intervalo", vec![zero, infinity]).unwrap_err();
+    assert!(interval.message.contains("finite"), "{interval:?}");
+}
