@@ -186,6 +186,17 @@ impl<'a> Lexer<'a> {
             if self.position == digits_start {
                 self.error("Literal entero sin dígitos después del prefijo", start);
             }
+            if self.peek().is_some_and(|c| c.is_alphanumeric() || c == '_') {
+                let invalid_start = self.position;
+                while self.peek().is_some_and(|c| c.is_alphanumeric() || c == '_') {
+                    self.advance();
+                }
+                self.error(format!("Dígito o separador no válido para base {radix}"), invalid_start);
+            }
+            let digits = &self.source[digits_start..self.position];
+            if digits.starts_with('_') || digits.ends_with('_') || digits.contains("__") {
+                self.error("Separadores numéricos mal colocados", start);
+            }
             self.emit(TokenKind::Number(self.source[start..self.position].to_owned()), start);
             return;
         }
