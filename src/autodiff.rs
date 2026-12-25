@@ -48,13 +48,18 @@ pub struct Tape {
 }
 
 impl Default for Tape {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl Tape {
     pub fn new() -> Self {
         let id = NEXT_TAPE_ID.fetch_add(1, Ordering::Relaxed);
-        Self { id, nodes: Vec::new() }
+        Self {
+            id,
+            nodes: Vec::new(),
+        }
     }
 
     pub fn variable(&mut self, value: f64) -> Result<Value, AutodiffError> {
@@ -66,15 +71,25 @@ impl Tape {
     }
 
     fn push(&mut self, value: f64, operation: Operation) -> Result<Value, AutodiffError> {
-        if !value.is_finite() { return Err(AutodiffError::NonFiniteValue); }
+        if !value.is_finite() {
+            return Err(AutodiffError::NonFiniteValue);
+        }
         let index = self.nodes.len();
         self.nodes.push(Node { value, operation });
-        Ok(Value { tape_id: self.id, index })
+        Ok(Value {
+            tape_id: self.id,
+            index,
+        })
     }
 
     fn node(&self, value: Value) -> Result<Node, AutodiffError> {
-        if value.tape_id != self.id { return Err(AutodiffError::ForeignValue); }
-        self.nodes.get(value.index).copied().ok_or(AutodiffError::InvalidValue)
+        if value.tape_id != self.id {
+            return Err(AutodiffError::ForeignValue);
+        }
+        self.nodes
+            .get(value.index)
+            .copied()
+            .ok_or(AutodiffError::InvalidValue)
     }
 
     pub fn value(&self, value: Value) -> Result<f64, AutodiffError> {
@@ -102,7 +117,9 @@ impl Tape {
     pub fn div(&mut self, left: Value, right: Value) -> Result<Value, AutodiffError> {
         let a = self.node(left)?.value;
         let b = self.node(right)?.value;
-        if b == 0.0 { return Err(AutodiffError::DivisionByZero); }
+        if b == 0.0 {
+            return Err(AutodiffError::DivisionByZero);
+        }
         self.push(a / b, Operation::Div(left.index, right.index))
     }
 
@@ -118,7 +135,9 @@ impl Tape {
 
     pub fn ln(&mut self, input: Value) -> Result<Value, AutodiffError> {
         let value = self.node(input)?.value;
-        if value <= 0.0 { return Err(AutodiffError::LogDomain); }
+        if value <= 0.0 {
+            return Err(AutodiffError::LogDomain);
+        }
         self.push(value.ln(), Operation::Ln(input.index))
     }
 
@@ -135,19 +154,27 @@ impl Tape {
     /// Real-valued power is restricted to positive bases for a well-defined derivative.
     pub fn powf(&mut self, input: Value, exponent: f64) -> Result<Value, AutodiffError> {
         let base = self.node(input)?.value;
-        if !exponent.is_finite() { return Err(AutodiffError::NonFiniteValue); }
-        if base <= 0.0 { return Err(AutodiffError::PowerDomain); }
+        if !exponent.is_finite() {
+            return Err(AutodiffError::NonFiniteValue);
+        }
+        if base <= 0.0 {
+            return Err(AutodiffError::PowerDomain);
+        }
         self.push(base.powf(exponent), Operation::Powf(input.index, exponent))
     }
 
     pub fn backward(&self, output: Value, seed: f64) -> Result<Vec<f64>, AutodiffError> {
         self.node(output)?;
-        if !seed.is_finite() { return Err(AutodiffError::NonFiniteValue); }
+        if !seed.is_finite() {
+            return Err(AutodiffError::NonFiniteValue);
+        }
         let mut gradients = vec![0.0; self.nodes.len()];
         gradients[output.index] = seed;
         for index in (0..self.nodes.len()).rev() {
             let upstream = gradients[index];
-            if upstream == 0.0 { continue; }
+            if upstream == 0.0 {
+                continue;
+            }
             match self.nodes[index].operation {
                 Operation::Leaf => {}
                 Operation::Add(left, right) => {
@@ -165,17 +192,29 @@ impl Tape {
                 Operation::Div(left, right) => {
                     let denominator = self.nodes[right].value;
                     accumulate(&mut gradients, left, upstream / denominator)?;
-                    accumulate(&mut gradients, right, -upstream * self.nodes[left].value / (denominator * denominator))?;
+                    accumulate(
+                        &mut gradients,
+                        right,
+                        -upstream * self.nodes[left].value / (denominator * denominator),
+                    )?;
                 }
                 Operation::Neg(input) => accumulate(&mut gradients, input, -upstream)?,
-                Operation::Exp(input) => accumulate(&mut gradients, input, upstream * self.nodes[index].value)?,
-                Operation::Ln(input) => accumulate(&mut gradients, input, upstream / self.nodes[input].value)?,
+                Operation::Exp(input) => {
+                    accumulate(&mut gradients, input, upstream * self.nodes[index].value)?
+                }
+                Operation::Ln(input) => {
+                    accumulate(&mut gradients, input, upstream / self.nodes[input].value)?
+                }
                 Operation::Tanh(input) => {
                     let value = self.nodes[index].value;
                     accumulate(&mut gradients, input, upstream * (1.0 - value * value))?;
                 }
                 Operation::Relu(input) => {
-                    let derivative = if self.nodes[input].value > 0.0 { 1.0 } else { 0.0 };
+                    let derivative = if self.nodes[input].value > 0.0 {
+                        1.0
+                    } else {
+                        0.0
+                    };
                     accumulate(&mut gradients, input, upstream * derivative)?;
                 }
                 Operation::Powf(input, exponent) => {
@@ -198,9 +237,15 @@ impl Tape {
 }
 
 fn accumulate(gradients: &mut [f64], index: usize, contribution: f64) -> Result<(), AutodiffError> {
-    let gradient = gradients.get_mut(index).ok_or(AutodiffError::InvalidValue)?;
+    let gradient = gradients
+        .get_mut(index)
+        .ok_or(AutodiffError::InvalidValue)?;
     *gradient += contribution;
-    if gradient.is_finite() { Ok(()) } else { Err(AutodiffError::NonFiniteValue) }
+    if gradient.is_finite() {
+        Ok(())
+    } else {
+        Err(AutodiffError::NonFiniteValue)
+    }
 }
 
 #[cfg(test)]
@@ -256,5 +301,7 @@ mod tests {
         assert_eq!(tape.backward(y, 3.0).unwrap()[x_index(x)], 24.0);
     }
 
-    fn x_index(value: super::Value) -> usize { value.index }
+    fn x_index(value: super::Value) -> usize {
+        value.index
+    }
 }
