@@ -306,7 +306,44 @@ fn main() {
                     process::exit(1);
                 }
             };
-            let report = verify_contracts(&hir);
+            let mir = match aflyx::mir::lower::lower(&hir) {
+                Ok(mir) => mir,
+                Err(errors) => fail(format!("No se pudo bajar a MIR: {errors:?}"), 1),
+            };
+            let vc_report = match aflyx::mir::vc::generate(&mir, 4096) {
+                Ok(report) => report,
+                Err(errors) => fail(format!("MIR inválida al generar VCs: {errors:?}"), 1),
+            };
+            let mut report = verify_contracts(&hir);
+            for obligation in &mut report.obligations {
+                if obligation.kind != ContractObligationKind::Postcondition
+                    || obligation.status != ContractStatus::Unknown
+                {
+                    continue;
+                }
+                let conditions = vc_report
+                    .conditions
+                    .iter()
+                    .filter(|condition| {
+                        condition.function == obligation.function
+                            && condition.postcondition_index == obligation.clause_index
+                    })
+                    .collect::<Vec<_>>();
+                let has_incomplete_path = vc_report
+                    .incomplete_paths
+                    .iter()
+                    .any(|path| path.function == obligation.function);
+                if !conditions.is_empty()
+                    && !has_incomplete_path
+                    && conditions.iter().all(|condition| {
+                        aflyx::mir::vc::discharge_propositionally(condition, 10_000).status
+                            == aflyx::mir::vc::VcProofStatus::Proven
+                    })
+                {
+                    obligation.status = ContractStatus::Proven;
+                    obligation.explanation = "Todas las VCs de retorno son tautologías de la abstracción proposicional conservadora; no se usó SMT aritmético.".into();
+                }
+            }
             if report.obligations.is_empty() {
                 println!("No hay obligaciones de contrato.");
                 return;
