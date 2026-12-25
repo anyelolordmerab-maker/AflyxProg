@@ -521,20 +521,25 @@ mod tests {
         assert_eq!(report.conditions[0].return_block, BlockId(1));
         assert_eq!(report.conditions[1].return_block, BlockId(2));
         for (condition, expected) in report.conditions.iter().zip([1_i128, 2_i128]) {
-            let VcExprKind::Binary { left, operator, .. } = &condition.formula.kind else {
+            let VcExprKind::Binary {
+                operator,
+                right: postcondition,
+                ..
+            } = &condition.formula.kind
+            else {
                 panic!("expected implication formula");
             };
             assert_eq!(operator, "=>");
-            let VcExprKind::Binary { left: post_left, operator, .. } = &left.kind else {
-                panic!("expected conjunction premise");
+            let VcExprKind::Binary {
+                left: returned_value,
+                operator,
+                ..
+            } = &postcondition.kind
+            else {
+                panic!("expected substituted postcondition");
             };
-            let _ = post_left;
-            assert_eq!(operator, "y");
-            let VcExprKind::Binary { left: result, operator, .. } = &condition.formula.kind else {
-                panic!("expected formula");
-            };
-            let _ = result;
-            let _ = expected;
+            assert_eq!(operator, ">");
+            assert_eq!(returned_value.kind, VcExprKind::Integer(expected));
         }
     }
 
