@@ -1,9 +1,9 @@
 # Aflyx v6 — auditoría comparativa de competitividad del compilador
 
-**Fecha de investigación:** 2026-12-25.  
-**Rama auditada:** work/b09-foundation.  
-**Relación con main al iniciar esta auditoría:** 24 commits por delante, sin divergencia; base 970697ebeb88bdfa9623f194c593f28a6afbc483.  
-**Estado:** auditoría estática de fuentes y documentación; NO equivale a cargo test, Clippy, build ni CI del HEAD.  
+**Fecha de investigación:** 2026-12-25.
+**Rama auditada:** work/b09-foundation.
+**Relación con main al iniciar esta auditoría:** 24 commits por delante, sin divergencia; base 970697ebeb88bdfa9623f194c593f28a6afbc483.
+**Estado:** auditoría estática de fuentes y documentación; NO equivale a cargo test, Clippy, build ni CI del HEAD.
 **Propiedad:** Aflyx y este diseño pertenecen al proyecto Aflyx.
 
 ## 1. Dictamen ejecutivo
