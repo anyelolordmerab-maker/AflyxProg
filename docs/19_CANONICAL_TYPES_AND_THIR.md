@@ -1,7 +1,7 @@
 # Aflyx v6 — tipos canónicos, semántica resuelta y preparación de THIR
 
 **Propiedad:** Aflyx.
-**Estado:** tipos canónicos compartidos y primer `TypeckResults` por body implementados; el índice y verifier HIR se integran antes de MIR. La migración completa del checker a `SymbolId`, IDs de expresión estables entre revisiones y THIR ejecutable siguen pendientes de implementación y validación.
+**Estado (2026-12-26):** tipos canónicos compartidos, migración semántica principal a `SymbolId` integrada y validada en `main` (PR #15, CI #950/#951), HIR tipada y primer `TypeckResults` por body con verifier antes de MIR. `TypeckResults` todavía se construye después del lowering HIR; los IDs ordinales se generan por body y recorrido, pero no están almacenados en los nodos HIR ni son persistentes entre revisiones. El checker productor, los ajustes/coerciones explícitos y los tipos compuestos siguen pendientes. THIR continúa diferida hasta que una feature requiera typed desugaring.
 
 ## 1. Investigación y decisiones de arquitectura
 
@@ -53,12 +53,12 @@ Ahora `src/types.rs` es la única definición fuente-level:
 - Un verifier independiente contrasta firmas/parámetros, referencias locales, llamadas/argumentos/retornos, declaraciones, asignaciones, retornos y condiciones booleanas contra `SemanticModel`.
 - El CLI ejecuta esta frontera obligatoriamente después de HIR y antes de MIR; un desacuerdo impide continuar.
 
-Esta primera versión indexa tipos ya calculados por el lowering HIR; **no** reemplaza todavía el checker ni pretende ofrecer `HirId` persistentes. La siguiente mejora debe hacer que el checker produzca `TypeckResults` directamente y sustituir los IDs ordinales por IDs de nodo HIR owner-local.
+Esta primera versión indexa tipos ya calculados por el lowering HIR; **no** reemplaza todavía el checker ni pretende ofrecer IDs almacenados en los nodos HIR o persistentes entre revisiones. La siguiente mejora debe hacer que el checker produzca `TypeckResults` directamente y que HIR exponga una identidad de expresión owner-local explícita. La identidad local de un nodo y la identidad/fingerprint de una query incremental son conceptos distintos.
 ### Límites actuales
 
 - Es un enum canónico por valor, todavía no un interner/TypeId global.
 - No hay TypeContext/arena por crate ni identidad para tipos nominales/compuestos/genéricos.
-- `semantic.rs` publica ahora `SemanticModel`: firmas de funciones y tipos de parámetros/variables locales indexados por `SymbolId`. El checker aún mantiene scopes `HashMap<String, Binding>` y funciones por nombre para el análisis interno; la siguiente fase debe usar SymbolId también para cada lookup.
+- `semantic.rs` publica `SemanticModel` con firmas y tipos por `SymbolId`. La PR #15 migró tablas de funciones, bindings/scopes, parámetros, declaraciones, lecturas, asignaciones e inferencia de retornos a `SymbolId`; los efectos y la propiedad de parámetros CFG también usan IDs en el pipeline. Los nombres restantes sirven para diagnóstico/etiquetas o para estructuras históricas de compatibilidad, no como identidad del checker semántico principal. `dataflow::analyze` conserva una API name-keyed heredada; el pipeline usa las variantes conscientes de símbolos.
 - `TypeckResults` ya publica tipos de expresión por body desde HIR y verifica la coherencia semántica; todavía no captura directamente cada decisión del checker ni registra ajustes/coerciones.
 - `Unknown` aún sirve para recuperación; debe separarse formalmente en ErrorType, InferVar y DynamicType antes de ampliar el lenguaje.
 
@@ -152,8 +152,8 @@ Debe comprobar:
 
 ## 6. Próximo orden de implementación
 
-1. Integrar `Resolution` y `SymbolId` dentro de todos los lookups del type checker; eliminar scopes paralelos por nombre y dejar de resolver funciones por texto.
-2. Completar `SemanticModel`/TypeckResults con tipos de expresiones y ajustes por HIR ID/body, y añadir verifier independiente.
+1. **COMPLETADO en PR #15:** integrar `Resolution` y `SymbolId` en las tablas y lookups semánticos principales. Mantener tests que impidan reintroducir resolución por nombre; auditar por separado APIs históricas de compatibilidad.
+2. Hacer que el checker emita `TypeckResults` directamente, con tipos y ajustes por expresión/body; incorporar IDs owner-local a nodos HIR y mantener verifier independiente.
 3. Ampliar AST/HIR para tipos compuestos, acceso, agregados, patrones y llamadas indirectas antes de pretender THIR general.
 4. Añadir THIR real cuando coerciones, patterns, closures, temporales/ownership o async necesiten su frontera.
 5. Bajar THIR→MIR con pruebas diferenciales y preservar contratos/efectos/numeric metadata.
@@ -222,11 +222,9 @@ Fuentes:
 
 ### 7.6 Estado real de TypeckResults en Aflyx
 
-En el HEAD auditado, TypeckResults::from_hir recorre una HIR que ya contiene tipos, copia los tipos de símbolos y las firmas de SemanticModel, genera índices ordinales durante el recorrido y verifica coherencia. Esto es un verifier cruzado útil, pero todavía no es el resultado producido por el propio type checker.
+En `main` después de PR #15, `TypeckResults::from_hir` recorre una HIR ya tipada, copia tipos de símbolos y firmas de `SemanticModel`, genera IDs ordinales dentro de cada body y verifica coherencia. No es todavía el resultado producido por el checker. La PR #15 migró la semántica principal a `SymbolId`: funciones, scopes, parámetros, declaraciones, referencias, asignaciones, inferencia de retornos, efectos y propiedad de parámetros CFG. El API histórico `dataflow::analyze` sigue name-keyed por compatibilidad, mientras el pipeline usa análisis conscientes de símbolos. Los `ExprId` siguen siendo índices generados en el recorrido y no IDs embebidos en los nodos HIR.
 
-Además, semantic.rs mantiene scopes HashMap<String, Binding> y un mapa de funciones por nombre; el resolver ya tiene Resolution y SymbolId, pero el checker no los usa en todos sus lookups. El ExprId ordinal generado por TypeckResults no es un ID de nodo HIR almacenado en el árbol.
-
-Por tanto, el estado honesto es: tipos canónicos compartidos, resolución disponible, HIR tipada y verificable, más un primer índice/verifier de resultados; la migración del checker a identidad semántica y la producción directa de TypeckResults siguen pendientes.
+Estado honesto: identidad semántica principal por `SymbolId` implementada y validada; HIR tipada y `TypeckResults` post-HIR con verifier disponibles; producción directa de resultados, IDs de expresión almacenados en HIR, ajustes/coerciones y separación de `ErrorType`/`InferVar`/`DynamicType` siguen pendientes.
 
 ### 7.7 Migración obligatoria, en orden
 
@@ -240,4 +238,15 @@ Por tanto, el estado honesto es: tipos canónicos compartidos, resolución dispo
 
 ### 7.8 Criterio de aceptación
 
-La fase Typeck no se cierra por tener una estructura llamada TypeckResults. Se cierra cuando: no hay lookup semántico por nombre después de resolver; cada expresión consultable tiene identidad owner-local; el checker produce directamente tipos y ajustes; HIR/MIR no aceptan tipos de recuperación; los verifiers rechazan mutaciones inválidas; y los tests positivos/negativos cubren shadowing, llamadas forward/recursivas, coerciones, operadores, retornos, efectos y contratos.
+La fase Typeck no se cierra por tener una estructura llamada TypeckResults. Se cierra cuando: el checker produce directamente tipos y ajustes; cada expresión consultable tiene identidad owner-local almacenada en HIR; HIR/MIR no aceptan tipos de recuperación; los verifiers independientes rechazan mutaciones inválidas; y los tests positivos/negativos cubren shadowing, llamadas forward/recursivas, coerciones, operadores, retornos, efectos y contratos. La migración de lookup semántico principal a `SymbolId` ya está implementada y validada por PR #15.
+
+
+## 8. Actualización posterior a la migración SymbolId — 2026-12-26
+
+- PR #15, rama `work/semantic-symbolid-migration`, quedó fusionada en `main` en el commit `20c2652b30e810e2b7f692aad1cce797ca53539d`.
+- CI #950 validó el SHA final de PR #15; CI #951 volvió a validar el commit integrado en `main`. El run #951 terminó SUCCESS en Linux x86_64 y Android ARM64/Bionic. Los gates Linux incluyen formato, Clippy con warnings como errores, compilación de todos los test targets, suite, release, CLI smoke y diff whitespace; Android es cross-check de compilación, no ejecución nativa de programas Aflyx en Termux.
+- La migración principal a `SymbolId` cubre semantic scopes/bindings, tablas de funciones, parámetros, declaraciones, referencias, asignaciones, inferencia de retornos, grafo de efectos y owners de parámetros CFG. El API heredado `dataflow::analyze` permanece name-keyed por compatibilidad, pero no es la ruta usada por el pipeline semántico principal.
+- `TypeckResults::from_hir` continúa siendo un constructor/verifier post-HIR, no el productor del checker. Sus `ExprId` son deterministas para un body y un recorrido HIR sin cambios, pero no están guardados en `HirExpr` y no sobreviven como identidad estable a reordenamientos/ediciones.
+- La siguiente mejora de Typeck debe mantener separadas tres responsabilidades: (1) identidad owner-local de cada expresión HIR; (2) resultados semánticos emitidos durante el type checking; y (3) fingerprints/versiones de queries para invalidación incremental. No convertir un offset de fuente ni un ordinal de recorrido en ID persistente.
+- El verifier de Typeck ahora comprueba de forma independiente la compatibilidad de tipos de operadores unarios y binarios, además de firmas, referencias, llamadas, asignaciones, retornos y condiciones. Los tests de regresión mutan HIR ya tipada para comprobar que la frontera rechaza tipos de operador incoherentes aun cuando el modelo semántico de origen siga siendo válido.
+- THIR sigue sin implementarse: el subset actual no requiere todavía una etapa general de typed desugaring. Introducirla sólo con coerciones/ajustes complejos, patrones/ADTs, closures/capturas, temporales/drop, places/borrows o async que hagan necesaria esa frontera.
