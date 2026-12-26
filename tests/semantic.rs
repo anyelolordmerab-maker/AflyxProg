@@ -20,6 +20,11 @@ fn natural_constant_arithmetic_rejects_mixed_u128_overflow() {
 
 use aflyx::program::parse_program;
 use aflyx::semantic::analyze;
+use aflyx::parser::Expr;
+use aflyx::program::{Item, Statement};
+use aflyx::semantic::analyze_with_results;
+use aflyx::symbols::resolve;
+use aflyx::types::Type;
 
 fn check(source: &str) -> Vec<String> {
     let (program, parse_errors) = parse_program(source);
@@ -1472,4 +1477,91 @@ fn rejects_operators_not_implemented_for_complex_and_quantized_domains() {
         2,
         "{errors:#?}"
     );
+}
+
+
+#[test]
+fn shadowed_locals_keep_distinct_symbol_ids_in_semantic_analysis() {
+    let source = concat!(
+        "funcion seleccionar(flag: Booleano) -> Entero64:\n",
+        "    let valor = 1\n",
+        "    si flag:\n",
+        "        let valor = 2\n",
+        "        retornar valor\n",
+        "    retornar valor\n",
+        "principal:\n",
+        "    let salida = seleccionar(verdadero)\n",
+    );
+    let (program, parse_errors) = parse_program(source);
+    assert!(parse_errors.is_empty(), "{parse_errors:#?}");
+    let resolution = resolve(&program);
+    assert!(resolution.is_valid(), "{:#?}", resolution.diagnostics);
+    let (model, diagnostics) = analyze_with_results(&program, &resolution);
+    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+
+    let Item::Function(function) = &program.items[0] else {
+        panic!("expected function declaration");
+    };
+    let Statement::Let { span: outer_span, .. } = &function.body.statements[0] else {
+        panic!("expected outer local declaration");
+    };
+    let Statement::If { then_branch, .. } = &function.body.statements[1] else {
+        panic!("expected if statement");
+    };
+    let Statement::Let { span: inner_span, .. } = &then_branch.statements[0] else {
+        panic!("expected shadowing local declaration");
+    };
+    let Statement::Return {
+        value: Some(Expr::Name(_, inner_reference)),
+        ..
+    } = &then_branch.statements[1] else {
+        panic!("expected inner return reference");
+    };
+    let Statement::Return {
+        value: Some(Expr::Name(_, outer_reference)),
+        ..
+    } = &function.body.statements[2] else {
+        panic!("expected outer return reference");
+    };
+
+    let outer_symbol = resolution.declaration_at(outer_span.start).expect("outer SymbolId");
+    let inner_symbol = resolution.declaration_at(inner_span.start).expect("inner SymbolId");
+    assert_ne!(outer_symbol, inner_symbol, "shadowed declarations must not alias");
+    assert_eq!(resolution.reference_at(inner_reference.start), Some(inner_symbol));
+    assert_eq!(resolution.reference_at(outer_reference.start), Some(outer_symbol));
+
+    let integer = Type::Integer { bits: 64, signed: true };
+    assert_eq!(model.type_of_symbol(outer_symbol), Some(integer));
+    assert_eq!(model.type_of_symbol(inner_symbol), Some(integer));
+}
+
+#[test]
+fn forward_calls_and_recursive_return_inference_are_keyed_by_symbol_id() {
+    let source = concat!(
+        "funcion primero():\n",
+        "    retornar segundo()\n",
+        "\n",
+        "funcion segundo():\n",
+        "    retornar factorial(4)\n",
+        "\n",
+        "funcion factorial(n: Entero64):\n",
+        "    si n == 0:\n",
+        "        retornar 1\n",
+        "    sino:\n",
+        "        retornar factorial(n - 1)\n",
+    );
+    let (program, parse_errors) = parse_program(source);
+    assert!(parse_errors.is_empty(), "{parse_errors:#?}");
+    let resolution = resolve(&program);
+    assert!(resolution.is_valid(), "{:#?}", resolution.diagnostics);
+    let (model, diagnostics) = analyze_with_results(&program, &resolution);
+    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+
+    let integer = Type::Integer { bits: 64, signed: true };
+    for item in &program.items {
+        let Item::Function(function) = item else { continue };
+        let symbol = resolution.declaration_at(function.span.start).expect("function SymbolId");
+        let signature = model.function_signature(symbol).expect("function signature");
+        assert_eq!(signature.return_type, Some(integer), "{}", function.name);
+    }
 }
