@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::hir::{HirBlock, HirExpr, HirExprKind, HirFunction, HirProgram, HirStatement};
+use crate::hir::{HirBlock, HirExpr, HirExprKind, HirFunction, HirOwnerId, HirProgram, HirStatement};
 use crate::semantic::{FunctionSignature, SemanticModel};
 use crate::symbols::SymbolId;
 use crate::types::Type;
@@ -391,13 +391,31 @@ impl TypeckResults {
         semantic: &SemanticModel,
         diagnostics: &mut Vec<Diagnostic>,
     ) {
-        let Ok(index) = u32::try_from(body.expressions.len()) else {
+        let owner_matches = match (body_id, expression.id.owner) {
+            (BodyId::Function(expected), HirOwnerId::Function(actual)) => expected == actual,
+            (BodyId::Principal(0), HirOwnerId::Principal) => true,
+            _ => false,
+        };
+        if !owner_matches {
             diagnostics.push(Diagnostic {
-                message: "TypeckResults: demasiadas expresiones en un body".to_owned(),
+                message: format!(
+                    "TypeckResults: ExprId {:?} pertenece a otro owner; esperado {body_id:?}",
+                    expression.id
+                ),
                 span: expression.span,
             });
-            return;
-        };
+        }
+        let index = expression.id.local;
+        if usize::try_from(index).ok() != Some(body.expressions.len()) {
+            diagnostics.push(Diagnostic {
+                message: format!(
+                    "TypeckResults: ExprId local {} no coincide con la posición esperada {}",
+                    index,
+                    body.expressions.len()
+                ),
+                span: expression.span,
+            });
+        }
 
         if expression.span.start > expression.span.end {
             diagnostics.push(Diagnostic {
