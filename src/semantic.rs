@@ -831,7 +831,7 @@ fn analyze_statements(
                 } else {
                     diagnostic(
                         diagnostics,
-                        format!("La declaración local '{name}' no tiene un SymbolId resuelto"),
+                        format!("Variable duplicada o declaración local sin SymbolId: '{name}'"),
                         *span,
                     );
                 }
