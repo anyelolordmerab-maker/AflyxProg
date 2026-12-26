@@ -73,7 +73,7 @@ Crear un `SemanticModel` por unidad de compilación con:
 - `FlowResults`: inicialización, mutabilidad, ownership y control-flow por identidad.
 
 Invariantes:
-1. Resolver es la única autoridad para identidad de nombres. El checker debe migrar los lookups internos a SymbolId; SemanticModel/HIR ya comparan firmas y tipos de declaraciones por identidad.
+1. Resolver es la única autoridad para identidad de nombres. El checker semántico principal usa `SymbolId` desde PR #15; los nombres se conservan para diagnóstico y APIs históricas documentadas.
 2. Tipos de declaraciones y expresiones se indexan por IDs estables, no por offsets sueltos ni nombres.
 3. Los errores se representan con ErrorType; no se usa Unknown como comodín compatible.
 4. Coerciones y promociones quedan registradas explícitamente en resultados semánticos.
@@ -137,7 +137,7 @@ Debe comprobar:
 - TypeContext/TypeId sólo se añade cuando tipos nominales, genéricos o incrementalidad requieran interning; medir memoria y lookup.
 
 ### SymbolId y TypeckResults
-- cero lookup por nombre en type checker después de resolver.
+- cero lookup por nombre en el type checker semántico principal después de resolver (validado por PR #15); las APIs históricas name-keyed deben permanecer fuera del pipeline activo.
 - shadowing, mutabilidad, parámetros, funciones forward/recursivas y bloques probados por SymbolId.
 - tipos de cada expresión consultables por HIR ID.
 - resultados por owner/body; invalidación determinista.
@@ -228,7 +228,7 @@ Estado honesto: identidad semántica principal por `SymbolId` implementada y val
 
 ### 7.7 Migración obligatoria, en orden
 
-1. **Resolver como única autoridad:** migrar bindings locales y funciones internas a SymbolId; para cada referencia usar Resolution.reference_at(span.start), y para cada declaración declaration_at. Mantener nombres sólo para diagnóstico/pretty-print, nunca como identidad.
+1. **Resolver como única autoridad — COMPLETADO en PR #15:** el checker usa `SymbolId` para bindings, funciones, referencias, declaraciones, inferencia de retornos y efectos. Mantener regresiones para evitar que vuelva el lookup por nombre.
 2. **Identidad de expresión:** incorporar IDs de expresión owner-local al IR que consume el checker. Son únicos dentro del owner/compilación; la identidad incremental entre ediciones debe ser una clave separada de definición/query.
 3. **Checker productor:** introducir un builder de resultados semánticos que el checker rellena al resolver cada expresión, llamada, operador y declaración. Los resultados incluyen tipos canónicos, firmas, resolución de operador/callee y ajustes explícitos.
 4. **Ajustes tipados:** modelar promociones numéricas, coerciones, conversiones explícitas, autoref/autoderef y materializaciones como una enum exhaustiva. Ningún lowering debe reconstruir decisiones consultando nombres o adivinando conversiones.
