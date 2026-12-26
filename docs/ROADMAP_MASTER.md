@@ -1660,3 +1660,29 @@ Documentos normativos añadidos:
 ### Regla de aceptación
 
 Cada cambio debe actualizar el documento de su capa, tests y corpus; indicar evidencia, SHA, límites y criterios que faltan. Ninguna capa se etiqueta como profesional/completa por similitud de diseño. Se requiere verifier, pruebas positivas/negativas, fuzz/property tests, determinismo, benchmarks y CI del SHA exacto. No se inicia CI mientras el candidato no haya pasado validación local con Rust toolchain disponible.
+
+
+## 14. Auditoría de Typeck y política de validación — 2026-12-26
+
+### Dictamen Typeck
+
+La auditoría de src/typeck.rs y src/semantic.rs confirma que TypeckResults::from_hir todavía construye un índice y verifier después de que semantic/HIR ya asignaron los tipos. No debe describirse como el checker productor de resultados. El checker conserva HashMap<String, Binding> y funciones indexadas por nombre aunque Resolution ya produce SymbolId.
+
+Siguiente bloque obligatorio:
+1. Migrar cada lookup semántico a SymbolId, usando Resolution para referencias/declaraciones; los nombres quedan sólo para diagnósticos.
+2. Añadir identidad owner-local a las expresiones de la IR consumida por typeck, separando esa identidad local de las claves persistentes de incrementalidad.
+3. Hacer que el checker emita directamente TypeckResults por body, incluyendo tipos, resolución de llamadas/operadores y ajustes/coerciones explícitos.
+4. Separar ErrorType, InferVar y DynamicType; prohibir Unknown en HIR/MIR aceptadas.
+5. Hacer que MIR requiera HIR y TypeckResults verificados; mantener verifier independiente y tests negativos.
+6. Introducir THIR sólo cuando una feature semántica real necesite typed desugaring.
+
+### Política de CI en flujo GitHub-only
+
+Cuando el entorno de desarrollo sea GitHub-only y no exista toolchain Rust local disponible, no se debe fingir una validación local. Antes de abrir un run:
+- inspeccionar diff completo y dependencias;
+- comprobar que el cambio es coherente con la especificación y el estado de la rama;
+- revisar que el fixture cubre el contrato y que no contradice keywords/reglas del lenguaje;
+- aplicar formato estático/documental y revisar whitespace;
+- agrupar todos los cambios del bloque en un único commit candidato.
+
+Después se permite una sola ejecución completa de GitHub Actions sobre el SHA candidato. Se espera a que terminen Linux y Android ARM64/Bionic, se leen logs de todos los gates y sólo se declara VALIDADO el SHA exacto si todos pasan. Si falla, se corrige el conjunto completo antes de iniciar otro run. No usar [skip ci], no relanzar jobs que ya pasaron salvo que haya una razón concreta, y nunca presentar el éxito de un SHA anterior como evidencia del nuevo.

@@ -251,3 +251,16 @@ Los tracks comparten contratos de tipos, spans, efectos, source mapping y prueba
 - Causas confirmadas en logs: formato pendiente en benches/backend, patrón de operands con tipo Option incorrecto en el encoder, variable no utilizada en TargetError y whitespace introducido en documentos.
 - Correcciones aplicadas en work/b09-foundation: formato Rust de los archivos reportados, extracción correcta de SelectedOperand::Value, uso del campo de InvalidCpuFeature y limpieza de trailing whitespace/EOF en documentación.
 - La corrección no se considera validada hasta que un nuevo run complete todos los jobs sobre el nuevo HEAD. El primer run no se reutiliza como evidencia de éxito.
+
+
+## 10. Actualización de investigación primaria — 2026-12-26
+
+- **rustc:** HIR precede al type checking; THIR se construye después de typeck y antes de MIR cuando hace falta una representación plenamente tipada/desazucarada. El MIR type checker recoge restricciones de regiones para borrowck; no es una segunda pasada genérica de tipos. Las queries permiten invalidación/cache incremental por unidad semántica. Fuentes: https://rustc-dev-guide.rust-lang.org/overview.html y https://rustc-dev-guide.rust-lang.org/borrow_check/type-check.html
+- **Swift:** el type checker separa constraint generation, constraint solving y solution application; la última fase hace explícitos overloads y conversiones. El solver limita normalmente el alcance a expresión/statement para mantener tiempos y diagnósticos. Fuente: https://github.com/swiftlang/swift/blob/main/docs/TypeChecker.md
+- **MLIR:** conversiones se definen con Conversion Target, Rewrite Patterns y Type Converter; la legalización debe ser una frontera explícita y verificable. Fuentes: https://mlir.llvm.org/docs/DialectConversion/ y https://mlir.llvm.org/docs/TargetLLVMIR/
+- **Rattle:** AnTT es un proof assistant de teoría de tipos; las obligaciones se elevan sobre MIR y el backend forma parte de la historia de preservación. El frontend source→MIR permanece en la base de confianza. Rattle se declara research preview/no auditado. Fuentes: https://github.com/anthropics/rattle y https://github.com/anthropics/rattle/blob/main/antt/README.md
+- **Blood:** el proyecto vigente es anomalyco/blood; documenta needs/fails, ownership, concurrencia estructurada e incrementalidad direccionada por definiciones, pero sigue en early pre-alpha y declara gaps de ownership. Su lista de targets Linux requiere glibc; no demuestra Android Bionic/Termux. Fuente: https://github.com/anomalyco/blood
+
+**Decisión de arquitectura:** Aflyx conserva sus IR propias y los verifiers por etapa. TypeckResults actual es un índice/verifier post-hoc sobre HIR ya tipada, no el output directo del checker. La migración debe hacer que el checker opere con SymbolId y emita tipos/ajustes indexados por IDs owner-local; después, HIR verificada es la única entrada a MIR. THIR permanece condicionada a necesidades semánticas reales. Ver el diseño y los criterios en docs/19_CANONICAL_TYPES_AND_THIR.md.
+
+**Límite de evidencia:** estas comparaciones son investigación documental. No certifican equivalencia de Aflyx con rustc, Swift, MLIR, Rattle o Blood ni sustituyen tests/CI del SHA exacto.

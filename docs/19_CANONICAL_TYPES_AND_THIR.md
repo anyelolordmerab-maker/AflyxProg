@@ -159,3 +159,85 @@ Debe comprobar:
 5. Bajar THIR→MIR con pruebas diferenciales y preservar contratos/efectos/numeric metadata.
 
 No declarar frontend profesional completo hasta pasar la matriz de aceptación y CI Linux + Android ARM64/Bionic sobre el SHA exacto.
+
+
+## 7. Auditoría comparativa de implementación — 2026-12-26
+
+Esta sección contrasta la arquitectura con fuentes primarias actuales. Las referencias justifican decisiones; no significan que Aflyx ya implemente las mismas garantías.
+
+### 7.1 rustc: identidad HIR, TypeckResults y THIR
+
+La secuencia documentada por rustc es AST → HIR → type checking → THIR → MIR. HIR es una representación source-oriented reducida y resuelta; type checking produce resultados consultables por identidad HIR; THIR se construye después, por body, completamente tipada y más desazucarada, para operaciones como exhaustividad de patrones y lowering a MIR. El type check de MIR de rustc no repite simplemente el type check de HIR: recoge restricciones de regiones/lifetimes para borrow checking y sirve también como comprobación de consistencia de la IR.
+
+Los IDs HIR son identidades locales del árbol/owner en una compilación. No deben confundirse con una clave persistente entre revisiones. Para incrementalidad se necesita identidad de definición/query y fingerprinting/invalidation por separado.
+
+Fuentes:
+- https://rustc-dev-guide.rust-lang.org/overview.html
+- https://rustc-dev-guide.rust-lang.org/hir.html
+- https://rustc-dev-guide.rust-lang.org/thir.html
+- https://rustc-dev-guide.rust-lang.org/borrow_check/type-check.html
+
+### 7.2 Swift: type checking en tres fases
+
+Swift separa generación de constraints, resolución de constraints y aplicación de la solución. El contexto puede aportar tipos desde arriba y los operandos aportar información desde abajo. La aplicación convierte las decisiones en una expresión bien tipada, con overloads resueltos y conversiones/ajustes explícitos. El solver limita normalmente el problema a una expresión/statement para controlar rendimiento y diagnósticos; su complejidad puede crecer exponencialmente en casos adversos.
+
+Aflyx debe registrar los ajustes semánticos en resultados explícitos, no inferirlos otra vez durante MIR/LIR. No debe implementar un solver general de sobrecargas antes de tener tipos compuestos, restricciones y límites de complejidad definidos.
+
+Fuente:
+- https://github.com/swiftlang/swift/blob/main/docs/TypeChecker.md
+
+### 7.3 MLIR: legalización como conversión declarada
+
+MLIR expresa conversiones mediante Conversion Target, Rewrite Patterns y Type Converter. La legalidad de operaciones/tipos se declara; las conversiones pueden ser parciales o completas; las operaciones marcadas como ilegales no deben atravesar una conversión completa sin legalizarse. Las conversiones progresivas permiten separar etapas sin mezclar reglas de tipos con selección de instrucciones.
+
+Aflyx debe aplicar este principio a MIR → LIR neutral → LIR legalizada → Machine IR, con verifier después de cada frontera. Un enum de opcodes tipados y un legalizer explícito son preferibles a transportar operadores como String y resolverlos dentro del encoder.
+
+Fuentes:
+- https://mlir.llvm.org/docs/DialectConversion/
+- https://mlir.llvm.org/docs/TargetLLVMIR/
+- https://mlir.llvm.org/docs/Dialects/LLVM/
+
+### 7.4 Rattle: alcance real de la verificación
+
+Rattle documenta contratos requires/ensures expresados en AnTT, generación de obligaciones de prueba sobre MIR y backends cuya corrección se conecta con la semántica de la IR. Su propio README advierte que la traducción del frontend desde source a MIR permanece dentro de la base de confianza; el proyecto se declara research preview y no auditado. Por tanto, ni siquiera debe describirse como una prueba automática de todo el frontend fuente.
+
+Aflyx debe separar análisis abstracto sound, generación de VCs y resultados PROVEN/REFUTED/UNKNOWN, integración SMT opcional, certificados comprobados por un kernel pequeño y pruebas de preservación MIR→LIR→máquina. Una aserción runtime no equivale a una prueba estática; UNKNOWN no autoriza eliminar checks.
+
+Fuentes:
+- https://github.com/anthropics/rattle
+- https://github.com/anthropics/rattle/blob/main/rattle/README.md
+- https://github.com/anthropics/rattle/blob/main/antt/README.md
+
+### 7.5 Blood: efectos, ownership y madurez
+
+La referencia actual identificada es anomalyco/blood. Su documentación describe efectos tipados needs/fails, ownership/verificación en compilación, semántica de valores, concurrencia estructurada y un store incremental direccionado por definiciones. El proyecto se declara early pre-alpha y reconoce brechas en su ownership checker; su README lista Linux glibc, no Android Bionic/Termux como target validado. No debe afirmarse compatibilidad Termux por analogía.
+
+Aflyx debe estudiar las reglas de efectos/ownership y probarlas independientemente. Android ARM64/Bionic sigue siendo un requisito propio que necesita toolchain, ABI, runtime y ejecución real.
+
+Fuentes:
+- https://github.com/anomalyco/blood
+- https://github.com/anomalyco/blood/blob/dev/docs/guide/README.md
+- https://github.com/anomalyco/blood/blob/dev/docs/guide/effects.md
+- https://github.com/anomalyco/blood/blob/dev/docs/guide/ownership.md
+
+### 7.6 Estado real de TypeckResults en Aflyx
+
+En el HEAD auditado, TypeckResults::from_hir recorre una HIR que ya contiene tipos, copia los tipos de símbolos y las firmas de SemanticModel, genera índices ordinales durante el recorrido y verifica coherencia. Esto es un verifier cruzado útil, pero todavía no es el resultado producido por el propio type checker.
+
+Además, semantic.rs mantiene scopes HashMap<String, Binding> y un mapa de funciones por nombre; el resolver ya tiene Resolution y SymbolId, pero el checker no los usa en todos sus lookups. El ExprId ordinal generado por TypeckResults no es un ID de nodo HIR almacenado en el árbol.
+
+Por tanto, el estado honesto es: tipos canónicos compartidos, resolución disponible, HIR tipada y verificable, más un primer índice/verifier de resultados; la migración del checker a identidad semántica y la producción directa de TypeckResults siguen pendientes.
+
+### 7.7 Migración obligatoria, en orden
+
+1. **Resolver como única autoridad:** migrar bindings locales y funciones internas a SymbolId; para cada referencia usar Resolution.reference_at(span.start), y para cada declaración declaration_at. Mantener nombres sólo para diagnóstico/pretty-print, nunca como identidad.
+2. **Identidad de expresión:** incorporar IDs de expresión owner-local al IR que consume el checker. Son únicos dentro del owner/compilación; la identidad incremental entre ediciones debe ser una clave separada de definición/query.
+3. **Checker productor:** introducir un builder de resultados semánticos que el checker rellena al resolver cada expresión, llamada, operador y declaración. Los resultados incluyen tipos canónicos, firmas, resolución de operador/callee y ajustes explícitos.
+4. **Ajustes tipados:** modelar promociones numéricas, coerciones, conversiones explícitas, autoref/autoderef y materializaciones como una enum exhaustiva. Ningún lowering debe reconstruir decisiones consultando nombres o adivinando conversiones.
+5. **Estados de tipo:** separar ErrorType, InferVar y DynamicType; Unknown no puede actuar como tipo compatible en IR aceptada.
+6. **Frontera verificada:** MIR sólo recibe HIR + TypeckResults que han pasado el verifier. Verificar de nuevo invariantes MIR relevantes de forma independiente.
+7. **THIR bajo demanda:** introducirla sólo cuando patrones, exhaustividad, coerciones, closures/capturas, temporales/drop o async requieran typed desugaring real.
+
+### 7.8 Criterio de aceptación
+
+La fase Typeck no se cierra por tener una estructura llamada TypeckResults. Se cierra cuando: no hay lookup semántico por nombre después de resolver; cada expresión consultable tiene identidad owner-local; el checker produce directamente tipos y ajustes; HIR/MIR no aceptan tipos de recuperación; los verifiers rechazan mutaciones inválidas; y los tests positivos/negativos cubren shadowing, llamadas forward/recursivas, coerciones, operadores, retornos, efectos y contratos.
