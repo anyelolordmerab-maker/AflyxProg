@@ -1724,3 +1724,14 @@ La siguiente implementación debe migrar conjuntamente:
 Los nombres fuente se conservan únicamente para diagnósticos y presentación. La migración debe cubrir shadowing, ramas, bucles, recursión, llamadas forward, parámetros, contratos y principal con tests positivos/negativos. No se aceptará una migración parcial que deje rutas semánticas resolviendo por nombre.
 
 Después: IDs owner-local de expresión en HIR, emisión directa de `TypeckResults`, representación explícita de coerciones/ajustes y separación de `ErrorType`, `InferVar` y `DynamicType`. THIR sigue diferida hasta que una feature semántica real requiera typed desugaring.
+
+
+## 16. Integración de la base consolidada en main — 2026-12-26
+
+- PR #14 quedó fusionada en `main` mediante merge commit `c31c17b7f0115cd353c32173c59ce998e56fc09d`.
+- El árbol del merge commit es idéntico al árbol del HEAD de PR validado por CI #945: `bb6b71d571d9295c33a265dc22715ddacd9177b0`. Por ello, la validación del HEAD de PR cubre exactamente el contenido incorporado; el merge no introdujo cambios de árbol.
+- CI #945 SUCCESS en SHA `c3b37595776da778f663d83c261c867f3cc4532d`: 743 tests passed, 0 failed; rustfmt, Clippy estricto, compilación de todos los test targets, release, CLI smoke, diff whitespace y Android ARM64/Bionic cross-check PASS.
+- PR #12 y PR #13 están cerradas como supersedidas; PR #14 está cerrada como merged. Repositorio: **0 PR abiertas**.
+- `main` contiene ahora la base consolidada. El estado funcional sigue siendo parcial/experimental donde lo indica la tabla de bloques; mergear una fundación no cierra automáticamente B09, Typeck, MIR, ownership ni el lenguaje completo.
+- La siguiente rama de trabajo es `work/semantic-symbolid-migration`, creada desde este merge de `main`. Su objetivo es migrar todos los entornos y lookups semánticos a `SymbolId` antes de ampliar el checker con coerciones y tipos compuestos.
+
