@@ -143,12 +143,12 @@ fn collect_return_candidates(
                         invalid_locals.insert(symbol);
                     }
                     scope.insert(
-                symbol,
-                Binding {
-                    ty,
-                    mutable: *mutable,
-                },
-            );
+                        symbol,
+                        Binding {
+                            ty,
+                            mutable: *mutable,
+                        },
+                    );
                 }
             }
             Statement::Declare { type_name, span, .. } => {
