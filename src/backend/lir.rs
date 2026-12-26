@@ -35,6 +35,183 @@ impl From<MirType> for LirType {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum LirUnaryOp {
+    Negate,
+    Cast,
+    LogicalNot,
+    IsFinite,
+    Absolute,
+    SquareRoot,
+    Exponential,
+    NaturalLog,
+    Sine,
+    Cosine,
+    Tangent,
+    HyperbolicSine,
+    HyperbolicCosine,
+    HyperbolicTangent,
+    Conjugate,
+}
+
+impl LirUnaryOp {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Negate => "-",
+            Self::Cast => "cast",
+            Self::LogicalNot => "!",
+            Self::IsFinite => "finito",
+            Self::Absolute => "abs",
+            Self::SquareRoot => "sqrt",
+            Self::Exponential => "exp",
+            Self::NaturalLog => "ln",
+            Self::Sine => "sin",
+            Self::Cosine => "cos",
+            Self::Tangent => "tan",
+            Self::HyperbolicSine => "sinh",
+            Self::HyperbolicCosine => "cosh",
+            Self::HyperbolicTangent => "tanh",
+            Self::Conjugate => "conjugado",
+        }
+    }
+}
+
+impl TryFrom<&str> for LirUnaryOp {
+    type Error = ();
+
+    fn try_from(operator: &str) -> Result<Self, Self::Error> {
+        match operator {
+            "-" => Ok(Self::Negate),
+            "cast" => Ok(Self::Cast),
+            "!" => Ok(Self::LogicalNot),
+            "finito" => Ok(Self::IsFinite),
+            "abs" => Ok(Self::Absolute),
+            "sqrt" => Ok(Self::SquareRoot),
+            "exp" => Ok(Self::Exponential),
+            "ln" => Ok(Self::NaturalLog),
+            "sin" => Ok(Self::Sine),
+            "cos" => Ok(Self::Cosine),
+            "tan" => Ok(Self::Tangent),
+            "sinh" => Ok(Self::HyperbolicSine),
+            "cosh" => Ok(Self::HyperbolicCosine),
+            "tanh" => Ok(Self::HyperbolicTangent),
+            "conjugado" | "conj" => Ok(Self::Conjugate),
+            _ => Err(()),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum LirBinaryOp {
+    Add,
+    Subtract,
+    Multiply,
+    Divide,
+    FloorDivide,
+    Remainder,
+    Power,
+    BitAnd,
+    BitOr,
+    BitXor,
+    ShiftLeft,
+    ShiftRight,
+    Less,
+    LessEqual,
+    Greater,
+    GreaterEqual,
+    Equal,
+    NotEqual,
+    LogicalAnd,
+    LogicalOr,
+    MakeComplex,
+    IntervalClosed,
+    IntervalOpen,
+    IntervalOpenLower,
+    IntervalOpenUpper,
+    MakeRational,
+}
+
+impl LirBinaryOp {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Add => "+",
+            Self::Subtract => "-",
+            Self::Multiply => "*",
+            Self::Divide => "/",
+            Self::FloorDivide => "//",
+            Self::Remainder => "%",
+            Self::Power => "**",
+            Self::BitAnd => "&",
+            Self::BitOr => "|",
+            Self::BitXor => "^",
+            Self::ShiftLeft => "<<",
+            Self::ShiftRight => ">>",
+            Self::Less => "<",
+            Self::LessEqual => "<=",
+            Self::Greater => ">",
+            Self::GreaterEqual => ">=",
+            Self::Equal => "==",
+            Self::NotEqual => "!=",
+            Self::LogicalAnd => "y",
+            Self::LogicalOr => "o",
+            Self::MakeComplex => "complex",
+            Self::IntervalClosed => "interval",
+            Self::IntervalOpen => "interval_open",
+            Self::IntervalOpenLower => "interval_open_lower",
+            Self::IntervalOpenUpper => "interval_open_upper",
+            Self::MakeRational => "rational",
+        }
+    }
+
+    pub const fn is_comparison(self) -> bool {
+        matches!(
+            self,
+            Self::Less
+                | Self::LessEqual
+                | Self::Greater
+                | Self::GreaterEqual
+                | Self::Equal
+                | Self::NotEqual
+        )
+    }
+}
+
+impl TryFrom<&str> for LirBinaryOp {
+    type Error = ();
+
+    fn try_from(operator: &str) -> Result<Self, Self::Error> {
+        match operator {
+            "+" => Ok(Self::Add),
+            "-" => Ok(Self::Subtract),
+            "*" => Ok(Self::Multiply),
+            "/" => Ok(Self::Divide),
+            "//" => Ok(Self::FloorDivide),
+            "%" => Ok(Self::Remainder),
+            "**" => Ok(Self::Power),
+            "&" => Ok(Self::BitAnd),
+            "|" => Ok(Self::BitOr),
+            "^" => Ok(Self::BitXor),
+            "<<" => Ok(Self::ShiftLeft),
+            ">>" => Ok(Self::ShiftRight),
+            "<" => Ok(Self::Less),
+            "<=" => Ok(Self::LessEqual),
+            ">" => Ok(Self::Greater),
+            ">=" => Ok(Self::GreaterEqual),
+            "==" => Ok(Self::Equal),
+            "!=" => Ok(Self::NotEqual),
+            "y" => Ok(Self::LogicalAnd),
+            "o" => Ok(Self::LogicalOr),
+            "complex" => Ok(Self::MakeComplex),
+            "interval" => Ok(Self::IntervalClosed),
+            "interval_open" => Ok(Self::IntervalOpen),
+            "interval_open_lower" => Ok(Self::IntervalOpenLower),
+            "interval_open_upper" => Ok(Self::IntervalOpenUpper),
+            "rational" => Ok(Self::MakeRational),
+            _ => Err(()),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LirSignature {
     pub parameters: Vec<LirType>,
@@ -135,12 +312,12 @@ pub enum LirOperation {
     Text(String),
     Copy(LirValueId),
     Unary {
-        operator: String,
+        operator: LirUnaryOp,
         operand: LirValueId,
         contract: Option<NumericContract>,
     },
     Binary {
-        operator: String,
+        operator: LirBinaryOp,
         left: LirValueId,
         right: LirValueId,
         contract: Option<NumericContract>,
@@ -175,6 +352,7 @@ pub struct LirValidationError {
 pub enum LirLoweringError {
     InvalidMir(Vec<crate::mir::MirValidationError>),
     InvalidLir(Vec<LirValidationError>),
+    UnsupportedOperator { operator: String },
 }
 
 fn lower_contract_expression(expr: &MirContractExpr) -> LirContractExpr {
@@ -229,58 +407,66 @@ fn lower_contract(contract: &MirContract) -> LirContract {
         expression: lower_contract_expression(&contract.expression),
     }
 }
-fn lower_operation(op: &MirOperation) -> LirOperation {
+fn lower_operation(op: &MirOperation) -> Result<LirOperation, LirLoweringError> {
     match op {
-        MirOperation::Integer(v) => LirOperation::Integer(*v),
-        MirOperation::Natural(v) => LirOperation::Natural(*v),
-        MirOperation::BigInteger(v) => LirOperation::BigInteger(v.clone()),
-        MirOperation::Decimal { ty, value } => LirOperation::Decimal {
+        MirOperation::Integer(v) => Ok(LirOperation::Integer(*v)),
+        MirOperation::Natural(v) => Ok(LirOperation::Natural(*v)),
+        MirOperation::BigInteger(v) => Ok(LirOperation::BigInteger(v.clone())),
+        MirOperation::Decimal { ty, value } => Ok(LirOperation::Decimal {
             ty: *ty,
             value: value.clone(),
-        },
+        }),
         MirOperation::Quantized {
             ty,
             raw,
             scale,
             zero_point,
-        } => LirOperation::Quantized {
+        } => Ok(LirOperation::Quantized {
             ty: *ty,
             raw: LirValueId(raw.0),
             scale: LirValueId(scale.0),
             zero_point: LirValueId(zero_point.0),
-        },
-        MirOperation::Float32(v) => LirOperation::Float32(*v),
-        MirOperation::Float64(v) => LirOperation::Float64(*v),
-        MirOperation::Boolean(v) => LirOperation::Boolean(*v),
-        MirOperation::Text(v) => LirOperation::Text(v.clone()),
-        MirOperation::Copy(v) => LirOperation::Copy(LirValueId(v.0)),
+        }),
+        MirOperation::Float32(v) => Ok(LirOperation::Float32(*v)),
+        MirOperation::Float64(v) => Ok(LirOperation::Float64(*v)),
+        MirOperation::Boolean(v) => Ok(LirOperation::Boolean(*v)),
+        MirOperation::Text(v) => Ok(LirOperation::Text(v.clone())),
+        MirOperation::Copy(v) => Ok(LirOperation::Copy(LirValueId(v.0))),
         MirOperation::Unary {
             operator,
             operand,
             contract,
-        } => LirOperation::Unary {
-            operator: operator.clone(),
+        } => Ok(LirOperation::Unary {
+            operator: LirUnaryOp::try_from(operator.as_str()).map_err(|()| {
+                LirLoweringError::UnsupportedOperator {
+                    operator: operator.clone(),
+                }
+            })?,
             operand: LirValueId(operand.0),
             contract: *contract,
-        },
+        }),
         MirOperation::Binary {
             operator,
             left,
             right,
             contract,
-        } => LirOperation::Binary {
-            operator: operator.clone(),
+        } => Ok(LirOperation::Binary {
+            operator: LirBinaryOp::try_from(operator.as_str()).map_err(|()| {
+                LirLoweringError::UnsupportedOperator {
+                    operator: operator.clone(),
+                }
+            })?,
             left: LirValueId(left.0),
             right: LirValueId(right.0),
             contract: *contract,
-        },
+        }),
         MirOperation::Call {
             function,
             arguments,
-        } => LirOperation::Call {
+        } => Ok(LirOperation::Call {
             function: function.clone(),
             arguments: arguments.iter().map(|v| LirValueId(v.0)).collect(),
-        },
+        }),
     }
 }
 fn lower_terminator(term: &MirTerminator) -> LirTerminator {
@@ -390,7 +576,7 @@ fn to_mir_operation(operation: &LirOperation) -> MirOperation {
             operand,
             contract,
         } => MirOperation::Unary {
-            operator: operator.clone(),
+            operator: operator.as_str().to_owned(),
             operand: crate::mir::ValueId(operand.0),
             contract: *contract,
         },
@@ -400,7 +586,7 @@ fn to_mir_operation(operation: &LirOperation) -> MirOperation {
             right,
             contract,
         } => MirOperation::Binary {
-            operator: operator.clone(),
+            operator: operator.as_str().to_owned(),
             left: crate::mir::ValueId(left.0),
             right: crate::mir::ValueId(right.0),
             contract: *contract,
@@ -623,45 +809,53 @@ pub fn lower_verified(mir: &MirProgram) -> Result<LirProgram, LirLoweringError> 
     let functions = mir
         .functions
         .iter()
-        .map(|function| LirFunction {
-            name: function.name.clone(),
-            signature: LirSignature {
-                parameters: function
-                    .signature
-                    .parameters
-                    .iter()
-                    .copied()
-                    .map(Into::into)
-                    .collect(),
-                result: function.signature.result.into(),
-            },
-            entry: LirBlockId(function.entry.0),
-            blocks: function
+        .map(|function| {
+            let blocks = function
                 .blocks
                 .iter()
-                .map(|block| LirBlock {
-                    id: LirBlockId(block.id.0),
-                    parameters: block
-                        .parameters
-                        .iter()
-                        .map(|(value, ty)| (LirValueId(value.0), (*ty).into()))
-                        .collect(),
-                    instructions: block
+                .map(|block| {
+                    let instructions = block
                         .instructions
                         .iter()
-                        .map(|instruction| LirInstruction {
-                            result: LirValueId(instruction.result.0),
-                            ty: instruction.ty.into(),
-                            operation: lower_operation(&instruction.operation),
-                            source: instruction.span,
+                        .map(|instruction| {
+                            Ok(LirInstruction {
+                                result: LirValueId(instruction.result.0),
+                                ty: instruction.ty.into(),
+                                operation: lower_operation(&instruction.operation)?,
+                                source: instruction.span,
+                            })
                         })
-                        .collect(),
-                    terminator: lower_terminator(&block.terminator),
+                        .collect::<Result<Vec<_>, LirLoweringError>>()?;
+                    Ok(LirBlock {
+                        id: LirBlockId(block.id.0),
+                        parameters: block
+                            .parameters
+                            .iter()
+                            .map(|(value, ty)| (LirValueId(value.0), (*ty).into()))
+                            .collect(),
+                        instructions,
+                        terminator: lower_terminator(&block.terminator),
+                    })
                 })
-                .collect(),
-            contracts: function.contracts.iter().map(lower_contract).collect(),
+                .collect::<Result<Vec<_>, LirLoweringError>>()?;
+            Ok(LirFunction {
+                name: function.name.clone(),
+                signature: LirSignature {
+                    parameters: function
+                        .signature
+                        .parameters
+                        .iter()
+                        .copied()
+                        .map(Into::into)
+                        .collect(),
+                    result: function.signature.result.into(),
+                },
+                entry: LirBlockId(function.entry.0),
+                blocks,
+                contracts: function.contracts.iter().map(lower_contract).collect(),
+            })
         })
-        .collect();
+        .collect::<Result<Vec<_>, LirLoweringError>>()?;
     let lir = LirProgram { functions };
     lir.verify().map_err(LirLoweringError::InvalidLir)?;
     Ok(lir)
@@ -670,7 +864,10 @@ pub fn lower_verified(mir: &MirProgram) -> Result<LirProgram, LirLoweringError> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::mir::{BlockId, MirBlock, MirFunction, MirProgram, MirSignature};
+    use crate::mir::{
+        BlockId, MirBlock, MirFunction, MirInstruction, MirOperation, MirProgram, MirSignature,
+        MirTerminator, MirType, ValueId,
+    };
 
     fn unit_function() -> MirProgram {
         MirProgram {
@@ -690,6 +887,100 @@ mod tests {
                 contracts: Vec::new(),
             }],
         }
+    }
+
+    #[test]
+    fn unary_and_binary_opcode_tables_cover_the_verified_mir_vocabulary() {
+        let unary = [
+            ("-", LirUnaryOp::Negate),
+            ("cast", LirUnaryOp::Cast),
+            ("!", LirUnaryOp::LogicalNot),
+            ("finito", LirUnaryOp::IsFinite),
+            ("abs", LirUnaryOp::Absolute),
+            ("sqrt", LirUnaryOp::SquareRoot),
+            ("exp", LirUnaryOp::Exponential),
+            ("ln", LirUnaryOp::NaturalLog),
+            ("sin", LirUnaryOp::Sine),
+            ("cos", LirUnaryOp::Cosine),
+            ("tan", LirUnaryOp::Tangent),
+            ("sinh", LirUnaryOp::HyperbolicSine),
+            ("cosh", LirUnaryOp::HyperbolicCosine),
+            ("tanh", LirUnaryOp::HyperbolicTangent),
+            ("conjugado", LirUnaryOp::Conjugate),
+            ("conj", LirUnaryOp::Conjugate),
+        ];
+        for (spelling, expected) in unary {
+            assert_eq!(LirUnaryOp::try_from(spelling), Ok(expected));
+        }
+        assert!(LirUnaryOp::try_from("unknown-unary").is_err());
+
+        let binary = [
+            ("+", LirBinaryOp::Add),
+            ("-", LirBinaryOp::Subtract),
+            ("*", LirBinaryOp::Multiply),
+            ("/", LirBinaryOp::Divide),
+            ("//", LirBinaryOp::FloorDivide),
+            ("%", LirBinaryOp::Remainder),
+            ("**", LirBinaryOp::Power),
+            ("&", LirBinaryOp::BitAnd),
+            ("|", LirBinaryOp::BitOr),
+            ("^", LirBinaryOp::BitXor),
+            ("<<", LirBinaryOp::ShiftLeft),
+            (">>", LirBinaryOp::ShiftRight),
+            ("<", LirBinaryOp::Less),
+            ("<=", LirBinaryOp::LessEqual),
+            (">", LirBinaryOp::Greater),
+            (">=", LirBinaryOp::GreaterEqual),
+            ("==", LirBinaryOp::Equal),
+            ("!=", LirBinaryOp::NotEqual),
+            ("y", LirBinaryOp::LogicalAnd),
+            ("o", LirBinaryOp::LogicalOr),
+            ("complex", LirBinaryOp::MakeComplex),
+            ("interval", LirBinaryOp::IntervalClosed),
+            ("interval_open", LirBinaryOp::IntervalOpen),
+            ("interval_open_lower", LirBinaryOp::IntervalOpenLower),
+            ("interval_open_upper", LirBinaryOp::IntervalOpenUpper),
+            ("rational", LirBinaryOp::MakeRational),
+        ];
+        for (spelling, expected) in binary {
+            assert_eq!(LirBinaryOp::try_from(spelling), Ok(expected));
+        }
+        assert!(LirBinaryOp::try_from("unknown-binary").is_err());
+    }
+
+    #[test]
+    fn verified_mir_lowers_unary_operations_to_typed_lir_opcodes() {
+        let mut mir = unit_function();
+        mir.functions[0].signature.result = MirType::Bool;
+        mir.functions[0].blocks[0].instructions = vec![
+            MirInstruction {
+                result: ValueId(0),
+                ty: MirType::Bool,
+                operation: MirOperation::Boolean(true),
+                span: Span::new(0, 4),
+            },
+            MirInstruction {
+                result: ValueId(1),
+                ty: MirType::Bool,
+                operation: MirOperation::Unary {
+                    operator: "!".into(),
+                    operand: ValueId(0),
+                    contract: None,
+                },
+                span: Span::new(5, 7),
+            },
+        ];
+        mir.functions[0].blocks[0].terminator = MirTerminator::Return(Some(ValueId(1)));
+
+        let lir = lower_verified(&mir).expect("verified MIR should lower");
+        assert!(matches!(
+            &lir.functions[0].blocks[0].instructions[1].operation,
+            LirOperation::Unary {
+                operator: LirUnaryOp::LogicalNot,
+                ..
+            }
+        ));
+        assert_eq!(lir.verify(), Ok(()));
     }
 
     #[test]

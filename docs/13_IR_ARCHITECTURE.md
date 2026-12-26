@@ -63,11 +63,11 @@ No es profesional declarar que las tres IR están al nivel de rustc, Swift SIL, 
 - Solo se obtiene desde MIR verificada por lower_verified.
 - Preserva tipos, IDs SSA, CFG, contratos, NumericContract y spans.
 - LirProgram::verify adapta exhaustivamente a MIR y reutiliza el verificador semántico para revisar SSA, tipos, usos, dominancia, aristas y contratos incluso después de mutaciones.
-- La selección mantiene diferencias signed/unsigned y rechaza operaciones/tipos que el encoder aún no implementa.
+- `LirUnaryOp` y `LirBinaryOp` son enums cerrados para todo el vocabulario de operadores que admite el verificador MIR; `lower_verified` convierte fallidamente ante cualquier spelling desconocido. El selector consume esos tipos, no `String`.
 
 **Brecha arquitectónica principal**
 
-La LIR actual copia casi uno a uno MirOperation, MirTerminator, tipos, bloques y contratos. Conserva operaciones con operadores como String ("+", "*", "sqrt", etc.) y dominios de alto nivel (BigInt, Decimal, intervalos, cuantizados). El selector interpreta después esos nombres para decidir instrucciones.
+La LIR aún copia gran parte de MirOperation, MirTerminator, tipos, bloques y contratos. Las operaciones unarias/binarias ya no guardan operadores como String: usan enums cerrados y exhaustivos, y el lowering rechaza cualquier operador desconocido. Sin embargo, la LIR sigue conservando dominios semánticos de alto nivel (BigInt, Decimal, intervalos, cuantizados) y todavía no define un conjunto de opcodes primitivos neutral-target.
 
 Eso es una frontera útil y conservadora, pero no cumple todavía la responsabilidad de una LIR low-level profesional: operaciones primitivas tipadas, legalización explícita, memoria y layout definidos, operaciones de llamada, restricciones de máquina, y un criterio formal de legalidad por target.
 
@@ -182,3 +182,13 @@ Fuentes consultadas el 25-12-2026. Las referencias muestran diseños y decisione
 
 - Auditoría del frontend, lexer/parser/diagnósticos y gates: [docs/14_FRONTEND_ARCHITECTURE.md](14_FRONTEND_ARCHITECTURE.md).
 - Contratos de HIR/THIR/MIR/LIR y aceptación: [docs/15_IR_DESIGN_AND_ACCEPTANCE.md](15_IR_DESIGN_AND_ACCEPTANCE.md).
+
+
+### Incremento LIR tipada — 2026-12-26
+
+- Añadidos `LirUnaryOp` y `LirBinaryOp`, enums cerrados con conversión explícita desde el vocabulario MIR validado.
+- Cubren negación, casts, operaciones lógicas, trascendentales, conjugación, aritmética, shifts, comparaciones, operadores lógicos, constructores complejo/intervalo/racional.
+- `lower_verified` ahora falla con `UnsupportedOperator` si un operador no tiene representación LIR; ya no copia texto libre a la IR.
+- El selector consume enums tipados; sólo convierte a spelling en mensajes de diagnóstico y en el adaptador de verificación LIR→MIR.
+- Tests: tabla exhaustiva de operadores y lowering MIR→LIR para logical-not.
+- Límite: esto cierra el tipado de operadores, no la LIR low-level. Aún faltan opcodes primitivos, memoria/layout, legalización, verifier independiente y Machine IR.

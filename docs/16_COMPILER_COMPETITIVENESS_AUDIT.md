@@ -295,3 +295,20 @@ En ambos runs: Android ARM64/Bionic PASS; Clippy PASS; compilación de todos los
 - Los tests del lexer que fallaban en #923/#924 pasan en #925/#926.
 - El único gate rojo restante fue rustfmt: una condición de `identifier_start` debía quedar en una sola línea. La expresión se ajustó exactamente al diff de rustfmt.
 - La aceptación de este cambio depende del check completo sobre el HEAD final de la PR; no se usa el resultado de un SHA anterior como evidencia del siguiente.
+
+
+## 10. LIR — eliminación de operadores String (2026-12-26)
+
+**Implementado:**
+- `LirUnaryOp` y `LirBinaryOp` modelan mediante enums el vocabulario completo de operadores aceptado hoy por `MirProgram::verify`.
+- El lowering MIR→LIR es fallible y produce `UnsupportedOperator` ante spelling no reconocido; no se pierde información silenciosamente.
+- El selector recibe enums tipados y mantiene su selección de ISA existente.
+- El adaptador de verificación LIR→MIR traduce enums a spellings canónicos.
+- Tests de cobertura de la tabla y lowering real de una operación unaria.
+
+**Criterio profesional pendiente:**
+- Reemplazar los enums semánticos por opcodes primitivos neutrales cuando exista legalización definida.
+- Añadir LIR verifier propio que no dependa exclusivamente del adaptador MIR.
+- Separar LIR, legalized LIR y Machine IR; definir memoria, calls, traps, constraints y source mapping por etapa.
+- Differential testing MIR interpreter↔LIR evaluator/translation validator y fuzzing.
+- El cambio requiere CI sobre el SHA exacto antes de considerarse aceptado.

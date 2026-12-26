@@ -1674,3 +1674,13 @@ Cada cambio debe actualizar el documento de su capa, tests y corpus; indicar evi
 ### Rustfmt final de Unicode XID
 
 CI #925 y #926 confirmaron que los tests funcionales, Clippy, release, CLI y Android pasan; el único fallo restante fue una línea de formato en `identifier_start`. Se ajustó al formato exacto solicitado por rustfmt. El estado de aceptación se determina exclusivamente por el check del HEAD final de esta PR.
+
+
+### B09.2 — opcode enums LIR tipados (2026-12-26)
+
+- Implementados `LirUnaryOp`/`LirBinaryOp` como enums cerrados para el vocabulario validado de MIR.
+- `lower_verified` convierte MIR→LIR de forma fallible; operadores no reconocidos devuelven `UnsupportedOperator`.
+- El selector consume enums tipados, no strings.
+- Tests añadidos para la tabla exhaustiva y el lowering de una operación unaria.
+- No marcar B09.2 como completo: la LIR todavía refleja semántica MIR de alto nivel y carece de opcodes primitivos, legalización y verifier independiente.
+- Validación: pendiente de CI del nuevo HEAD.

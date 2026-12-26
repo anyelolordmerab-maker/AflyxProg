@@ -344,7 +344,7 @@ fn select_instruction(
                     if contract.is_none() {
                         return Err(SelectionError::MissingNumericContract {
                             function: function.into(),
-                            operator: operator.clone(),
+                            operator: operator.as_str().to_owned(),
                         });
                     }
                     numeric_contract = *contract;
@@ -367,7 +367,7 @@ fn select_instruction(
                 _ => {
                     return Err(SelectionError::UnsupportedOperation {
                         function: function.into(),
-                        operation: format!("unary {operator} for {operand_ty:?}"),
+                        operation: format!("unary {} for {operand_ty:?}", operator.as_str()),
                     });
                 }
             }
@@ -383,10 +383,10 @@ fn select_instruction(
             if left_ty != right_ty {
                 return Err(SelectionError::UnsupportedOperation {
                     function: function.into(),
-                    operation: format!("binary {operator} has mismatched operand types"),
+                    operation: format!("binary {} has mismatched operand types", operator.as_str()),
                 });
             }
-            let comparison = matches!(operator.as_str(), "==" | "!=" | "<" | "<=" | ">" | ">=");
+            let comparison = operator.is_comparison();
             let signed = match integer_info(left_ty) {
                 Some((_, signed)) => signed,
                 None if left_ty == LirType::Bool && matches!(operator.as_str(), "==" | "!=") => {
@@ -403,7 +403,7 @@ fn select_instruction(
                 if instruction.ty != LirType::Bool {
                     return Err(SelectionError::UnsupportedOperation {
                         function: function.into(),
-                        operation: format!("comparison {operator} must return Bool"),
+                        operation: format!("comparison {} must return Bool", operator.as_str()),
                     });
                 }
                 numeric_contract = *contract;
@@ -411,21 +411,21 @@ fn select_instruction(
                 if instruction.ty != left_ty {
                     return Err(SelectionError::UnsupportedOperation {
                         function: function.into(),
-                        operation: format!("binary {operator} changes integer type"),
+                        operation: format!("binary {} changes integer type", operator.as_str()),
                     });
                 }
                 if contract.is_none() {
                     return Err(SelectionError::MissingNumericContract {
                         function: function.into(),
-                        operator: operator.clone(),
+                        operator: operator.as_str().to_owned(),
                     });
                 }
                 numeric_contract = *contract;
             }
-            let selected = binary_opcode(architecture, operator, signed).ok_or_else(|| {
+            let selected = binary_opcode(architecture, operator.as_str(), signed).ok_or_else(|| {
                 SelectionError::UnsupportedOperation {
                     function: function.into(),
-                    operation: format!("binary {operator}"),
+                    operation: format!("binary {}", operator.as_str()),
                 }
             })?;
             (
