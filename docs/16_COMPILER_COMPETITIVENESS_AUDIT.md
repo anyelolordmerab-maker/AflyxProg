@@ -312,3 +312,8 @@ En ambos runs: Android ARM64/Bionic PASS; Clippy PASS; compilación de todos los
 - Separar LIR, legalized LIR y Machine IR; definir memoria, calls, traps, constraints y source mapping por etapa.
 - Differential testing MIR interpreter↔LIR evaluator/translation validator y fuzzing.
 - El cambio requiere CI sobre el SHA exacto antes de considerarse aceptado.
+
+
+### Validación y ajuste de formato del LIR tipado
+
+CI #928 sobre SHA `de12ed7a4cb3397a24c004e6c0703d51df8fcef9` pasó Clippy estricto, compilación de todos los test targets, pruebas, release, CLI smoke, diff y Android ARM64/Bionic. El único fallo fue el wrapping de la llamada `binary_opcode(...).ok_or_else(...)` en `src/backend/select.rs`; se aplicó el formato exacto de rustfmt. La aceptación del bloque requiere el check verde del HEAD que contiene esta corrección.

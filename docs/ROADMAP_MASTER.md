@@ -1684,3 +1684,8 @@ CI #925 y #926 confirmaron que los tests funcionales, Clippy, release, CLI y And
 - Tests añadidos para la tabla exhaustiva y el lowering de una operación unaria.
 - No marcar B09.2 como completo: la LIR todavía refleja semántica MIR de alto nivel y carece de opcodes primitivos, legalización y verifier independiente.
 - Validación: pendiente de CI del nuevo HEAD.
+
+
+### Rustfmt de selector LIR tipado
+
+CI #928 confirmó que la implementación tipada compila, pasa Clippy, todos los tests, release, CLI y Android; sólo falló el wrapping de una closure en `select.rs`. El formato se corrigió conforme al diff de rustfmt. La aceptación se decide por CI del nuevo HEAD.

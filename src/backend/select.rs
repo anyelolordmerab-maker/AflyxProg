@@ -422,12 +422,13 @@ fn select_instruction(
                 }
                 numeric_contract = *contract;
             }
-            let selected = binary_opcode(architecture, operator.as_str(), signed).ok_or_else(|| {
-                SelectionError::UnsupportedOperation {
-                    function: function.into(),
-                    operation: format!("binary {}", operator.as_str()),
-                }
-            })?;
+            let selected =
+                binary_opcode(architecture, operator.as_str(), signed).ok_or_else(|| {
+                    SelectionError::UnsupportedOperation {
+                        function: function.into(),
+                        operation: format!("binary {}", operator.as_str()),
+                    }
+                })?;
             (
                 selected,
                 vec![
