@@ -125,7 +125,7 @@ fn collect_return_candidates(
                 let declared = type_name
                     .as_ref()
                     .map(|name| Type::from_name(name).unwrap_or(Type::Unknown));
-                let inferred = analyze_expr_expected(value, functions, resolution, scope, resolution, &mut scratch, declared,
+                let inferred = analyze_expr_expected(value, functions, scope, resolution, &mut scratch, declared,
                 );
                 let ty = declared.unwrap_or(inferred);
                 if let Some(symbol) = resolution.declaration_at(span.start) {
@@ -152,7 +152,7 @@ fn collect_return_candidates(
             Statement::Return { value, span } => {
                 if let Some(value) = value {
                     let mut scratch = Vec::new();
-                    let ty = analyze_expr(value, functions, resolution, scope, resolution, &mut scratch);
+                    let ty = analyze_expr(value, functions, scope, resolution, &mut scratch);
                     candidates.push(ReturnCandidate {
                         ty,
                         span: *span,
@@ -524,7 +524,7 @@ fn analyze_function(
         .and_then(|info| info.return_type);
 
     for contract in &function.preconditions {
-        let actual = analyze_expr(contract, functions, resolution, &scope, resolution, diagnostics);
+        let actual = analyze_expr(contract, functions, &scope, resolution, diagnostics);
         if actual != Type::Bool && actual != Type::Unknown {
             diagnostic(diagnostics, "La cláusula 'requiere' debe producir Booleano", contract.span());
         }
@@ -545,7 +545,7 @@ fn analyze_function(
         mutable: false,
     });
     for contract in &function.postconditions {
-        let actual = analyze_expr(contract, functions, resolution, &postcondition_scope, resolution, diagnostics);
+        let actual = analyze_expr(contract, functions, &postcondition_scope, resolution, diagnostics);
         if actual != Type::Bool && actual != Type::Unknown {
             diagnostic(diagnostics, "La cláusula 'garantiza' debe producir Booleano", contract.span());
         }
@@ -636,7 +636,7 @@ fn analyze_statements(
                 let declared = type_name.as_ref().map(|type_name| {
                     declared_type(type_name, *span, "variable local", diagnostics)
                 });
-                let inferred = analyze_expr_expected(value, functions, resolution, active_scope, resolution, diagnostics, declared,
+                let inferred = analyze_expr_expected(value, functions, active_scope, resolution, diagnostics, declared,
                 );
                 let ty = declared.unwrap_or(inferred);
                 if inferred != Type::Unknown && ty != Type::Unknown && inferred != ty {
@@ -682,7 +682,7 @@ fn analyze_statements(
             Statement::Assign { name, value, span } => {
                 let target = resolution.reference_at(span.start);
                 let expected = target.and_then(|symbol| active_scope.get(&symbol).map(|binding| binding.ty));
-                let actual = analyze_expr_expected(value, functions, resolution, active_scope, resolution, diagnostics, expected,
+                let actual = analyze_expr_expected(value, functions, active_scope, resolution, diagnostics, expected,
                 );
                 match target.and_then(|symbol| active_scope.get(&symbol)) {
                     None => diagnostic(
@@ -714,7 +714,7 @@ fn analyze_statements(
             Statement::Return { value, span } => {
                 if !allow_return {
                     if let Some(value) = value {
-                        analyze_expr(value, functions, resolution, active_scope, resolution, diagnostics);
+                        analyze_expr(value, functions, active_scope, resolution, diagnostics);
                     }
                     diagnostic(
                         diagnostics,
@@ -731,7 +731,7 @@ fn analyze_statements(
                         );
                     }
                     if let Some(value) = value {
-                        let actual = analyze_expr_expected(value, functions, resolution, active_scope, resolution, diagnostics, expected_return,
+                        let actual = analyze_expr_expected(value, functions, active_scope, resolution, diagnostics, expected_return,
                         );
                         if let Some(expected) = expected_return
                             && actual != Type::Unknown && expected != Type::Unknown && actual != expected
@@ -770,7 +770,7 @@ fn analyze_statements(
                     conditions.push((condition, branch, "sino si"));
                 }
                 for (branch_condition, branch, label) in conditions {
-                    let ty = analyze_expr(branch_condition, functions, resolution, active_scope, resolution, diagnostics);
+                    let ty = analyze_expr(branch_condition, functions, active_scope, resolution, diagnostics);
                     if ty != Type::Unknown && ty != Type::Bool {
                         diagnostic(
                             diagnostics,
@@ -803,7 +803,7 @@ fn analyze_statements(
                 }
             }
             Statement::While { condition, body, .. } => {
-                let ty = analyze_expr(condition, functions, resolution, active_scope, resolution, diagnostics);
+                let ty = analyze_expr(condition, functions, active_scope, resolution, diagnostics);
                 if ty != Type::Unknown && ty != Type::Bool {
                     diagnostic(
                         diagnostics,
@@ -1528,7 +1528,7 @@ fn analyze_expr(
     resolution: &Resolution,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Type {
-    analyze_expr_expected(expr, functions, resolution, scope, resolution, diagnostics, None)
+    analyze_expr_expected(expr, functions, scope, resolution, diagnostics, None)
 }
 
 fn analyze_expr_expected(
