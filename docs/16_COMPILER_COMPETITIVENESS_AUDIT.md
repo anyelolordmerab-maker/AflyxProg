@@ -385,3 +385,8 @@ Las conversiones HIR→MIR, MIR→LIR y LIR→MIR son exhaustivas. Unary plus se
 ### Rustfmt de MIR tipado tras CI #935
 
 CI #935 pasó Clippy, compilación de test targets, tests, release, CLI smoke, diff y Android ARM64/Bionic. El único fallo fue formato en imports, una rama match del intérprete y un predicado del verifier; se ajustaron según el diff de rustfmt. El siguiente check valida el HEAD final.
+
+
+### Rustfmt final de MIR tras CI #936
+
+CI #936 confirmó Clippy, compilación de todos los test targets, pruebas, release, CLI smoke, diff y Android ARM64/Bionic PASS. El único diff restante era una coma redundante después de un brazo match con bloque en `src/mir/execute.rs`; se eliminó conforme a rustfmt. La aceptación depende del check del HEAD siguiente.

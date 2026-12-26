@@ -1745,3 +1745,8 @@ CI #928 confirmó que la implementación tipada compila, pasa Clippy, todos los 
 ### Rustfmt de MIR tipado
 
 CI #935 confirmó PASS en Clippy, compilación de tests, pruebas, release, CLI y Android; sólo rustfmt detectó wrapping/import ordering en los archivos MIR/LIR. Se corrigió exactamente el formato solicitado. Estado: pendiente de CI del nuevo HEAD.
+
+
+### Ajuste final de rustfmt MIR
+
+CI #936 pasó todos los gates funcionales y Android; sólo rustfmt pidió quitar una coma redundante al final de un brazo match con bloque en el intérprete MIR. Corregido; pendiente CI del nuevo HEAD.
