@@ -310,7 +310,7 @@ fn infer_unannotated_return_types(
             let mut known = candidates
                 .iter()
                 .map(|candidate| candidate.ty)
-                .filter(|ty| !ty.is_unresolved());
+                .filter(|ty| !ty.is_recovery_or_unresolved());
             if let Some(first) = known.next()
                 && known.all(|ty| ty == first)
                 && let Some(info) = functions.get_mut(symbol)
@@ -347,13 +347,13 @@ fn infer_unannotated_return_types(
 
         let mut known = candidates
             .iter()
-            .filter(|candidate| !candidate.ty.is_unresolved())
+            .filter(|candidate| !candidate.ty.is_recovery_or_unresolved())
             .map(|candidate| candidate.ty);
         let first = known.next();
         let has_conflict = first.is_some_and(|first| known.any(|ty| ty != first));
         if let Some(expected) = first.filter(|_| has_conflict) {
             for candidate in &candidates {
-                if !candidate.ty.is_unresolved()
+                if !candidate.ty.is_recovery_or_unresolved()
                     && candidate.ty != expected
                     && !candidate.has_prior_error
                 {
@@ -632,7 +632,7 @@ fn analyze_function(
 
     for contract in &function.preconditions {
         let actual = analyze_expr(contract, functions, &scope, resolution, diagnostics);
-        if actual != Type::Bool && !actual.is_unresolved() {
+        if actual != Type::Bool && !actual.is_recovery_or_unresolved() {
             diagnostic(
                 diagnostics,
                 "La cláusula 'requiere' debe producir Booleano",
@@ -669,7 +669,7 @@ fn analyze_function(
             resolution,
             diagnostics,
         );
-        if actual != Type::Bool && !actual.is_unresolved() {
+        if actual != Type::Bool && !actual.is_recovery_or_unresolved() {
             diagnostic(
                 diagnostics,
                 "La cláusula 'garantiza' debe producir Booleano",
@@ -795,7 +795,7 @@ fn analyze_statements(
                     declared,
                 );
                 let ty = declared.unwrap_or(inferred);
-                if !inferred.is_unresolved() && !ty.is_unresolved() && inferred != ty {
+                if !inferred.is_recovery_or_unresolved() && !ty.is_recovery_or_unresolved() && inferred != ty {
                     diagnostic(
                         diagnostics,
                         format!(
@@ -872,8 +872,8 @@ fn analyze_statements(
                         *span,
                     ),
                     Some(binding)
-                        if !actual.is_unresolved()
-                            && !binding.ty.is_unresolved()
+                        if !actual.is_recovery_or_unresolved()
+                            && !binding.ty.is_recovery_or_unresolved()
                             && actual != binding.ty =>
                     {
                         diagnostic(
@@ -919,8 +919,8 @@ fn analyze_statements(
                             expected_return,
                         );
                         if let Some(expected) = expected_return
-                            && !actual.is_unresolved()
-                            && !expected.is_unresolved()
+                            && !actual.is_recovery_or_unresolved()
+                            && !expected.is_recovery_or_unresolved()
                             && actual != expected
                         {
                             diagnostic(
@@ -983,7 +983,7 @@ fn analyze_statements(
                         resolution,
                         diagnostics,
                     );
-                    if !ty.is_unresolved() && ty != Type::Bool {
+                    if !ty.is_recovery_or_unresolved() && ty != Type::Bool {
                         diagnostic(
                             diagnostics,
                             format!("La condición de '{label}' debe ser de tipo Booleano"),
@@ -1040,7 +1040,7 @@ fn analyze_statements(
                 condition, body, ..
             } => {
                 let ty = analyze_expr(condition, functions, active_scope, resolution, diagnostics);
-                if !ty.is_unresolved() && ty != Type::Bool {
+                if !ty.is_recovery_or_unresolved() && ty != Type::Bool {
                     diagnostic(
                         diagnostics,
                         "La condición de 'mientras' debe ser de tipo Booleano",
@@ -2053,7 +2053,7 @@ fn analyze_expr_expected(
                 } else {
                     analyze_expr(operand, functions, scope, resolution, diagnostics)
                 };
-                if actual.is_unresolved() {
+                if actual.is_recovery_or_unresolved() {
                     return Type::Error;
                 }
                 let supports_negation = actual
@@ -2083,7 +2083,7 @@ fn analyze_expr_expected(
                     diagnostics,
                     Some(Type::Bool),
                 );
-                if actual.is_unresolved() {
+                if actual.is_recovery_or_unresolved() {
                     return Type::Error;
                 }
                 if actual != Type::Bool {
@@ -2161,7 +2161,7 @@ fn analyze_expr_expected(
                 );
                 let right_expected = if logical {
                     Some(Type::Bool)
-                } else if !left_type.is_unresolved() {
+                } else if !left_type.is_recovery_or_unresolved() {
                     Some(left_type)
                 } else {
                     contextual
@@ -2177,7 +2177,7 @@ fn analyze_expr_expected(
                 (left_type, right_type)
             };
 
-            if left_type.is_unresolved() || right_type.is_unresolved() {
+            if left_type.is_recovery_or_unresolved() || right_type.is_recovery_or_unresolved() {
                 return Type::Error;
             }
 
@@ -2768,8 +2768,8 @@ fn analyze_expr_expected(
                             };
 
                             if let Some(expected_type) = info.parameters.get(index)
-                                && !actual.is_unresolved()
-                                && !expected_type.is_unresolved()
+                                && !actual.is_recovery_or_unresolved()
+                                && !expected_type.is_recovery_or_unresolved()
                                 && actual != *expected_type
                             {
                                 diagnostic(

@@ -314,7 +314,7 @@ impl TypeckResults {
         }
 
         for (parameter, expected) in function.parameters.iter().zip(&signature.parameters) {
-            if parameter.ty.is_unresolved() || matches!(parameter.ty, Type::Dynamic) {
+            if parameter.ty.is_recovery_or_unresolved() || matches!(parameter.ty, Type::Dynamic) {
                 diagnostics.push(Diagnostic {
                     message: format!("TypeckResults: tipo no concreto en parámetro '{}'", parameter.name),
                     span: parameter.span,
@@ -341,7 +341,7 @@ impl TypeckResults {
             );
         }
 
-        if function.return_type.is_unresolved() || matches!(function.return_type, Type::Dynamic) {
+        if function.return_type.is_recovery_or_unresolved() || matches!(function.return_type, Type::Dynamic) {
             diagnostics.push(Diagnostic {
                 message: "TypeckResults: tipo de retorno no concreto en HIR".to_owned(),
                 span: function.span,
@@ -366,7 +366,7 @@ impl TypeckResults {
         context: &str,
         diagnostics: &mut Vec<Diagnostic>,
     ) {
-        if hir_type.is_unresolved() || matches!(hir_type, Type::Dynamic) {
+        if hir_type.is_recovery_or_unresolved() || matches!(hir_type, Type::Dynamic) {
             diagnostics.push(Diagnostic {
                 message: format!("TypeckResults: tipo no concreto para {context} {symbol:?}"),
                 span,
@@ -396,7 +396,7 @@ impl TypeckResults {
         context: &str,
         diagnostics: &mut Vec<Diagnostic>,
     ) {
-        if expression.ty != Type::Bool && !expression.ty.is_unresolved() {
+        if expression.ty != Type::Bool && !expression.ty.is_recovery_or_unresolved() {
             diagnostics.push(Diagnostic {
                 message: format!(
                     "TypeckResults: {context} debe ser Booleano, no {}",
@@ -477,7 +477,7 @@ impl TypeckResults {
                         });
                     }
                     for (argument, expected) in arguments.iter().zip(&signature.parameters) {
-                        if argument.ty != *expected && !argument.ty.is_unresolved() {
+                        if argument.ty != *expected && !argument.ty.is_recovery_or_unresolved() {
                             diagnostics.push(Diagnostic {
                                 message: format!(
                                     "TypeckResults: argumento de llamada tiene {}, se esperaba {}",
@@ -489,7 +489,7 @@ impl TypeckResults {
                         }
                     }
                     if let Some(expected_return) = signature.return_type
-                        && !expression.ty.is_unresolved()
+                        && !expression.ty.is_recovery_or_unresolved()
                         && expression.ty != expected_return
                     {
                         diagnostics.push(Diagnostic {
@@ -587,7 +587,7 @@ impl TypeckResults {
                         "declaración local",
                         diagnostics,
                     );
-                    if value.ty != *ty && !value.ty.is_unresolved() {
+                    if value.ty != *ty && !value.ty.is_recovery_or_unresolved() {
                         diagnostics.push(Diagnostic {
                             message: format!(
                                 "TypeckResults: inicializador {} incompatible con {}",
@@ -615,7 +615,7 @@ impl TypeckResults {
                     span,
                 } => {
                     match semantic.type_of_symbol(*target) {
-                        Some(expected) if value.ty != expected && !value.ty.is_unresolved() => {
+                        Some(expected) if value.ty != expected && !value.ty.is_recovery_or_unresolved() => {
                             diagnostics.push(Diagnostic {
                                 message: format!(
                                     "TypeckResults: asignación de {} a símbolo {} de tipo {}",
@@ -639,7 +639,7 @@ impl TypeckResults {
                 HirStatement::Return { value, span } => {
                     if let (Some(value), Some(expected)) = (value, expected_return)
                         && value.ty != expected
-                        && !value.ty.is_unresolved()
+                        && !value.ty.is_recovery_or_unresolved()
                     {
                         diagnostics.push(Diagnostic {
                             message: format!(

@@ -26,6 +26,11 @@ impl Type {
 
     /// True for types that are not concrete yet and must not cross a verified IR boundary.
     pub fn is_unresolved(self) -> bool {
+        matches!(self, Self::InferVar(_))
+    }
+
+    /// True for recovery and unresolved inference states; used to suppress cascaded mismatches.
+    pub fn is_recovery_or_unresolved(self) -> bool {
         matches!(self, Self::Error | Self::InferVar(_))
     }
 
@@ -305,9 +310,11 @@ mod tests {
     fn error_inference_and_dynamic_types_are_distinct() {
         let inference = Type::InferVar(InferVarId(7));
         assert!(Type::Error.is_error());
-        assert!(Type::Error.is_unresolved());
+        assert!(!Type::Error.is_unresolved());
+        assert!(Type::Error.is_recovery_or_unresolved());
         assert!(inference.is_unresolved());
-        assert!(!Type::Dynamic.is_unresolved());
+        assert!(inference.is_recovery_or_unresolved());
+        assert!(!Type::Dynamic.is_recovery_or_unresolved());
         assert_ne!(Type::Error, inference);
         assert_ne!(inference, Type::Dynamic);
         assert!(Type::from_name("Dinamico").is_none());

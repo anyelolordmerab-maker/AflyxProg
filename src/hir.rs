@@ -1434,7 +1434,7 @@ fn validate_expr(
                             .numeric_type()
                             .zip(right.ty.numeric_type())
                             .is_some_and(|(left, right)| left.promote(right).is_ok()))
-                        && !left.ty.is_unresolved()
+                        && !left.ty.is_recovery_or_unresolved()
                         && expression.ty == HirType::Bool
                 }
                 "y" | "o" => {
@@ -1818,7 +1818,7 @@ impl HirLowerer<'_> {
     }
 
     fn compatible(&mut self, actual: HirType, expected: HirType, span: Span, context: &str) {
-        if !actual.is_unresolved() && !expected.is_unresolved() && actual != expected {
+        if !actual.is_recovery_or_unresolved() && !expected.is_recovery_or_unresolved() && actual != expected {
             self.error(
                 format!(
                     "Tipo incompatible en {context}: se esperaba {expected:?}, se obtuvo {actual:?}"
@@ -2687,7 +2687,7 @@ impl HirLowerer<'_> {
                     (lhs, rhs)
                 } else {
                     let lhs = self.lower_expr(left, environment, contextual_integer);
-                    let rhs_expected = (!lhs.ty.is_unresolved())
+                    let rhs_expected = (!lhs.ty.is_recovery_or_unresolved())
                         .then_some(lhs.ty)
                         .or(contextual_integer);
                     let rhs = self.lower_expr(right, environment, rhs_expected);
