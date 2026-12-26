@@ -1477,7 +1477,6 @@ fn rejects_operators_not_implemented_for_complex_and_quantized_domains() {
     );
 }
 
-
 #[test]
 fn shadowed_locals_keep_distinct_symbol_ids_in_semantic_analysis() {
     let source = concat!(
@@ -1572,7 +1571,6 @@ fn forward_calls_and_recursive_return_inference_are_keyed_by_symbol_id() {
         assert_eq!(signature.return_type, Some(integer), "{}", function.name);
     }
 }
-
 
 #[test]
 fn local_named_resultado_keeps_its_own_symbol_outside_postconditions() {
