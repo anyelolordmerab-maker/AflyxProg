@@ -1661,6 +1661,8 @@ Cada cambio debe actualizar el documento de su capa, tests y corpus; indicar evi
 
 ### Corrección de Unicode XID tras CI #923/#924 (2026-12-26)
 
+**Candidato actual:** `cc7e90792557b46fa165938f100e88efaa835be1` (correcciones de XID, prioridad de símbolos matemáticos y formato). Pendiente de validación CI del SHA que incorpore esta corrección.
+
 - Fallos reproducidos en ambos SHA: rustfmt y dos tests del lexer.
 - Causa 1: U+200C era absorbido como XID_Continue; ahora la política Aflyx excluye explícitamente controles bidi/zero-width antes de continuar un identificador.
 - Causa 2: los símbolos matemáticos ℝ/ℤ/ℕ/ℚ/ℂ/ℙ entraban por XID_Start; ahora conservan prioridad sus tokens dedicados.
