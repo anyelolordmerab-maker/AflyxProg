@@ -613,7 +613,7 @@ impl TypeckResults {
 
 #[cfg(test)]
 mod tests {
-    use super::{BodyId, ExprId, TypeckResults};
+    use super::{BodyId, ExprId, ExpressionResolution, TypeckResults};
     use crate::hir::{lower_program_with_semantic_model, lower_program_with_typeck_results};
     use crate::program::parse_program;
     use crate::semantic::analyze_with_results;
@@ -680,6 +680,21 @@ mod tests {
         let emitted_body = emitted.body(body_id).expect("emitted function facts");
         let verified_body = verified.body(body_id).expect("verified function facts");
         assert_eq!(emitted_body.expressions(), verified_body.expressions());
+        assert!(emitted_body.expressions().iter().any(|expression| {
+            matches!(
+                &expression.resolution,
+                ExpressionResolution::Binary { operator, .. } if operator == "*"
+            )
+        }));
+        let principal = emitted
+            .body(BodyId::Principal(0))
+            .expect("principal facts");
+        assert!(principal.expressions().iter().any(|expression| {
+            matches!(
+                expression.resolution,
+                ExpressionResolution::Call { function: target } if target == function.symbol
+            )
+        }));
     }
 
     #[test]
