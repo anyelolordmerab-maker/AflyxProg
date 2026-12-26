@@ -774,6 +774,18 @@ mod tests {
             .expect("function body results");
         assert!(!body.expressions().is_empty());
         let first = body.expressions()[0];
+        assert_eq!(first.id.index, 0);
+        for (index, expression) in body.expressions().iter().enumerate() {
+            assert_eq!(expression.id.body, BodyId::Function(function.symbol));
+            assert_eq!(expression.id.index, index as u32);
+        }
+        let principal = results
+            .body(BodyId::Principal(0))
+            .expect("principal body results");
+        for (index, expression) in principal.expressions().iter().enumerate() {
+            assert_eq!(expression.id.body, BodyId::Principal(0));
+            assert_eq!(expression.id.index, index as u32);
+        }
         assert_eq!(results.expression_type(first.id), Some(first.ty));
         assert_eq!(
             results.type_of_symbol(function.parameters[0].symbol),
