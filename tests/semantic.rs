@@ -1528,7 +1528,10 @@ fn shadowed_locals_keep_distinct_symbol_ids_in_semantic_analysis() {
     assert_eq!(resolution.reference_at(inner_reference.start), Some(inner_symbol));
     assert_eq!(resolution.reference_at(outer_reference.start), Some(outer_symbol));
 
-    let integer = Type::Integer { bits: 64, signed: true };
+    let integer = Type::Integer {
+        bits: 64,
+        signed: true,
+    };
     assert_eq!(model.type_of_symbol(outer_symbol), Some(integer));
     assert_eq!(model.type_of_symbol(inner_symbol), Some(integer));
 }
@@ -1558,7 +1561,10 @@ fn forward_calls_and_recursive_return_inference_are_keyed_by_symbol_id() {
         .expect("HIR lowering must consume SymbolId-indexed inferred returns");
     assert_eq!(hir.functions.len(), 3);
 
-    let integer = Type::Integer { bits: 64, signed: true };
+    let integer = Type::Integer {
+        bits: 64,
+        signed: true,
+    };
     for item in &program.items {
         let Item::Function(function) = item else { continue };
         let symbol = resolution.declaration_at(function.span.start).expect("function SymbolId");
@@ -1590,6 +1596,9 @@ fn local_named_resultado_keeps_its_own_symbol_outside_postconditions() {
         panic!("expected local result declaration");
     };
     let local = resolution.declaration_at(span.start).expect("local SymbolId");
-    let integer = Type::Integer { bits: 64, signed: true };
+    let integer = Type::Integer {
+        bits: 64,
+        signed: true,
+    };
     assert_eq!(model.type_of_symbol(local), Some(integer));
 }
