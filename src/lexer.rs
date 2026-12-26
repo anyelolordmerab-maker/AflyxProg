@@ -142,12 +142,24 @@ impl<'a> Lexer<'a> {
         });
     }
 
+    // UAX #31: underscore is admitted as an additional start character.
+    // The pinned unicode-ident crate keeps the XID tables deterministic across hosts.
     fn identifier_start(ch: char) -> bool {
-        ch == '_' || (ch.is_alphabetic() && !matches!(ch, 'ℝ' | 'ℤ' | 'ℕ' | 'ℚ' | 'ℂ' | 'ℙ'))
+        ch == '_' || unicode_ident::is_xid_start(ch)
     }
 
     fn identifier_continue(ch: char) -> bool {
-        ch == '_' || ch.is_alphanumeric()
+        unicode_ident::is_xid_continue(ch)
+    }
+
+    fn is_forbidden_identifier_format(ch: char) -> bool {
+        matches!(
+            ch,
+            '\u{061c}'
+                | '\u{200b}'..='\u{200f}'
+                | '\u{202a}'..='\u{202e}'
+                | '\u{2066}'..='\u{2069}'
+        )
     }
 
     fn scan_identifier(&mut self, start: usize) {
@@ -663,6 +675,16 @@ impl<'a> Lexer<'a> {
                     self.advance();
                     self.emit(TokenKind::Angle, start);
                 }
+                other if Self::is_forbidden_identifier_format(other) => {
+                    self.advance();
+                    self.error(
+                        format!(
+                            "Carácter de formato Unicode no permitido en código fuente: U+{:04X}",
+                            other as u32
+                        ),
+                        start,
+                    );
+                }
                 other => {
                     self.advance();
                     self.error(format!("Carácter no válido: {other}"), start);
@@ -819,6 +841,47 @@ mod tests {
                 TokenKind::Eof,
             ]
         );
+    }
+
+    #[test]
+    fn identifiers_follow_unicode_xid_start_and_continue() {
+        assert_eq!(
+            kinds("π café λ Москва 東京 cafe\u{301}"),
+            vec![
+                TokenKind::Identifier("π".into()),
+                TokenKind::Identifier("café".into()),
+                TokenKind::Identifier("λ".into()),
+                TokenKind::Identifier("Москва".into()),
+                TokenKind::Identifier("東京".into()),
+                TokenKind::Identifier("cafe\u{301}".into()),
+                TokenKind::Eof,
+            ]
+        );
+    }
+
+    #[test]
+    fn combining_marks_cannot_start_identifiers() {
+        let (tokens, diagnostics) = Lexer::new("\u{301}nombre").tokenize();
+        assert_eq!(diagnostics.len(), 1);
+        assert!(diagnostics[0].message.contains("Carácter no válido"));
+        assert!(tokens.iter().any(
+            |token| token.kind == TokenKind::Identifier("nombre".into())
+        ));
+    }
+
+    #[test]
+    fn bidi_and_zero_width_format_controls_are_rejected() {
+        for character in ['\u{200b}', '\u{200c}', '\u{200d}', '\u{202e}', '\u{2066}'] {
+            let source = format!("nombre{character}oculto");
+            let (_, diagnostics) = Lexer::new(&source).tokenize();
+            assert_eq!(diagnostics.len(), 1, "U+{:04X}", character as u32);
+            assert!(
+                diagnostics[0].message.contains("Carácter de formato Unicode"),
+                "U+{:04X}: {:?}",
+                character as u32,
+                diagnostics[0]
+            );
+        }
     }
 
     #[test]
