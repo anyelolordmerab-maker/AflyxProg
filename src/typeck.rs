@@ -5,7 +5,9 @@
 
 use std::collections::BTreeMap;
 
-use crate::hir::{BodyId, ExprId, HirBlock, HirExpr, HirExprKind, HirFunction, HirProgram, HirStatement};
+use crate::hir::{
+    BodyId, ExprId, HirBlock, HirExpr, HirExprKind, HirFunction, HirProgram, HirStatement,
+};
 use crate::semantic::{FunctionSignature, SemanticModel};
 use crate::symbols::SymbolId;
 use crate::types::Type;
@@ -543,7 +545,7 @@ impl TypeckResults {
 
 #[cfg(test)]
 mod tests {
-    use super::{BodyId, TypeckResults};
+    use super::{BodyId, ExprId, TypeckResults};
     use crate::hir::lower_program_with_semantic_model;
     use crate::program::parse_program;
     use crate::semantic::analyze_with_results;
@@ -588,6 +590,66 @@ mod tests {
             })
         );
         assert!(results.function_signature(function.symbol).is_some());
+    }
+
+    #[test]
+    fn expression_ids_are_owner_local_and_deterministic() {
+        let (hir, semantic) = analyzed();
+        let results = TypeckResults::from_hir(&hir, &semantic).expect("valid TypeckResults");
+        let function = hir.functions.first().expect("function");
+        let function_body = results
+            .body(BodyId::Function(function.symbol))
+            .expect("function body");
+        for (index, expression) in function_body.expressions().iter().enumerate() {
+            assert_eq!(expression.id.body, BodyId::Function(function.symbol));
+            assert_eq!(expression.id.index as usize, index);
+        }
+        let principal = results
+            .body(BodyId::Principal(0))
+            .expect("principal body");
+        for (index, expression) in principal.expressions().iter().enumerate() {
+            assert_eq!(expression.id.body, BodyId::Principal(0));
+            assert_eq!(expression.id.index as usize, index);
+        }
+
+        let (same_hir, same_semantic) = analyzed();
+        let same_results =
+            TypeckResults::from_hir(&same_hir, &same_semantic).expect("repeatable results");
+        let repeated = same_results
+            .body(BodyId::Function(function.symbol))
+            .expect("repeated function body");
+        assert_eq!(
+            function_body
+                .expressions()
+                .iter()
+                .map(|expression| expression.id)
+                .collect::<Vec<_>>(),
+            repeated
+                .expressions()
+                .iter()
+                .map(|expression| expression.id)
+                .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn rejects_expression_ids_from_another_body_or_wrong_order() {
+        let (mut hir, semantic) = analyzed();
+        let function = hir.functions.first_mut().expect("function");
+        let crate::hir::HirStatement::Let { value, .. } =
+            function.body.statements.first_mut().expect("local")
+        else {
+            panic!("expected local declaration");
+        };
+        value.id = ExprId {
+            body: BodyId::Principal(0),
+            index: 0,
+        };
+
+        let errors = TypeckResults::from_hir(&hir, &semantic).expect_err("invalid ExprId");
+        assert!(errors.iter().any(|error| {
+            error.message.contains("ExprId") && error.message.contains("fuera de secuencia")
+        }));
     }
 
     #[test]

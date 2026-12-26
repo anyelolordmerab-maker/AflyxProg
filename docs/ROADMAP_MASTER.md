@@ -1773,3 +1773,18 @@ Pruebas nuevas:
 - el análisis de efectos cubre llamadas adelantadas.
 
 **Gates de validación:** consultar PR #15 y la ejecución de GitHub Actions asociada para el SHA final. La aprobación exige rustfmt, Clippy con warnings como errores, todos los tests, release/CLI smoke, diff whitespace y cross-check Android ARM64/Bionic. El cross-check Android no equivale a ejecución nativa de programas Aflyx en Termux. Typeck sigue sin producir directamente todos los `TypeckResults`, y aún faltan IDs owner-local persistentes de expresión, coerciones explícitas, `ErrorType`/`InferVar`/`DynamicType` y tipos compuestos.
+
+
+## 25. Identidad owner-local de expresiones — 2026-12-26
+
+### Implementado en `work/typeck-expression-identity`
+
+- `BodyId` y `ExprId` pasan a ser parte de la HIR, no IDs fabricados al recorrerla desde Typeck.
+- Cada body mantiene un contador local; funciones se identifican por `SymbolId` y el bloque principal por `BodyId::Principal(0)`.
+- El lowering reserva el ID antes de bajar los operandos/hijos, con recorrido preorden determinista. Contratos y cuerpo de función comparten el mismo espacio local; cada función y principal comienza en índice cero.
+- `TypeckResults` conserva el ID de la HIR y verifica owner e índice secuencial; no puede reasignar silenciosamente una expresión a otro body.
+- Se añadieron pruebas de determinismo entre compilaciones idénticas y rechazo de IDs con owner/orden incorrectos.
+
+### Límites explícitos
+
+Este cambio no convierte todavía a `TypeckResults` en la salida primaria del checker semántico. El índice tipado sigue verificando y exponiendo información ya presente en HIR/SemanticModel. El siguiente paso debe hacer que el checker emita hechos por `ExprId`: tipo inferido, resolución de llamada/operador, tipo antes/después de ajustes, coerciones materializadas y metadatos de divergencia. El verifier debe comprobar consistencia sin repetir inferencia ni resolución. `ExprId` es estable dentro de un HIR/body inmutable, no una identidad persistente entre ediciones; la incrementalidad futura requiere claves de consulta/dependencias separadas.

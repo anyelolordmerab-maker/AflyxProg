@@ -3319,13 +3319,13 @@ mod shared_numeric_type_tests {
     fn result_usage_validation_visits_quantized_constructor_operands() {
         let expected = HirType::Numeric(NumericType::QInt8);
         let result_expression = || super::HirExpr {
-            id: ExprId::UNASSIGNED,
+            id: super::ExprId::UNASSIGNED,
             kind: super::HirExprKind::Result,
             ty: expected,
             span: super::Span::new(0, 0),
         };
         let expression = super::HirExpr {
-            id: ExprId::UNASSIGNED,
+            id: super::ExprId::UNASSIGNED,
             kind: super::HirExprKind::Quantized {
                 ty: NumericType::QInt8,
                 raw: Box::new(result_expression()),

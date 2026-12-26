@@ -194,3 +194,12 @@ Un gate sólo puede marcarse PASS con evidencia del SHA exacto.
 8. Añadir incrementalidad por queries/dependencias cuando las entradas y salidas por unidad sean puras y versionadas.
 
 No se añadirán features de sintaxis que no tengan AST, reglas semánticas, lowering, verifier, pruebas y documentación.
+
+
+## Identidad de expresiones y Typeck — 2026-12-26
+
+La HIR asigna ahora un `ExprId` explícito por body: `BodyId::Function(SymbolId)` o `BodyId::Principal`, más un índice local determinista. La identidad se reserva antes de bajar los hijos, por lo que la secuencia coincide con el recorrido preorden consumido por Typeck. Los IDs no dependen de nombres de variables ni se comparten entre funciones.
+
+`TypeckResults` ya no inventa IDs durante su recorrido: conserva y verifica los IDs asignados por HIR, rechazando referencias a otro body, índices duplicados o secuencias inconsistentes. Se mantiene la distinción entre identidad local a una compilación y claves persistentes de incrementalidad; no se presenta el índice ordinal como estable frente a ediciones del código fuente.
+
+Este paso fortalece la identidad y el contrato HIR/Typeck, pero no cierra la emisión directa de todos los resultados semánticos desde el checker. Siguen pendientes los registros explícitos de resolución de operadores, ajustes/coerciones, tipos previo/ajustado y el desacoplamiento completo del verifier respecto a la lógica de comprobación. Tampoco se debe confundir `Unknown` con un tipo de error final: el rechazo de expresiones HIR con `Unknown` permanece como gate.
