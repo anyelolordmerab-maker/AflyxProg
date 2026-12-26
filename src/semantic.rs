@@ -468,7 +468,7 @@ pub fn analyze_with_results(
         }
     }
 
-    diagnostics.extend(crate::effects::analyze(program));
+    diagnostics.extend(crate::effects::analyze_with_resolution(program, resolution));
     let interval_analyses = crate::interval::analyze_program(program, resolution);
     diagnostics.extend(crate::dataflow::check_definite_initialization_with_intervals(
         program, resolution, &interval_analyses,
