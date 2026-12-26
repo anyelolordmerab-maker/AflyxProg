@@ -613,7 +613,11 @@ mod tests {
         let (program, parse_errors) = parse_program(source);
         assert!(parse_errors.is_empty(), "{parse_errors:#?}");
         let resolution = resolve(&program);
-        assert!(resolution.diagnostics.is_empty(), "{:#?}", resolution.diagnostics);
+        assert!(
+            resolution.diagnostics.is_empty(),
+            "{:#?}",
+            resolution.diagnostics
+        );
         let (mut semantic, diagnostics) = analyze_with_results(&program, &resolution);
         assert!(diagnostics.is_empty(), "{diagnostics:#?}");
         let hir = lower_program_with_semantic_model(&program, &semantic).expect("valid HIR");
@@ -630,9 +634,11 @@ mod tests {
         semantic.symbol_types.remove(target);
 
         let errors = TypeckResults::from_hir(&hir, &semantic).expect_err("missing target type");
-        assert!(errors.iter().any(|error| error.message.contains(
-            "falta el tipo semántico del destino de asignación"
-        )));
+        assert!(errors.iter().any(|error| {
+            error
+                .message
+                .contains("falta el tipo semántico del destino de asignación")
+        }));
     }
 
     #[test]
@@ -641,9 +647,11 @@ mod tests {
         hir.functions[0].return_type = None;
 
         let errors = TypeckResults::from_hir(&hir, &semantic).expect_err("return mismatch");
-        assert!(errors.iter().any(|error| error.message.contains(
-            "retorno HIR None y retorno semántico"
-        )));
+        assert!(errors.iter().any(|error| {
+            error
+                .message
+                .contains("retorno HIR None y retorno semántico")
+        }));
     }
 
     #[test]
