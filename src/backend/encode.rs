@@ -110,12 +110,10 @@ fn register_index(architecture: Architecture, register: &'static str) -> Option<
             "r15" => Some(15),
             _ => None,
         },
-        Architecture::Aarch64 => {
-            register
-                .strip_prefix('x')
-                .and_then(|value| value.parse::<u8>().ok())
-                .filter(|&number| number <= 30)
-        }
+        Architecture::Aarch64 => register
+            .strip_prefix('x')
+            .and_then(|value| value.parse::<u8>().ok())
+            .filter(|&number| number <= 30),
     }
 }
 
@@ -1286,7 +1284,6 @@ fn emit_arm_frame_epilogue(
     Ok(())
 }
 
-
 fn spill_scratch_registers(architecture: Architecture) -> &'static [&'static str] {
     match architecture {
         // Reserved by regalloc; these caller-saved registers are available to
@@ -1298,6 +1295,13 @@ fn spill_scratch_registers(architecture: Architecture) -> &'static [&'static str
     }
 }
 
+type SpillTransfer = (&'static str, i32);
+type SpillRemap = (
+    FunctionAllocation,
+    Vec<SpillTransfer>,
+    Option<SpillTransfer>,
+);
+
 fn remap_spilled_values(
     function: &str,
     values: &[LirValueId],
@@ -1305,14 +1309,7 @@ fn remap_spilled_values(
     allocation: &FunctionAllocation,
     frame: &StackFramePlan,
     architecture: Architecture,
-) -> Result<
-    (
-        FunctionAllocation,
-        Vec<(&'static str, i32)>,
-        Option<(&'static str, i32)>,
-    ),
-    EncodingError,
-> {
+) -> Result<SpillRemap, EncodingError> {
     let mut spilled_values = Vec::new();
     let mut seen = HashSet::new();
     for value in values.iter().copied().chain(result) {
@@ -1335,8 +1332,9 @@ fn remap_spilled_values(
     if spilled_values.len() > spill_scratch_registers(architecture).len() {
         return Err(EncodingError::UnsupportedFunctionShape {
             function: function.into(),
-            reason: "instruction needs more spilled operands/results than reserved scratch registers"
-                .into(),
+            reason:
+                "instruction needs more spilled operands/results than reserved scratch registers"
+                    .into(),
         });
     }
 
@@ -1366,12 +1364,11 @@ fn emit_spill_loads(
     architecture: Architecture,
 ) -> Result<(), EncodingError> {
     for (register, offset) in loads {
-        let index = register_index(architecture, register).ok_or(
-            EncodingError::InvalidRegister {
+        let index =
+            register_index(architecture, register).ok_or(EncodingError::InvalidRegister {
                 function: function.into(),
                 register,
-            },
-        )?;
+            })?;
         match architecture {
             Architecture::X86_64 => emit_x86_frame_load(bytes, index, *offset),
             Architecture::Aarch64 => {
@@ -1397,12 +1394,10 @@ fn emit_spill_store(
     let Some((register, offset)) = store else {
         return Ok(());
     };
-    let index = register_index(architecture, register).ok_or(
-        EncodingError::InvalidRegister {
-            function: function.into(),
-            register,
-        },
-    )?;
+    let index = register_index(architecture, register).ok_or(EncodingError::InvalidRegister {
+        function: function.into(),
+        register,
+    })?;
     match architecture {
         Architecture::X86_64 => emit_x86_frame_store(bytes, index, offset),
         Architecture::Aarch64 => {
@@ -1425,15 +1420,17 @@ fn encode_instruction_with_spills(
     frame: &StackFramePlan,
     architecture: Architecture,
 ) -> Result<Vec<u8>, EncodingError> {
-    let has_spilled_value = allocation.locations.get(&instruction.result).is_some_and(
-        |location| matches!(location, Location::Spill { .. }),
-    ) || instruction.operands.iter().any(|operand| match operand {
-        SelectedOperand::Value(value) => allocation
-            .locations
-            .get(value)
-            .is_some_and(|location| matches!(location, Location::Spill { .. })),
-        _ => false,
-    });
+    let has_spilled_value = allocation
+        .locations
+        .get(&instruction.result)
+        .is_some_and(|location| matches!(location, Location::Spill { .. }))
+        || instruction.operands.iter().any(|operand| match operand {
+            SelectedOperand::Value(value) => allocation
+                .locations
+                .get(value)
+                .is_some_and(|location| matches!(location, Location::Spill { .. })),
+            _ => false,
+        });
     if !has_spilled_value {
         return match architecture {
             Architecture::X86_64 => encode_x86_instruction(function, instruction, allocation),
@@ -1646,8 +1643,7 @@ fn encode_function(
                         None
                     };
                     let return_allocation = return_allocation.as_ref().unwrap_or(allocation);
-                    let source_name =
-                        value_register(&function.name, return_allocation, *value)?;
+                    let source_name = value_register(&function.name, return_allocation, *value)?;
                     let source = register_index(architecture, source_name).ok_or(
                         EncodingError::InvalidRegister {
                             function: function.name.clone(),
@@ -2259,21 +2255,28 @@ mod tests {
         for architecture in [Architecture::X86_64, Architecture::Aarch64] {
             let (selected, mut allocated) = function(architecture, OverflowMode::Wrapping);
             let allocation = &mut allocated.functions[0];
-            allocation.locations.insert(LirValueId(0), Location::Spill { slot: 0 });
-            allocation.locations.insert(LirValueId(1), Location::Spill { slot: 1 });
-            allocation.locations.insert(LirValueId(2), Location::Spill { slot: 2 });
+            allocation
+                .locations
+                .insert(LirValueId(0), Location::Spill { slot: 0 });
+            allocation
+                .locations
+                .insert(LirValueId(1), Location::Spill { slot: 1 });
+            allocation
+                .locations
+                .insert(LirValueId(2), Location::Spill { slot: 2 });
             allocation.spill_slots = 3;
 
             let target = match architecture {
                 Architecture::X86_64 => TargetSpec::linux_x86_64(),
-                Architecture::Aarch64 => {
-                    TargetSpec::android_aarch64(28).expect("Android target")
-                }
+                Architecture::Aarch64 => TargetSpec::android_aarch64(28).expect("Android target"),
             };
             let encoded = encode_leaf_program(&selected, &allocated, &target)
                 .expect("spilled leaf function must encode");
             let bytes = &encoded.functions[0].bytes;
-            assert!(bytes.len() > 40, "spill frame and transfers must be emitted");
+            assert!(
+                bytes.len() > 40,
+                "spill frame and transfers must be emitted"
+            );
 
             match architecture {
                 Architecture::X86_64 => {
