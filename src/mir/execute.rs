@@ -243,7 +243,7 @@ impl<'a> Interpreter<'a> {
                 left,
                 right,
                 ..
-            } if operator.as_str() == "+" => match (values.get(left), values.get(right)) {
+            } if *operator == crate::mir::MirBinaryOp::Add => match (values.get(left), values.get(right)) {
                 (Some(RuntimeValue::Text(left)), Some(RuntimeValue::Text(right))) => (
                     Some(Self::text_memory_bytes(
                         left.len().saturating_add(right.len()),
@@ -877,7 +877,7 @@ impl<'a> Interpreter<'a> {
                 contract,
             } => {
                 let operand = Self::lookup(values, *operand, name, block, span)?;
-                self.eval_unary_with_status(operand, operator, result_type, *contract)
+                self.eval_unary_with_status(operand, operator.as_str(), result_type, *contract)
                     .map_err(numeric_error)
             }
             MirOperation::Binary {
@@ -888,7 +888,7 @@ impl<'a> Interpreter<'a> {
             } => {
                 let left = Self::lookup(values, *left, name, block, span)?;
                 let right = Self::lookup(values, *right, name, block, span)?;
-                self.eval_binary(left, right, operator, result_type, *contract)
+                self.eval_binary(left, right, operator.as_str(), result_type, *contract)
                     .map_err(numeric_error)
             }
             MirOperation::Call {
@@ -2335,7 +2335,7 @@ mod tests {
                             signed: true,
                         },
                         operation: MirOperation::Binary {
-                            operator: "+".into(),
+                            operator: crate::mir::MirBinaryOp::Add,
                             left: ValueId(0),
                             right: ValueId(1),
                             contract: Some(NumericContract::checked(NumericType::I64)),

@@ -352,7 +352,6 @@ pub struct LirValidationError {
 pub enum LirLoweringError {
     InvalidMir(Vec<crate::mir::MirValidationError>),
     InvalidLir(Vec<LirValidationError>),
-    UnsupportedOperator { operator: String },
 }
 
 fn lower_contract_expression(expr: &MirContractExpr) -> LirContractExpr {
@@ -407,69 +406,60 @@ fn lower_contract(contract: &MirContract) -> LirContract {
         expression: lower_contract_expression(&contract.expression),
     }
 }
-fn lower_operation(op: &MirOperation) -> Result<LirOperation, LirLoweringError> {
+fn lower_operation(op: &MirOperation) -> LirOperation {
     match op {
-        MirOperation::Integer(v) => Ok(LirOperation::Integer(*v)),
-        MirOperation::Natural(v) => Ok(LirOperation::Natural(*v)),
-        MirOperation::BigInteger(v) => Ok(LirOperation::BigInteger(v.clone())),
-        MirOperation::Decimal { ty, value } => Ok(LirOperation::Decimal {
+        MirOperation::Integer(v) => LirOperation::Integer(*v),
+        MirOperation::Natural(v) => LirOperation::Natural(*v),
+        MirOperation::BigInteger(v) => LirOperation::BigInteger(v.clone()),
+        MirOperation::Decimal { ty, value } => LirOperation::Decimal {
             ty: *ty,
             value: value.clone(),
-        }),
+        },
         MirOperation::Quantized {
             ty,
             raw,
             scale,
             zero_point,
-        } => Ok(LirOperation::Quantized {
+        } => LirOperation::Quantized {
             ty: *ty,
             raw: LirValueId(raw.0),
             scale: LirValueId(scale.0),
             zero_point: LirValueId(zero_point.0),
-        }),
-        MirOperation::Float32(v) => Ok(LirOperation::Float32(*v)),
-        MirOperation::Float64(v) => Ok(LirOperation::Float64(*v)),
-        MirOperation::Boolean(v) => Ok(LirOperation::Boolean(*v)),
-        MirOperation::Text(v) => Ok(LirOperation::Text(v.clone())),
-        MirOperation::Copy(v) => Ok(LirOperation::Copy(LirValueId(v.0))),
+        },
+        MirOperation::Float32(v) => LirOperation::Float32(*v),
+        MirOperation::Float64(v) => LirOperation::Float64(*v),
+        MirOperation::Boolean(v) => LirOperation::Boolean(*v),
+        MirOperation::Text(v) => LirOperation::Text(v.clone()),
+        MirOperation::Copy(v) => LirOperation::Copy(LirValueId(v.0)),
         MirOperation::Unary {
             operator,
             operand,
             contract,
-        } => Ok(LirOperation::Unary {
-            operator: LirUnaryOp::try_from(operator.as_str()).map_err(|()| {
-                LirLoweringError::UnsupportedOperator {
-                    operator: operator.clone(),
-                }
-            })?,
+        } => LirOperation::Unary {
+            operator: LirUnaryOp::from(*operator),
             operand: LirValueId(operand.0),
             contract: *contract,
-        }),
+        },
         MirOperation::Binary {
             operator,
             left,
             right,
             contract,
-        } => Ok(LirOperation::Binary {
-            operator: LirBinaryOp::try_from(operator.as_str()).map_err(|()| {
-                LirLoweringError::UnsupportedOperator {
-                    operator: operator.clone(),
-                }
-            })?,
+        } => LirOperation::Binary {
+            operator: LirBinaryOp::from(*operator),
             left: LirValueId(left.0),
             right: LirValueId(right.0),
             contract: *contract,
-        }),
+        },
         MirOperation::Call {
             function,
             arguments,
-        } => Ok(LirOperation::Call {
+        } => LirOperation::Call {
             function: function.clone(),
             arguments: arguments.iter().map(|v| LirValueId(v.0)).collect(),
-        }),
+        },
     }
-}
-fn lower_terminator(term: &MirTerminator) -> LirTerminator {
+}fn lower_terminator(term: &MirTerminator) -> LirTerminator {
     match term {
         MirTerminator::Jump { target, arguments } => LirTerminator::Jump {
             target: LirBlockId(target.0),
@@ -576,7 +566,7 @@ fn to_mir_operation(operation: &LirOperation) -> MirOperation {
             operand,
             contract,
         } => MirOperation::Unary {
-            operator: operator.as_str().to_owned(),
+            operator: MirUnaryOp::from(*operator),
             operand: crate::mir::ValueId(operand.0),
             contract: *contract,
         },
@@ -586,7 +576,7 @@ fn to_mir_operation(operation: &LirOperation) -> MirOperation {
             right,
             contract,
         } => MirOperation::Binary {
-            operator: operator.as_str().to_owned(),
+            operator: MirBinaryOp::from(*operator),
             left: crate::mir::ValueId(left.0),
             right: crate::mir::ValueId(right.0),
             contract: *contract,
@@ -809,58 +799,49 @@ pub fn lower_verified(mir: &MirProgram) -> Result<LirProgram, LirLoweringError> 
     let functions = mir
         .functions
         .iter()
-        .map(|function| {
-            let blocks = function
+        .map(|function| LirFunction {
+            name: function.name.clone(),
+            signature: LirSignature {
+                parameters: function
+                    .signature
+                    .parameters
+                    .iter()
+                    .copied()
+                    .map(Into::into)
+                    .collect(),
+                result: function.signature.result.into(),
+            },
+            entry: LirBlockId(function.entry.0),
+            blocks: function
                 .blocks
                 .iter()
-                .map(|block| {
-                    let instructions = block
-                        .instructions
-                        .iter()
-                        .map(|instruction| {
-                            Ok(LirInstruction {
-                                result: LirValueId(instruction.result.0),
-                                ty: instruction.ty.into(),
-                                operation: lower_operation(&instruction.operation)?,
-                                source: instruction.span,
-                            })
-                        })
-                        .collect::<Result<Vec<_>, LirLoweringError>>()?;
-                    Ok(LirBlock {
-                        id: LirBlockId(block.id.0),
-                        parameters: block
-                            .parameters
-                            .iter()
-                            .map(|(value, ty)| (LirValueId(value.0), (*ty).into()))
-                            .collect(),
-                        instructions,
-                        terminator: lower_terminator(&block.terminator),
-                    })
-                })
-                .collect::<Result<Vec<_>, LirLoweringError>>()?;
-            Ok(LirFunction {
-                name: function.name.clone(),
-                signature: LirSignature {
-                    parameters: function
-                        .signature
+                .map(|block| LirBlock {
+                    id: LirBlockId(block.id.0),
+                    parameters: block
                         .parameters
                         .iter()
-                        .copied()
-                        .map(Into::into)
+                        .map(|(value, ty)| (LirValueId(value.0), (*ty).into()))
                         .collect(),
-                    result: function.signature.result.into(),
-                },
-                entry: LirBlockId(function.entry.0),
-                blocks,
-                contracts: function.contracts.iter().map(lower_contract).collect(),
-            })
+                    instructions: block
+                        .instructions
+                        .iter()
+                        .map(|instruction| LirInstruction {
+                            result: LirValueId(instruction.result.0),
+                            ty: instruction.ty.into(),
+                            operation: lower_operation(&instruction.operation),
+                            source: instruction.span,
+                        })
+                        .collect(),
+                    terminator: lower_terminator(&block.terminator),
+                })
+                .collect(),
+            contracts: function.contracts.iter().map(lower_contract).collect(),
         })
-        .collect::<Result<Vec<_>, LirLoweringError>>()?;
+        .collect();
     let lir = LirProgram { functions };
     lir.verify().map_err(LirLoweringError::InvalidLir)?;
     Ok(lir)
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -963,7 +944,7 @@ mod tests {
                 result: ValueId(1),
                 ty: MirType::Bool,
                 operation: MirOperation::Unary {
-                    operator: "!".into(),
+                    operator: MirUnaryOp::LogicalNot,
                     operand: ValueId(0),
                     contract: None,
                 },

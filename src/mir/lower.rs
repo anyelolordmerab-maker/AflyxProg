@@ -405,8 +405,12 @@ impl Builder<'_> {
                     } else {
                         None
                     };
+                    let Some(operator) = MirUnaryOp::try_from(*operator).ok() else {
+                        self.error(expression.span, "operador unario HIR sin opcode MIR");
+                        return None;
+                    };
                     MirOperation::Unary {
-                        operator: operator.as_str().to_owned(),
+                        operator,
                         operand,
                         contract,
                     }
@@ -434,7 +438,7 @@ impl Builder<'_> {
                     None
                 };
                 MirOperation::Binary {
-                    operator: operator.as_str().to_owned(),
+                    operator: MirBinaryOp::from(*operator),
                     left,
                     right,
                     contract,
@@ -1874,7 +1878,7 @@ mod tests {
                 .find(|instruction| {
                     matches!(
                         &instruction.operation,
-                        MirOperation::Unary { operator, .. } if operator == "cast"
+                        MirOperation::Unary { operator, .. } if *operator == MirUnaryOp::Cast
                     )
                 })
                 .map(|instruction| instruction.ty)
@@ -1952,7 +1956,7 @@ mod tests {
             .any(|instruction| {
                 matches!(
                     &instruction.operation,
-                    MirOperation::Unary { operator, .. } if operator.as_str() == "-"
+                    MirOperation::Unary { operator, .. } if *operator == MirUnaryOp::Negate
                 )
             });
         assert!(has_float32);
@@ -1991,7 +1995,7 @@ mod tests {
             .any(|instruction| {
                 matches!(
                     &instruction.operation,
-                    MirOperation::Unary { operator, .. } if operator == "-"
+                    MirOperation::Unary { operator, .. } if *operator == MirUnaryOp::Negate
                 )
             });
         assert!(has_big_integer);
@@ -2020,7 +2024,7 @@ mod tests {
             .any(|instruction| {
                 matches!(
                     &instruction.operation,
-                    MirOperation::Binary { operator, .. } if operator == "rational"
+                    MirOperation::Binary { operator, .. } if *operator == MirBinaryOp::MakeRational
                 )
             });
         assert!(has_rational_constructor);

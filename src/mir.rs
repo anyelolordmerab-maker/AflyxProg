@@ -196,7 +196,7 @@ pub enum MirContractExprKind {
     Parameter(usize),
     Result,
     Unary {
-        operator: String,
+        operator: MirUnaryOp,
         operand: Box<MirContractExpr>,
     },
     Binary {
@@ -242,6 +242,168 @@ pub struct MirInstruction {
     pub span: Span,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum MirUnaryOp {
+    Negate,
+    Cast,
+    LogicalNot,
+    IsFinite,
+    Absolute,
+    SquareRoot,
+    Exponential,
+    NaturalLog,
+    Sine,
+    Cosine,
+    Tangent,
+    HyperbolicSine,
+    HyperbolicCosine,
+    HyperbolicTangent,
+    Conjugate,
+}
+
+impl MirUnaryOp {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Negate => "-",
+            Self::Cast => "cast",
+            Self::LogicalNot => "!",
+            Self::IsFinite => "finito",
+            Self::Absolute => "abs",
+            Self::SquareRoot => "sqrt",
+            Self::Exponential => "exp",
+            Self::NaturalLog => "ln",
+            Self::Sine => "sin",
+            Self::Cosine => "cos",
+            Self::Tangent => "tan",
+            Self::HyperbolicSine => "sinh",
+            Self::HyperbolicCosine => "cosh",
+            Self::HyperbolicTangent => "tanh",
+            Self::Conjugate => "conjugado",
+        }
+    }
+}
+
+impl TryFrom<crate::hir::HirUnaryOp> for MirUnaryOp {
+    type Error = ();
+
+    fn try_from(operator: crate::hir::HirUnaryOp) -> Result<Self, Self::Error> {
+        match operator {
+            crate::hir::HirUnaryOp::Positive => Err(()),
+            crate::hir::HirUnaryOp::Negate => Ok(Self::Negate),
+            crate::hir::HirUnaryOp::Cast => Ok(Self::Cast),
+            crate::hir::HirUnaryOp::LogicalNot => Ok(Self::LogicalNot),
+            crate::hir::HirUnaryOp::IsFinite => Ok(Self::IsFinite),
+            crate::hir::HirUnaryOp::Absolute => Ok(Self::Absolute),
+            crate::hir::HirUnaryOp::SquareRoot => Ok(Self::SquareRoot),
+            crate::hir::HirUnaryOp::Exponential => Ok(Self::Exponential),
+            crate::hir::HirUnaryOp::NaturalLog => Ok(Self::NaturalLog),
+            crate::hir::HirUnaryOp::Sine => Ok(Self::Sine),
+            crate::hir::HirUnaryOp::Cosine => Ok(Self::Cosine),
+            crate::hir::HirUnaryOp::Tangent => Ok(Self::Tangent),
+            crate::hir::HirUnaryOp::HyperbolicSine => Ok(Self::HyperbolicSine),
+            crate::hir::HirUnaryOp::HyperbolicCosine => Ok(Self::HyperbolicCosine),
+            crate::hir::HirUnaryOp::HyperbolicTangent => Ok(Self::HyperbolicTangent),
+            crate::hir::HirUnaryOp::Conjugate => Ok(Self::Conjugate),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum MirBinaryOp {
+    Add,
+    Subtract,
+    Multiply,
+    Divide,
+    FloorDivide,
+    Remainder,
+    Power,
+    BitAnd,
+    BitOr,
+    BitXor,
+    ShiftLeft,
+    ShiftRight,
+    Less,
+    LessEqual,
+    Greater,
+    GreaterEqual,
+    Equal,
+    NotEqual,
+    LogicalAnd,
+    LogicalOr,
+    MakeComplex,
+    IntervalClosed,
+    IntervalOpen,
+    IntervalOpenLower,
+    IntervalOpenUpper,
+    MakeRational,
+}
+
+impl MirBinaryOp {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Add => "+",
+            Self::Subtract => "-",
+            Self::Multiply => "*",
+            Self::Divide => "/",
+            Self::FloorDivide => "//",
+            Self::Remainder => "%",
+            Self::Power => "**",
+            Self::BitAnd => "&",
+            Self::BitOr => "|",
+            Self::BitXor => "^",
+            Self::ShiftLeft => "<<",
+            Self::ShiftRight => ">>",
+            Self::Less => "<",
+            Self::LessEqual => "<=",
+            Self::Greater => ">",
+            Self::GreaterEqual => ">=",
+            Self::Equal => "==",
+            Self::NotEqual => "!=",
+            Self::LogicalAnd => "y",
+            Self::LogicalOr => "o",
+            Self::MakeComplex => "complex",
+            Self::IntervalClosed => "interval",
+            Self::IntervalOpen => "interval_open",
+            Self::IntervalOpenLower => "interval_open_lower",
+            Self::IntervalOpenUpper => "interval_open_upper",
+            Self::MakeRational => "rational",
+        }
+    }
+}
+
+impl From<crate::hir::HirBinaryOp> for MirBinaryOp {
+    fn from(operator: crate::hir::HirBinaryOp) -> Self {
+        match operator {
+            crate::hir::HirBinaryOp::Add => Self::Add,
+            crate::hir::HirBinaryOp::Subtract => Self::Subtract,
+            crate::hir::HirBinaryOp::Multiply => Self::Multiply,
+            crate::hir::HirBinaryOp::Divide => Self::Divide,
+            crate::hir::HirBinaryOp::FloorDivide => Self::FloorDivide,
+            crate::hir::HirBinaryOp::Remainder => Self::Remainder,
+            crate::hir::HirBinaryOp::Power => Self::Power,
+            crate::hir::HirBinaryOp::BitAnd => Self::BitAnd,
+            crate::hir::HirBinaryOp::BitOr => Self::BitOr,
+            crate::hir::HirBinaryOp::BitXor => Self::BitXor,
+            crate::hir::HirBinaryOp::ShiftLeft => Self::ShiftLeft,
+            crate::hir::HirBinaryOp::ShiftRight => Self::ShiftRight,
+            crate::hir::HirBinaryOp::Less => Self::Less,
+            crate::hir::HirBinaryOp::LessEqual => Self::LessEqual,
+            crate::hir::HirBinaryOp::Greater => Self::Greater,
+            crate::hir::HirBinaryOp::GreaterEqual => Self::GreaterEqual,
+            crate::hir::HirBinaryOp::Equal => Self::Equal,
+            crate::hir::HirBinaryOp::NotEqual => Self::NotEqual,
+            crate::hir::HirBinaryOp::LogicalAnd => Self::LogicalAnd,
+            crate::hir::HirBinaryOp::LogicalOr => Self::LogicalOr,
+            crate::hir::HirBinaryOp::MakeComplex => Self::MakeComplex,
+            crate::hir::HirBinaryOp::IntervalClosed => Self::IntervalClosed,
+            crate::hir::HirBinaryOp::IntervalOpen => Self::IntervalOpen,
+            crate::hir::HirBinaryOp::IntervalOpenLower => Self::IntervalOpenLower,
+            crate::hir::HirBinaryOp::IntervalOpenUpper => Self::IntervalOpenUpper,
+            crate::hir::HirBinaryOp::MakeRational => Self::MakeRational,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MirOperation {
     Integer(i128),
@@ -268,7 +430,7 @@ pub enum MirOperation {
         contract: Option<crate::numeric::NumericContract>,
     },
     Binary {
-        operator: String,
+        operator: MirBinaryOp,
         left: ValueId,
         right: ValueId,
         /// Validated arithmetic policy selected by the source/HIR lowering.
@@ -763,7 +925,7 @@ fn verify_contract_expression(
                         })
                 }
                 "-" | "*" | "/" | "//" | "%" | "**" => promoted
-                    .filter(|ty| ty.supports_binary_operator(operator))
+                    .filter(|ty| ty.supports_binary_operator(operator.as_str()))
                     .is_some_and(|ty| expression.ty == MirType::from_numeric_type(ty)),
                 "&" | "|" | "^" | "<<" | ">>" => {
                     left.ty.is_integer() && left.ty == right.ty && expression.ty == left.ty
@@ -1161,7 +1323,7 @@ fn verify_operation(
             let same_fixed_integer = l == r
                 && l == Some(i.ty)
                 && l.and_then(MirType::numeric_type).is_some_and(|numeric| {
-                    numeric.is_fixed_integer() && numeric.supports_binary_operator(operator)
+                    numeric.is_fixed_integer() && numeric.supports_binary_operator(operator.as_str())
                 });
             let valid = match operator.as_str() {
                 "complex" => match i.ty.numeric_type() {
@@ -1203,14 +1365,14 @@ fn verify_operation(
                     (l == Some(MirType::Text) && r == l && i.ty == MirType::Text)
                         || same_fixed_integer
                         || promoted.is_some_and(|ty| {
-                            ty.supports_binary_operator(operator)
+                            ty.supports_binary_operator(operator.as_str())
                                 && i.ty == MirType::from_numeric_type(ty)
                         })
                 }
                 "-" | "*" | "/" | "//" | "%" | "**" => {
                     same_fixed_integer
                         || promoted
-                            .filter(|ty| ty.supports_binary_operator(operator))
+                            .filter(|ty| ty.supports_binary_operator(operator.as_str()))
                             .is_some_and(|ty| i.ty == MirType::from_numeric_type(ty))
                 }
                 "&" | "|" | "^" | "<<" | ">>" => {

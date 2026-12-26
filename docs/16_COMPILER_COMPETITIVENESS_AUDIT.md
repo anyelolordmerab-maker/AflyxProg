@@ -353,3 +353,19 @@ CI #930 identificó consumidores adicionales en `src/contracts.rs` que evaluaban
 - Clippy detectó cuatro `clone_on_copy` en la copia de enums HIR dentro de transformaciones contractuales; ahora se desreferencian directamente.
 - rustfmt pidió retirar comas finales tras brazos de match con bloque en `src/contracts.rs`. El resto de diferencias de formato reportadas se comparó con el contenido del commit actual y ya coincide con el estilo requerido.
 - El nuevo HEAD necesita CI completo para cerrar la aceptación.
+
+
+## 12. MIR — operadores ejecutables tipados (2026-12-26)
+
+**Implementado en el candidato actual:**
+- `MirUnaryOp` y `MirBinaryOp` como enums cerrados.
+- HIR→MIR usa `TryFrom<HirUnaryOp>` para excluir Positive (identity lowering) y `From<HirBinaryOp>` para el resto.
+- MIR verifier conserva las comprobaciones de tipos/contratos sobre el spelling canónico de los enums.
+- Interpreter y VC lowering convierten a texto sólo en sus fronteras.
+- MIR→LIR usa `From` exhaustivos entre enums de las dos IR.
+
+**Pendiente de CI y de madurez:**
+- Completar tests de cobertura para todas las variantes MIR, incluido rechazo de Positive en executable MIR.
+- Migrar expresiones simbólicas de contratos a su propio AST tipado.
+- Places/memoria/moves/borrows/drops y verifier MIR independiente de los adapters.
+- Differential testing MIR interpreter↔runtime, fuzzing y benchmarks.

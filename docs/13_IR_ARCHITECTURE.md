@@ -208,3 +208,12 @@ Fuentes consultadas el 25-12-2026. Las referencias muestran diseños y decisione
 - El evaluador simbólico de contratos consume `HirUnaryOp`/`HirBinaryOp`, no compara enums con spellings.
 - Se añadió `HirUnaryOp::Positive`; unary plus es identidad en lowering ejecutable MIR y se conserva como nodo tipado en HIR/contratos.
 - El spelling se usa únicamente en los límites de serialización/representación simbólica heredada.
+
+
+### Incremento MIR — operadores ejecutables tipados (2026-12-26)
+
+- `MirOperation::Unary/Binary` usa `MirUnaryOp`/`MirBinaryOp`, enums cerrados; los operadores ejecutables dejan de almacenar `String`.
+- AST/HIR→MIR convierte exhaustivamente operadores; unary plus se baja a `Copy` y no crea una operación no definida.
+- MIR verifier e interpreter consumen los enums; sólo el límite de runtime/VC convierte a spelling canónico.
+- MIR→LIR usa conversiones exhaustivas entre enums de cada etapa, no parseo de strings.
+- Los operadores de expresiones contractuales permanecen como AST simbólico separado y se tiparán en una etapa específica.

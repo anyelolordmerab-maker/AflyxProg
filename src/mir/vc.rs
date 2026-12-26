@@ -252,7 +252,7 @@ fn operation_expression(
             operand: id,
             ..
         } => VcExprKind::Unary {
-            operator: operator.clone(),
+            operator: operator.as_str().to_owned(),
             operand: Box::new(operand(*id)),
         },
         MirOperation::Binary {
@@ -262,7 +262,7 @@ fn operation_expression(
             ..
         } => VcExprKind::Binary {
             left: Box::new(operand(*left)),
-            operator: operator.clone(),
+            operator: operator.as_str().to_owned(),
             right: Box::new(operand(*right)),
         },
         MirOperation::Call {

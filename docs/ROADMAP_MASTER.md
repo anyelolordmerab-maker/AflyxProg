@@ -1723,3 +1723,12 @@ CI #928 confirmó que la implementación tipada compila, pasa Clippy, todos los 
 - Corregidas comas finales en brazos de match de análisis contractual según rustfmt.
 - CI #932 confirmó PASS en compilación de tests, pruebas, release, CLI y Android; Clippy y formato fueron los únicos gates fallidos.
 - Estado: pendiente de CI del nuevo HEAD.
+
+
+### MIR — enums tipados para operaciones ejecutables (2026-12-26)
+
+- `MirOperation::Unary/Binary` migrados de String a `MirUnaryOp`/`MirBinaryOp`.
+- HIR→MIR convierte exhaustivamente; Positive se baja como Copy.
+- MIR verifier/interpreter usan los enums; MIR→LIR mapea enums de forma exhaustiva.
+- Los contratos simbólicos siguen separados y conservan sus operadores propios.
+- Estado: pendiente de CI del nuevo HEAD; no marcar MIR completo: faltan memoria/ownership y verifier dedicado.
