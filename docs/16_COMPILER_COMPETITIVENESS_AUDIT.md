@@ -1,0 +1,351 @@
+# Aflyx v6 — auditoría comparativa de competitividad del compilador
+
+**Fecha de investigación:** 2026-12-25.
+**Rama de auditoría actualizada:** work/frontend-foundation (derivada de work/b09-professional); base de comparación histórica: work/b09-foundation.
+**Relación con main al iniciar esta auditoría:** 24 commits por delante, sin divergencia; base 970697ebeb88bdfa9623f194c593f28a6afbc483.
+**Estado:** auditoría estática de fuentes y documentación; NO equivale a cargo test, Clippy, build ni CI del HEAD.
+**Propiedad:** Aflyx y este diseño pertenecen al proyecto Aflyx.
+
+## 1. Dictamen ejecutivo
+
+Aflyx ya tiene fundamentos reales de compilador: lexer con spans UTF-8 y diagnósticos, parser con precedencia y límites de profundidad, resolución a SymbolId, HIR tipada y validable, MIR CFG/SSA con verificador, intérprete/VC, y un primer pipeline de backend propio para x86-64 y AArch64.
+
+**No está al nivel de completamiento de rustc, Swift, Go, Clang/LLVM, MLIR, Kotlin, Haskell, OCaml, Zig, SPARK, CompCert, Rattle o Blood.** Es una base prometedora para el subconjunto que implementa, pero faltan subsistemas esenciales del lenguaje general y del backend. La comparación debe hacerse por capacidades verificadas, no por cantidad de archivos ni por nombres de módulos.
+
+No se atribuyen a Aflyx garantías de ownership/borrowing, seguridad de memoria completa, genéricos, ADTs, pattern matching exhaustivo, módulos completos, THIR implementada, compilación incremental completa, ABI general ni generación de ejecutables nativos end-to-end mientras no existan reglas, código, pruebas y evidencia para cada una.
+
+## 2. Investigación comparativa: qué se adopta y qué falta
+
+| Referencia | Práctica documentada | Decisión para Aflyx | Brecha actual |
+|---|---|---|---|
+| Rust / rustc | Lexer desacoplado de diagnósticos; parser/AST con spans; resolución antes de HIR; THIR post-type-checking, plenamente tipada y desazucarada; MIR para borrow checking; queries con caché e invalidación incremental. | Mantener fronteras explícitas, THIR por body sólo cuando aporte valor, MIR como base de análisis y queries por unidad semántica. | Tipo source-level unificado en `types.rs`; falta integrar SymbolId/TypeckResults en todo el checker, Place/borrow checker y query engine incremental. |
+| Swift / SIL / OSSA | SIL conserva semántica de Swift; estados raw/canonical; optimizaciones obligatorias detectan errores de flujo; OSSA impone ownership verificable sobre valores SSA. | Separar IR semántica de IR low-level; introducir estados verificables y ownership SSA cuando Aflyx defina moves/borrows/drops. | MIR no representa ownership; no hay fases raw/canonical ni verifier de lifetime/consumo. |
+| Go | Gramática EBNF pública; reglas léxicas precisas; AST/IR separados; SSA con IDs compactos, reglas y pases machine-independent. | Una gramática normativa versionada, AST separado, MIR y pases con contratos. | La gramática implementada no cubre el lenguaje objetivo; catálogo del lexer supera lo que AST/parser/semántica aceptan. |
+| Clang | Lexer de alto rendimiento sobre buffers; parser recursivo; AST inmutable/canonicalizable; diagnósticos con rangos, notas y fix-it. | Diagnósticos como datos, source manager y AST estable; no acoplar análisis con salida CLI. | Diagnostic aún es básico (message + span); faltan labels, notes, help, códigos, severidad, fix-its y source IDs. |
+| LLVM | IR con reglas de well-formedness y verifier; GlobalISel separa traducción, legalización, register-bank selection e instruction selection, imponiendo invariantes después de cada etapa. | LIR tipada neutral, legalizer, Machine IR, verifier por etapa y selección declarativa. | LIR casi copia MIR; operadores en cadenas; no hay legalizer ni Machine IR completa. |
+| MLIR | Operations/Values/Blocks/Regions; dialectos extensibles; conversiones por patrones y type converters; canonicalización acotada y best-effort que nunca sustituye al verifier. | Adoptar conversiones explícitas y pases con límites/convergencia; evaluar dialectos sólo cuando haya múltiples dominios de IR. | Aflyx no tiene dialectos, regions generales ni framework de conversiones/passes de producto. No es requisito copiar MLIR completo. |
+| Kotlin | Tipos nullable/no-nullable, flow typing/smart casts, genéricos con límites y varianza; conversiones inseguras explícitas. | Tipos canónicos, nulabilidad explícita, inferencia guiada por flujo y coerciones seguras. | No hay sistema completo de nulabilidad, genéricos, varianza, overload resolution ni smart casts. |
+| Haskell | Tipos algebraicos, polimorfismo estático, pattern matching, módulos y semántica formal de lenguaje. | ADTs y tipos genéricos con reglas declaradas; pattern matching exhaustivo. | No hay ADTs/traits/genéricos/patrones exhaustivos ni módulos completos. |
+| OCaml | El compilador advierte cuando el pattern matching no es exhaustivo; el análisis depende de los constructores del tipo. | Análisis de exhaustividad y redundancia como gate semántico, no warning cosmético. | No hay AST ni checker de patrones. |
+| Python | Especificación léxica separada; reglas de líneas/literales; normalización Unicode NFKC para nombres. | Especificar de forma normativa Unicode, escapes, raw strings y layout. La normalización Aflyx debe elegirse explícitamente; no copiar NFKC automáticamente. | Aflyx usa categorías Unicode generales; falta XID/normalización y política anti-confusables. |
+| Zig | Referencia de lenguaje explícita, control de errores y allocators visibles, compilación condicional y caché de compilación. | Sintaxis y errores explícitos; asignación y capacidades visibles; caché reproducible. | Tipos/errores/allocators aún no están implementados en el lenguaje. La investigación específica de Zig continúa como tarea de seguimiento. |
+| Blood | needs/fails, owners/views, moves en call sites, borrow checker de origen, tipos lineales, concurrencia estructurada y cancelación. | Efectos tipados y ownership explícito; estudiar el modelo, no copiar sintaxis sin semántica. | Aflyx conserva listas de efectos, pero aún no aplica autoridad/ownership operacional. Blood declara ser early pre-alpha y reconoce brechas en su checker; no es una garantía de producción. |
+| Rattle / AnTT | Contratos convertidos en obligaciones de prueba sobre MIR; AnTT es un proof assistant; backend verificado; bootstrap comprobado por recompilación. | Contratos con estados PROVEN/REFUTED/UNKNOWN, certificados y una frontera de confianza documentada. | Aflyx tiene contratos y análisis/VC parciales, pero no prueba formal end-to-end del frontend/backend. Rattle se presenta como research preview y no auditado; su alcance publicado es x86-64 Linux. |
+| SPARK | Pre/postconditions, invariantes, assertions, análisis de flujo y verification conditions; prueba separa especificación de implementación. | Contratos composicionales, invariantes de loop y VCs por ruta. | No hay todavía garantía general de que todas las VCs de contratos se generen y demuestren para todas las construcciones. |
+| CompCert | Teorema formal de semantic preservation entre AST fuente y assembly generado; se puede rechazar compilar cuando no se demuestra. | Objetivo de preservación semántica, primero por intérprete/differential testing y más adelante por pruebas formales. | No existe teorema formal de preservación para Aflyx. Tests diferenciales no equivalen a una prueba matemática. |
+
+## 3. Auditoría por subsistema Aflyx
+
+La gramática del subset implementado se ha separado de la visión completa en [`docs/02_LANGUAGE_GRAMMAR.md`](02_LANGUAGE_GRAMMAR.md), para impedir que el catálogo del lexer se confunda con soporte semántico.
+
+### 3.1 Lexer — competente para el subconjunto, no líder
+
+**Implementado observado**
+- Cursor UTF-8 por bytes y spans de tokens.
+- Literales enteros con bases, separadores y formas numéricas; catálogo matemático amplio.
+- Diagnósticos léxicos en vez de abortar por muchos errores ordinarios.
+- Tokens de layout y tests de casos léxicos.
+
+**Bloqueadores de madurez**
+- XID_Start/XID_Continue y NFC ya implementados mediante unicode-ident 1.0.27 y unicode-normalization 0.1.26; falta documentar exactamente la versión Unicode de las tablas y verificar en CI.
+- Rechazo inicial de controles bidi, ZWNJ/ZWJ y whitespace Unicode fuera de strings; falta escanear comentarios y política de confusables/homoglifos.
+- Preservar spelling original, valor cocinado y subspans de escapes.
+- Añadidos escapes `\0` y `\u{HEX}` con validación de escalares; faltan raw/multiline strings, subspans de escapes y política de bidi en comentarios.
+- Alinear tokens con gramática y AST: token reconocido no significa feature soportada.
+- Fuzz/property tests con garantía de progreso, spans UTF-8 válidos y cero panic.
+
+### 3.2 Parser — buena base manual, no lenguaje completo
+
+**Implementado observado**
+- Parser de expresiones con precedencia/associatividad y límites de profundidad.
+- Parser de programa separado en program.rs, layout/indentación, bloques, funciones, declaraciones, contratos y efectos.
+- Spans y acumulación de diagnósticos.
+
+**Bloqueadores**
+- Publicar una gramática EBNF/PEG normativa para el subset realmente implementado.
+- Corregida precedencia unaria respecto a potencia/multiplicación y añadidas pruebas; sigue pendiente una tabla declarativa única compartida por lexer/parser/semántica.
+- Añadidos tests de prefijos truncados y acumulación multi-error; falta cobertura exhaustiva de puntos de sincronización y garantizar que ningún AST parcial alcance semántica como válido.
+- Añadir AST sólo cuando existan reglas semánticas y lowering: structs/enums, genéricos, patrones, indexing/fields, closures, módulos, async, etc.
+- Golden tests de AST/diagnósticos y fuzzing de fuentes truncadas/adversarias.
+
+### 3.3 Resolución y semántica — base funcional, arquitectura por unificar
+
+**Implementado observado**
+- Resolución a SymbolId, scopes, mutabilidad, chequeo de tipos numéricos, retornos/flujo, efectos y contratos.
+- HIR vuelve a validar símbolos, tipos, flujo, contratos y efectos.
+
+**Brechas críticas**
+- `semantic.rs` y HIR comparten `types::Type`; `SemanticModel` publica firmas/tipos de declaraciones por SymbolId y HIR los verifica. Falta TypeContext/TypeId, lookup interno por SymbolId y tipos de expresiones.
+- Resolver usa SymbolId y HIR/SemanticModel lo consumen; los scopes internos del checker aún usan `HashMap<String, Binding>` y deben migrar a identidad resuelta.
+- Diferenciar ErrorType, inferencia pendiente y tipo dinámico; nunca permitir que Unknown funcione como comodín de compatibilidad en una frontera aceptada.
+- Convertir el análisis estructurado de flujo a análisis CFG para inicialización definitiva, retornos, break/continue y loops.
+- Especificar conversiones, inferencia, subtipado, nulabilidad, ADTs, genéricos, traits, closures y overloads antes de implementarlos.
+- Definir el álgebra de efectos: composición, propagación, polimorfismo, handlers y autoridad.
+- Formalizar el lenguaje de contratos: ámbito, evaluación, llamadas, overflow, cuantificación y estados de prueba.
+
+### 3.4 HIR — frontera válida para el subset
+- `src/types.rs` es el modelo source-level canónico compartido por semantic/HIR; la duplicación de enums está cerrada en `work/frontend-foundation`.
+
+**Fortalezas**
+- AST separado; símbolos resueltos a IDs; tipos por expresión; spans, módulos, efectos, contratos y política numérica.
+- Mantiene control estructurado y no mezcla decisiones de ISA.
+- Tiene HirProgram::validate.
+
+**Brechas**
+- Tipos compuestos/nominales, ADTs, genéricos, traits, funciones, closures y referencias.
+- Imports, visibilidad, interfaces, ciclos y resolución multiarchivo.
+- Error type distinto de Unknown y modelo canónico de tipos.
+- Validación de módulos/visibilidad completa y pruebas independientes del lowerer.
+
+### 3.5 THIR — preparar interfaces, no crear un clon vacío
+- Arquitectura y criterios de aceptación: [`docs/19_CANONICAL_TYPES_AND_THIR.md`](19_CANONICAL_TYPES_AND_THIR.md).
+
+La decisión de no añadir THIR por moda se mantiene. Crear THIR por body cuando patrones/exhaustividad, coerciones, métodos/overloads, autoref/autoderef, closures/capturas, temporales/drop o async/await necesiten una representación totalmente tipada y desazucarada.
+
+Antes de implementarla deben existir:
+- tipos canónicos y categorías de valor (place/value/borrow);
+- reglas semánticas definidas para las features disparadoras;
+- mapping HIR↔source y spans;
+- body owner e identidad estable;
+- verifier de tipos, categorías de valor, captures, exhaustividad y scopes;
+- lifecycle temporal y medición de memoria;
+- tests diferenciales THIR→MIR frente al modelo semántico de referencia.
+
+### 3.6 MIR — base SSA real, todavía no memoria/ownership general
+
+**Fortalezas**
+- CFG, terminadores, block arguments SSA, verificación de definiciones/usos, dominancia, tipos, llamadas, aristas y retornos.
+- Intérprete MIR y generación de VCs.
+
+**Brechas**
+- Place/projections, storage live/dead, load/store, aggregates.
+- Move/copy/borrow/end-borrow/drop, inicialización y análisis de loans.
+- Efectos operacionales y edges normal/error/unwind/cancel.
+- ADTs/discriminants/switch, atomics, volatile, intrinsics y coroutine state.
+- Debug scopes/locations/unwind.
+- Pass manager con preconditions/postconditions/preserved analyses y verifier antes/después.
+
+### 3.7 LIR — actualmente frontera experimental, no LIR de máquina madura
+
+- LIR preserva CFG/SSA/contracts, pero es casi un espejo de MIR.
+- Operadores como +, * y otros se transportan como String, no como opcodes tipados.
+- LirProgram::verify convierte la LIR de vuelta a MIR para reutilizar el verificador MIR. Es mejor que duplicar lógica, pero no es un kernel LIR independiente.
+- No hay legalización completa de dominios BigInt/Decimal/quantized/intervalos, memoria ni llamadas.
+- B09 requiere LIR neutral de operaciones primitivas tipadas y un legalizer explícito antes de selección.
+
+## 4. B09: situación técnica y límites
+
+| Subbloque | Evidencia de código observada | Estado honesto |
+|---|---|---|
+| B09.1 Target/ABI | TargetSpec para Linux x86-64/System V y Android AArch64/AAPCS64, data layout básico y API Android. | Parcial: faltan descriptors versionados completos, scalar layout, register classes, reloc model, features y fixtures ABI. |
+| B09.2 LIR | LIR propia y verificación mediante adaptación a MIR. | Experimental: todavía demasiado isomórfica a MIR. |
+| B09.3 Selection | Selector x86-64/AArch64, preserva NumericContract y rechaza lowering no soportado. | Parcial: faltan tablas/patrones completos y legalización previa. |
+| B09.4 Regalloc | Liveness CFG, intervalos conservadores, linear scan, caller/callee-saved y slots lógicos. | Parcial: no hay spill/reload real, eviction/splitting ni parallel-copy resolution. |
+| B09.5 Frames | Plan de frame y emisión leaf de prologue/epilogue con registros callee-saved. | Parcial: no integra spills/locales/outgoing args ni todos los exits. |
+| B09.6 Object/calls | ELF64 ET_REL writer propio con secciones y símbolos básicos. | Parcial: sin relocations ni ABI calls general. |
+| B09.7 Linker/runtime | No hay driver de linker/runtime completo observado. | No iniciado/parcial según roadmap. |
+| B09.8 Debug/unwind | Spans fuente disponibles en IR; no debug info/unwind completo. | No iniciado. |
+
+**Regla de cierre B09:** generar, enlazar, ejecutar y depurar binarios reales en targets declarados, incluyendo Android ARM64/Bionic. Un objeto ET_REL leaf no cierra B09.
+
+## 5. Contratos de aceptación transversales
+
+Cada etapa debe tener verifier que falle cerrado y devuelva errores estructurados. Un pase no puede asumir que su input está bien sólo porque lo produjo otro pase.
+
+1. **Correctness:** verifier de IR; pruebas positivas y negativas; mutation/property testing sin panic.
+2. **Semantic preservation:** intérprete de referencia y differential tests para cada lowering/pase; para claims formales, prueba de preservación real.
+3. **Source fidelity:** spans UTF-8, source IDs, mapping de nodos desazucarados, diagnósticos golden.
+4. **Robustness:** fuzzing con semillas reproducibles, límites de tamaño/profundidad y cero loops infinitos.
+5. **Determinism:** misma entrada/configuración produce AST/HIR/MIR/diagnósticos equivalentes byte-a-byte en dumps normalizados.
+6. **Performance:** benchmarks por fase, throughput, latencia, memoria pico; Linux x86-64 y Termux ARM64.
+7. **Incrementality:** invalidación transitiva correcta, cache keys versionadas, tests que cambian una unidad y comprueban qué queries se recalculan.
+8. **Backend:** verificar LIR, Machine IR, asignación, frames, relocations y ELF con herramientas externas; ejecutar fixtures reales.
+9. **Security:** core safe Rust; entradas malformadas no panic; no invocar herramientas externas mediante shell string.
+10. **Release gate:** cargo fmt --check, Clippy -D warnings, todos los test targets, tests sin fail-fast, release, CLI smoke, git diff --check, Android Bionic check y SHA exacto reportado.
+
+No se asignan umbrales de rendimiento absolutos sin baseline medido. No se convierte UNKNOWN en PASS.
+
+## 6. Orden de ejecución paralela
+
+### Track A — Frontend / HIR
+1. Definir SourceMap/SourceId y diagnósticos estructurados.
+2. Formalizar Unicode XID/NFC/security y fidelidad de literales.
+3. Congelar gramática del subset y alinear lexer/parser/AST.
+4. Integrar SymbolId/Resolution en todo el type checker y publicar TypeckResults por body; los tipos canónicos semantic/HIR ya están unificados.
+5. Ampliar resolución multiarchivo/imports antes de ampliar sintaxis.
+
+### Track B — MIR / ownership
+1. Definir Place/projections y operaciones de memoria.
+2. Añadir definite initialization y move paths.
+3. Diseñar borrow/loan model y regions; no anunciar borrow checking hasta tener verifier y corpus.
+4. Incorporar drops y edges de error/cancelación.
+5. Añadir ADTs y pattern-switch sólo tras el sistema de tipos.
+
+### Track C — LIR / Machine IR
+1. Reemplazar operadores String por enums/opcodes tipados.
+2. Separar LIR neutral, legalization y Machine IR.
+3. Implementar spill/reload y parallel copies.
+4. Completar calls/ABI/relocations/object writer.
+5. Linker/runtime/debug/unwind.
+
+### Track D — THIR
+1. Mantener el diseño y los contratos de docs/15_IR_DESIGN_AND_ACCEPTANCE.md.
+2. Construirla sólo cuando el Track A/B tenga al menos una feature disparadora y reglas semánticas cerradas.
+3. Implementar THIR verifier y lowering diferencial.
+
+Los tracks comparten contratos de tipos, spans, efectos, source mapping y pruebas; no deben crear sistemas paralelos incompatibles. Los cambios se integran en lotes revisables sobre work/b09-foundation.
+
+## 7. Fuentes primarias consultadas
+
+### Compiladores e IR
+- Rust compiler overview: https://rustc-dev-guide.rust-lang.org/overview.html
+- Rust lexer/parser: https://rustc-dev-guide.rust-lang.org/the-parser.html
+- Rust HIR: https://rustc-dev-guide.rust-lang.org/hir.html
+- Rust THIR: https://rustc-dev-guide.rust-lang.org/thir.html
+- Rust borrow checker: https://rustc-dev-guide.rust-lang.org/borrow_check.html
+- Rust name resolution: https://rustc-dev-guide.rust-lang.org/name-resolution.html
+- Swift compiler architecture: https://www.swift.org/documentation/swift-compiler/
+- Swift SIL: https://github.com/swiftlang/swift/blob/main/docs/SIL/SIL.md
+- Swift Ownership SSA: https://github.com/swiftlang/swift/blob/main/docs/SIL/Ownership.md
+- Go language specification: https://go.dev/ref/spec
+- Go compiler pipeline: https://go.dev/src/cmd/compile/README
+- Go SSA backend: https://go.dev/src/cmd/compile/internal/ssa/README
+- Clang diagnostics: https://clang.llvm.org/diagnostics.html
+- Clang internals: https://clang.llvm.org/docs/InternalsManual.html
+- LLVM Language Reference: https://llvm.org/docs/LangRef.html
+- LLVM GlobalISel pipeline: https://llvm.org/docs/GlobalISel/Pipeline.html
+- MLIR Language Reference: https://mlir.llvm.org/docs/LangRef/
+- MLIR dialect conversion: https://mlir.llvm.org/docs/DialectConversion/
+- MLIR canonicalization: https://mlir.llvm.org/docs/Canonicalization/
+
+### Sistemas de tipos, ownership y verificación
+- Kotlin type system: https://kotlinlang.org/spec/type-system.html
+- Haskell 2010 Report: https://haskell.foundation/haskell-2010-revised-report/introduction.html
+- OCaml pattern matching diagnostics: https://ocaml.org/docs/common-errors
+- Python lexical analysis: https://docs.python.org/3/reference/lexical_analysis.html
+- Blood language: https://github.com/anomalyco/blood/blob/dev/docs/guide/language.md
+- Blood ownership: https://github.com/anomalyco/blood/blob/dev/docs/guide/ownership.md
+- Blood effects: https://github.com/anomalyco/blood/blob/dev/docs/guide/effects.md
+- Rattle: https://github.com/anthropics/rattle/blob/main/rattle/README.md
+- AnTT: https://github.com/anthropics/rattle/blob/main/antt/README.md
+- SPARK Proof Manual: https://docs.adacore.com/sparkdocs-docs/Proof_Manual.htm
+- CompCert: https://compcert.org/doc/
+
+### Advertencias de interpretación
+- Rattle y Blood son referencias de investigación, no equivalentes a estándares maduros de producción: Rattle se declara research preview/no auditado; Blood se declara early pre-alpha y reconoce brechas en ownership.
+- CompCert ofrece un estándar formal mucho más fuerte que pruebas de regresión; no afirmar que Aflyx hereda su garantía.
+- Rust/Swift/LLVM/MLIR son proyectos de escala y madurez muy superiores; Aflyx debe adoptar sus invariantes por etapas, no copiar sus volúmenes o complejidad.
+- Esta auditoría es estática. La validación ejecutable del HEAD de la rama sigue pendiente de toolchain Rust y CI.
+
+## 8. Estado de validación del frontend
+
+- CI #902 validó el SHA `0915eea2198f539494e4b02c0e01f582d8e00dcb`: fmt, Clippy estricto, 297 tests, release, CLI smoke, diff y Android ARM64/Bionic pasaron.
+- Ese run cubre lexer XID/NFC, escapes, precedencia, recuperación y las reparaciones B09 de esa revisión.
+- CI #910 también validó la unificación de `src/types.rs` en semantic/HIR. `SemanticModel` y el verificador cruzado HIR añadidos después de ese SHA quedan pendientes de CI actual.
+- La existencia de tests nuevos no constituye evidencia hasta que el SHA exacto complete todos los jobs.
+
+## 9. Historial de validación de B09
+
+- SHA inicial de la PR: 278bfad7bc1f9767cc87eeb28bc32edfa24aceac.
+- Run #882: FAILURE en formato, Clippy, compilación/tests y Android ARM64/Bionic.
+- Causas confirmadas en logs: formato pendiente en benches/backend, patrón de operands con tipo Option incorrecto en el encoder, variable no utilizada en TargetError y whitespace introducido en documentos.
+- Correcciones aplicadas en work/b09-foundation: formato Rust de los archivos reportados, extracción correcta de SelectedOperand::Value, uso del campo de InvalidCpuFeature y limpieza de trailing whitespace/EOF en documentación.
+- La corrección no se considera validada hasta que un nuevo run complete todos los jobs sobre el nuevo HEAD. El primer run no se reutiliza como evidencia de éxito.
+
+
+## 10. Actualización de investigación primaria — 2026-12-26
+
+- **rustc:** HIR precede al type checking; THIR se construye después de typeck y antes de MIR cuando hace falta una representación plenamente tipada/desazucarada. El MIR type checker recoge restricciones de regiones para borrowck; no es una segunda pasada genérica de tipos. Las queries permiten invalidación/cache incremental por unidad semántica. Fuentes: https://rustc-dev-guide.rust-lang.org/overview.html y https://rustc-dev-guide.rust-lang.org/borrow_check/type-check.html
+- **Swift:** el type checker separa constraint generation, constraint solving y solution application; la última fase hace explícitos overloads y conversiones. El solver limita normalmente el alcance a expresión/statement para mantener tiempos y diagnósticos. Fuente: https://github.com/swiftlang/swift/blob/main/docs/TypeChecker.md
+- **MLIR:** conversiones se definen con Conversion Target, Rewrite Patterns y Type Converter; la legalización debe ser una frontera explícita y verificable. Fuentes: https://mlir.llvm.org/docs/DialectConversion/ y https://mlir.llvm.org/docs/TargetLLVMIR/
+- **Rattle:** AnTT es un proof assistant de teoría de tipos; las obligaciones se elevan sobre MIR y el backend forma parte de la historia de preservación. El frontend source→MIR permanece en la base de confianza. Rattle se declara research preview/no auditado. Fuentes: https://github.com/anthropics/rattle y https://github.com/anthropics/rattle/blob/main/antt/README.md
+- **Blood:** el proyecto vigente es anomalyco/blood; documenta needs/fails, ownership, concurrencia estructurada e incrementalidad direccionada por definiciones, pero sigue en early pre-alpha y declara gaps de ownership. Su lista de targets Linux requiere glibc; no demuestra Android Bionic/Termux. Fuente: https://github.com/anomalyco/blood
+
+**Decisión de arquitectura:** Aflyx conserva sus IR propias y los verifiers por etapa. TypeckResults actual es un índice/verifier post-hoc sobre HIR ya tipada, no el output directo del checker. La migración debe hacer que el checker opere con SymbolId y emita tipos/ajustes indexados por IDs owner-local; después, HIR verificada es la única entrada a MIR. THIR permanece condicionada a necesidades semánticas reales. Ver el diseño y los criterios en docs/19_CANONICAL_TYPES_AND_THIR.md.
+
+**Límite de evidencia:** estas comparaciones son investigación documental. No certifican equivalencia de Aflyx con rustc, Swift, MLIR, Rattle o Blood ni sustituyen tests/CI del SHA exacto.
+
+
+## 11. Investigación ampliada de referencias del roadmap — 2026-12-26
+
+### Go: desazucarado, SSA genérica y lowering por target
+
+El pipeline documentado de Go ordena primero evaluación y temporales, desazucara construcciones complejas, convierte a SSA genérica y aplica pases machine-independent. Después un lowering dependiente de arquitectura reemplaza operadores genéricos, aplica optimizaciones específicas, asigna registros y organiza stack frames antes de emitir código. Los valores/bloques SSA usan IDs secuenciales que no pretenden representar nombres fuente.
+
+**Decisión Aflyx:** separar lowering neutral de legalización por target; los IDs de valores SSA son identidades de IR, no nombres de variables. Mantener source mapping/debug metadata aparte. El pass manager debe documentar precondiciones, invariantes y qué análisis conserva cada pase.
+
+Fuentes:
+- https://go.dev/src/cmd/compile/README
+- https://go.dev/src/cmd/compile/internal/ssa/README
+
+### Kotlin: null safety y smart casts son análisis de flujo
+
+Kotlin distingue tipos nullable y non-nullable; las conversiones implícitas se limitan principalmente a upcasts seguros. Sus smart casts dependen de análisis de flujo sobre CFG y sólo afectan sinks estables; no basta con ver una condición local si el valor puede cambiar o ser invalidado por aliasing.
+
+**Decisión Aflyx:** diseñar nulabilidad como parte del sistema canónico de tipos y los refinamientos como resultados de dataflow por CFG. Definir qué bindings son estables y cuándo una escritura/alias invalida un refinamiento. No permitir conversiones implícitas inseguras.
+
+Fuentes:
+- https://kotlinlang.org/spec/type-system.html
+- https://kotlinlang.org/spec/type-inference.html
+
+### Haskell: polimorfismo y sobrecarga no son sólo genéricos
+
+Haskell 2010 parte de inferencia/polimorfismo Hindley–Milner y añade type classes para sobrecarga estructurada. Sus patrones y expresiones case tienen reglas de tipado y semántica; las alternativas deben producir tipos compatibles y el orden de matching/guards forma parte de la semántica.
+
+**Decisión Aflyx:** no llamar genéricos a un simple parámetro de tipo ni sobrecarga a un dispatch por nombre. Antes de traits/typeclasses deben existir variables de tipo, constraints, resolución coherente de instancias, reglas de ambigüedad y límites de inferencia. Antes de pattern matching deben definirse constructores, binding, guards y exhaustividad.
+
+Fuentes:
+- https://haskell.foundation/haskell-2010-revised-report/declarations.html
+- https://haskell.foundation/haskell-2010-revised-report/expressions.html
+
+### OCaml: exhaustividad y redundancia son análisis semánticos
+
+El compilador de OCaml detecta patrones no exhaustivos y ramas redundantes/inutilizables. La recomendación oficial es enumerar constructores explícitos en vez de añadir catch-all innecesarios, para que un nuevo constructor vuelva visible la omisión.
+
+**Decisión Aflyx:** cuando existan ADTs y patterns, añadir análisis de exhaustividad y redundancia sobre el tipo real; las pruebas negativas deben comprobar tanto missing cases como unreachable cases. No introducir un catch-all como escape que oculte una matriz incompleta.
+
+Fuentes:
+- https://ocaml.org/docs/common-errors
+- https://ocaml.org/docs/guidelines
+
+### Python: política Unicode de identificadores debe ser normativa
+
+Python normaliza identificadores a NFKC durante el análisis léxico y define conjuntos XID_Start/XID_Continue derivados de propiedades Unicode, con versión de Unicode ligada a su base de datos. La normalización es léxica, no una transformación general de strings en runtime.
+
+Aflyx actualmente usa XID/NFC en su lexer. No se debe cambiar a NFKC sólo por copiar Python: NFKC fusiona más variantes de compatibilidad. Debe decidirse explícitamente la forma canónica, la versión Unicode, la detección de confusables, bidi controls y el comportamiento de nombres en módulos/FFI. Los tests deben cubrir equivalencias y colisiones entre declaraciones y referencias.
+
+Fuentes:
+- https://docs.python.org/3/reference/lexical_analysis.html
+- https://peps.python.org/pep-0672/
+
+### Zig: declarar tiers de soporte por target
+
+Zig publica niveles de soporte. Tier 1 busca que las features no experimentales funcionen y que el compilador genere machine code sin LLVM; Tier 2 exige abstracciones de stdlib y CI de module tests; Tier 3 permite backend externo como LLVM; Tier 4 puede limitarse a emitir assembly o C. El objetivo de cero tests deshabilitados para Tier 1 está documentado como requisito futuro post-1.0, no como condición ya satisfecha en toda versión actual.
+
+**Decisión Aflyx:** cada target tendrá un estado explícito: experimental, cross-compile-only, stdlib-tested o native-validated. Android ARM64/Bionic no se marcará como soportado por tener un target triple o compilar un crate; requiere sysroot/ABI, linker, runtime y ejecución real en Termux. El CI de cross-check y el test en dispositivo son evidencias distintas.
+
+Fuente:
+- https://ziglang.org/intro/platform-support/
+
+### SPARK: contratos generan VCs por caminos y dependen de invariantes
+
+SPARK describe VCs como obligaciones asociadas a caminos entre cutpoints: precondición, postcondición y assertions. El razonamiento se puede expresar mediante weakest preconditions; loops requieren invariantes/cutpoints adecuados. La prueba modular de un caller asume el contrato del callee, por lo que cambiar la especificación de una función obliga a revisar sus callers.
+
+**Decisión Aflyx:** cada VC debe conservar owner, span, path condition, hipótesis, conclusión, estado y dependencias de contratos llamados. Separar PROVEN, REFUTED con contraejemplo y UNKNOWN. Los invariantes de loop y las pre/postcondiciones son parte del sistema de prueba, no comentarios.
+
+Fuente:
+- https://docs.adacore.com/sparkdocs-docs/Proof_Manual.htm
+
+### CompCert: el teorema tiene una frontera exacta
+
+CompCert prueba preservación semántica entre AST fuente de CompCert C después de preprocessing/parsing/typechecking/elaboration y AST de ensamblador antes de ensamblar/enlazar. El teorema permite que el compilador rechace programas y afirma que el comportamiento observable del código generado pertenece a los comportamientos permitidos por el programa fuente.
+
+**Decisión Aflyx:** no llamar “verificado formalmente” a un backend sólo porque tenga verifier y differential tests. El objetivo debe formularse por fronteras: semántica de MIR, preservación de cada lowering, y más adelante un teorema compuesto sobre un subconjunto definido. El parser/frontend y assembler/linker sólo quedan cubiertos si se incluyen explícitamente en la prueba.
+
+Fuentes:
+- https://compcert.org/doc/
+- https://compcert.org/man/manual001.html
+
+### Resultado transversal
+
+Los proyectos de referencia no comparten una única arquitectura ni el mismo nivel de madurez. Aflyx adopta invariantes concretos: identidades separadas de nombres, tipos/ajustes explícitos, CFG para refinamientos, legalización por target, pruebas por caminos, verifiers en fronteras y niveles honestos de soporte por target. Ninguna referencia justifica anunciar features que Aflyx todavía no implementa.

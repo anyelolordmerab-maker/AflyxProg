@@ -92,14 +92,6 @@ pub enum Statement {
     },
 }
 
-fn line_number(source: &str, offset: usize) -> usize {
-    source.as_bytes()[..offset.min(source.len())]
-        .iter()
-        .filter(|b| **b == b'\n')
-        .count()
-        + 1
-}
-
 fn indentation(source: &str, offset: usize) -> (usize, bool) {
     let start = source[..offset.min(source.len())]
         .rfind('\n')
@@ -128,8 +120,19 @@ fn apply_layout(source: &str, tokens: Vec<Token>) -> (Vec<Token>, Vec<Diagnostic
     let mut diagnostics = Vec::new();
     let mut levels = vec![0usize];
     let mut previous_line = 0usize;
+    let mut saw_code_line = false;
+    let mut source_cursor = 0usize;
+    let mut current_line = 1usize;
 
     for token in tokens {
+        // Token spans are monotonic: count each source newline once.
+        let token_start = token.span.start.min(source.len());
+        while source_cursor < token_start {
+            if source.as_bytes()[source_cursor] == b'\n' {
+                current_line += 1;
+            }
+            source_cursor += 1;
+        }
         if matches!(token.kind, TokenKind::Eof) {
             while levels.len() > 1 {
                 levels.pop();
@@ -148,11 +151,23 @@ fn apply_layout(source: &str, tokens: Vec<Token>) -> (Vec<Token>, Vec<Diagnostic
             continue;
         }
 
-        let line = line_number(source, token.span.start);
+        let line = current_line;
 
         if line != previous_line {
             previous_line = line;
-            let (width, has_tab) = indentation(source, token.span.start);
+            let (mut width, has_tab) = indentation(source, token.span.start);
+
+            if !saw_code_line {
+                saw_code_line = true;
+                if width != 0 {
+                    diagnostics.push(Diagnostic {
+                        message: "El primer elemento del archivo no puede tener indentación".into(),
+                        span: token.span,
+                    });
+                    // Recover as a top-level line so the parser can continue.
+                    width = 0;
+                }
+            }
 
             if has_tab {
                 diagnostics.push(Diagnostic {
@@ -184,13 +199,6 @@ fn apply_layout(source: &str, tokens: Vec<Token>) -> (Vec<Token>, Vec<Diagnostic
                         span: token.span,
                     });
                 }
-            }
-
-            if line == 1 && width != 0 {
-                diagnostics.push(Diagnostic {
-                    message: "El archivo no puede comenzar con indentación".into(),
-                    span: token.span,
-                });
             }
         }
 
@@ -235,12 +243,20 @@ impl<'a> ProgramParser<'a> {
     }
 
     fn advance(&mut self) -> Token {
-        let token = self.peek().clone();
-
-        if !matches!(token.kind, TokenKind::Eof) {
-            self.current += 1;
+        let index = self.current.min(self.tokens.len() - 1);
+        if matches!(self.tokens[index].kind, TokenKind::Eof) {
+            return self.tokens[index].clone();
         }
 
+        let span = self.tokens[index].span;
+        let token = std::mem::replace(
+            &mut self.tokens[index],
+            Token {
+                kind: TokenKind::Eof,
+                span,
+            },
+        );
+        self.current += 1;
         token
     }
 
@@ -411,7 +427,7 @@ impl<'a> ProgramParser<'a> {
             }
             "retornar" => {
                 let value = if line.len() > 1 {
-                    self.expression_from(line[1].span.start, line.last()?.span.end)
+                    Some(self.expression_from(line[1].span.start, line.last()?.span.end)?)
                 } else {
                     None
                 };
@@ -1312,4 +1328,142 @@ pub fn parse_program(source: &str) -> (Program, Vec<Diagnostic>) {
         ))
     });
     (program, diagnostics)
+}
+
+#[cfg(test)]
+mod layout_tests {
+    use super::apply_layout;
+    use crate::lexer::{Lexer, TokenKind};
+
+    #[test]
+    fn layout_tracks_blank_lines_in_one_forward_pass() {
+        let source = "principal:\n\n    let primero = 1\n    let segundo = 2\n";
+        let (tokens, lexical_errors) = Lexer::new(source).tokenize();
+        assert!(lexical_errors.is_empty(), "{lexical_errors:#?}");
+        let (tokens, layout_errors) = apply_layout(source, tokens);
+        assert!(layout_errors.is_empty(), "{layout_errors:#?}");
+        assert_eq!(
+            tokens
+                .iter()
+                .filter(|t| matches!(t.kind, TokenKind::Indent))
+                .count(),
+            1
+        );
+        assert_eq!(
+            tokens
+                .iter()
+                .filter(|t| matches!(t.kind, TokenKind::Dedent))
+                .count(),
+            1
+        );
+    }
+
+    #[test]
+    fn layout_rejects_indentation_on_first_code_line_after_blank_lines() {
+        let source = "\n\n    principal:\n        decir(1)\n";
+        let (tokens, lexical_errors) = Lexer::new(source).tokenize();
+        assert!(lexical_errors.is_empty(), "{lexical_errors:#?}");
+
+        let (tokens, layout_errors) = apply_layout(source, tokens);
+        assert_eq!(layout_errors.len(), 1, "{layout_errors:#?}");
+        assert!(layout_errors[0].message.contains("primer elemento"));
+
+        // Recovery keeps the top-level declaration parseable.
+        assert!(!matches!(
+            tokens
+                .iter()
+                .find(|token| !matches!(token.kind, TokenKind::Newline))
+                .map(|token| &token.kind),
+            Some(TokenKind::Indent)
+        ));
+        assert!(tokens.iter().any(
+            |token| matches!(token.kind, TokenKind::Identifier(ref name) if name == "principal")
+        ));
+    }
+
+    #[test]
+    fn layout_preserves_nested_indentation_transitions() {
+        let source = "principal:\n    si verdadero:\n        let valor = 1\n    let final = 2\n";
+        let (tokens, lexical_errors) = Lexer::new(source).tokenize();
+        assert!(lexical_errors.is_empty(), "{lexical_errors:#?}");
+        let (tokens, layout_errors) = apply_layout(source, tokens);
+        assert!(layout_errors.is_empty(), "{layout_errors:#?}");
+        assert_eq!(
+            tokens
+                .iter()
+                .filter(|t| matches!(t.kind, TokenKind::Indent))
+                .count(),
+            2
+        );
+        assert_eq!(
+            tokens
+                .iter()
+                .filter(|t| matches!(t.kind, TokenKind::Dedent))
+                .count(),
+            2
+        );
+    }
+}
+
+#[cfg(test)]
+mod token_ownership_tests {
+    use super::{Item, parse_program};
+
+    #[test]
+    fn moving_tokens_preserves_owned_names_and_ast_content() {
+        let source = "funcion eco(valor: Entero64) -> Entero64:\n    retornar valor\n\nprincipal:\n    let resultado = eco(7)\n";
+        let (program, diagnostics) = parse_program(source);
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+        let Some(Item::Function(function)) = program.items.first() else {
+            panic!("expected function declaration");
+        };
+        assert_eq!(function.name, "eco");
+        assert_eq!(function.parameters[0].name, "valor");
+    }
+}
+
+#[cfg(test)]
+mod parser_recovery_tests {
+    use super::{Item, parse_program};
+
+    #[test]
+    fn truncated_program_prefixes_never_panic() {
+        let source = r#"modulo demo
+
+funcion calcular(x: Entero64) -> Entero64 necesita Fs falla IoError:
+    requiere x >= 0
+    garantiza resultado >= 0
+    si x > 0:
+        retornar x * 2
+    sino:
+        retornar 0
+
+principal:
+    let valor = calcular(4)
+"#;
+        for end in source
+            .char_indices()
+            .map(|(index, ch)| index + ch.len_utf8())
+            .chain(std::iter::once(0))
+        {
+            let _ = parse_program(&source[..end]);
+        }
+    }
+
+    #[test]
+    fn malformed_return_expression_does_not_create_a_valid_return_node() {
+        let (program, diagnostics) = parse_program("principal:\n    retornar (\n");
+        assert!(!diagnostics.is_empty());
+        let Some(Item::Principal(block)) = program.items.first() else {
+            panic!("expected principal block");
+        };
+        assert!(block.statements.is_empty());
+    }
+
+    #[test]
+    fn independent_statement_errors_are_reported_together() {
+        let source = "principal:\n    let primero =\n    let segundo = 1 +\n    retornar (\n";
+        let (_, diagnostics) = parse_program(source);
+        assert!(diagnostics.len() >= 3, "{diagnostics:#?}");
+    }
 }

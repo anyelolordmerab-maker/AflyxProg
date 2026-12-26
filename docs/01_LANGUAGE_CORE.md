@@ -1,6 +1,6 @@
 # Aflyx v6 — Núcleo del lenguaje
 
-**Estado:** especificación de diseño; la gramática y semántica finales se validan con parser, checker y pruebas. La especificación maestra `00_MASTER_SPEC.md` prevalece ante contradicciones.
+**Estado:** especificación de diseño; la gramática del subconjunto implementado está en [`02_LANGUAGE_GRAMMAR.md`](02_LANGUAGE_GRAMMAR.md). La semántica y las features futuras siguen sujetas a parser, checker y pruebas. La especificación maestra `00_MASTER_SPEC.md` prevalece ante contradicciones.
 
 ## Convenciones
 
@@ -8,7 +8,8 @@
 - Indentación significativa en bloques normales; `:` abre bloque.
 - No se exige `hacer` ni `fin` para cada bloque; `; ` no es obligatorio.
 - Comentario de línea con `#`.
-- Identificadores Unicode requieren reglas de normalización. La primera implementación puede restringirlos a ASCII con diagnóstico claro.
+- Cadenas entre comillas dobles; escapes definidos inicialmente: `\0`, `\n`, `\r`, `\t`, `\"`, `\\` y `\u{HEX}` (1–6 dígitos, escalar Unicode válido).
+- Identificadores: Unicode XID_Start/XID_Continue (UAX #31), `_` permitido al inicio y normalización NFC para comparación/resolución. Los spans conservan offsets UTF-8 de la grafía original. No se admiten controles bidi/invisibles ni whitespace Unicode como separador de código; la política de confusables visuales y seguridad de comentarios sigue pendiente.
 
 Ejemplo:
 
@@ -130,3 +131,17 @@ FFI requiere contrato de ownership, representación, alineación, errores y thre
 ## Matemática y computación científica
 
 El alcance matemático completo y la arquitectura de IA se especifican en `08_SCIENTIFIC_COMPUTING_AND_AI.md`. El parser/checker conecta enteros, racionales, decimales, IEEE-754, complejos, intervalos y cuantizados a AST/HIR/MIR, con promociones conservadoras y conversiones explícitas. El lexer reconoce literales radix, exponentes y sufijos decimales. La ejecución de estos dominios en runtime/backend sigue pendiente; unidades, tensores, cálculo simbólico y otros dominios científicos aún requieren integración fuente.
+
+
+## 11. Rendimiento como propiedad del lenguaje
+
+Aflyx debe combinar compilación rápida con ejecución nativa de alto rendimiento sin debilitar la semántica.
+
+- Las abstracciones de alto nivel deben bajar a representaciones eficientes; el coste se mide y se elimina en compilación solo si no cambia el significado.
+- Contratos, efectos, ownership, errores y dimensiones/unidades permanecen visibles para análisis y optimización. Solo se elimina una comprobación si el compilador la demuestra; UNKNOWN no es prueba.
+- Enteros exactos, aproximados, decimales, racionales, intervalos y cuantizados mantienen precisión, overflow, redondeo y error. Todo fast path preserva esas reglas o usa fallback explícito.
+- El compilador reutiliza resultados entre etapas y evita volver a analizar o bajar la misma unidad en un comando.
+- La compilación incremental usa hashes de contenido y dependencias semánticas; una modificación invalida consumidores transitivos.
+- La paralelización mantiene semántica y diagnósticos deterministas.
+- Las optimizaciones se validan frente a O0/intérprete con pruebas diferenciales.
+- La velocidad se mide por separado para compilación, ejecución, memoria y tamaño de artefactos en hardware/targets identificados.

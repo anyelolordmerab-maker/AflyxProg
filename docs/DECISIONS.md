@@ -8,17 +8,17 @@ Este archivo registra decisiones acumulativas. La especificación normativa comp
 
 El compilador inicial se implementa en Rust para aprovechar seguridad de memoria, tooling y rendimiento. Esto no determina el lenguaje de salida de Aflyx.
 
-## ADR-0002 — C como primer backend de Aflyx
+## ADR-0002 — Backend nativo propio en Rust (sustituye la decisión histórica de C)
 
-**Estado:** aceptada.
+**Estado:** decisión histórica SUPERADA; arquitectura vigente aceptada.
 
-El primer backend genera C portable desde una IR propia. Rust no sustituye al backend C. La semántica y las optimizaciones no deben depender de GCC/Clang.
+El backend normativo de Aflyx se implementará en Rust y emitirá instrucciones/bytes de máquina y objetos ELF propios por target. C queda limitado a interoperabilidad FFI y herramientas auxiliares cuando exista una razón concreta; no será el backend de producción ni la representación intermedia de salida. Cranelift puede usarse como proveedor AOT temporal detrás de una interfaz Aflyx estable y como oráculo diferencial, pero no define la semántica ni el backend final. El linker del sistema/LLD puede ser externo; la selección de instrucciones, asignación, frames, ABI lowering y object writer pertenecen a Aflyx.
 
 ## ADR-0003 — IR independiente del backend
 
 **Estado:** aceptada.
 
-HIR/MIR serán representaciones propias. La generación C consume MIR, no AST. Backends futuros no deben exigir rediseñar el frontend.
+HIR/MIR son representaciones propias. Todo backend consume MIR verificada o LIR derivada, nunca AST; los backends no deben exigir rediseñar el frontend.
 
 ## ADR-0004 — Checker como característica central
 
@@ -62,6 +62,12 @@ Linux x86_64 GNU es runner de CI. Android ARM64/Bionic (`aarch64-linux-android`)
 
 No se hacen pushes especulativos. Se revisan workflow, formato exacto, compilación, tests, diff y target afectado antes de publicar. Un run anterior no valida commits posteriores. No se puede garantizar un run verde hasta que GitHub complete el SHA exacto.
 
+## ADR-0011 — Rendimiento alto sin pérdida de semántica
+
+**Estado:** aceptada como requisito transversal.
+
+El compilador y los programas generados deben optimizarse con presupuestos separados. El pipeline debe evitar recorridos/clones redundantes, reutilizar IR y análisis válidos, medir fases y habilitar incrementalidad determinista. Ninguna mejora puede debilitar contratos, efectos, overflow, precisión, rounding, traps, unidades, seguridad o resultados `UNKNOWN`. No se publican cifras de rendimiento sin benchmarks reproducibles por hardware/target.
+
 ## ADR pendientes
 
-Requieren decisión explícita y pruebas: overflow por tipo, decimales, ownership/lifetimes, ABI y estándar C, sintaxis final de contratos, confianza del solver SMT, modelo de concurrencia/memoria, módulos/generics/traits y UI-IR.
+Requieren decisión explícita y pruebas: overflow por tipo, decimales, ownership/lifetimes, ABI y runtime nativo, sintaxis final de contratos, confianza del solver SMT, modelo de concurrencia/memoria, módulos/generics/traits y UI-IR.

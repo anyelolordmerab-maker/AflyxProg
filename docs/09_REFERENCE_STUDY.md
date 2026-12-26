@@ -188,3 +188,75 @@ El HEAD de la rama `dev` consultado a las 11:26 UTC-05:00 era `3dd401a69019420de
 Fuentes primarias consultadas: [release v0.0.23](https://github.com/anomalyco/blood/releases/tag/v0.0.23), [compiler pipeline](https://github.com/anomalyco/blood/blob/dev/compiler/README.md), [language guide](https://github.com/anomalyco/blood/blob/dev/docs/guide/language.md), [ownership guide](https://github.com/anomalyco/blood/blob/dev/docs/guide/ownership.md), [dev commit 3dd401a](https://github.com/anomalyco/blood/commit/3dd401a69019420de91e490d64d5d17b6e423f24).
 
 Para Aflyx, copiar la disciplina y no el alcance de la release: cada rewrite debe ser idempotente y probado; cambios de layout/runtime deben seleccionar todas las suites consumidoras; el store incremental debe invalidar dependencias transitivas; y las correcciones de codegen deben incluir pruebas diferenciales específicas por target.
+
+
+## Estudio técnico ampliado para B09 (2026-12-25)
+
+Esta sección registra las conclusiones de la investigación comparativa aplicada al backend nativo de Aflyx. Las referencias sirven como precedentes de diseño; no son prueba de que Aflyx implemente esas capacidades.
+
+### Rattle
+Repositorio: https://github.com/anthropics/rattle
+Adoptar MIR con semántica explícita, contratos requires/ensures, obligaciones de prueba, verificador separado y pruebas de preservación entre IR. No asumir que el proyecto sea un compilador general de producción, que cubra múltiples ISAs ni que todo su TCB tenga verificación formal.
+
+### Blood
+Repositorio: https://github.com/anomalyco/blood
+Adoptar separación de frontend, resolución/tipos, CFG/ownership, IR, codegen, runtime y linking; considerar incrementalidad y efectos como capas explícitas. Su ruta de codegen documentada usa LLVM, por lo que no demuestra un backend de máquina propio.
+
+### rustc
+Documentación: https://rustc-dev-guide.rust-lang.org/
+Adoptar MIR como frontera estable entre semántica y codegen, proveedores de backend intercambiables, monomorfización antes de codegen y bootstrap por etapas. rustc usa LLVM por defecto y no debe presentarse como ejemplo de backend propio completo.
+
+### Zig
+Documentación: https://ziglang.org/documentation/
+Adoptar madurez declarada por target, evolución gradual de backends por ISA y control explícito de toolchain/ABI. El soporte de un target no se debe extrapolar a todos los targets.
+
+### Go
+Documentación: https://go.dev/src/cmd/compile/
+Adoptar pipeline SSA, lowering específico por arquitectura, asignación de registros, frames y generación de objetos/instrucciones por target.
+
+### Swift
+Documentación: https://www.swift.org/documentation/
+Adoptar SIL como IR semántica de alto nivel y conservar información útil para optimización/diagnósticos antes de lowering a LLVM. No confundir IR semántica propia con backend de máquina propio.
+
+### CPython
+Documentación: https://docs.python.org/3/library/dis.html
+Útil como referencia de CFG, bytecode, inspección y ejecución portable. No es precedente de backend AOT nativo de máquina.
+
+### mrustc
+Repositorio: https://github.com/thepowersgang/mrustc
+Útil como ejemplo histórico de bootstrap que emite C como representación intermedia y delega optimización/codegen a GCC. Es un puente de compilación, no backend de máquina propio ni escrito en Rust.
+
+### Decisiones derivadas para Aflyx
+
+1. MIR verificada es la frontera semántica; ninguna IR posterior puede descartar contratos, efectos, spans o políticas numéricas.
+2. LIR y TargetSpec son propiedad de Aflyx y no exponen tipos internos de Cranelift/LLVM.
+3. Un proveedor temporal acelera AOT y permite pruebas diferenciales, pero el cierre de B09 exige selección y emisión propias.
+4. Implementar primero subconjuntos explícitos de AArch64 (Android/Termux) y x86_64 (Linux); rechazar operaciones no soportadas.
+5. Usar linker externo mediante driver seguro; no escribir linker propio prematuramente.
+6. No optimizar antes de preservar semántica; O0 y corrección preceden a B14.
+7. Entero128, BigInt, Decimal, racionales, cuantizados, intervalos y floats no se pueden tratar como si todos fueran operaciones escalares nativas de una instrucción. Legalizar o usar helpers con ABI documentada.
+8. Android requiere NDK/sysroot/API y Bionic reales. `cargo check --target aarch64-linux-android` es solo cross-check del compilador, no ejecución de binarios Aflyx en Termux.
+9. `object` puede ayudar a serializar/inspeccionar objetos, pero no sustituye selección ni emisión de instrucciones.
+
+
+## Investigación de arquitectura de IR — 25-12-2026
+
+### Referencias primarias verificadas
+
+- **Rust Compiler Development Guide — overview:** https://rustc-dev-guide.rust-lang.org/overview.html. Documenta AST→HIR para desazucarado y resolución, type checking sobre HIR, THIR tipada/desazucarada para patrones y MIR como CFG tipada para borrow checking, análisis de flujo y optimizaciones antes de monomorfización.
+- **Rust Compiler Development Guide — borrow checking:** https://rustc-dev-guide.rust-lang.org/borrow_check.html. El checker trabaja sobre MIR porque el CFG desazucarado simplifica movimientos, inicialización, préstamos y regiones no léxicas.
+- **LLVM Language Reference:** https://www.llvm.org/docs/LangRef.html. Define SSA/PHI, reglas precisas de operaciones, data layout, poison/undef, memoria, atributos y metadatos. La lección es que una IR profesional necesita semántica formal y restricciones precisas, no solo una lista de operaciones.
+- **Swift SIL:** https://github.com/swiftlang/swift/blob/main/docs/SIL/SIL.md. SIL es SSA de alto nivel, conserva semántica Swift y tiene Ownership SSA (OSSA), con invariantes de ownership verificables antes de bajar a SSA simple.
+- **Go compiler pipeline:** https://go.dev/src/cmd/compile/README. Separa parsing, type checking, IR de compilador y middle-end SSA; el SSA es una representación de menor nivel para optimización y codegen, con lowering explícito.
+- **MLIR Language Reference y Dialect Conversion:** https://mlir.llvm.org/docs/LangRef/ y https://mlir.llvm.org/docs/DialectConversion/. IR multinivel con dialectos tipados y conversiones con objetivos legales; full conversion exige que no sobrevivan operaciones ilegales. Canonicalization es infraestructura de transformación reutilizable.
+
+### Decisiones derivadas para Aflyx
+
+1. HIR no debe ser un AST renombrado: debe mantener identidad de símbolos, tipos resueltos, efectos/contratos y spans, y desazucarar construcciones fuente sin borrar información útil de diagnóstico.
+2. MIR debe ser un CFG tipado con SSA, pero el SSA de valores no reemplaza el modelo de memoria. Ownership exige Places/Projections, moves, borrows/loans, storage lifetime y drops explícitos o una representación equivalente.
+3. LIR debe ser realmente más baja que MIR. Una conversión 1:1 de enums y CFG no basta: requiere operaciones primitivas tipadas, legalización explícita, memoria/layout y reglas de lowering que no dependan de nombres de operadores fuente.
+4. Cada IR requiere invariantes documentadas, verificador independiente, dumps estables, source locations y pruebas de preservación por transformación.
+5. THIR es útil cuando el lenguaje incorpora pattern matching, coerciones, closures, async o construcciones que necesitan una forma completamente tipada/desazucarada antes de MIR; no se agrega como una capa vacía.
+6. La IR de máquina posterior a selección debe separarse de LIR neutral: virtual/physical registers, register classes, fixed constraints, frame indices, call clobbers, relocations y debug locations pertenecen a la capa de backend.
+
+Estas referencias son diseños de proyectos reales, no estándares normativos universales. Aflyx adopta las responsabilidades y los principios verificables, no copia la semántica de Rust, Swift, Go, LLVM o MLIR.

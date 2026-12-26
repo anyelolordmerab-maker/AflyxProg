@@ -67,7 +67,7 @@ fn check_accepts_valid_aflyx_source_without_dumping_ast() {
     );
     assert_eq!(
         String::from_utf8_lossy(&output.stdout).trim(),
-        "Aflyx: sintaxis, semántica, efectos, HIR, MIR y CFG válidos"
+        "Aflyx: sintaxis, semántica, TypeckResults (5 expresiones), HIR, MIR y CFG válidos"
     );
 }
 

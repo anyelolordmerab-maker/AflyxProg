@@ -1,0 +1,4 @@
+modulo native_leaf
+
+principal:
+    let resultado = 20 + 22

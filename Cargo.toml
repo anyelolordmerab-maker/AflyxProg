@@ -19,7 +19,17 @@ path = "src/main.rs"
 num-bigint = "=0.4.6"
 num-integer = "=0.1.46"
 num-traits = "=0.2.19"
+unicode-ident = "=1.0.27"
+unicode-normalization = "=0.1.26"
 
 [[bench]]
 name = "numeric_runtime"
+harness = false
+
+[[bench]]
+name = "compiler_pipeline"
+harness = false
+
+[[bench]]
+name = "native_backend"
 harness = false

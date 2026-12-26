@@ -23,6 +23,7 @@ pub struct Diagnostic {
 pub mod program;
 
 pub mod autodiff;
+pub mod backend;
 pub mod cfg;
 pub mod contracts;
 pub mod semantic;
@@ -45,4 +46,6 @@ pub mod relational;
 pub mod science;
 pub mod statistics;
 pub mod symbolic;
+pub mod typeck;
+pub mod types;
 pub mod units;

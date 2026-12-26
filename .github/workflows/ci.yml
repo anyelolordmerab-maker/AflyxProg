@@ -92,7 +92,17 @@ jobs:
           test -x target/release/aflyx
           ./target/release/aflyx --version
           ./target/release/aflyx check examples/hello.aflyx
-          sha256sum target/release/aflyx
+          ./target/release/aflyx obj examples/native_leaf.aflyx linux-x86_64 target/native_leaf.o
+          readelf -h target/native_leaf.o | grep -q 'Advanced Micro Devices X86-64'
+          readelf -s target/native_leaf.o | grep -q '__aflyx_principal'
+          ./target/release/aflyx obj examples/native_leaf.aflyx android-aarch64:28 target/native_leaf_android.o
+          readelf -h target/native_leaf_android.o | grep -q 'AArch64'
+          readelf -s target/native_leaf_android.o | grep -q '__aflyx_principal'
+          ./target/release/aflyx obj examples/native_branch.aflyx linux-x86_64 target/native_branch.o
+          readelf -h target/native_branch.o | grep -q 'Advanced Micro Devices X86-64'
+          ./target/release/aflyx obj examples/native_branch.aflyx android-aarch64:28 target/native_branch_android.o
+          readelf -h target/native_branch_android.o | grep -q 'AArch64'
+          sha256sum target/release/aflyx target/native_leaf.o target/native_leaf_android.o
 
       - name: Upload Linux executable
         if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.smoke.outcome == 'success' }}

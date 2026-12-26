@@ -1,0 +1,7 @@
+modulo native_branch
+
+principal:
+    si 20 < 22:
+        let resultado = 1
+    sino:
+        let resultado = 0
