@@ -280,11 +280,10 @@ impl Resolver {
     }
 
     fn resolve_function(&mut self, function: &Function) {
+        let function_symbol = self.functions.get(&function.name).copied();
         let previous_owner = self.current_owner.replace(function.name.clone());
-        let previous_owner_symbol = std::mem::replace(
-            &mut self.current_owner_symbol,
-            self.functions.get(&function.name).copied(),
-        );
+        let previous_owner_symbol =
+            std::mem::replace(&mut self.current_owner_symbol, function_symbol);
         self.scopes.push(HashMap::new());
 
         for parameter in &function.parameters {
