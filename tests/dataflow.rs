@@ -216,11 +216,15 @@ fn symbol_aware_dataflow_scopes_same_named_parameters_to_their_function() {
     assert_eq!(second.len(), 1);
     assert_ne!(first[0], second[0]);
     assert_eq!(
-        resolution.symbol(first[0]).and_then(|symbol| symbol.owner_symbol),
+        resolution
+            .symbol(first[0])
+            .and_then(|symbol| symbol.owner_symbol),
         Some(first_function)
     );
     assert_eq!(
-        resolution.symbol(second[0]).and_then(|symbol| symbol.owner_symbol),
+        resolution
+            .symbol(second[0])
+            .and_then(|symbol| symbol.owner_symbol),
         Some(second_function)
     );
 

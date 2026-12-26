@@ -1499,33 +1499,54 @@ fn shadowed_locals_keep_distinct_symbol_ids_in_semantic_analysis() {
     let Item::Function(function) = &program.items[0] else {
         panic!("expected function declaration");
     };
-    let Statement::Let { span: outer_span, .. } = &function.body.statements[0] else {
+    let Statement::Let {
+        span: outer_span, ..
+    } = &function.body.statements[0]
+    else {
         panic!("expected outer local declaration");
     };
     let Statement::If { then_branch, .. } = &function.body.statements[1] else {
         panic!("expected if statement");
     };
-    let Statement::Let { span: inner_span, .. } = &then_branch.statements[0] else {
+    let Statement::Let {
+        span: inner_span, ..
+    } = &then_branch.statements[0]
+    else {
         panic!("expected shadowing local declaration");
     };
     let Statement::Return {
         value: Some(Expr::Name(_, inner_reference)),
         ..
-    } = &then_branch.statements[1] else {
+    } = &then_branch.statements[1]
+    else {
         panic!("expected inner return reference");
     };
     let Statement::Return {
         value: Some(Expr::Name(_, outer_reference)),
         ..
-    } = &function.body.statements[2] else {
+    } = &function.body.statements[2]
+    else {
         panic!("expected outer return reference");
     };
 
-    let outer_symbol = resolution.declaration_at(outer_span.start).expect("outer SymbolId");
-    let inner_symbol = resolution.declaration_at(inner_span.start).expect("inner SymbolId");
-    assert_ne!(outer_symbol, inner_symbol, "shadowed declarations must not alias");
-    assert_eq!(resolution.reference_at(inner_reference.start), Some(inner_symbol));
-    assert_eq!(resolution.reference_at(outer_reference.start), Some(outer_symbol));
+    let outer_symbol = resolution
+        .declaration_at(outer_span.start)
+        .expect("outer SymbolId");
+    let inner_symbol = resolution
+        .declaration_at(inner_span.start)
+        .expect("inner SymbolId");
+    assert_ne!(
+        outer_symbol, inner_symbol,
+        "shadowed declarations must not alias"
+    );
+    assert_eq!(
+        resolution.reference_at(inner_reference.start),
+        Some(inner_symbol)
+    );
+    assert_eq!(
+        resolution.reference_at(outer_reference.start),
+        Some(outer_symbol)
+    );
 
     let integer = Type::Integer {
         bits: 64,
@@ -1565,9 +1586,15 @@ fn forward_calls_and_recursive_return_inference_are_keyed_by_symbol_id() {
         signed: true,
     };
     for item in &program.items {
-        let Item::Function(function) = item else { continue };
-        let symbol = resolution.declaration_at(function.span.start).expect("function SymbolId");
-        let signature = model.function_signature(symbol).expect("function signature");
+        let Item::Function(function) = item else {
+            continue;
+        };
+        let symbol = resolution
+            .declaration_at(function.span.start)
+            .expect("function SymbolId");
+        let signature = model
+            .function_signature(symbol)
+            .expect("function signature");
         assert_eq!(signature.return_type, Some(integer), "{}", function.name);
     }
 }
@@ -1593,7 +1620,9 @@ fn local_named_resultado_keeps_its_own_symbol_outside_postconditions() {
     let Statement::Let { span, .. } = &function.body.statements[0] else {
         panic!("expected local result declaration");
     };
-    let local = resolution.declaration_at(span.start).expect("local SymbolId");
+    let local = resolution
+        .declaration_at(span.start)
+        .expect("local SymbolId");
     let integer = Type::Integer {
         bits: 64,
         signed: true,

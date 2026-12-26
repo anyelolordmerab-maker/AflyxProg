@@ -152,7 +152,7 @@ Los estados siguientes describen el código y la evidencia vigentes. S1 quedó c
 | B01 | Parser/AST de expresiones y programas | PARCIAL | Subconjunto funcional; construcciones finales ausentes. |
 | B01 | Recuperación y diagnósticos | PARCIAL | Diagnósticos/spans existentes; corpus completo y estabilidad pendientes. |
 | B01 | Unicode, formatter e idempotencia | NO INICIADO | No existe formatter oficial ni normalización NFC completa. |
-| B02 | Resolución de nombres/SymbolId/scopes | PARCIAL | Resolver existente; el checker, la inferencia de retornos, los efectos y la propiedad de parámetros en CFG consultan IDs en `work/semantic-symbolid-migration` (pendiente CI); módulos y genéricos siguen pendientes. |
+| B02 | Resolución de nombres/SymbolId/scopes | PARCIAL | Resolver existente; el checker, la inferencia de retornos, los efectos y la propiedad de parámetros en CFG consultan IDs en `work/semantic-symbolid-migration`; la validación del SHA final se registra en PR #15. Módulos y genéricos siguen pendientes. |
 | B02 | Tipos primitivos y numéricos | PARCIAL (S1 numérica validada) | Tipos algebraicos, genéricos, traits, inferencia y reglas de coerción completas. |
 | B02 | Struct/enum/traits/generics/closures | NO INICIADO | No existe soporte completo integrado. |
 | B02 | Inferencia y conversiones | PARCIAL | Inferencia local y matriz numérica en desarrollo; faltan reglas completas. |
@@ -220,7 +220,7 @@ La evaluación técnica y las brechas de diseño están desarrolladas en [docs/1
 ### 2.1 Frontend, semántica e IR
 
 - Lexer/parser: existen archivos y gramática funcional para un subconjunto del lenguaje; faltan construcciones de la especificación final. Los tokens matemáticos reconocidos no implican que tengan gramática o semántica fuente.
-- Símbolos y semántica: resolución léxica/SymbolId, tipos canónicos y primer `TypeckResults` por body desde HIR con verifier independiente; el bloque de migración a IDs ya está implementado en la rama de trabajo, pendiente de CI. Siguen faltando IDs de expresión persistentes, resultados Typeck producidos por el checker, coerciones, genéricos/traits/structs/enums.
+- Símbolos y semántica: resolución léxica/SymbolId, tipos canónicos y primer `TypeckResults` por body desde HIR con verifier independiente; el bloque de migración a IDs está implementado en la rama de trabajo y su validación se registra en PR #15. Siguen faltando IDs de expresión persistentes, resultados Typeck producidos por el checker, coerciones, genéricos/traits/structs/enums.
 - CFG/dataflow: CFG, dominadores, liveness, reaching definitions e inicialización definida existen parcialmente; no prueban ownership ni ausencia de data races.
 - HIR: lowering y verificador estructural/semántico existen; resolución y ejecución integral de módulos faltan.
 - MIR/SSA: MIR tipada, lowering HIR→MIR, CFG explícito, parámetros de bloque SSA y verificador existen en el alcance S1 validado; el intérprete MIR pasa CI #880/#881, pero no equivale a AOT. LIR posterior incorpora verify semántico antes de selección.
@@ -1642,7 +1642,7 @@ Documentos normativos añadidos:
 | Lexer | Base Unicode XID/NFC y escapes validados en CI #902; no nivel líder todavía. | Seguridad de comentarios/confusables, fidelidad raw/cooked, fuzzing y límites. |
 | Parser | Precedencia unaria corregida, comas finales y recuperación básica validadas en CI #902; gramática general incompleta. | Alinear tokens con AST/gramática completa, recuperación por categorías, golden AST/diagnósticos y fuzzing. |
 | Diagnósticos | Spans y mensajes básicos disponibles. | SourceId, labels, notes/help, codes, fix-its y columnas Unicode/display correctas. |
-| Semántica | Type canónico; la rama `work/semantic-symbolid-migration` migra tablas de funciones, scopes, parámetros, referencias, asignaciones, inferencia de retorno, efectos y owners de parámetros a SymbolId; HIR consume retornos por ID. Pendiente CI del SHA. | Hacer que el checker produzca `TypeckResults` y ajustes por expresión; IDs owner-local persistentes, módulos, genéricos, ADTs y reglas composicionales. |
+| Semántica | Type canónico; la rama `work/semantic-symbolid-migration` migra tablas de funciones, scopes, parámetros, referencias, asignaciones, inferencia de retorno, efectos y owners de parámetros a SymbolId; HIR consume retornos por ID. La validación del SHA final se registra en PR #15. | Hacer que el checker produzca `TypeckResults` y ajustes por expresión; IDs owner-local persistentes, módulos, genéricos, ADTs y reglas composicionales. |
 | HIR | Tipada/resuelta por SymbolId; `TypeckResults` indexa expresiones por body con IDs ordinales locales y verifier independiente antes de MIR. La inferencia de retornos consumida por `lower_program` ya está indexada por SymbolId en la rama de trabajo. | IDs owner-local persistentes en nodos HIR, mapeo completo de tipos/ajustes emitidos por el checker, módulos, ErrorType/InferVar y coerciones. |
 | MIR | CFG/SSA y verifier existente. | Places, memoria, inicialización, ownership/moves/borrows/drops, efectos y calls con edges de error. |
 | LIR | Todavía espejo de MIR; verify reutiliza MIR verifier mediante adaptador. | LIR primitiva tipada, verifier propio, legalizer y separación Machine IR. |
@@ -1653,7 +1653,7 @@ Documentos normativos añadidos:
 1. **B09:** mantener B09.1–B09.6 y avanzar primero spill/reload real, parallel copies, ABI calls/relocations y validación de frames. B09.7–B09.8 siguen posteriores según dependencias.
 2. **LIR:** definir opcodes tipados y etapas neutral/legalized; retirar el espejo de MIR sin perder NumericContract, efectos ni source provenance.
 3. **MIR:** diseñar Places/projections y operaciones de memoria/ownership antes de añadir borrow checker; construir verifier y dataflow analyses en incrementos independientes.
-4. **HIR/Typeck:** hacer que el checker emita directamente `TypeckResults` con IDs owner-local de expresión, resolución de operadores y ajustes/coerciones explícitos; ampliar tipos compuestos manteniendo control estructurado y spans. La migración de lookup por SymbolId queda pendiente de CI del bloque actual.
+4. **HIR/Typeck:** hacer que el checker emita directamente `TypeckResults` con IDs owner-local de expresión, resolución de operadores y ajustes/coerciones explícitos; ampliar tipos compuestos manteniendo control estructurado y spans. La migración de lookup por SymbolId está implementada en PR #15; su validación se registra allí.
 5. **THIR:** preparar interfaces de lowering por body y source mapping; diseño/aceptación en `docs/19_CANONICAL_TYPES_AND_THIR.md`, sin añadir representación redundante hasta que una feature concreta lo requiera.
 6. **Frontend:** gates de Unicode, recuperación, diagnósticos, gramática y fuzzing antes de ampliar sintaxis.
 
@@ -1751,10 +1751,10 @@ La inspección directa de `src/semantic.rs`, `src/symbols.rs`, `src/hir.rs`, `sr
 
 **Criterio de salida:** no queda lookup semántico de variables o funciones definidas por el usuario mediante `HashMap<String, ...>`; la inferencia de retorno y HIR consumen resultados por ID; no hay fallback silencioso si falta una asociación; todas las pruebas de shadowing, ramas, bucles, recursión, llamadas forward, parámetros, contratos y principal pasan. La ejecución CI se reserva para un SHA candidato único después de revisar el diff completo, dado que el flujo disponible es GitHub-only.
 
-### 16.2 Migración semántica a SymbolId — implementada en rama, pendiente de CI
+### 16.2 Migración semántica a SymbolId — implementación en PR #15
 
-**Rama:** `work/semantic-symbolid-migration`.  
-**Estado:** implementación y pruebas añadidas; todavía no validada por GitHub Actions ni fusionada en `main`.
+**Rama:** `work/semantic-symbolid-migration`.
+**Estado:** implementación y pruebas añadidas en la PR #15; el SHA probado y el resultado final de CI quedan registrados en el PR y en su ejecución de GitHub Actions. La fusión queda bloqueada hasta que todos los gates estén verdes.
 
 Cambios realizados:
 
@@ -1772,4 +1772,4 @@ Pruebas nuevas:
 - los parámetros se asocian al SymbolId propietario de su función;
 - el análisis de efectos cubre llamadas adelantadas.
 
-**Límites y gates aún pendientes:** ejecutar rustfmt, Clippy, todos los tests, release/CLI smoke y el cross-check Android ARM64/Bionic sobre un único SHA candidato; revisar logs completos; no declarar la migración VALIDADA hasta que esos gates pasen. El cross-check Android no equivale a ejecución nativa de programas Aflyx en Termux. Typeck sigue sin producir directamente todos los `TypeckResults`, y aún faltan IDs owner-local persistentes de expresión, coerciones explícitas, `ErrorType`/`InferVar`/`DynamicType` y tipos compuestos.
+**Gates de validación:** consultar PR #15 y la ejecución de GitHub Actions asociada para el SHA final. La aprobación exige rustfmt, Clippy con warnings como errores, todos los tests, release/CLI smoke, diff whitespace y cross-check Android ARM64/Bionic. El cross-check Android no equivale a ejecución nativa de programas Aflyx en Termux. Typeck sigue sin producir directamente todos los `TypeckResults`, y aún faltan IDs owner-local persistentes de expresión, coerciones explícitas, `ErrorType`/`InferVar`/`DynamicType` y tipos compuestos.

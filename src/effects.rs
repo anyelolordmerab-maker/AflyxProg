@@ -134,10 +134,7 @@ pub fn analyze(program: &Program) -> Vec<Diagnostic> {
     analyze_with_resolution(program, &resolution)
 }
 
-pub fn analyze_with_resolution(
-    program: &Program,
-    resolution: &Resolution,
-) -> Vec<Diagnostic> {
+pub fn analyze_with_resolution(program: &Program, resolution: &Resolution) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
     let mut signatures = BTreeMap::<SymbolId, EffectSignature>::new();
 
