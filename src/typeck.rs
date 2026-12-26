@@ -314,6 +314,12 @@ impl TypeckResults {
         }
 
         for (parameter, expected) in function.parameters.iter().zip(&signature.parameters) {
+            if parameter.ty.is_unresolved() || matches!(parameter.ty, Type::Dynamic) {
+                diagnostics.push(Diagnostic {
+                    message: format!("TypeckResults: tipo no concreto en parámetro '{}'", parameter.name),
+                    span: parameter.span,
+                });
+            }
             if parameter.ty != *expected {
                 diagnostics.push(Diagnostic {
                     message: format!(
@@ -335,6 +341,12 @@ impl TypeckResults {
             );
         }
 
+        if function.return_type.is_unresolved() || matches!(function.return_type, Type::Dynamic) {
+            diagnostics.push(Diagnostic {
+                message: "TypeckResults: tipo de retorno no concreto en HIR".to_owned(),
+                span: function.span,
+            });
+        }
         if function.return_type != signature.return_type {
             diagnostics.push(Diagnostic {
                 message: format!(
@@ -354,6 +366,12 @@ impl TypeckResults {
         context: &str,
         diagnostics: &mut Vec<Diagnostic>,
     ) {
+        if hir_type.is_unresolved() || matches!(hir_type, Type::Dynamic) {
+            diagnostics.push(Diagnostic {
+                message: format!("TypeckResults: tipo no concreto para {context} {symbol:?}"),
+                span,
+            });
+        }
         match semantic.type_of_symbol(symbol) {
             Some(semantic_type) if semantic_type == hir_type => {}
             Some(semantic_type) => diagnostics.push(Diagnostic {
@@ -378,7 +396,7 @@ impl TypeckResults {
         context: &str,
         diagnostics: &mut Vec<Diagnostic>,
     ) {
-        if expression.ty != Type::Bool {
+        if expression.ty != Type::Bool && !expression.ty.is_unresolved() {
             diagnostics.push(Diagnostic {
                 message: format!(
                     "TypeckResults: {context} debe ser Booleano, no {}",
@@ -413,11 +431,23 @@ impl TypeckResults {
                 span: expression.span,
             });
         }
-        if expression.ty == Type::Unknown {
-            diagnostics.push(Diagnostic {
-                message: "TypeckResults: una expresión HIR conserva el tipo Unknown".to_owned(),
+        match expression.ty {
+            Type::Error => diagnostics.push(Diagnostic {
+                message: "TypeckResults: una expresión HIR conserva ErrorType".to_owned(),
                 span: expression.span,
-            });
+            }),
+            Type::InferVar(id) => diagnostics.push(Diagnostic {
+                message: format!(
+                    "TypeckResults: la variable de inferencia ?T{} no se resolvió antes de HIR",
+                    id.0
+                ),
+                span: expression.span,
+            }),
+            Type::Dynamic => diagnostics.push(Diagnostic {
+                message: "TypeckResults: DynamicType no está permitido en HIR verificada".to_owned(),
+                span: expression.span,
+            }),
+            _ => {}
         }
 
         match &expression.kind {
@@ -447,7 +477,7 @@ impl TypeckResults {
                         });
                     }
                     for (argument, expected) in arguments.iter().zip(&signature.parameters) {
-                        if argument.ty != *expected && argument.ty != Type::Unknown {
+                        if argument.ty != *expected && !argument.ty.is_unresolved() {
                             diagnostics.push(Diagnostic {
                                 message: format!(
                                     "TypeckResults: argumento de llamada tiene {}, se esperaba {}",
@@ -459,6 +489,7 @@ impl TypeckResults {
                         }
                     }
                     if let Some(expected_return) = signature.return_type
+                        && !expression.ty.is_unresolved()
                         && expression.ty != expected_return
                     {
                         diagnostics.push(Diagnostic {
@@ -556,7 +587,7 @@ impl TypeckResults {
                         "declaración local",
                         diagnostics,
                     );
-                    if value.ty != *ty && value.ty != Type::Unknown {
+                    if value.ty != *ty && !value.ty.is_unresolved() {
                         diagnostics.push(Diagnostic {
                             message: format!(
                                 "TypeckResults: inicializador {} incompatible con {}",
@@ -584,7 +615,7 @@ impl TypeckResults {
                     span,
                 } => {
                     match semantic.type_of_symbol(*target) {
-                        Some(expected) if value.ty != expected && value.ty != Type::Unknown => {
+                        Some(expected) if value.ty != expected && !value.ty.is_unresolved() => {
                             diagnostics.push(Diagnostic {
                                 message: format!(
                                     "TypeckResults: asignación de {} a símbolo {} de tipo {}",
@@ -608,7 +639,7 @@ impl TypeckResults {
                 HirStatement::Return { value, span } => {
                     if let (Some(value), Some(expected)) = (value, expected_return)
                         && value.ty != expected
-                        && value.ty != Type::Unknown
+                        && !value.ty.is_unresolved()
                     {
                         diagnostics.push(Diagnostic {
                             message: format!(
@@ -742,7 +773,7 @@ mod tests {
     use crate::program::parse_program;
     use crate::semantic::analyze_with_results;
     use crate::symbols::resolve;
-    use crate::types::Type;
+    use crate::types::{InferVarId, Type};
 
     fn analyzed() -> (crate::hir::HirProgram, crate::semantic::SemanticModel) {
         let source = "funcion doble(x: Entero64) -> Entero64:\n    let producto = x * 2\n    retornar producto\n\nprincipal:\n    let z = doble(3)\n";
@@ -975,6 +1006,30 @@ mod tests {
         assert!(errors.iter().any(|error| {
             error.message.contains("ExprId") && error.message.contains("fuera de secuencia")
         }));
+    }
+
+    #[test]
+    fn rejects_error_inference_and_dynamic_types_at_hir_boundary() {
+        let (hir, semantic) = analyzed();
+        let function_symbol = hir.functions.first().expect("function").symbol;
+        for invalid_type in [
+            Type::Error,
+            Type::InferVar(InferVarId(19)),
+            Type::Dynamic,
+        ] {
+            let mut invalid_hir = hir.clone();
+            let function = invalid_hir.functions.first_mut().expect("function");
+            let crate::hir::HirStatement::Let { value, .. } =
+                function.body.statements.first_mut().expect("local")
+            else {
+                panic!("expected local declaration");
+            };
+            value.ty = invalid_type;
+            let errors = TypeckResults::verify_hir(&invalid_hir, &semantic)
+                .expect_err("non-concrete type must not enter HIR");
+            assert!(!errors.is_empty(), "type state {invalid_type:?} was accepted");
+        }
+        assert!(semantic.function_signature(function_symbol).is_some());
     }
 
     #[test]

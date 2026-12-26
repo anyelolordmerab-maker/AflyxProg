@@ -24,7 +24,7 @@ fn lower_type(ty: HirType) -> Option<MirType> {
         HirType::Integer { bits, signed } => MirType::Integer { bits, signed },
         HirType::Numeric(ty) => MirType::Numeric(ty),
         HirType::Text => MirType::Text,
-        HirType::Unknown => return None,
+        HirType::Error | HirType::InferVar(_) | HirType::Dynamic => return None,
     })
 }
 

@@ -1788,3 +1788,6 @@ Pruebas nuevas:
 ### Límites explícitos
 
 El lowering HIR emite directamente el tipo de cada expresión en `TypeckResults` usando el `ExprId` reservado antes de visitar sus hijos; `main` consume ese resultado. `TypeckResults::verify_hir` es la ruta de verificación independiente (`from_hir` se conserva como alias compatible) y reconstruye la expectativa desde HIR/SemanticModel para comparar los hechos emitidos. La salida primaria ya no fabrica IDs ni deriva su tabla desde el recorrido posterior. Sin embargo, `semantic.rs` y HIR lowering aún mantienen lógica de tipado parcialmente duplicada: el siguiente paso debe consolidar las reglas en un único motor de comprobación y ampliar los hechos por `ExprId` con descriptores canónicos de operaciones (más allá del token y los tipos de operandos ya registrados), ajustes/coerciones explícitos, tipo previo/ajustado y metadatos de divergencia/control-flow. El verifier debe comprobar consistencia sin repetir inferencia ni resolución. `ExprId` es estable dentro de un HIR/body inmutable, no una identidad persistente entre ediciones; la incrementalidad futura requiere claves de consulta/dependencias separadas.
+
+
+Estado Typeck: `Type::Unknown` se eliminó; `Error`, `InferVar(InferVarId)` y `Dynamic` son categorías distintas. El solver de restricciones general y la sintaxis/semántica fuente de `Dynamic` siguen pendientes.

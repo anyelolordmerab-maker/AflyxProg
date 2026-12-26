@@ -887,7 +887,7 @@ fn valid_type(ty: HirType) -> bool {
                     .is_some_and(|contract| contract.validate().is_ok())
         }
         HirType::Unit | HirType::Bool | HirType::Text => true,
-        HirType::Unknown => false,
+        HirType::Error | HirType::InferVar(_) | HirType::Dynamic => false,
     }
 }
 
@@ -1267,7 +1267,7 @@ fn validate_expr(
                             });
                         }
                     }
-                    if expression.ty != result.unwrap_or(HirType::Unknown) {
+                    if expression.ty != result.unwrap_or(HirType::Error) {
                         errors.push(HirValidationError {
                             message: "Tipo de resultado HIR incompatible con la firma".into(),
                             span: expression.span,
@@ -1434,7 +1434,7 @@ fn validate_expr(
                             .numeric_type()
                             .zip(right.ty.numeric_type())
                             .is_some_and(|(left, right)| left.promote(right).is_ok()))
-                        && left.ty != HirType::Unknown
+                        && !left.ty.is_unresolved()
                         && expression.ty == HirType::Bool
                 }
                 "y" | "o" => {
@@ -1812,13 +1812,13 @@ impl HirLowerer<'_> {
                 } else {
                     self.error(format!("Tipo HIR no reconocido '{name}'"), span);
                 }
-                HirType::Unknown
+                HirType::Error
             }
         }
     }
 
     fn compatible(&mut self, actual: HirType, expected: HirType, span: Span, context: &str) {
-        if actual != HirType::Unknown && expected != HirType::Unknown && actual != expected {
+        if !actual.is_unresolved() && !expected.is_unresolved() && actual != expected {
             self.error(
                 format!(
                     "Tipo incompatible en {context}: se esperaba {expected:?}, se obtuvo {actual:?}"
@@ -1849,7 +1849,7 @@ impl HirLowerer<'_> {
                 expressions.push(crate::typeck::TypedExpression {
                     id,
                     span: expression.span(),
-                    ty: HirType::Unknown,
+                    ty: HirType::Error,
                     resolution: crate::typeck::ExpressionResolution::Value,
                 });
                 true
@@ -1902,7 +1902,7 @@ impl HirLowerer<'_> {
                         return HirExpr {
                             id: ExprId::UNASSIGNED,
                             kind: HirExprKind::Error,
-                            ty: HirType::Unknown,
+                            ty: HirType::Error,
                             span,
                         };
                     }
@@ -1936,7 +1936,7 @@ impl HirLowerer<'_> {
                                 return HirExpr {
                                     id: ExprId::UNASSIGNED,
                                     kind: HirExprKind::Error,
-                                    ty: HirType::Unknown,
+                                    ty: HirType::Error,
                                     span,
                                 };
                             }
@@ -1950,7 +1950,7 @@ impl HirLowerer<'_> {
                         return HirExpr {
                             id: ExprId::UNASSIGNED,
                             kind: HirExprKind::Error,
-                            ty: HirType::Unknown,
+                            ty: HirType::Error,
                             span,
                         };
                     };
@@ -1964,7 +1964,7 @@ impl HirLowerer<'_> {
                             return HirExpr {
                                 id: ExprId::UNASSIGNED,
                                 kind: HirExprKind::Error,
-                                ty: HirType::Unknown,
+                                ty: HirType::Error,
                                 span,
                             };
                         }
@@ -1987,7 +1987,7 @@ impl HirLowerer<'_> {
                     return HirExpr {
                         id: ExprId::UNASSIGNED,
                         kind: HirExprKind::Error,
-                        ty: HirType::Unknown,
+                        ty: HirType::Error,
                         span,
                     };
                 }
@@ -2017,7 +2017,7 @@ impl HirLowerer<'_> {
                     },
                     None => {
                         self.error("Literal entero fuera del rango soportado por HIR", span);
-                        HirType::Unknown
+                        HirType::Error
                     }
                 };
                 let ty = expected
@@ -2086,7 +2086,7 @@ impl HirLowerer<'_> {
                         HirExpr {
                             id: ExprId::UNASSIGNED,
                             kind: HirExprKind::Error,
-                            ty: HirType::Unknown,
+                            ty: HirType::Error,
                             span,
                         }
                     }
@@ -2096,7 +2096,7 @@ impl HirLowerer<'_> {
                     HirExpr {
                         id: ExprId::UNASSIGNED,
                         kind: HirExprKind::Error,
-                        ty: HirType::Unknown,
+                        ty: HirType::Error,
                         span,
                     }
                 }
@@ -2131,7 +2131,7 @@ impl HirLowerer<'_> {
                         return HirExpr {
                             id: ExprId::UNASSIGNED,
                             kind: HirExprKind::Error,
-                            ty: HirType::Unknown,
+                            ty: HirType::Error,
                             span,
                         };
                     }
@@ -2144,7 +2144,7 @@ impl HirLowerer<'_> {
                         return HirExpr {
                             id: ExprId::UNASSIGNED,
                             kind: HirExprKind::Error,
-                            ty: HirType::Unknown,
+                            ty: HirType::Error,
                             span,
                         };
                     };
@@ -2178,7 +2178,7 @@ impl HirLowerer<'_> {
                         return HirExpr {
                             id: ExprId::UNASSIGNED,
                             kind: HirExprKind::Error,
-                            ty: HirType::Unknown,
+                            ty: HirType::Error,
                             span,
                         };
                     };
@@ -2227,7 +2227,7 @@ impl HirLowerer<'_> {
                             return HirExpr {
                                 id: ExprId::UNASSIGNED,
                                 kind: HirExprKind::Error,
-                                ty: HirType::Unknown,
+                                ty: HirType::Error,
                                 span,
                             };
                         }
@@ -2283,7 +2283,7 @@ impl HirLowerer<'_> {
                             return HirExpr {
                                 id: ExprId::UNASSIGNED,
                                 kind: HirExprKind::Error,
-                                ty: HirType::Unknown,
+                                ty: HirType::Error,
                                 span,
                             };
                         }
@@ -2309,7 +2309,7 @@ impl HirLowerer<'_> {
                                     return HirExpr {
                                         id: ExprId::UNASSIGNED,
                                         kind: HirExprKind::Error,
-                                        ty: HirType::Unknown,
+                                        ty: HirType::Error,
                                         span,
                                     };
                                 }
@@ -2353,7 +2353,7 @@ impl HirLowerer<'_> {
                             return HirExpr {
                                 id: ExprId::UNASSIGNED,
                                 kind: HirExprKind::Error,
-                                ty: HirType::Unknown,
+                                ty: HirType::Error,
                                 span,
                             };
                         }
@@ -2378,7 +2378,7 @@ impl HirLowerer<'_> {
                         return HirExpr {
                             id: ExprId::UNASSIGNED,
                             kind: HirExprKind::Error,
-                            ty: HirType::Unknown,
+                            ty: HirType::Error,
                             span,
                         };
                     }
@@ -2407,7 +2407,7 @@ impl HirLowerer<'_> {
                         return HirExpr {
                             id: ExprId::UNASSIGNED,
                             kind: HirExprKind::Error,
-                            ty: HirType::Unknown,
+                            ty: HirType::Error,
                             span,
                         };
                     };
@@ -2416,7 +2416,7 @@ impl HirLowerer<'_> {
                         return HirExpr {
                             id: ExprId::UNASSIGNED,
                             kind: HirExprKind::Error,
-                            ty: HirType::Unknown,
+                            ty: HirType::Error,
                             span,
                         };
                     };
@@ -2433,7 +2433,7 @@ impl HirLowerer<'_> {
                         return HirExpr {
                             id: ExprId::UNASSIGNED,
                             kind: HirExprKind::Error,
-                            ty: HirType::Unknown,
+                            ty: HirType::Error,
                             span,
                         };
                     }
@@ -2479,7 +2479,7 @@ impl HirLowerer<'_> {
                                 function,
                                 arguments: lowered,
                             },
-                            ty: signature.result.unwrap_or(HirType::Unknown),
+                            ty: signature.result.unwrap_or(HirType::Error),
                             span,
                         }
                     }
@@ -2488,7 +2488,7 @@ impl HirLowerer<'_> {
                         HirExpr {
                             id: ExprId::UNASSIGNED,
                             kind: HirExprKind::Error,
-                            ty: HirType::Unknown,
+                            ty: HirType::Error,
                             span,
                         }
                     }
@@ -2515,7 +2515,7 @@ impl HirLowerer<'_> {
                                 return HirExpr {
                                     id: ExprId::UNASSIGNED,
                                     kind: HirExprKind::Error,
-                                    ty: HirType::Unknown,
+                                    ty: HirType::Error,
                                     span,
                                 };
                             }
@@ -2586,10 +2586,10 @@ impl HirLowerer<'_> {
                                     HirExpr {
                                         id: ExprId::UNASSIGNED,
                                         kind: HirExprKind::Error,
-                                        ty: HirType::Unknown,
+                                        ty: HirType::Error,
                                         span: operand.span(),
                                     },
-                                    HirType::Unknown,
+                                    HirType::Error,
                                 )
                             }
                         } else {
@@ -2612,7 +2612,7 @@ impl HirLowerer<'_> {
                                     "El operador '-' requiere un tipo numérico con negación definida",
                                     span,
                                 );
-                                (value, HirType::Unknown)
+                                (value, HirType::Error)
                             }
                         }
                     }
@@ -2622,7 +2622,7 @@ impl HirLowerer<'_> {
                             (value, HirType::Bool)
                         } else {
                             self.error("El operador '!' requiere Booleano", span);
-                            (value, HirType::Unknown)
+                            (value, HirType::Error)
                         }
                     }
                     _ => {
@@ -2634,10 +2634,10 @@ impl HirLowerer<'_> {
                             HirExpr {
                                 id: ExprId::UNASSIGNED,
                                 kind: HirExprKind::Error,
-                                ty: HirType::Unknown,
+                                ty: HirType::Error,
                                 span: operand.span(),
                             },
-                            HirType::Unknown,
+                            HirType::Error,
                         )
                     }
                 };
@@ -2687,7 +2687,7 @@ impl HirLowerer<'_> {
                     (lhs, rhs)
                 } else {
                     let lhs = self.lower_expr(left, environment, contextual_integer);
-                    let rhs_expected = (lhs.ty != HirType::Unknown)
+                    let rhs_expected = (!lhs.ty.is_unresolved())
                         .then_some(lhs.ty)
                         .or(contextual_integer);
                     let rhs = self.lower_expr(right, environment, rhs_expected);
@@ -2716,7 +2716,7 @@ impl HirLowerer<'_> {
                                 ),
                                 span,
                             );
-                            HirType::Unknown
+                            HirType::Error
                         }
                     }
                     "&" | "|" | "^" | "<<" | ">>" => {
@@ -2727,7 +2727,7 @@ impl HirLowerer<'_> {
                                 format!("El operador '{operator}' requiere enteros del mismo tipo"),
                                 span,
                             );
-                            HirType::Unknown
+                            HirType::Error
                         }
                     }
                     "y" | "o" => {
@@ -2735,7 +2735,7 @@ impl HirLowerer<'_> {
                             HirType::Bool
                         } else {
                             self.error(format!("El operador '{operator}' requiere Booleano"), span);
-                            HirType::Unknown
+                            HirType::Error
                         }
                     }
                     "==" | "!=" => {
@@ -2745,11 +2745,11 @@ impl HirLowerer<'_> {
                                 .numeric_type()
                                 .zip(rhs.ty.numeric_type())
                                 .is_some_and(|(left, right)| left.promote(right).is_ok());
-                        if compatible && lhs.ty != HirType::Unknown {
+                        if compatible && lhs.ty != HirType::Error {
                             HirType::Bool
                         } else {
                             self.error("La igualdad requiere operandos compatibles", span);
-                            HirType::Unknown
+                            HirType::Error
                         }
                     }
                     "<" | "<=" | ">" | ">=" => {
@@ -2769,7 +2769,7 @@ impl HirLowerer<'_> {
                                 "La comparación de orden requiere tipos numéricos ordenables",
                                 span,
                             );
-                            HirType::Unknown
+                            HirType::Error
                         }
                     }
                     _ => {
@@ -2777,7 +2777,7 @@ impl HirLowerer<'_> {
                             format!("Operador binario HIR no soportado '{operator}'"),
                             span,
                         );
-                        HirType::Unknown
+                        HirType::Error
                     }
                 };
                 if let Some(expected) = expected {
@@ -3086,7 +3086,7 @@ fn lower_program_with_facts(
                 .parameters
                 .iter()
                 .map(|parameter| {
-                    HirType::from_name(&parameter.type_name).unwrap_or(HirType::Unknown)
+                    HirType::from_name(&parameter.type_name).unwrap_or(HirType::Error)
                 })
                 .collect();
             let result = if let Some(name) = function.return_type.as_deref() {
@@ -3107,7 +3107,7 @@ fn lower_program_with_facts(
                             ),
                             function.span,
                         );
-                        Some(HirType::Unknown)
+                        Some(HirType::Error)
                     }
                 }
             };

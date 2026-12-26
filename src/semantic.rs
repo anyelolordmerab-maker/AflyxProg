@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use crate::parser::Expr;
 use crate::program::{Block, Function, Item, Program, Statement};
 use crate::symbols::{Resolution, SymbolId};
-use crate::types::Type;
+use crate::types::{InferVarId, Type};
 use crate::{Diagnostic, Span};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -122,7 +122,7 @@ fn collect_return_candidates(
                 let mut scratch = Vec::new();
                 let declared = type_name
                     .as_ref()
-                    .map(|name| Type::from_name(name).unwrap_or(Type::Unknown));
+                    .map(|name| Type::from_name(name).unwrap_or(Type::Error));
                 let inferred = analyze_expr_expected(
                     value,
                     functions,
@@ -134,8 +134,8 @@ fn collect_return_candidates(
                 let ty = declared.unwrap_or(inferred);
                 if let Some(symbol) = resolution.declaration_at(span.start) {
                     if !scratch.is_empty()
-                        || declared == Some(Type::Unknown)
-                        || (ty == Type::Unknown
+                        || declared == Some(Type::Error)
+                        || (ty == Type::Error
                             && expression_uses_invalid_local(value, invalid_locals, resolution))
                     {
                         invalid_locals.insert(symbol);
@@ -152,9 +152,9 @@ fn collect_return_candidates(
             Statement::Declare {
                 type_name, span, ..
             } => {
-                let ty = Type::from_name(type_name).unwrap_or(Type::Unknown);
+                let ty = Type::from_name(type_name).unwrap_or(Type::Error);
                 if let Some(symbol) = resolution.declaration_at(span.start) {
-                    if ty == Type::Unknown {
+                    if ty == Type::Error {
                         invalid_locals.insert(symbol);
                     }
                     scope.insert(symbol, Binding { ty, mutable: true });
@@ -257,7 +257,7 @@ fn function_return_candidates(
                     mutable: false,
                 },
             );
-            if *ty == Type::Unknown {
+            if *ty == Type::Error {
                 invalid_locals.insert(symbol);
             }
         }
@@ -310,7 +310,7 @@ fn infer_unannotated_return_types(
             let mut known = candidates
                 .iter()
                 .map(|candidate| candidate.ty)
-                .filter(|ty| *ty != Type::Unknown);
+                .filter(|ty| !ty.is_unresolved());
             if let Some(first) = known.next()
                 && known.all(|ty| ty == first)
                 && let Some(info) = functions.get_mut(symbol)
@@ -331,7 +331,7 @@ fn infer_unannotated_return_types(
         if inferred.is_some() {
             if let Some(candidate) = candidates
                 .iter()
-                .find(|candidate| candidate.ty == Type::Unknown && !candidate.has_prior_error)
+                .find(|candidate| matches!(candidate.ty, Type::InferVar(_)) && !candidate.has_prior_error)
             {
                 diagnostic(
                     &mut diagnostics,
@@ -347,13 +347,13 @@ fn infer_unannotated_return_types(
 
         let mut known = candidates
             .iter()
-            .filter(|candidate| candidate.ty != Type::Unknown)
+            .filter(|candidate| !candidate.ty.is_unresolved())
             .map(|candidate| candidate.ty);
         let first = known.next();
         let has_conflict = first.is_some_and(|first| known.any(|ty| ty != first));
         if let Some(expected) = first.filter(|_| has_conflict) {
             for candidate in &candidates {
-                if candidate.ty != Type::Unknown
+                if !candidate.ty.is_unresolved()
                     && candidate.ty != expected
                     && !candidate.has_prior_error
                 {
@@ -371,7 +371,7 @@ fn infer_unannotated_return_types(
             }
         } else if let Some(candidate) = candidates
             .iter()
-            .find(|candidate| candidate.ty == Type::Unknown && !candidate.has_prior_error)
+            .find(|candidate| matches!(candidate.ty, Type::InferVar(_)) && !candidate.has_prior_error)
         {
             diagnostic(
                 &mut diagnostics,
@@ -399,7 +399,7 @@ pub(crate) fn inferred_return_types(
                 parameters: function
                     .parameters
                     .iter()
-                    .map(|parameter| Type::from_name(&parameter.type_name).unwrap_or(Type::Unknown))
+                    .map(|parameter| Type::from_name(&parameter.type_name).unwrap_or(Type::Error))
                     .collect(),
                 return_type: function.return_type.as_deref().and_then(Type::from_name),
                 span: function.span,
@@ -435,7 +435,7 @@ fn declared_type(name: &str, span: Span, context: &str, diagnostics: &mut Vec<Di
                 },
                 span,
             );
-            Type::Unknown
+            Type::Error
         }
     }
 }
@@ -612,7 +612,7 @@ fn analyze_function(
 ) {
     let mut scope = HashMap::new();
     for parameter in &function.parameters {
-        let ty = Type::from_name(&parameter.type_name).unwrap_or(Type::Unknown);
+        let ty = Type::from_name(&parameter.type_name).unwrap_or(Type::Error);
         if let Some(symbol) = resolution.declaration_at(parameter.span.start) {
             scope.insert(symbol, Binding { ty, mutable: false });
             record_symbol_type(resolution, symbol_types, parameter.span, ty);
@@ -632,7 +632,7 @@ fn analyze_function(
 
     for contract in &function.preconditions {
         let actual = analyze_expr(contract, functions, &scope, resolution, diagnostics);
-        if actual != Type::Bool && actual != Type::Unknown {
+        if actual != Type::Bool && !actual.is_unresolved() {
             diagnostic(
                 diagnostics,
                 "La cláusula 'requiere' debe producir Booleano",
@@ -669,7 +669,7 @@ fn analyze_function(
             resolution,
             diagnostics,
         );
-        if actual != Type::Bool && actual != Type::Unknown {
+        if actual != Type::Bool && !actual.is_unresolved() {
             diagnostic(
                 diagnostics,
                 "La cláusula 'garantiza' debe producir Booleano",
@@ -795,7 +795,7 @@ fn analyze_statements(
                     declared,
                 );
                 let ty = declared.unwrap_or(inferred);
-                if inferred != Type::Unknown && ty != Type::Unknown && inferred != ty {
+                if !inferred.is_unresolved() && !ty.is_unresolved() && inferred != ty {
                     diagnostic(
                         diagnostics,
                         format!(
@@ -872,8 +872,8 @@ fn analyze_statements(
                         *span,
                     ),
                     Some(binding)
-                        if actual != Type::Unknown
-                            && binding.ty != Type::Unknown
+                        if !actual.is_unresolved()
+                            && !binding.ty.is_unresolved()
                             && actual != binding.ty =>
                     {
                         diagnostic(
@@ -919,8 +919,8 @@ fn analyze_statements(
                             expected_return,
                         );
                         if let Some(expected) = expected_return
-                            && actual != Type::Unknown
-                            && expected != Type::Unknown
+                            && !actual.is_unresolved()
+                            && !expected.is_unresolved()
                             && actual != expected
                         {
                             diagnostic(
@@ -983,7 +983,7 @@ fn analyze_statements(
                         resolution,
                         diagnostics,
                     );
-                    if ty != Type::Unknown && ty != Type::Bool {
+                    if !ty.is_unresolved() && ty != Type::Bool {
                         diagnostic(
                             diagnostics,
                             format!("La condición de '{label}' debe ser de tipo Booleano"),
@@ -1040,7 +1040,7 @@ fn analyze_statements(
                 condition, body, ..
             } => {
                 let ty = analyze_expr(condition, functions, active_scope, resolution, diagnostics);
-                if ty != Type::Unknown && ty != Type::Bool {
+                if !ty.is_unresolved() && ty != Type::Bool {
                     diagnostic(
                         diagnostics,
                         "La condición de 'mientras' debe ser de tipo Booleano",
@@ -1815,7 +1815,7 @@ fn analyze_expr_expected(
                         ),
                         *span,
                     );
-                    return Type::Unknown;
+                    return Type::Error;
                 }
                 return ty;
             }
@@ -1833,7 +1833,7 @@ fn analyze_expr_expected(
                                 ),
                                 *span,
                             );
-                            return Type::Unknown;
+                            return Type::Error;
                         }
                     },
                 };
@@ -1843,7 +1843,7 @@ fn analyze_expr_expected(
                         format!("Literal real no finito o inválido: '{value}'"),
                         *span,
                     );
-                    return Type::Unknown;
+                    return Type::Error;
                 };
                 if target == crate::numeric::NumericType::F32 && !(parsed as f32).is_finite() {
                     diagnostic(
@@ -1851,7 +1851,7 @@ fn analyze_expr_expected(
                         format!("Literal real fuera del rango de Real32: '{value}'"),
                         *span,
                     );
-                    return Type::Unknown;
+                    return Type::Error;
                 }
                 return Type::Numeric(target);
             }
@@ -1861,7 +1861,7 @@ fn analyze_expr_expected(
                     format!("Literal entero inválido: '{value}'"),
                     *span,
                 );
-                return Type::Unknown;
+                return Type::Error;
             }
             let magnitude = parse_u128_literal(value);
             let wants_big_integer =
@@ -1883,7 +1883,7 @@ fn analyze_expr_expected(
                         format!("Literal entero fuera del rango de {}: '{value}'", ty.name()),
                         *span,
                     );
-                    Type::Unknown
+                    Type::Error
                 }
             }
         }
@@ -1902,7 +1902,7 @@ fn analyze_expr_expected(
                         format!("Nombre no definido '{name}' o referencia sin SymbolId"),
                         *span,
                     );
-                    Type::Unknown
+                    Type::Error
                 }
             }
         }
@@ -1926,7 +1926,7 @@ fn analyze_expr_expected(
                             ),
                             *span,
                         );
-                        return Type::Unknown;
+                        return Type::Error;
                     }
                     return ty;
                 }
@@ -1950,7 +1950,7 @@ fn analyze_expr_expected(
                                     ),
                                     *span,
                                 );
-                                return Type::Unknown;
+                                return Type::Error;
                             }
                         },
                     };
@@ -1960,7 +1960,7 @@ fn analyze_expr_expected(
                             format!("Literal real negativo inválido: '-{value}'"),
                             *span,
                         );
-                        return Type::Unknown;
+                        return Type::Error;
                     };
                     if target == crate::numeric::NumericType::F32 && !(parsed as f32).is_finite() {
                         diagnostic(
@@ -1968,7 +1968,7 @@ fn analyze_expr_expected(
                             format!("Literal real fuera del rango de Real32: '-{value}'"),
                             *span,
                         );
-                        return Type::Unknown;
+                        return Type::Error;
                     }
                     return Type::Numeric(target);
                 }
@@ -1991,7 +1991,7 @@ fn analyze_expr_expected(
                         format!("Literal entero fuera del rango de Natural: '-{value}'"),
                         *span,
                     );
-                    return Type::Unknown;
+                    return Type::Error;
                 }
                 if let Expr::Number(value, _) = operand.as_ref() {
                     let wants_big_integer =
@@ -2028,11 +2028,11 @@ fn analyze_expr_expected(
                                 ),
                                 *span,
                             );
-                            return Type::Unknown;
+                            return Type::Error;
                         }
                         None => {
                             diagnostic(diagnostics, "Literal negativo inválido", *span);
-                            return Type::Unknown;
+                            return Type::Error;
                         }
                     }
                 }
@@ -2053,8 +2053,8 @@ fn analyze_expr_expected(
                 } else {
                     analyze_expr(operand, functions, scope, resolution, diagnostics)
                 };
-                if actual == Type::Unknown {
-                    return Type::Unknown;
+                if actual.is_unresolved() {
+                    return Type::Error;
                 }
                 let supports_negation = actual
                     .numeric_type()
@@ -2066,7 +2066,7 @@ fn analyze_expr_expected(
                         format!("Operador '-' incompatible con {}", actual.name()),
                         *span,
                     );
-                    return Type::Unknown;
+                    return Type::Error;
                 }
                 if actual.is_integer() {
                     validate_constant_integer_negation(expr, actual, diagnostics, *span);
@@ -2083,8 +2083,8 @@ fn analyze_expr_expected(
                     diagnostics,
                     Some(Type::Bool),
                 );
-                if actual == Type::Unknown {
-                    return Type::Unknown;
+                if actual.is_unresolved() {
+                    return Type::Error;
                 }
                 if actual != Type::Bool {
                     diagnostic(
@@ -2092,7 +2092,7 @@ fn analyze_expr_expected(
                         format!("Operador '!' incompatible con {}", actual.name()),
                         *span,
                     );
-                    return Type::Unknown;
+                    return Type::Error;
                 }
                 return Type::Bool;
             }
@@ -2102,7 +2102,7 @@ fn analyze_expr_expected(
                 format!("Operador unario no soportado '{operator}'"),
                 *span,
             );
-            Type::Unknown
+            Type::Error
         }
 
         Expr::Binary {
@@ -2161,7 +2161,7 @@ fn analyze_expr_expected(
                 );
                 let right_expected = if logical {
                     Some(Type::Bool)
-                } else if left_type != Type::Unknown {
+                } else if !left_type.is_unresolved() {
                     Some(left_type)
                 } else {
                     contextual
@@ -2177,8 +2177,8 @@ fn analyze_expr_expected(
                 (left_type, right_type)
             };
 
-            if left_type == Type::Unknown || right_type == Type::Unknown {
-                return Type::Unknown;
+            if left_type.is_unresolved() || right_type.is_unresolved() {
+                return Type::Error;
             }
 
             match operator.as_str() {
@@ -2213,7 +2213,7 @@ fn analyze_expr_expected(
                             ),
                             *span,
                         );
-                        Type::Unknown
+                        Type::Error
                     }
                 }
                 "&" | "|" | "^" | "<<" | ">>" => {
@@ -2225,7 +2225,7 @@ fn analyze_expr_expected(
                             ),
                             *span,
                         );
-                        Type::Unknown
+                        Type::Error
                     } else {
                         validate_constant_integer_arithmetic(expr, left_type, diagnostics, *span);
                         left_type
@@ -2240,7 +2240,7 @@ fn analyze_expr_expected(
                             ),
                             *span,
                         );
-                        Type::Unknown
+                        Type::Error
                     } else {
                         Type::Bool
                     }
@@ -2263,7 +2263,7 @@ fn analyze_expr_expected(
                             ),
                             *span,
                         );
-                        Type::Unknown
+                        Type::Error
                     }
                 }
                 "<" | "<=" | ">" | ">=" => {
@@ -2285,10 +2285,10 @@ fn analyze_expr_expected(
                             ),
                             *span,
                         );
-                        Type::Unknown
+                        Type::Error
                     }
                 }
-                _ => Type::Unknown,
+                _ => Type::Error,
             }
         }
 
@@ -2306,7 +2306,7 @@ fn analyze_expr_expected(
                         "finito(valor) requiere exactamente un argumento",
                         *span,
                     );
-                    return Type::Unknown;
+                    return Type::Error;
                 }
                 let value = analyze_expr(&arguments[0], functions, scope, resolution, diagnostics);
                 if value
@@ -2320,7 +2320,7 @@ fn analyze_expr_expected(
                     "finito(valor) requiere un argumento numérico",
                     *span,
                 );
-                return Type::Unknown;
+                return Type::Error;
             }
             if let Expr::Name(name, _) = callee.as_ref()
                 && matches!(name.as_str(), "abs" | "valor_absoluto")
@@ -2331,7 +2331,7 @@ fn analyze_expr_expected(
                         "abs(valor) requiere exactamente un argumento",
                         *span,
                     );
-                    return Type::Unknown;
+                    return Type::Error;
                 }
                 let value = analyze_expr(&arguments[0], functions, scope, resolution, diagnostics);
                 let Some(numeric) = value.numeric_type() else {
@@ -2340,7 +2340,7 @@ fn analyze_expr_expected(
                         "abs(valor) requiere un argumento numérico",
                         *span,
                     );
-                    return Type::Unknown;
+                    return Type::Error;
                 };
                 if !numeric.supports_arithmetic() {
                     diagnostic(
@@ -2348,7 +2348,7 @@ fn analyze_expr_expected(
                         "abs(valor) no está definido para este dominio numérico",
                         *span,
                     );
-                    return Type::Unknown;
+                    return Type::Error;
                 }
                 return match numeric {
                     crate::numeric::NumericType::C64 => {
@@ -2382,7 +2382,7 @@ fn analyze_expr_expected(
                         format!("{name}(valor) requiere exactamente un argumento"),
                         *span,
                     );
-                    return Type::Unknown;
+                    return Type::Error;
                 }
                 let value = analyze_expr(&arguments[0], functions, scope, resolution, diagnostics);
                 let Some(numeric) = value.numeric_type() else {
@@ -2391,7 +2391,7 @@ fn analyze_expr_expected(
                         format!("{name}(valor) requiere un argumento numérico"),
                         *span,
                     );
-                    return Type::Unknown;
+                    return Type::Error;
                 };
                 let supported = match name.as_str() {
                     "sqrt" | "exp" | "ln" | "sin" | "cos" => {
@@ -2408,7 +2408,7 @@ fn analyze_expr_expected(
                         format!("{name}(valor) no está definido para este dominio numérico"),
                         *span,
                     );
-                    return Type::Unknown;
+                    return Type::Error;
                 }
                 return value;
             }
@@ -2466,7 +2466,7 @@ fn analyze_expr_expected(
                                 ),
                                 *span,
                             );
-                            return Type::Unknown;
+                            return Type::Error;
                         }
                         let (minimum, maximum) = match target_numeric {
                             crate::numeric::NumericType::QInt4 => (-8, 7),
@@ -2484,7 +2484,7 @@ fn analyze_expr_expected(
                                 "El constructor cuantizado exige raw, scale y zero_point constantes",
                                 *span,
                             );
-                            return Type::Unknown;
+                            return Type::Error;
                         };
                         if !(minimum..=maximum).contains(&raw_value)
                             || !(minimum..=maximum).contains(&zero_value)
@@ -2497,7 +2497,7 @@ fn analyze_expr_expected(
                                 ),
                                 *span,
                             );
-                            return Type::Unknown;
+                            return Type::Error;
                         }
                         if !scale_value.is_finite() || scale_value <= 0.0 {
                             diagnostic(
@@ -2505,7 +2505,7 @@ fn analyze_expr_expected(
                                 "La escala de un valor cuantizado debe ser positiva y finita",
                                 *span,
                             );
-                            return Type::Unknown;
+                            return Type::Error;
                         }
                         return target;
                     }
@@ -2559,7 +2559,7 @@ fn analyze_expr_expected(
                                 ),
                                 *span,
                             );
-                            return Type::Unknown;
+                            return Type::Error;
                         }
                         if target_numeric.is_interval()
                             && let (Some(lower), Some(upper)) = (
@@ -2573,7 +2573,7 @@ fn analyze_expr_expected(
                                 "El límite inferior del intervalo supera el límite superior",
                                 *span,
                             );
-                            return Type::Unknown;
+                            return Type::Error;
                         }
                         if arguments.len() == 4 {
                             let lower_open_type = analyze_expr_expected(
@@ -2602,7 +2602,7 @@ fn analyze_expr_expected(
                                     "Los indicadores de apertura del intervalo deben ser booleanos literales",
                                     *span,
                                 );
-                                return Type::Unknown;
+                                return Type::Error;
                             }
                         }
                         return target;
@@ -2644,7 +2644,7 @@ fn analyze_expr_expected(
                                 "Racional(numerador, denominador) requiere numerador Entero y denominador Natural",
                                 *span,
                             );
-                            return Type::Unknown;
+                            return Type::Error;
                         }
                         if matches!(
                             &arguments[1],
@@ -2655,7 +2655,7 @@ fn analyze_expr_expected(
                                 "El denominador de un racional no puede ser cero",
                                 *span,
                             );
-                            return Type::Unknown;
+                            return Type::Error;
                         }
                         return target;
                     }
@@ -2668,7 +2668,7 @@ fn analyze_expr_expected(
                             ),
                             *span,
                         );
-                        return Type::Unknown;
+                        return Type::Error;
                     }
                     let integer_literal_argument = match &arguments[0] {
                         Expr::Number(value, _) => {
@@ -2709,10 +2709,10 @@ fn analyze_expr_expected(
                             ),
                             *span,
                         );
-                        return Type::Unknown;
+                        return Type::Error;
                     };
                     let Some(target_numeric) = target.numeric_type() else {
-                        return Type::Unknown;
+                        return Type::Error;
                     };
                     if source_numeric.conversion_to(target_numeric)
                         == crate::numeric::ConversionKind::Unsupported
@@ -2726,16 +2726,16 @@ fn analyze_expr_expected(
                             ),
                             *span,
                         );
-                        return Type::Unknown;
+                        return Type::Error;
                     }
                     return target;
                 }
 
                 match resolution
                     .reference_at(callee.span().start)
-                    .and_then(|symbol| functions.get(&symbol))
+                    .and_then(|symbol| functions.get(&symbol).map(|info| (symbol, info)))
                 {
-                    Some(info) => {
+                    Some((symbol, info)) => {
                         if info.parameters.len() != arguments.len() {
                             diagnostic(
                                 diagnostics,
@@ -2768,8 +2768,8 @@ fn analyze_expr_expected(
                             };
 
                             if let Some(expected_type) = info.parameters.get(index)
-                                && actual != Type::Unknown
-                                && *expected_type != Type::Unknown
+                                && !actual.is_unresolved()
+                                && !expected_type.is_unresolved()
                                 && actual != *expected_type
                             {
                                 diagnostic(
@@ -2785,7 +2785,7 @@ fn analyze_expr_expected(
                             }
                         }
 
-                        info.return_type.unwrap_or(Type::Unknown)
+                        info.return_type.unwrap_or(Type::InferVar(InferVarId(symbol.0)))
                     }
                     None => {
                         diagnostic(
@@ -2796,7 +2796,7 @@ fn analyze_expr_expected(
                         for argument in arguments {
                             analyze_expr(argument, functions, scope, resolution, diagnostics);
                         }
-                        Type::Unknown
+                        Type::Error
                     }
                 }
             } else {
@@ -2809,7 +2809,7 @@ fn analyze_expr_expected(
                 for argument in arguments {
                     analyze_expr(argument, functions, scope, resolution, diagnostics);
                 }
-                Type::Unknown
+                Type::Error
             }
         }
     }

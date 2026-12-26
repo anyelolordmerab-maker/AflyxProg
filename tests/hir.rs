@@ -374,7 +374,7 @@ fn verifier_rejects_unknown_types_and_missing_function_results() {
     let HirStatement::Let { value, .. } = &mut hir.principal.as_mut().unwrap().statements[0] else {
         panic!("expected principal local");
     };
-    value.ty = HirType::Unknown;
+    value.ty = HirType::Error;
     assert!(hir.validate().is_err());
 }
 

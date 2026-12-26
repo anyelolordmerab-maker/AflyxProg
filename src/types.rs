@@ -3,6 +3,9 @@
 //! A type has one identity throughout the compiler. IRs may add representation
 //! metadata, but must not redefine source-level type equality independently.
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct InferVarId(pub usize);
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Type {
     Unit,
@@ -10,10 +13,22 @@ pub enum Type {
     Integer { bits: u16, signed: bool },
     Numeric(crate::numeric::NumericType),
     Text,
-    Unknown,
+    Error,
+    InferVar(InferVarId),
+    Dynamic,
 }
 
 impl Type {
+    /// Error recovery is valid only after a diagnostic has been emitted.
+    pub fn is_error(self) -> bool {
+        matches!(self, Self::Error)
+    }
+
+    /// True for types that are not concrete yet and must not cross a verified IR boundary.
+    pub fn is_unresolved(self) -> bool {
+        matches!(self, Self::Error | Self::InferVar(_))
+    }
+
     pub fn from_name(name: &str) -> Option<Self> {
         Some(match name {
             "Unidad" => Self::Unit,
@@ -78,7 +93,9 @@ impl Type {
             } => format!("Natural{bits}"),
             Self::Numeric(ty) => ty.source_name().into(),
             Self::Text => "Cadena".into(),
-            Self::Unknown => "desconocido".into(),
+            Self::Error => "error de tipo".into(),
+            Self::InferVar(id) => format!("variable de inferencia ?T{}", id.0),
+            Self::Dynamic => "Dinamico".into(),
         }
     }
 
@@ -237,7 +254,7 @@ impl Type {
 
 #[cfg(test)]
 mod tests {
-    use super::Type;
+    use super::{InferVarId, Type};
     use crate::numeric::NumericType;
 
     #[test]
@@ -284,4 +301,17 @@ mod tests {
             Some((0, u128::MAX))
         );
     }
+    #[test]
+    fn error_inference_and_dynamic_types_are_distinct() {
+        let inference = Type::InferVar(InferVarId(7));
+        assert!(Type::Error.is_error());
+        assert!(Type::Error.is_unresolved());
+        assert!(inference.is_unresolved());
+        assert!(!Type::Dynamic.is_unresolved());
+        assert_ne!(Type::Error, inference);
+        assert_ne!(inference, Type::Dynamic);
+        assert!(Type::from_name("Dinamico").is_none());
+    }
+
+
 }
