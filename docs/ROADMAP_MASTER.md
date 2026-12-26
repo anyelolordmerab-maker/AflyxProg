@@ -1538,7 +1538,7 @@ S1 no incluye runtime ABI para AOT, codegen AOT, objeto ELF de programas Aflyx, 
 - El encoder falla de forma explícita ante operaciones/tipos, contratos, parámetros, CFG, calls, spills o frames que aún no puede preservar. No genera ejecutables generales ni enlaza runtime.
 - El allocator usa liveness por punto fijo y linear scan determinista con intervalos conservadores; no materializa un grafo de interferencias cuadrático ni crea buffers temporales por valor.
 - `benches/compiler_pipeline` y `benches/native_backend` miden fases separadas; aún no hay cifras oficiales comparativas.
-- Validación: CI #882 falló. CI #885 pasó Android ARM64/Bionic, compilación de test targets, tests y release, pero falló formato/Clippy/CLI/diff. CI #887 sobre SHA `e7ab63f3c391e2508306d667b89c01483d6e35c9` pasó Android, Clippy, build de test targets, tests, release, CLI y diff; sólo falló rustfmt por un arm AArch64 en `encode.rs`. La corrección final de formato ya está aplicada; se requiere otro run sobre el nuevo SHA. Ningún subbloque B09 puede marcarse VALIDADO hasta que el SHA exacto pase todos los gates.
+- Validación histórica: CI #882 y #885 fallaron en distintos gates; CI #887 falló sólo rustfmt después de pasar Android, Clippy, tests, release y CLI. La corrección se validó en CI #894 SUCCESS sobre SHA `89c4bd7bbe3d52eed84eaa67d7a7eaccd67d4cee`: Linux completo (format, Clippy estricto, compilación de todos los test targets, tests, release, CLI smoke y diff) y Android ARM64/Bionic cross-check. Ese SHA valida únicamente su snapshot; los cambios Unicode posteriores requieren un run nuevo. Ningún subbloque B09 queda VALIDADO sólo por el gate general; requiere sus pruebas específicas y aceptación completa.
 
 ## 22. B09 — ejecución y estado verificable
 
@@ -1648,3 +1648,12 @@ Documentos normativos añadidos:
 ### Regla de aceptación
 
 Cada cambio debe actualizar el documento de su capa, tests y corpus; indicar evidencia, SHA, límites y criterios que faltan. Ninguna capa se etiqueta como profesional/completa por similitud de diseño. Se requiere verifier, pruebas positivas/negativas, fuzz/property tests, determinismo, benchmarks y CI del SHA exacto. No se inicia CI mientras el candidato no haya pasado validación local con Rust toolchain disponible.
+
+
+### Incremento frontend — Unicode XID (2026-12-26)
+
+- Lexer actualizado a UAX #31 mediante `unicode-ident 1.0.27` (XID_Start/XID_Continue; underscore permitido al inicio).
+- Rechazo explícito de controles bidi/zero-width U+061C, U+200B–U+200F, U+202A–U+202E y U+2066–U+2069.
+- Tests para alfabetos no latinos, combining marks, comienzo inválido y controles de formato.
+- Cargo.toml y Cargo.lock fijan la dependencia exacta.
+- Estado: IMPLEMENTADO, pendiente de CI sobre el nuevo SHA. NFC, UTS #39/confusables, fuzzing y baseline de rendimiento siguen abiertos.
