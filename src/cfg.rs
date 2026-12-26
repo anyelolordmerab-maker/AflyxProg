@@ -439,7 +439,9 @@ pub fn build_program(program: &Program) -> Vec<ControlFlowGraph> {
                 Some(function.span.start),
             )
             .lower(&function.body),
-            Item::Principal(body) => Builder::new("principal".to_owned(), Vec::new(), None).lower(body),
+            Item::Principal(body) => {
+                Builder::new("principal".to_owned(), Vec::new(), None).lower(body)
+            }
         })
         .collect()
 }
