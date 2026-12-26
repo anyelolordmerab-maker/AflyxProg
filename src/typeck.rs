@@ -5,23 +5,11 @@
 
 use std::collections::BTreeMap;
 
-use crate::hir::{HirBlock, HirExpr, HirExprKind, HirFunction, HirProgram, HirStatement};
+use crate::hir::{BodyId, ExprId, HirBlock, HirExpr, HirExprKind, HirFunction, HirProgram, HirStatement};
 use crate::semantic::{FunctionSignature, SemanticModel};
 use crate::symbols::SymbolId;
 use crate::types::Type;
 use crate::{Diagnostic, Span};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum BodyId {
-    Function(SymbolId),
-    Principal(u32),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct ExprId {
-    pub body: BodyId,
-    pub index: u32,
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TypedExpression {
@@ -214,7 +202,7 @@ impl TypeckResults {
         context: &str,
         diagnostics: &mut Vec<Diagnostic>,
     ) {
-        if expression.ty != Type::Bool && expression.ty != Type::Unknown {
+        if expression.ty != Type::Bool {
             diagnostics.push(Diagnostic {
                 message: format!(
                     "TypeckResults: {context} debe ser Booleano, no {}",
@@ -232,14 +220,12 @@ impl TypeckResults {
         semantic: &SemanticModel,
         diagnostics: &mut Vec<Diagnostic>,
     ) {
-        let Ok(index) = u32::try_from(body.expressions.len()) else {
+        if expression.id.body != body_id || expression.id.index as usize != body.expressions.len() {
             diagnostics.push(Diagnostic {
-                message: "TypeckResults: demasiadas expresiones en un body".to_owned(),
+                message: format!("TypeckResults: ExprId {:?} fuera de secuencia para body {:?}; índice esperado {}", expression.id, body_id, body.expressions.len()),
                 span: expression.span,
             });
-            return;
-        };
-
+        }
         if expression.span.start > expression.span.end {
             diagnostics.push(Diagnostic {
                 message: "TypeckResults: span de expresión invertido".to_owned(),
@@ -315,10 +301,7 @@ impl TypeckResults {
         }
 
         body.expressions.push(TypedExpression {
-            id: ExprId {
-                body: body_id,
-                index,
-            },
+            id: expression.id,
             span: expression.span,
             ty: expression.ty,
         });
