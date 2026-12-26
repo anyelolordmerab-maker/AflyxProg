@@ -1,13 +1,12 @@
 //! Per-body type-checking results and an independent typed-HIR boundary verifier.
 //!
-//! Expression IDs are deterministic within one body for an unchanged HIR traversal.
+//! Expression IDs are assigned during HIR lowering and are owner-local.
 //! They are compilation-local, not persistent identities across source edits.
 
 use std::collections::BTreeMap;
 
-use crate::hir::{
-    BodyId, ExprId, HirBlock, HirExpr, HirExprKind, HirFunction, HirProgram, HirStatement,
-};
+pub use crate::hir::{BodyId, ExprId};
+use crate::hir::{HirBlock, HirExpr, HirExprKind, HirFunction, HirProgram, HirStatement};
 use crate::semantic::{FunctionSignature, SemanticModel};
 use crate::symbols::SymbolId;
 use crate::types::Type;
