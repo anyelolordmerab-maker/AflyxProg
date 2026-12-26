@@ -86,7 +86,6 @@ fn expression_uses_invalid_local(
     resolution: &Resolution,
 ) -> bool {
     match expression {
-        Expr::Name(name, _) if name == "resultado" => false,
         Expr::Name(_, span) => resolution
             .reference_at(span.start)
             .is_some_and(|symbol| invalid.contains(&symbol)),
@@ -1628,11 +1627,10 @@ fn analyze_expr_expected(
         Expr::Bool(..) => Type::Bool,
 
         Expr::Name(name, span) => {
-            let symbol = if name == "resultado" {
-                Some(RESULT_SYMBOL)
-            } else {
-                resolution.reference_at(span.start)
-            };
+            let symbol = resolution.reference_at(span.start).or_else(|| {
+                (name == "resultado" && scope.contains_key(&RESULT_SYMBOL))
+                    .then_some(RESULT_SYMBOL)
+            });
             match symbol.and_then(|symbol| scope.get(&symbol)) {
                 Some(binding) => binding.ty,
                 None => {
