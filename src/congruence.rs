@@ -752,7 +752,12 @@ pub fn analyze_program(
         .into_iter()
         .map(|cfg| {
             let mut initial = CongruenceEnvironment::new();
-            for symbol in resolution.parameter_symbols(&cfg.name) {
+            let parameters = cfg
+                .declaration_start
+                .and_then(|start| resolution.declaration_at(start))
+                .map(|function| resolution.parameter_symbols(function))
+                .unwrap_or_default();
+            for symbol in parameters {
                 initial.insert(symbol, Congruence::top());
             }
             analyze_cfg(&cfg, resolution, initial)
