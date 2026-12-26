@@ -134,7 +134,6 @@ fn checks_effects_in_nested_call_arguments() {
     );
 }
 
-
 #[test]
 fn effect_analysis_resolves_forward_calls_by_function_symbol() {
     let diagnostics = check_effects(concat!(
