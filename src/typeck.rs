@@ -100,7 +100,7 @@ impl TypeckResults {
                 .map(|(symbol, signature)| (*symbol, signature.clone()))
                 .collect(),
         };
-        let verified = Self::from_hir(hir, semantic)?;
+        let verified = Self::verify_hir(hir, semantic)?;
         if emitted.bodies != verified.bodies {
             return Err(vec![Diagnostic {
                 message: "Typeck: los hechos emitidos durante HIR lowering no coinciden con la verificación independiente".to_owned(),
@@ -110,9 +110,8 @@ impl TypeckResults {
         Ok(emitted)
     }
 
-    /// Index the HIR's assigned expression identities and independently verify
-    /// the semantic guarantees carried by HIR before MIR lowering.
-    pub fn from_hir(hir: &HirProgram, semantic: &SemanticModel) -> Result<Self, Vec<Diagnostic>> {
+    /// Independently verify HIR and construct the expected expression-fact table.
+    pub fn verify_hir(hir: &HirProgram, semantic: &SemanticModel) -> Result<Self, Vec<Diagnostic>> {
         let mut results = Self {
             bodies: BTreeMap::new(),
             symbol_types: semantic
@@ -575,6 +574,11 @@ impl TypeckResults {
         }
     }
 
+    /// Compatibility entry point; new compilation flows should use facts emitted by lowering.
+    pub fn from_hir(hir: &HirProgram, semantic: &SemanticModel) -> Result<Self, Vec<Diagnostic>> {
+        Self::verify_hir(hir, semantic)
+    }
+
     pub fn body(&self, id: BodyId) -> Option<&BodyTypeckResults> {
         self.bodies.get(&id)
     }
@@ -672,7 +676,7 @@ mod tests {
 
         let (hir, emitted) =
             lower_program_with_typeck_results(&program, &semantic).expect("lowering emits Typeck");
-        let verified = TypeckResults::from_hir(&hir, &semantic).expect("independent verifier");
+        let verified = TypeckResults::verify_hir(&hir, &semantic).expect("independent verifier");
         assert_eq!(emitted.body_count(), verified.body_count());
         assert_eq!(emitted.expression_count(), verified.expression_count());
         let function = hir.functions.first().expect("function");
@@ -691,8 +695,8 @@ mod tests {
             .expect("principal facts");
         assert!(principal.expressions().iter().any(|expression| {
             matches!(
-                expression.resolution,
-                ExpressionResolution::Call { function: target } if target == function.symbol
+                &expression.resolution,
+                ExpressionResolution::Call { function: target } if *target == function.symbol
             )
         }));
     }
