@@ -12,11 +12,48 @@ use crate::symbols::SymbolId;
 use crate::types::Type;
 use crate::{Diagnostic, Span};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ExpressionResolution {
+    Value,
+    Call { function: SymbolId },
+    Unary { operator: String, operand_type: Type },
+    Binary {
+        operator: String,
+        left_type: Type,
+        right_type: Type,
+    },
+}
+
+impl ExpressionResolution {
+    pub(crate) fn from_hir(expression: &HirExpr) -> Self {
+        match &expression.kind {
+            HirExprKind::Call { function, .. } => Self::Call {
+                function: *function,
+            },
+            HirExprKind::Unary { operator, operand } => Self::Unary {
+                operator: operator.clone(),
+                operand_type: operand.ty,
+            },
+            HirExprKind::Binary {
+                left,
+                operator,
+                right,
+            } => Self::Binary {
+                operator: operator.clone(),
+                left_type: left.ty,
+                right_type: right.ty,
+            },
+            _ => Self::Value,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TypedExpression {
     pub id: ExprId,
     pub span: Span,
     pub ty: Type,
+    pub resolution: ExpressionResolution,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -336,6 +373,7 @@ impl TypeckResults {
             id: expression.id,
             span: expression.span,
             ty: expression.ty,
+            resolution: ExpressionResolution::from_hir(expression),
         });
 
         match &expression.kind {
@@ -610,7 +648,7 @@ mod tests {
             .body(BodyId::Function(function.symbol))
             .expect("function body results");
         assert!(!body.expressions().is_empty());
-        let first = body.expressions()[0];
+        let first = &body.expressions()[0];
         assert_eq!(results.expression_type(first.id), Some(first.ty));
         assert_eq!(
             results.type_of_symbol(function.parameters[0].symbol),

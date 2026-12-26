@@ -1850,6 +1850,7 @@ impl HirLowerer<'_> {
                     id,
                     span: expression.span(),
                     ty: HirType::Unknown,
+                    resolution: crate::typeck::ExpressionResolution::Value,
                 });
                 true
             } else {
@@ -1873,6 +1874,7 @@ impl HirLowerer<'_> {
                 id,
                 span: lowered.span,
                 ty: lowered.ty,
+                resolution: crate::typeck::ExpressionResolution::from_hir(&lowered),
             };
         }
         lowered
