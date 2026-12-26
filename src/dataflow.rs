@@ -513,11 +513,11 @@ pub(crate) fn analyze_with_feasible_edges(
     }
     let facts = symbol_block_facts(cfg, resolution);
 
-    let parameter_ids = if cfg.parameters.is_empty() {
-        Vec::new()
-    } else {
-        resolution.parameter_symbols(&cfg.name)
-    };
+    let parameter_ids = cfg
+        .declaration_start
+        .and_then(|start| resolution.declaration_at(start))
+        .map(|function| resolution.parameter_symbols(function))
+        .unwrap_or_default();
     let parameters: BTreeSet<_> = parameter_ids.iter().copied().collect();
     let parameter_definitions: BTreeMap<_, _> = parameter_ids
         .iter()
