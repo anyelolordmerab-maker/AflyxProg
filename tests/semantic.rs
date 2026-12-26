@@ -1629,3 +1629,17 @@ fn local_named_resultado_keeps_its_own_symbol_outside_postconditions() {
     };
     assert_eq!(model.type_of_symbol(local), Some(integer));
 }
+
+
+#[test]
+fn rejects_mutually_recursive_return_inference_without_a_concrete_anchor() {
+    let errors = check(
+        "funcion primero():\n    retornar segundo()\n\nfuncion segundo():\n    retornar primero()\n\nprincipal:\n    let valor = primero()\n",
+    );
+    assert!(
+        errors
+            .iter()
+            .any(|error| error.contains("No se pudo inferir el tipo de retorno")),
+        "{errors:?}"
+    );
+}
