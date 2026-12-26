@@ -1834,26 +1834,33 @@ impl HirLowerer<'_> {
         environment: &HashMap<SymbolId, HirType>,
         expected: Option<HirType>,
     ) -> HirExpr {
-        let id = ExprId { body: self.current_body, index: self.next_expr_index };
+        let id = ExprId {
+            body: self.current_body,
+            index: self.next_expr_index,
+        };
         match self.next_expr_index.checked_add(1) {
             Some(next) => self.next_expr_index = next,
             None => self.error("Un body excede el límite de ExprId", expression.span()),
         }
         let index = id.index as usize;
-        {
+        let slot_reserved = {
             let expressions = self.typed_expressions.entry(id.body).or_default();
-            if expressions.len() != index {
-                self.error(
-                    "La secuencia de ExprId no coincide con los hechos Typeck emitidos",
-                    expression.span(),
-                );
-            } else {
+            if expressions.len() == index {
                 expressions.push(crate::typeck::TypedExpression {
                     id,
                     span: expression.span(),
                     ty: HirType::Unknown,
                 });
+                true
+            } else {
+                false
             }
+        };
+        if !slot_reserved {
+            self.error(
+                "La secuencia de ExprId no coincide con los hechos Typeck emitidos",
+                expression.span(),
+            );
         }
         let mut lowered = self.lower_expr_inner(expression, environment, expected);
         lowered.id = id;
