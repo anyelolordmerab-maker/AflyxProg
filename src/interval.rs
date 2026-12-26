@@ -1203,15 +1203,14 @@ pub fn analyze_program(
         .zip(relational)
         .zip(congruence)
         .map(|((cfg, relational), congruence)| {
-            let initial = if cfg.parameters.is_empty() {
-                SymbolEnvironment::new()
-            } else {
-                resolution
-                    .parameter_symbols(&cfg.name)
-                    .into_iter()
-                    .map(|id| (id, ranges.get(&id).copied().unwrap_or_else(Interval::top)))
-                    .collect()
-            };
+            let initial = cfg
+                .declaration_start
+                .and_then(|start| resolution.declaration_at(start))
+                .map(|function| resolution.parameter_symbols(function))
+                .unwrap_or_default()
+                .into_iter()
+                .map(|id| (id, ranges.get(&id).copied().unwrap_or_else(Interval::top)))
+                .collect();
             analyze_cfg(&cfg, resolution, &ranges, initial, &relational, &congruence)
         })
         .collect()

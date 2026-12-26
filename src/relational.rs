@@ -1098,7 +1098,12 @@ pub fn analyze_program(
         .into_iter()
         .map(|cfg| {
             let mut initial = DifferenceBounds::new();
-            for id in resolution.parameter_symbols(&cfg.name) {
+            let parameters = cfg
+                .declaration_start
+                .and_then(|start| resolution.declaration_at(start))
+                .map(|function| resolution.parameter_symbols(function))
+                .unwrap_or_default();
+            for id in parameters {
                 if let Some((lower, upper)) = ranges.get(&id).copied() {
                     initial.constrain_interval(id, lower, upper);
                 }

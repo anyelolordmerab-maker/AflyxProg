@@ -3062,7 +3062,7 @@ pub fn lower_program(
         return Err(resolution.diagnostics.clone());
     }
 
-    let inferred_return_types = crate::semantic::inferred_return_type_names(program);
+    let inferred_return_types = crate::semantic::inferred_return_types(program, resolution);
     let mut lowerer = HirLowerer {
         resolution,
         signatures: HashMap::new(),
@@ -3088,9 +3088,10 @@ pub fn lower_program(
                 Some(lowerer.named_type(name, function.span))
             } else {
                 match inferred_return_types
-                    .get(&function.name)
-                    .and_then(|name| name.as_deref())
-                    .and_then(HirType::from_name)
+                    .get(&id)
+                    .copied()
+                    .flatten()
+                    .and_then(|ty| HirType::from_name(&ty.name()))
                 {
                     Some(ty) => Some(ty),
                     None => {

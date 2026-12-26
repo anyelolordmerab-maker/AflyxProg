@@ -26,8 +26,10 @@ pub struct Symbol {
     pub kind: SymbolKind,
     pub declaration: Span,
     pub mutable: bool,
-    /// Enclosing function name; None identifies the principal scope or a function item.
+    /// Enclosing function name for diagnostics; None identifies principal or a function item.
     pub owner: Option<String>,
+    /// Stable identity of the enclosing function; None identifies principal or a function item.
+    pub owner_symbol: Option<SymbolId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -58,11 +60,11 @@ impl Resolution {
     }
 
     /// Returns parameter IDs in declaration order for one function.
-    pub fn parameter_symbols(&self, function: &str) -> Vec<SymbolId> {
+    pub fn parameter_symbols(&self, function: SymbolId) -> Vec<SymbolId> {
         self.symbols
             .iter()
             .filter(|symbol| {
-                symbol.kind == SymbolKind::Parameter && symbol.owner.as_deref() == Some(function)
+                symbol.kind == SymbolKind::Parameter && symbol.owner_symbol == Some(function)
             })
             .map(|symbol| symbol.id)
             .collect()
@@ -74,6 +76,7 @@ struct Resolver {
     scopes: Vec<HashMap<String, SymbolId>>,
     functions: HashMap<String, SymbolId>,
     current_owner: Option<String>,
+    current_owner_symbol: Option<SymbolId>,
 }
 
 impl Resolver {
@@ -83,6 +86,7 @@ impl Resolver {
             scopes: Vec::new(),
             functions: HashMap::new(),
             current_owner: None,
+            current_owner_symbol: None,
         }
     }
 
@@ -124,6 +128,7 @@ impl Resolver {
             declaration,
             mutable,
             owner: self.current_owner.clone(),
+            owner_symbol: self.current_owner_symbol,
         });
         self.scopes[scope_index].insert(name.to_owned(), id);
         self.result.declarations.insert(declaration.start, id);
@@ -275,7 +280,10 @@ impl Resolver {
     }
 
     fn resolve_function(&mut self, function: &Function) {
+        let function_symbol = self.result.declaration_at(function.span.start);
         let previous_owner = self.current_owner.replace(function.name.clone());
+        let previous_owner_symbol =
+            std::mem::replace(&mut self.current_owner_symbol, function_symbol);
         self.scopes.push(HashMap::new());
 
         for parameter in &function.parameters {
@@ -296,6 +304,7 @@ impl Resolver {
         self.resolve_statements(&function.body.statements);
         self.scopes.pop();
         self.current_owner = previous_owner;
+        self.current_owner_symbol = previous_owner_symbol;
     }
 
     fn resolve_program(mut self, program: &Program) -> Resolution {
@@ -319,6 +328,7 @@ impl Resolver {
                     declaration: function.span,
                     mutable: false,
                     owner: None,
+                    owner_symbol: None,
                 });
                 self.result.declarations.insert(function.span.start, id);
                 self.functions.insert(function.name.clone(), id);
@@ -330,6 +340,7 @@ impl Resolver {
                 Item::Function(function) => self.resolve_function(function),
                 Item::Principal(block) => {
                     self.current_owner = None;
+                    self.current_owner_symbol = None;
                     self.scopes.push(HashMap::new());
                     self.resolve_statements(&block.statements);
                     self.scopes.pop();

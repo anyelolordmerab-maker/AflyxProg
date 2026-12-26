@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::parser::Expr;
 use crate::program::{Block, EffectName, Function, Item, Program, Statement};
+use crate::symbols::{Resolution, SymbolId};
 use crate::{Diagnostic, Span};
 
 #[derive(Debug, Clone, Default)]
@@ -42,40 +43,46 @@ fn collect_effect_names(
     names
 }
 
-fn collect_expression_calls(expression: &Expr, calls: &mut Vec<(String, Span)>) {
+fn collect_expression_calls(
+    expression: &Expr,
+    resolution: &Resolution,
+    calls: &mut Vec<(SymbolId, Span)>,
+) {
     match expression {
         Expr::Call {
             callee, arguments, ..
         } => {
-            if let Expr::Name(name, span) = callee.as_ref() {
-                calls.push((name.clone(), *span));
+            if let Expr::Name(_, span) = callee.as_ref() {
+                if let Some(symbol) = resolution.reference_at(span.start) {
+                    calls.push((symbol, *span));
+                }
             } else {
-                collect_expression_calls(callee, calls);
+                collect_expression_calls(callee, resolution, calls);
             }
 
             for argument in arguments {
-                collect_expression_calls(argument, calls);
+                collect_expression_calls(argument, resolution, calls);
             }
         }
-        Expr::Unary { operand, .. } => collect_expression_calls(operand, calls),
+        Expr::Unary { operand, .. } => collect_expression_calls(operand, resolution, calls),
         Expr::Binary { left, right, .. } => {
-            collect_expression_calls(left, calls);
-            collect_expression_calls(right, calls);
+            collect_expression_calls(left, resolution, calls);
+            collect_expression_calls(right, resolution, calls);
         }
         Expr::Number(..) | Expr::String(..) | Expr::Bool(..) | Expr::Name(..) => {}
     }
 }
 
-fn collect_block_calls(block: &Block, calls: &mut Vec<(String, Span)>) {
+fn collect_block_calls(block: &Block, resolution: &Resolution, calls: &mut Vec<(SymbolId, Span)>) {
     for statement in &block.statements {
         match statement {
             Statement::Let { value, .. } | Statement::Assign { value, .. } => {
-                collect_expression_calls(value, calls);
+                collect_expression_calls(value, resolution, calls);
             }
             Statement::Declare { .. } => {}
             Statement::Return { value, .. } => {
                 if let Some(value) = value {
-                    collect_expression_calls(value, calls);
+                    collect_expression_calls(value, resolution, calls);
                 }
             }
             Statement::If {
@@ -85,21 +92,21 @@ fn collect_block_calls(block: &Block, calls: &mut Vec<(String, Span)>) {
                 else_branch,
                 ..
             } => {
-                collect_expression_calls(condition, calls);
-                collect_block_calls(then_branch, calls);
+                collect_expression_calls(condition, resolution, calls);
+                collect_block_calls(then_branch, resolution, calls);
                 for (condition, branch) in else_if_branches {
-                    collect_expression_calls(condition, calls);
-                    collect_block_calls(branch, calls);
+                    collect_expression_calls(condition, resolution, calls);
+                    collect_block_calls(branch, resolution, calls);
                 }
                 if let Some(branch) = else_branch {
-                    collect_block_calls(branch, calls);
+                    collect_block_calls(branch, resolution, calls);
                 }
             }
             Statement::While {
                 condition, body, ..
             } => {
-                collect_expression_calls(condition, calls);
-                collect_block_calls(body, calls);
+                collect_expression_calls(condition, resolution, calls);
+                collect_block_calls(body, resolution, calls);
             }
             Statement::Break { .. } | Statement::Continue { .. } => {}
         }
@@ -123,13 +130,20 @@ fn signature_for(function: &Function, diagnostics: &mut Vec<Diagnostic>) -> Effe
 /// capability grants there are a follow-up; function-to-function calls are
 /// checked here.
 pub fn analyze(program: &Program) -> Vec<Diagnostic> {
+    let resolution = crate::symbols::resolve(program);
+    analyze_with_resolution(program, &resolution)
+}
+
+pub fn analyze_with_resolution(program: &Program, resolution: &Resolution) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
-    let mut signatures = BTreeMap::<String, EffectSignature>::new();
+    let mut signatures = BTreeMap::<SymbolId, EffectSignature>::new();
 
     for item in &program.items {
-        if let Item::Function(function) = item {
+        if let Item::Function(function) = item
+            && let Some(symbol) = resolution.declaration_at(function.span.start)
+        {
             let signature = signature_for(function, &mut diagnostics);
-            signatures.entry(function.name.clone()).or_insert(signature);
+            signatures.entry(symbol).or_insert(signature);
         }
     }
 
@@ -137,17 +151,23 @@ pub fn analyze(program: &Program) -> Vec<Diagnostic> {
         let Item::Function(function) = item else {
             continue;
         };
-        let Some(caller) = signatures.get(&function.name) else {
+        let Some(function_symbol) = resolution.declaration_at(function.span.start) else {
+            continue;
+        };
+        let Some(caller) = signatures.get(&function_symbol) else {
             continue;
         };
 
         let mut calls = Vec::new();
-        collect_block_calls(&function.body, &mut calls);
+        collect_block_calls(&function.body, resolution, &mut calls);
 
-        for (callee_name, call_span) in calls {
-            let Some(callee) = signatures.get(&callee_name) else {
+        for (callee_symbol, call_span) in calls {
+            let Some(callee) = signatures.get(&callee_symbol) else {
                 continue;
             };
+            let callee_name = resolution
+                .symbol(callee_symbol)
+                .map_or("<símbolo>", |symbol| symbol.name.as_str());
 
             for capability in callee.capabilities.difference(&caller.capabilities) {
                 diagnostic(
