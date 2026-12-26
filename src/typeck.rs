@@ -41,7 +41,16 @@ pub enum OperatorKind {
 }
 
 impl OperatorKind {
-    fn from_hir_name(name: &str) -> Option<Self> {
+    fn from_unary_name(name: &str) -> Option<Self> {
+        Some(match name {
+            "-" => Self::Negate,
+            "!" => Self::LogicalNot,
+            "cast" => Self::Cast,
+            _ => return None,
+        })
+    }
+
+    fn from_binary_name(name: &str) -> Option<Self> {
         Some(match name {
             "+" => Self::Add,
             "-" => Self::Subtract,
@@ -63,8 +72,6 @@ impl OperatorKind {
             "<=" => Self::LessEqual,
             ">" => Self::Greater,
             ">=" => Self::GreaterEqual,
-            "!" => Self::LogicalNot,
-            "cast" => Self::Cast,
             "rational" => Self::Rational,
             _ => return None,
         })
@@ -90,7 +97,7 @@ impl ExpressionResolution {
                 function: *function,
             },
             HirExprKind::Unary { operator, operand } => Self::Unary {
-                operator: OperatorKind::from_hir_name(operator),
+                operator: OperatorKind::from_unary_name(operator),
                 operand_type: operand.ty,
             },
             HirExprKind::Binary {
@@ -98,7 +105,7 @@ impl ExpressionResolution {
                 operator,
                 right,
             } => Self::Binary {
-                operator: OperatorKind::from_hir_name(operator),
+                operator: OperatorKind::from_binary_name(operator),
                 left_type: left.ty,
                 right_type: right.ty,
             },
