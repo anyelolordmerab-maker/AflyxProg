@@ -62,15 +62,15 @@ La inspección se hizo sobre los archivos del SHA indicado, no sólo sobre nombr
 **Fortalezas observadas**
 - Cursor UTF-8 que avanza por longitud de bytes de cada carácter; los spans usan offsets de bytes.
 - Tokens con spans y diagnósticos independientes del AST.
-- Identificadores Unicode mediante `is_alphabetic`/`is_alphanumeric`, con exclusión explícita de símbolos matemáticos que deben tener tokens propios.
+- Identificadores Unicode mediante `unicode-ident` 1.0.27: `XID_Start`/`XID_Continue` según UAX #31 (Unicode 18.0), con `_` como inicio adicional. La grafía fuente se conserva; los controles bidi y zero-width de la lista de seguridad se rechazan con diagnóstico específico.
 - Escaneo de enteros en bases 2/8/10/16, separadores, decimales, exponentes y sufijos decimales.
 - Cadenas con escapes reconocidos y errores para escapes desconocidos/incompletos y cadenas sin cerrar.
 - Catálogo amplio de operadores, símbolos de conjuntos, lógica, cálculo y álgebra.
 - Tests para operadores extendidos, notación Unicode, literales malformados y Unicode en identificadores.
 
 **Brechas que impiden llamarlo de nivel líder**
-- La regla actual de identificadores usa propiedades generales de caracteres, no una política normativa Unicode XID_Start/XID_Continue ni normalización NFC. Debe definirse explícitamente qué equivalencias se aceptan y cómo se evitan identificadores visualmente engañosos.
-- No está demostrada una política completa de caracteres invisibles, controles bidireccionales, homoglifos, whitespace Unicode ni seguridad de texto.
+- La aceptación léxica ya usa XID_Start/XID_Continue versionados. Todavía falta normalizar a NFC antes de comparar/internar símbolos; por tanto, grafías canónicamente equivalentes aún no deben tratarse como el mismo identificador.
+- Se rechazan explícitamente controles bidi y zero-width relevantes en código fuente. Sigue pendiente UTS #39 para detección contextual de confusables/mixed-script, la política completa de invisibles/whitespace y la normalización NFC.
 - El token `String` almacena valor cocinado; falta una representación que conserve simultáneamente spelling/raw source, valor decodificado y errores por subrango para herramientas y fix-its.
 - La gran familia matemática del lexer excede la gramática del parser actual. Un token reconocido no significa que la construcción esté soportada por AST, semántica, MIR o runtime.
 - No hay evidencia en este audit de fuzzing sostenido, propiedades de progreso/terminación ni límites configurables de recursos para fuentes adversarias.
@@ -139,7 +139,7 @@ El compilador ya tiene `Span` byte-based y `Diagnostic { message, span }`, y `ma
 4. Ninguna entrada UTF-8 válida hace panic; errores léxicos se convierten en diagnósticos/token de error y la exploración continúa cuando sea seguro.
 5. Cada literal tiene reglas completas, límites y errores localizados.
 6. Los identificadores cumplen una versión Unicode documentada y una política de normalización/confusables.
-7. El token conserva suficiente origen para reconstruir spelling y rangos de subcomponentes.
+7. El token conserva suficiente origen para reconstruir spelling y rangos de subcomponentes. Los nombres se compararán por forma NFC cuando se integre el normalizador; no alterar la grafía mostrada en diagnósticos.
 8. Memoria y tiempo son O(n) en bytes de entrada, con límites explícitos para tokens enormes.
 
 ### Parser
