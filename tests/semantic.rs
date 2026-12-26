@@ -1565,3 +1565,30 @@ fn forward_calls_and_recursive_return_inference_are_keyed_by_symbol_id() {
         assert_eq!(signature.return_type, Some(integer), "{}", function.name);
     }
 }
+
+
+#[test]
+fn local_named_resultado_keeps_its_own_symbol_outside_postconditions() {
+    let source = concat!(
+        "funcion calcular() -> Entero64:\n",
+        "    garantiza resultado > 0\n",
+        "    let resultado = 1\n",
+        "    retornar resultado\n",
+    );
+    let (program, parse_errors) = parse_program(source);
+    assert!(parse_errors.is_empty(), "{parse_errors:#?}");
+    let resolution = resolve(&program);
+    assert!(resolution.is_valid(), "{:#?}", resolution.diagnostics);
+    let (model, diagnostics) = analyze_with_results(&program, &resolution);
+    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+
+    let Item::Function(function) = &program.items[0] else {
+        panic!("expected function declaration");
+    };
+    let Statement::Let { span, .. } = &function.body.statements[0] else {
+        panic!("expected local result declaration");
+    };
+    let local = resolution.declaration_at(span.start).expect("local SymbolId");
+    let integer = Type::Integer { bits: 64, signed: true };
+    assert_eq!(model.type_of_symbol(local), Some(integer));
+}
