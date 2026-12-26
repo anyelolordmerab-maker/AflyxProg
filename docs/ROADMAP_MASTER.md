@@ -1642,8 +1642,8 @@ Documentos normativos añadidos:
 | Lexer | Base Unicode XID/NFC y escapes validados en CI #902; no nivel líder todavía. | Seguridad de comentarios/confusables, fidelidad raw/cooked, fuzzing y límites. |
 | Parser | Precedencia unaria corregida, comas finales y recuperación básica validadas en CI #902; gramática general incompleta. | Alinear tokens con AST/gramática completa, recuperación por categorías, golden AST/diagnósticos y fuzzing. |
 | Diagnósticos | Spans y mensajes básicos disponibles. | SourceId, labels, notes/help, codes, fix-its y columnas Unicode/display correctas. |
-| Semántica | Type canónico; la rama `work/semantic-symbolid-migration` migra tablas de funciones, scopes, parámetros, referencias, asignaciones, inferencia de retorno, efectos y owners de parámetros a SymbolId; HIR consume retornos por ID. La validación del SHA final se registra en PR #15. | Hacer que el checker produzca `TypeckResults` y ajustes por expresión; IDs owner-local persistentes, módulos, genéricos, ADTs y reglas composicionales. |
-| HIR | Tipada/resuelta por SymbolId; `TypeckResults` indexa expresiones por body con IDs ordinales locales y verifier independiente antes de MIR. La inferencia de retornos consumida por `lower_program` ya está indexada por SymbolId en la rama de trabajo. | IDs owner-local persistentes en nodos HIR, mapeo completo de tipos/ajustes emitidos por el checker, módulos, ErrorType/InferVar y coerciones. |
+| Semántica | Type canónico; funciones, scopes, parámetros, referencias, asignaciones, inferencia de retorno y efectos se indexan por `SymbolId`. `Type::Error`, `Type::InferVar(InferVarId)` y `Type::Dynamic` son estados distintos; `InferVar` se usa para dependencias recursivas aún no resueltas. | Unificar el análisis de expresiones AST con el tipado de HIR para retirar reglas duplicadas; módulos, genéricos, ADTs y reglas composicionales. |
+| HIR | Tipada/resuelta por `SymbolId`; cada `HirExpr` lleva `ExprId` owner-local asignado durante lowering; HIR emite hechos de tipo, llamada y operador canónico en `TypeckResults`; `verify_hir` los contrasta independientemente antes de MIR. | Ajustes/coerciones explícitos, tipos previo/ajustado, divergencia/control-flow metadata, módulos y genéricos. `ExprId` es local al HIR, no clave incremental entre ediciones. |
 | MIR | CFG/SSA y verifier existente. | Places, memoria, inicialización, ownership/moves/borrows/drops, efectos y calls con edges de error. |
 | LIR | Todavía espejo de MIR; verify reutiliza MIR verifier mediante adaptador. | LIR primitiva tipada, verifier propio, legalizer y separación Machine IR. |
 | THIR | No implementada; no necesaria para el subset actual. | Crear sólo al introducir patrones/coerciones/métodos/closures/async que exijan typed desugaring. |
@@ -1653,7 +1653,7 @@ Documentos normativos añadidos:
 1. **B09:** mantener B09.1–B09.6 y avanzar primero spill/reload real, parallel copies, ABI calls/relocations y validación de frames. B09.7–B09.8 siguen posteriores según dependencias.
 2. **LIR:** definir opcodes tipados y etapas neutral/legalized; retirar el espejo de MIR sin perder NumericContract, efectos ni source provenance.
 3. **MIR:** diseñar Places/projections y operaciones de memoria/ownership antes de añadir borrow checker; construir verifier y dataflow analyses en incrementos independientes.
-4. **HIR/Typeck:** hacer que el checker emita directamente `TypeckResults` con IDs owner-local de expresión, resolución de operadores y ajustes/coerciones explícitos; ampliar tipos compuestos manteniendo control estructurado y spans. La migración de lookup por SymbolId está implementada en PR #15; su validación se registra allí.
+4. **HIR/Typeck:** consolidar las reglas de tipado de `semantic.rs` y HIR lowering en un motor único; ampliar `TypeckResults` con planes de promoción, ajustes/coerciones, tipos previo/ajustado y divergencia/control-flow metadata. Ya están emitidos `ExprId`, tipos de expresión, destinos de llamada y operadores canónicos.
 5. **THIR:** preparar interfaces de lowering por body y source mapping; diseño/aceptación en `docs/19_CANONICAL_TYPES_AND_THIR.md`, sin añadir representación redundante hasta que una feature concreta lo requiera.
 6. **Frontend:** gates de Unicode, recuperación, diagnósticos, gramática y fuzzing antes de ampliar sintaxis.
 
@@ -1666,15 +1666,15 @@ Cada cambio debe actualizar el documento de su capa, tests y corpus; indicar evi
 
 ### Dictamen Typeck
 
-La auditoría de src/typeck.rs y src/semantic.rs confirma que TypeckResults::from_hir todavía construye un índice y verifier después de que semantic/HIR ya asignaron los tipos. No debe describirse como el checker productor de resultados. El checker conserva HashMap<String, Binding> y funciones indexadas por nombre aunque Resolution ya produce SymbolId.
+La auditoría inicial de `src/typeck.rs` y `src/semantic.rs` identificó la construcción tardía de `TypeckResults` y lookup por nombre. El bloque posterior `work/typeck-expression-identity` ya cambió esa ruta: HIR emite los hechos por `ExprId`, `main` consume el resultado y `verify_hir` comprueba la expectativa. La brecha que permanece es la duplicación de reglas de tipado entre análisis AST y HIR lowering.
 
 Siguiente bloque obligatorio:
-1. Migrar cada lookup semántico a SymbolId, usando Resolution para referencias/declaraciones; los nombres quedan sólo para diagnósticos.
-2. Añadir identidad owner-local a las expresiones de la IR consumida por typeck, separando esa identidad local de las claves persistentes de incrementalidad.
-3. Hacer que el checker emita directamente TypeckResults por body, incluyendo tipos, resolución de llamadas/operadores y ajustes/coerciones explícitos.
-4. Separar ErrorType, InferVar y DynamicType; prohibir Unknown en HIR/MIR aceptadas.
-5. Hacer que MIR requiera HIR y TypeckResults verificados; mantener verifier independiente y tests negativos.
-6. Introducir THIR sólo cuando una feature semántica real necesite typed desugaring.
+1. Consolidar las reglas del checker AST y HIR lowering para eliminar inferencia duplicada sin perder los diagnósticos y el flujo de control existentes.
+2. Registrar el tipo previo y ajustado, las promociones numéricas y las coerciones materializadas; no confundir un plan de operación con un cast realmente insertado.
+3. Añadir metadatos de divergencia y control de flujo por `ExprId`; mantener el verifier independiente y los tests negativos.
+4. Integrar un solver general de constraints para `InferVar`; la inferencia iterativa de retornos actual no es un solver universal.
+5. Mantener `DynamicType` interno hasta definir sintaxis, FFI/capabilities y garantías; no aceptar `Dynamic` en HIR/MIR actuales.
+6. Hacer que MIR requiera HIR y `TypeckResults` verificados. Introducir THIR sólo cuando una feature semántica real necesite typed desugaring.
 
 ### Política de CI en flujo GitHub-only
 
@@ -1723,7 +1723,7 @@ La siguiente implementación debe migrar conjuntamente:
 
 Los nombres fuente se conservan únicamente para diagnósticos y presentación. La migración debe cubrir shadowing, ramas, bucles, recursión, llamadas forward, parámetros, contratos y principal con tests positivos/negativos. No se aceptará una migración parcial que deje rutas semánticas resolviendo por nombre.
 
-Después: IDs owner-local de expresión en HIR, emisión directa de `TypeckResults`, representación explícita de coerciones/ajustes y separación de `ErrorType`, `InferVar` y `DynamicType`. THIR sigue diferida hasta que una feature semántica real requiera typed desugaring.
+Estado actualizado: `ExprId` owner-local y emisión directa de hechos `TypeckResults` ya están en la rama de trabajo; `Error`, `InferVar` y `Dynamic` están separados, pero `Dynamic` no tiene sintaxis fuente y `InferVar` sólo modela la inferencia de retornos recursivos. Pendiente: solver general, ajustes/coerciones y unificación de reglas de tipado. THIR sigue diferida hasta que una feature semántica real requiera typed desugaring.
 
 
 ## 16. Integración de la base consolidada en main — 2026-12-26
@@ -1772,7 +1772,7 @@ Pruebas nuevas:
 - los parámetros se asocian al SymbolId propietario de su función;
 - el análisis de efectos cubre llamadas adelantadas.
 
-**Gates de validación:** consultar PR #15 y la ejecución de GitHub Actions asociada para el SHA final. La aprobación exige rustfmt, Clippy con warnings como errores, todos los tests, release/CLI smoke, diff whitespace y cross-check Android ARM64/Bionic. El cross-check Android no equivale a ejecución nativa de programas Aflyx en Termux. Typeck sigue sin producir directamente todos los `TypeckResults`, y aún faltan IDs owner-local persistentes de expresión, coerciones explícitas, `ErrorType`/`InferVar`/`DynamicType` y tipos compuestos.
+**Gates de PR #15 (bloque anterior):** consultar PR #15 y su CI para el SHA validado. La validación exigió rustfmt, Clippy estricto, tests, release/CLI smoke, diff whitespace y cross-check Android ARM64/Bionic. Ese cross-check no equivale a ejecución nativa en Termux. Los avances posteriores de Typeck se registran en la sección 25.
 
 
 ## 25. Identidad owner-local de expresiones — 2026-12-26
