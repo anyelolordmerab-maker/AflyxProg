@@ -171,15 +171,11 @@ impl TypeckResults {
             );
         }
 
-        if let (Some(hir_return), Some(semantic_return)) =
-            (function.return_type, signature.return_type)
-            && hir_return != semantic_return
-        {
+        if function.return_type != signature.return_type {
             diagnostics.push(Diagnostic {
                 message: format!(
-                    "TypeckResults: retorno HIR {} y retorno semántico {} no coinciden",
-                    hir_return.name(),
-                    semantic_return.name()
+                    "TypeckResults: retorno HIR {:?} y retorno semántico {:?} no coinciden",
+                    function.return_type, signature.return_type
                 ),
                 span: function.span,
             });
@@ -415,19 +411,25 @@ impl TypeckResults {
                     value,
                     span,
                 } => {
-                    if let Some(expected) = semantic.type_of_symbol(*target)
-                        && value.ty != expected
-                        && value.ty != Type::Unknown
-                    {
-                        diagnostics.push(Diagnostic {
+                    match semantic.type_of_symbol(*target) {
+                        Some(expected) if value.ty != expected && value.ty != Type::Unknown => {
+                            diagnostics.push(Diagnostic {
+                                message: format!(
+                                    "TypeckResults: asignación de {} a símbolo {} de tipo {}",
+                                    value.ty.name(),
+                                    target.0,
+                                    expected.name()
+                                ),
+                                span: *span,
+                            });
+                        }
+                        Some(_) => {}
+                        None => diagnostics.push(Diagnostic {
                             message: format!(
-                                "TypeckResults: asignación de {} a símbolo {} de tipo {}",
-                                value.ty.name(),
-                                target.0,
-                                expected.name()
+                                "TypeckResults: falta el tipo semántico del destino de asignación {target:?}"
                             ),
                             span: *span,
-                        });
+                        }),
                     }
                     Self::collect_expression(body_id, value, body, semantic, diagnostics);
                 }
@@ -603,6 +605,45 @@ mod tests {
             })
         );
         assert!(results.function_signature(function.symbol).is_some());
+    }
+
+    #[test]
+    fn rejects_missing_semantic_type_for_assignment_target() {
+        let source = "principal:\\n    var x: Entero64 = 1\\n    x = 2\\n";
+        let (program, parse_errors) = parse_program(source);
+        assert!(parse_errors.is_empty(), "{parse_errors:#?}");
+        let resolution = resolve(&program);
+        assert!(resolution.diagnostics.is_empty(), "{:#?}", resolution.diagnostics);
+        let (mut semantic, diagnostics) = analyze_with_results(&program, &resolution);
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+        let hir = lower_program_with_semantic_model(&program, &semantic).expect("valid HIR");
+        let crate::hir::HirStatement::Assign { target, .. } = hir
+            .principal
+            .as_ref()
+            .expect("principal")
+            .statements
+            .last()
+            .expect("assignment")
+        else {
+            panic!("expected assignment");
+        };
+        semantic.symbol_types.remove(target);
+
+        let errors = TypeckResults::from_hir(&hir, &semantic).expect_err("missing target type");
+        assert!(errors.iter().any(|error| error.message.contains(
+            "falta el tipo semántico del destino de asignación"
+        )));
+    }
+
+    #[test]
+    fn rejects_missing_or_divergent_function_return_type_metadata() {
+        let (mut hir, semantic) = analyzed();
+        hir.functions[0].return_type = None;
+
+        let errors = TypeckResults::from_hir(&hir, &semantic).expect_err("return mismatch");
+        assert!(errors.iter().any(|error| error.message.contains(
+            "retorno HIR None y retorno semántico"
+        )));
     }
 
     #[test]
