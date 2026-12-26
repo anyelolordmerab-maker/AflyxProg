@@ -4,7 +4,7 @@
 //! and assigns an explicit type to every expression. It is intentionally not MIR:
 //! control-flow blocks, SSA values and machine/runtime operations come later.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use crate::parser::Expr;
 use crate::program::{Block, Function, Item, Program, Statement};
@@ -1787,6 +1787,7 @@ struct HirLowerer<'a> {
     current_result_type: Option<HirType>,
     current_body: BodyId,
     next_expr_index: u32,
+    typed_expressions: BTreeMap<BodyId, Vec<crate::typeck::TypedExpression>>,
 }
 
 impl HirLowerer<'_> {
@@ -1838,8 +1839,35 @@ impl HirLowerer<'_> {
             Some(next) => self.next_expr_index = next,
             None => self.error("Un body excede el límite de ExprId", expression.span()),
         }
+        let index = id.index as usize;
+        {
+            let expressions = self.typed_expressions.entry(id.body).or_default();
+            if expressions.len() != index {
+                self.error(
+                    "La secuencia de ExprId no coincide con los hechos Typeck emitidos",
+                    expression.span(),
+                );
+            } else {
+                expressions.push(crate::typeck::TypedExpression {
+                    id,
+                    span: expression.span(),
+                    ty: HirType::Unknown,
+                });
+            }
+        }
         let mut lowered = self.lower_expr_inner(expression, environment, expected);
         lowered.id = id;
+        if let Some(fact) = self
+            .typed_expressions
+            .get_mut(&id.body)
+            .and_then(|expressions| expressions.get_mut(index))
+        {
+            *fact = crate::typeck::TypedExpression {
+                id,
+                span: lowered.span,
+                ty: lowered.ty,
+            };
+        }
         lowered
     }
 
@@ -3002,11 +3030,11 @@ impl HirLowerer<'_> {
 }
 
 /// Lower a parsed program after lexical resolution. Unknown types remain explicit.
-pub fn lower_program_with_semantic_model(
+pub fn lower_program_with_typeck_results(
     program: &Program,
     semantic: &crate::semantic::SemanticModel,
-) -> Result<HirProgram, Vec<Diagnostic>> {
-    let hir = lower_program(program, &semantic.resolution)?;
+) -> Result<(HirProgram, crate::typeck::TypeckResults), Vec<Diagnostic>> {
+    let (hir, typed_expressions) = lower_program_with_facts(program, &semantic.resolution)?;
     let mut diagnostics = Vec::new();
 
     for function in &hir.functions {
@@ -3066,11 +3094,19 @@ pub fn lower_program_with_semantic_model(
         verify_semantic_block_types(semantic, principal, &mut diagnostics);
     }
 
-    if diagnostics.is_empty() {
-        Ok(hir)
-    } else {
-        Err(diagnostics)
+    if !diagnostics.is_empty() {
+        return Err(diagnostics);
     }
+
+    let typeck = crate::typeck::TypeckResults::from_lowering(&hir, semantic, typed_expressions)?;
+    Ok((hir, typeck))
+}
+
+pub fn lower_program_with_semantic_model(
+    program: &Program,
+    semantic: &crate::semantic::SemanticModel,
+) -> Result<HirProgram, Vec<Diagnostic>> {
+    lower_program_with_typeck_results(program, semantic).map(|(hir, _)| hir)
 }
 
 fn verify_semantic_block_types(
@@ -3136,10 +3172,10 @@ fn verify_symbol_type(
     }
 }
 
-pub fn lower_program(
+fn lower_program_with_facts(
     program: &Program,
     resolution: &Resolution,
-) -> Result<HirProgram, Vec<Diagnostic>> {
+) -> Result<(HirProgram, BTreeMap<BodyId, Vec<crate::typeck::TypedExpression>>), Vec<Diagnostic>> {
     if !resolution.is_valid() {
         return Err(resolution.diagnostics.clone());
     }
@@ -3153,6 +3189,7 @@ pub fn lower_program(
         current_result_type: None,
         current_body: BodyId::Principal(0),
         next_expr_index: 0,
+        typed_expressions: BTreeMap::new(),
     };
 
     for item in &program.items {
@@ -3237,7 +3274,14 @@ pub fn lower_program(
             })
             .collect::<Vec<_>>()
     })?;
-    Ok(hir)
+    Ok((hir, lowerer.typed_expressions))
+}
+
+pub fn lower_program(
+    program: &Program,
+    resolution: &Resolution,
+) -> Result<HirProgram, Vec<Diagnostic>> {
+    lower_program_with_facts(program, resolution).map(|(hir, _)| hir)
 }
 
 #[cfg(test)]

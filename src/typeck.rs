@@ -34,7 +34,7 @@ impl BodyTypeckResults {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TypeckResults {
     bodies: BTreeMap<BodyId, BodyTypeckResults>,
     symbol_types: BTreeMap<SymbolId, Type>,
@@ -42,6 +42,37 @@ pub struct TypeckResults {
 }
 
 impl TypeckResults {
+    pub(crate) fn from_lowering(
+        hir: &HirProgram,
+        semantic: &SemanticModel,
+        typed_expressions: BTreeMap<BodyId, Vec<TypedExpression>>,
+    ) -> Result<Self, Vec<Diagnostic>> {
+        let emitted = Self {
+            bodies: typed_expressions
+                .into_iter()
+                .map(|(id, expressions)| (id, BodyTypeckResults { expressions }))
+                .collect(),
+            symbol_types: semantic
+                .symbol_types
+                .iter()
+                .map(|(symbol, ty)| (*symbol, *ty))
+                .collect(),
+            function_signatures: semantic
+                .function_signatures
+                .iter()
+                .map(|(symbol, signature)| (*symbol, signature.clone()))
+                .collect(),
+        };
+        let verified = Self::from_hir(hir, semantic)?;
+        if emitted.bodies != verified.bodies {
+            return Err(vec![Diagnostic {
+                message: "Typeck: los hechos emitidos durante HIR lowering no coinciden con la verificación independiente".to_owned(),
+                span: Span::new(0, 0),
+            }]);
+        }
+        Ok(emitted)
+    }
+
     /// Index the HIR's assigned expression identities and independently verify
     /// the semantic guarantees carried by HIR before MIR lowering.
     pub fn from_hir(hir: &HirProgram, semantic: &SemanticModel) -> Result<Self, Vec<Diagnostic>> {
