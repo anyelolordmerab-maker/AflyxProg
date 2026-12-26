@@ -131,7 +131,9 @@ fn integer_value(expression: &HirExpr) -> Option<i128> {
         HirExprKind::Unary { operator, operand } if operator == &HirUnaryOp::Negate => {
             integer_value(operand)?.checked_neg()?
         }
-        HirExprKind::Unary { operator, operand } if operator == &HirUnaryOp::Positive => integer_value(operand)?,
+        HirExprKind::Unary { operator, operand } if operator == &HirUnaryOp::Positive => {
+            integer_value(operand)?
+        },
         HirExprKind::Binary {
             left,
             operator,
@@ -387,7 +389,7 @@ fn affine_return(expression: &HirExpr) -> Option<Affine> {
         };
         return Some(left);
     }
-    if operator == &HirUnaryOp::Positive
+    if operator == &HirBinaryOp::Add
         && let Some(mut right) = affine_return(right)
         && let Some(constant) = integer_value(left)
     {
@@ -667,7 +669,9 @@ fn hir_difference_form(expression: &HirExpr) -> Option<HirDifferenceForm> {
             .parse::<i128>()
             .ok()
             .map(HirDifferenceForm::constant),
-        HirExprKind::Unary { operator, operand } if operator == &HirUnaryOp::Positive => hir_difference_form(operand),
+        HirExprKind::Unary { operator, operand } if operator == &HirUnaryOp::Positive => {
+            hir_difference_form(operand)
+        },
         HirExprKind::Unary { operator, operand } if operator == &HirUnaryOp::Negate => {
             hir_difference_form(operand)?.negate()
         }
@@ -675,12 +679,16 @@ fn hir_difference_form(expression: &HirExpr) -> Option<HirDifferenceForm> {
             left,
             operator,
             right,
-        } if operator == &HirUnaryOp::Positive => hir_difference_form(left)?.add(hir_difference_form(right)?),
+        } if operator == &HirBinaryOp::Add => {
+            hir_difference_form(left)?.add(hir_difference_form(right)?)
+        },
         HirExprKind::Binary {
             left,
             operator,
             right,
-        } if operator == &HirUnaryOp::Negate => hir_difference_form(left)?.subtract(hir_difference_form(right)?),
+        } if operator == &HirBinaryOp::Subtract => {
+            hir_difference_form(left)?.subtract(hir_difference_form(right)?)
+        },
         _ => None,
     }
 }

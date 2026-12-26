@@ -1707,3 +1707,11 @@ CI #928 confirmó que la implementación tipada compila, pasa Clippy, todos los 
 - Corregidos los últimos constructores/comparaciones HIR→MIR.
 - Test de mapeo unary plus añadido.
 - Estado: pendiente de CI del nuevo HEAD.
+
+
+### Corrección de tipado HIR tras CI #931
+
+- Corregidos los tres usos en análisis de contratos que comparaban operadores binarios con variantes unarias.
+- Formato rustfmt aplicado a los bloques de evaluación simbólica y tests.
+- La frontera HIR ejecutable conserva operadores cerrados; unary plus se representa en HIR y se baja a MIR Copy.
+- Estado: pendiente de CI del nuevo HEAD.

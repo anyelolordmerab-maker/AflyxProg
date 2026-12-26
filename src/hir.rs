@@ -3027,7 +3027,9 @@ impl HirLowerer<'_> {
                                 left.supports_arithmetic() && right.supports_arithmetic()
                             })
                             .and_then(|(left, right)| left.promote(right).ok())
-                            .filter(|promoted| promoted.supports_binary_operator(operator.as_str()));
+                            .filter(|promoted| {
+                                promoted.supports_binary_operator(operator.as_str())
+                            });
                         if let Some(promoted) = promoted {
                             HirType::from_numeric_type(promoted)
                         } else {

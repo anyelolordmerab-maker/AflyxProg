@@ -337,3 +337,11 @@ CI #928 sobre SHA `de12ed7a4cb3397a24c004e6c0703d51df8fcef9` pasó Clippy estric
 ### Corrección de la migración HIR tras CI #930
 
 CI #930 identificó consumidores adicionales en `src/contracts.rs` que evaluaban expresiones HIR y aún comparaban los operadores como strings, además de un literal negativo que seguía construyendo el operador con `String`. Se migraron esos consumidores a `HirUnaryOp`/`HirBinaryOp`, se corrigió la frontera HIR→MIR y se definió unary plus como identidad (MIR Copy). Se añadió una prueba de representación tipada. El HEAD siguiente requiere CI completo.
+
+
+### Ajustes de consumidores HIR tras CI #931
+
+- CI #931 localizó tres comparaciones de operadores binarios que, durante la migración, se habían asignado por error a variantes unarias. Se corrigieron a `HirBinaryOp::Add`/`Subtract`.
+- Se ajustó el formato rustfmt en contratos, HIR y tests.
+- Se conserva `HirUnaryOp::Positive` únicamente en expresiones unarias; las formas afines usan operadores binarios tipados.
+- El nuevo HEAD requiere CI completo antes de aceptar la migración.
