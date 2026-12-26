@@ -1735,3 +1735,18 @@ Después: IDs owner-local de expresión en HIR, emisión directa de `TypeckResul
 - `main` contiene ahora la base consolidada. El estado funcional sigue siendo parcial/experimental donde lo indica la tabla de bloques; mergear una fundación no cierra automáticamente B09, Typeck, MIR, ownership ni el lenguaje completo.
 - La siguiente rama de trabajo es `work/semantic-symbolid-migration`, creada desde este merge de `main`. Su objetivo es migrar todos los entornos y lookups semánticos a `SymbolId` antes de ampliar el checker con coerciones y tipos compuestos.
 
+### 16.1 Auditoría de rutas de resolución antes de la migración
+
+La inspección directa de `src/semantic.rs`, `src/symbols.rs`, `src/hir.rs`, `src/typeck.rs` y los consumidores de `Resolution` confirma que el alcance debe incluir también estas rutas:
+
+- `semantic.rs` mantiene `HashMap<String, FunctionInfo>`, `HashMap<String, Binding>` y `HashSet<String>` para funciones, scopes e invalidación local. Esto permite que el checker vuelva a resolver por texto aunque ya exista `Resolution`.
+- La inferencia de retornos no anotados (`collect_return_candidates`, `function_return_candidates`, `infer_unannotated_return_types`) vuelve a recorrer nombres. No basta con migrar `analyze_statements`: la inferencia debe usar los mismos IDs de declaración/referencia.
+- `inferred_return_type_names` exporta inferencia por nombre y `hir.rs::lower_program` la consume como fallback. Debe reemplazarse por resultados de retorno indexados por `SymbolId`, compartiendo la misma resolución que el checker; no debe quedar una segunda ruta semántica paralela.
+- Las llamadas a funciones deben obtener el ID con `Resolution::reference_at(callee.span().start)`. Los nombres de los intrínsecos numéricos/científicos siguen siendo una clasificación explícita de builtins, no una búsqueda de funciones definidas por el usuario.
+- Las declaraciones locales y parámetros se identifican con `declaration_at(span.start)`; las referencias de lectura y destinos de asignación con `reference_at(span.start)`. Un ID ausente debe producir diagnóstico interno explícito, no fallback por nombre.
+- `garantiza` usa el identificador especial `resultado`, que el resolver deja deliberadamente fuera del mapa de referencias. La migración debe modelarlo como binding sintético contextual (o como un símbolo sintético con identidad inequívoca) y sólo habilitarlo en postcondiciones.
+- `Resolution::parameter_symbols(function: &str)` y algunos análisis CFG/dataflow todavía seleccionan parámetros usando el nombre de la función. Esta ruta no forma parte del mapa local del checker, pero debe evaluarse al integrar el entorno semántico por IDs para evitar ambigüedad entre owners.
+
+**Secuencia de implementación obligatoria:** primero definir el contrato de acceso por ID y las invariantes de resolución; después migrar la tabla de funciones y la inferencia de retorno; luego scopes/params/declaraciones/asignaciones/lecturas; finalmente contratos, llamadas built-in y fallback HIR. Mantener el verifier HIR independiente y agregar pruebas que demuestren que un nombre sombreado nunca cambia el símbolo consultado.
+
+**Criterio de salida:** no queda lookup semántico de variables o funciones definidas por el usuario mediante `HashMap<String, ...>`; la inferencia de retorno y HIR consumen resultados por ID; no hay fallback silencioso si falta una asociación; todas las pruebas de shadowing, ramas, bucles, recursión, llamadas forward, parámetros, contratos y principal pasan. La ejecución CI se reserva para un SHA candidato único después de revisar el diff completo, dado que el flujo disponible es GitHub-only.
