@@ -1556,6 +1556,9 @@ fn forward_calls_and_recursive_return_inference_are_keyed_by_symbol_id() {
     assert!(resolution.is_valid(), "{:#?}", resolution.diagnostics);
     let (model, diagnostics) = analyze_with_results(&program, &resolution);
     assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+    let hir = aflyx::hir::lower_program(&program, &resolution)
+        .expect("HIR lowering must consume SymbolId-indexed inferred returns");
+    assert_eq!(hir.functions.len(), 3);
 
     let integer = Type::Integer { bits: 64, signed: true };
     for item in &program.items {
