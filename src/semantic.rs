@@ -133,7 +133,6 @@ fn collect_return_candidates(
                     &mut scratch,
                     declared,
                 );
-                );
                 let ty = declared.unwrap_or(inferred);
                 if let Some(symbol) = resolution.declaration_at(span.start) {
                     if !scratch.is_empty()
@@ -677,7 +676,6 @@ fn analyze_statements(
                     diagnostics,
                     declared,
                 );
-                );
                 let ty = declared.unwrap_or(inferred);
                 if inferred != Type::Unknown && ty != Type::Unknown && inferred != ty {
                     diagnostic(
@@ -730,7 +728,6 @@ fn analyze_statements(
                     resolution,
                     diagnostics,
                     expected,
-                );
                 );
                 match target.and_then(|symbol| active_scope.get(&symbol)) {
                     None => diagnostic(
@@ -788,7 +785,6 @@ fn analyze_statements(
                             resolution,
                             diagnostics,
                             expected_return,
-                        );
                         );
                         if let Some(expected) = expected_return
                             && actual != Type::Unknown
