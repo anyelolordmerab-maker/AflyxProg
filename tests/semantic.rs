@@ -18,11 +18,9 @@ fn natural_constant_arithmetic_rejects_mixed_u128_overflow() {
     );
 }
 
-use aflyx::program::parse_program;
-use aflyx::semantic::analyze;
 use aflyx::parser::Expr;
-use aflyx::program::{Item, Statement};
-use aflyx::semantic::analyze_with_results;
+use aflyx::program::{Item, Statement, parse_program};
+use aflyx::semantic::{analyze, analyze_with_results};
 use aflyx::symbols::resolve;
 use aflyx::types::Type;
 
