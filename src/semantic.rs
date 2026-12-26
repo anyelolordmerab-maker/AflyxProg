@@ -1082,6 +1082,14 @@ fn analyze_statements(
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum ConstValue {
+    Int(i128),
+    UInt(u128),
+    Bool(bool),
+    String(String),
+}
+
 fn compare_integer_values(
     left: ConstValue,
     operator: &str,
