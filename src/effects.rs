@@ -105,7 +105,7 @@ fn collect_block_calls(block: &Block, resolution: &Resolution, calls: &mut Vec<(
             Statement::While {
                 condition, body, ..
             } => {
-                collect_expression_calls(condition, calls);
+                collect_expression_calls(condition, resolution, calls);
                 collect_block_calls(body, resolution, calls);
             }
             Statement::Break { .. } | Statement::Continue { .. } => {}
