@@ -687,7 +687,7 @@ mod tests {
         assert!(emitted_body.expressions().iter().any(|expression| {
             matches!(
                 &expression.resolution,
-                ExpressionResolution::Binary { operator, .. } if operator == "*"
+                ExpressionResolution::Binary { operator, .. } if operator.as_str() == "*"
             )
         }));
         let principal = emitted
