@@ -62,7 +62,7 @@ La inspección se hizo sobre los archivos del SHA indicado, no sólo sobre nombr
 **Fortalezas observadas**
 - Cursor UTF-8 que avanza por longitud de bytes de cada carácter; los spans usan offsets de bytes.
 - Tokens con spans y diagnósticos independientes del AST.
-- Identificadores Unicode mediante `unicode-ident` 1.0.27: `XID_Start`/`XID_Continue` según UAX #31 (Unicode 18.0), con `_` como inicio adicional. La grafía fuente se conserva; los controles bidi y zero-width de la lista de seguridad se rechazan con diagnóstico específico.
+- Identificadores Unicode mediante `unicode-ident` 1.0.27: `XID_Start`/`XID_Continue` según UAX #31 (Unicode 18.0), con `_` como inicio adicional. Se reservan los símbolos matemáticos `ℝ`, `ℤ`, `ℕ`, `ℚ`, `ℂ` y `ℙ` para sus tokens dedicados; se excluyen controles bidi/zero-width incluso cuando XID_Continue los admite contextualmente. La grafía fuente se conserva.
 - Escaneo de enteros en bases 2/8/10/16, separadores, decimales, exponentes y sufijos decimales.
 - Cadenas con escapes reconocidos y errores para escapes desconocidos/incompletos y cadenas sin cerrar.
 - Catálogo amplio de operadores, símbolos de conjuntos, lógica, cálculo y álgebra.
@@ -70,7 +70,7 @@ La inspección se hizo sobre los archivos del SHA indicado, no sólo sobre nombr
 
 **Brechas que impiden llamarlo de nivel líder**
 - La aceptación léxica ya usa XID_Start/XID_Continue versionados. Todavía falta normalizar a NFC antes de comparar/internar símbolos; por tanto, grafías canónicamente equivalentes aún no deben tratarse como el mismo identificador.
-- Se rechazan explícitamente controles bidi y zero-width relevantes en código fuente. Sigue pendiente UTS #39 para detección contextual de confusables/mixed-script, la política completa de invisibles/whitespace y la normalización NFC.
+- Se rechazan explícitamente controles bidi y zero-width relevantes en código fuente, incluso U+200C/U+200D aunque la tabla XID los admita en contexto. Sigue pendiente UTS #39 para detección contextual de confusables/mixed-script, la política completa de invisibles/whitespace y la normalización NFC.
 - El token `String` almacena valor cocinado; falta una representación que conserve simultáneamente spelling/raw source, valor decodificado y errores por subrango para herramientas y fix-its.
 - La gran familia matemática del lexer excede la gramática del parser actual. Un token reconocido no significa que la construcción esté soportada por AST, semántica, MIR o runtime.
 - No hay evidencia en este audit de fuzzing sostenido, propiedades de progreso/terminación ni límites configurables de recursos para fuentes adversarias.

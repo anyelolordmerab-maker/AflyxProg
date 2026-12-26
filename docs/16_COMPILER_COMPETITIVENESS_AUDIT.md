@@ -277,3 +277,13 @@ Los tracks comparten contratos de tipos, spans, efectos, source mapping y prueba
 - El comportamiento nuevo queda pendiente de CI en el SHA que contiene este incremento.
 
 **Base de referencia:** Rust usa el perfil UAX #31 XID_Start/XID_Continue, normaliza identificadores a NFC y prohíbe ZWNJ/ZWJ; Go usa categorías Unicode Letter/Digit, mientras Swift define su propio conjunto de identificadores Unicode. Aflyx adopta el perfil XID por precisión normativa y mantiene la normalización como gate separado.
+
+
+### Corrección guiada por CI #923/#924
+
+Los runs #923 (SHA `7c4733d8a5fe7f0cb3fe780d4150c86f6b6e1333`) y #924 (SHA `fd164776547dbe988269198cf01df7c8ceafa37e`) detectaron las mismas regresiones:
+- U+200C era consumido dentro de un identificador porque la tabla XID_Continue lo admite en contextos restringidos. El predicado Aflyx ahora lo excluye antes de avanzar el cursor, permitiendo que el lexer emita el diagnóstico específico.
+- Los símbolos matemáticos `ℝ ℤ ℕ ℚ ℂ ℙ` cumplen XID_Start pero tienen tokens propios; se reservan explícitamente tanto en inicio como en continuación.
+- Rustfmt exigió dos cambios de formato en tests.
+
+En ambos runs: Android ARM64/Bionic PASS; Clippy PASS; compilación de todos los test targets PASS; release PASS; CLI smoke PASS; diff PASS. Linux falló sólo formato y dos pruebas del lexer. Las correcciones anteriores están aplicadas en el HEAD siguiente y quedan pendientes de validación CI. No se afirma todavía que este incremento esté verde.

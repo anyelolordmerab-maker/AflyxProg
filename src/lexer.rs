@@ -144,12 +144,19 @@ impl<'a> Lexer<'a> {
 
     // UAX #31: underscore is admitted as an additional start character.
     // The pinned unicode-ident crate keeps the XID tables deterministic across hosts.
+    fn is_reserved_math_symbol(ch: char) -> bool {
+        matches!(ch, 'ℝ' | 'ℤ' | 'ℕ' | 'ℚ' | 'ℂ' | 'ℙ')
+    }
+
     fn identifier_start(ch: char) -> bool {
-        ch == '_' || unicode_ident::is_xid_start(ch)
+        ch == '_'
+            || (unicode_ident::is_xid_start(ch) && !Self::is_reserved_math_symbol(ch))
     }
 
     fn identifier_continue(ch: char) -> bool {
         unicode_ident::is_xid_continue(ch)
+            && !Self::is_forbidden_identifier_format(ch)
+            && !Self::is_reserved_math_symbol(ch)
     }
 
     fn is_forbidden_identifier_format(ch: char) -> bool {
@@ -864,9 +871,11 @@ mod tests {
         let (tokens, diagnostics) = Lexer::new("\u{301}nombre").tokenize();
         assert_eq!(diagnostics.len(), 1);
         assert!(diagnostics[0].message.contains("Carácter no válido"));
-        assert!(tokens.iter().any(
-            |token| token.kind == TokenKind::Identifier("nombre".into())
-        ));
+        assert!(
+            tokens
+                .iter()
+                .any(|token| token.kind == TokenKind::Identifier("nombre".into()))
+        );
     }
 
     #[test]
@@ -876,7 +885,9 @@ mod tests {
             let (_, diagnostics) = Lexer::new(&source).tokenize();
             assert_eq!(diagnostics.len(), 1, "U+{:04X}", character as u32);
             assert!(
-                diagnostics[0].message.contains("Carácter de formato Unicode"),
+                diagnostics[0]
+                    .message
+                    .contains("Carácter de formato Unicode"),
                 "U+{:04X}: {:?}",
                 character as u32,
                 diagnostics[0]

@@ -1657,3 +1657,13 @@ Cada cambio debe actualizar el documento de su capa, tests y corpus; indicar evi
 - Tests para alfabetos no latinos, combining marks, comienzo inválido y controles de formato.
 - Cargo.toml y Cargo.lock fijan la dependencia exacta.
 - Estado: IMPLEMENTADO, pendiente de CI sobre el nuevo SHA. NFC, UTS #39/confusables, fuzzing y baseline de rendimiento siguen abiertos.
+
+
+### Corrección de Unicode XID tras CI #923/#924 (2026-12-26)
+
+- Fallos reproducidos en ambos SHA: rustfmt y dos tests del lexer.
+- Causa 1: U+200C era absorbido como XID_Continue; ahora la política Aflyx excluye explícitamente controles bidi/zero-width antes de continuar un identificador.
+- Causa 2: los símbolos matemáticos ℝ/ℤ/ℕ/ℚ/ℂ/ℙ entraban por XID_Start; ahora conservan prioridad sus tokens dedicados.
+- Formato de los tests corregido según rustfmt.
+- Ambos runs mantuvieron PASS en Android, Clippy, compilación de test targets, release, CLI y diff.
+- Estado del fix: aplicado en el HEAD siguiente; pendiente de CI completo. NFC, UTS #39, fuzzing y benchmark Unicode siguen abiertos.
