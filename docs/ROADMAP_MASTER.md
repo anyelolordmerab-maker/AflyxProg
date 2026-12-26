@@ -1715,3 +1715,11 @@ CI #928 confirmó que la implementación tipada compila, pasa Clippy, todos los 
 - Formato rustfmt aplicado a los bloques de evaluación simbólica y tests.
 - La frontera HIR ejecutable conserva operadores cerrados; unary plus se representa en HIR y se baja a MIR Copy.
 - Estado: pendiente de CI del nuevo HEAD.
+
+
+### Últimos ajustes HIR tras CI #932
+
+- Sustituidos cuatro `clone()` de enums Copy por desreferencia directa.
+- Corregidas comas finales en brazos de match de análisis contractual según rustfmt.
+- CI #932 confirmó PASS en compilación de tests, pruebas, release, CLI y Android; Clippy y formato fueron los únicos gates fallidos.
+- Estado: pendiente de CI del nuevo HEAD.

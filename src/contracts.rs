@@ -133,7 +133,7 @@ fn integer_value(expression: &HirExpr) -> Option<i128> {
         }
         HirExprKind::Unary { operator, operand } if operator == &HirUnaryOp::Positive => {
             integer_value(operand)?
-        },
+        }
         HirExprKind::Binary {
             left,
             operator,
@@ -243,7 +243,7 @@ fn substitute(
                 .collect(),
         },
         HirExprKind::Unary { operator, operand } => HirExprKind::Unary {
-            operator: operator.clone(),
+            operator: *operator,
             operand: Box::new(substitute(operand, locals, result)),
         },
         HirExprKind::Binary {
@@ -252,7 +252,7 @@ fn substitute(
             right,
         } => HirExprKind::Binary {
             left: Box::new(substitute(left, locals, result)),
-            operator: operator.clone(),
+            operator: *operator,
             right: Box::new(substitute(right, locals, result)),
         },
         _ => return expression.clone(),
@@ -671,7 +671,7 @@ fn hir_difference_form(expression: &HirExpr) -> Option<HirDifferenceForm> {
             .map(HirDifferenceForm::constant),
         HirExprKind::Unary { operator, operand } if operator == &HirUnaryOp::Positive => {
             hir_difference_form(operand)
-        },
+        }
         HirExprKind::Unary { operator, operand } if operator == &HirUnaryOp::Negate => {
             hir_difference_form(operand)?.negate()
         }
@@ -681,14 +681,14 @@ fn hir_difference_form(expression: &HirExpr) -> Option<HirDifferenceForm> {
             right,
         } if operator == &HirBinaryOp::Add => {
             hir_difference_form(left)?.add(hir_difference_form(right)?)
-        },
+        }
         HirExprKind::Binary {
             left,
             operator,
             right,
         } if operator == &HirBinaryOp::Subtract => {
             hir_difference_form(left)?.subtract(hir_difference_form(right)?)
-        },
+        }
         _ => None,
     }
 }
@@ -889,7 +889,7 @@ fn substitute_hir_result(expression: &HirExpr, return_value: &HirExpr) -> HirExp
     let kind = match &expression.kind {
         HirExprKind::Result => return_value.kind.clone(),
         HirExprKind::Unary { operator, operand } => HirExprKind::Unary {
-            operator: operator.clone(),
+            operator: *operator,
             operand: Box::new(substitute_hir_result(operand, return_value)),
         },
         HirExprKind::Binary {
@@ -898,7 +898,7 @@ fn substitute_hir_result(expression: &HirExpr, return_value: &HirExpr) -> HirExp
             right,
         } => HirExprKind::Binary {
             left: Box::new(substitute_hir_result(left, return_value)),
-            operator: operator.clone(),
+            operator: *operator,
             right: Box::new(substitute_hir_result(right, return_value)),
         },
         HirExprKind::Call {

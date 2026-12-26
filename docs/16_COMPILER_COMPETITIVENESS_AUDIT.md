@@ -345,3 +345,11 @@ CI #930 identificó consumidores adicionales en `src/contracts.rs` que evaluaban
 - Se ajustó el formato rustfmt en contratos, HIR y tests.
 - Se conserva `HirUnaryOp::Positive` únicamente en expresiones unarias; las formas afines usan operadores binarios tipados.
 - El nuevo HEAD requiere CI completo antes de aceptar la migración.
+
+
+### Cierre de Clippy/rustfmt para HIR tipada tras CI #932
+
+- CI #932: compilación de todos los test targets PASS; tests PASS; release PASS; CLI smoke PASS; Android ARM64/Bionic PASS; diff PASS.
+- Clippy detectó cuatro `clone_on_copy` en la copia de enums HIR dentro de transformaciones contractuales; ahora se desreferencian directamente.
+- rustfmt pidió retirar comas finales tras brazos de match con bloque en `src/contracts.rs`. El resto de diferencias de formato reportadas se comparó con el contenido del commit actual y ya coincide con el estilo requerido.
+- El nuevo HEAD necesita CI completo para cerrar la aceptación.
