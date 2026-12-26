@@ -1206,8 +1206,10 @@ pub fn analyze_program(
             let initial = if cfg.parameters.is_empty() {
                 SymbolEnvironment::new()
             } else {
-                resolution
-                    .parameter_symbols(&cfg.name)
+                cfg.declaration_start
+                    .and_then(|start| resolution.declaration_at(start))
+                    .map(|function| resolution.parameter_symbols(function))
+                    .unwrap_or_default()
                     .into_iter()
                     .map(|id| (id, ranges.get(&id).copied().unwrap_or_else(Interval::top)))
                     .collect()
