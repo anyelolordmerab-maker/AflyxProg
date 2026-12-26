@@ -609,7 +609,7 @@ mod tests {
 
     #[test]
     fn rejects_missing_semantic_type_for_assignment_target() {
-        let source = "principal:\\n    var x: Entero64 = 1\\n    x = 2\\n";
+        let source = "principal:\n    var x: Entero64 = 1\n    x = 2\n";
         let (program, parse_errors) = parse_program(source);
         assert!(parse_errors.is_empty(), "{parse_errors:#?}");
         let resolution = resolve(&program);
