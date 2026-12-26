@@ -225,6 +225,160 @@ impl TypeckResults {
         }
     }
 
+    fn verify_operator_expression(expression: &HirExpr, diagnostics: &mut Vec<Diagnostic>) {
+        match &expression.kind {
+            HirExprKind::Unary { operator, operand } => {
+                if expression.ty == Type::Unknown || operand.ty == Type::Unknown {
+                    return;
+                }
+                let valid = match operator.as_str() {
+                    "-" => operand
+                        .ty
+                        .numeric_type()
+                        .is_some_and(crate::numeric::NumericType::supports_negation)
+                        && expression.ty == operand.ty,
+                    "finito" => operand
+                        .ty
+                        .numeric_type()
+                        .is_some_and(|numeric| numeric != crate::numeric::NumericType::Bool)
+                        && expression.ty == Type::Bool,
+                    "abs" | "valor_absoluto" => operand.ty.numeric_type().is_some_and(|numeric| {
+                        let expected = match numeric {
+                            crate::numeric::NumericType::C64 => {
+                                Type::from_numeric_type(crate::numeric::NumericType::F32)
+                            }
+                            crate::numeric::NumericType::C128 => {
+                                Type::from_numeric_type(crate::numeric::NumericType::F64)
+                            }
+                            _ => operand.ty,
+                        };
+                        numeric.supports_arithmetic() && expression.ty == expected
+                    }),
+                    "sqrt" | "exp" | "ln" | "sin" | "cos" => {
+                        operand.ty.numeric_type().is_some_and(|numeric| {
+                            (numeric.is_float() || numeric.is_complex() || numeric.is_interval())
+                                && expression.ty == operand.ty
+                        })
+                    }
+                    "tan" | "sinh" | "cosh" | "tanh" | "conjugado" | "conj" => {
+                        operand.ty.numeric_type().is_some_and(|numeric| {
+                            (numeric.is_float() || numeric.is_complex()) && expression.ty == operand.ty
+                        })
+                    }
+                    "cast" => operand
+                        .ty
+                        .numeric_type()
+                        .zip(expression.ty.numeric_type())
+                        .is_some_and(|(source, target)| {
+                            source.conversion_to(target)
+                                != crate::numeric::ConversionKind::Unsupported
+                        }),
+                    "!" => operand.ty == Type::Bool && expression.ty == Type::Bool,
+                    _ => false,
+                };
+                if !valid {
+                    diagnostics.push(Diagnostic {
+                        message: "Typeck: operación unaria con tipos incompatibles".to_owned(),
+                        span: expression.span,
+                    });
+                }
+            }
+            HirExprKind::Binary { left, operator, right } => {
+                if expression.ty == Type::Unknown
+                    || left.ty == Type::Unknown
+                    || right.ty == Type::Unknown
+                {
+                    return;
+                }
+                let valid = match operator.as_str() {
+                    "complex" => match expression.ty.numeric_type() {
+                        Some(crate::numeric::NumericType::C64) => {
+                            left.ty.numeric_type() == Some(crate::numeric::NumericType::F32)
+                                && right.ty.numeric_type() == Some(crate::numeric::NumericType::F32)
+                        }
+                        Some(crate::numeric::NumericType::C128) => {
+                            left.ty.numeric_type() == Some(crate::numeric::NumericType::F64)
+                                && right.ty.numeric_type() == Some(crate::numeric::NumericType::F64)
+                        }
+                        _ => false,
+                    },
+                    "interval" | "interval_open" | "interval_open_lower" | "interval_open_upper" => {
+                        match expression.ty.numeric_type() {
+                            Some(crate::numeric::NumericType::Interval32) => {
+                                left.ty.numeric_type() == Some(crate::numeric::NumericType::F32)
+                                    && right.ty.numeric_type() == Some(crate::numeric::NumericType::F32)
+                            }
+                            Some(crate::numeric::NumericType::Interval64) => {
+                                left.ty.numeric_type() == Some(crate::numeric::NumericType::F64)
+                                    && right.ty.numeric_type() == Some(crate::numeric::NumericType::F64)
+                            }
+                            _ => false,
+                        }
+                    }
+                    "rational" => {
+                        left.ty.is_integer()
+                            && right.ty.is_integer()
+                            && expression.ty
+                                == Type::Numeric(crate::numeric::NumericType::Rational)
+                    }
+                    "+" if left.ty == Type::Text && right.ty == Type::Text => {
+                        expression.ty == Type::Text
+                    }
+                    "+" | "-" | "*" | "/" | "//" | "%" | "**" => left
+                        .ty
+                        .numeric_type()
+                        .zip(right.ty.numeric_type())
+                        .filter(|(left, right)| {
+                            left.supports_arithmetic() && right.supports_arithmetic()
+                        })
+                        .and_then(|(left, right)| left.promote(right).ok())
+                        .filter(|promoted| promoted.supports_binary_operator(operator))
+                        .is_some_and(|promoted| {
+                            expression.ty == Type::from_numeric_type(promoted)
+                        }),
+                    "&" | "|" | "^" | "<<" | ">>" => {
+                        left.ty.is_integer()
+                            && left.ty == right.ty
+                            && expression.ty == left.ty
+                    }
+                    "<" | "<=" | ">" | ">=" => left
+                        .ty
+                        .numeric_type()
+                        .zip(right.ty.numeric_type())
+                        .is_some_and(|(left, right)| {
+                            left.supports_ordering()
+                                && right.supports_ordering()
+                                && left.promote(right).is_ok()
+                                && expression.ty == Type::Bool
+                        }),
+                    "==" | "!=" => {
+                        (left.ty == right.ty
+                            || left
+                                .ty
+                                .numeric_type()
+                                .zip(right.ty.numeric_type())
+                                .is_some_and(|(left, right)| left.promote(right).is_ok()))
+                            && left.ty != Type::Unknown
+                            && expression.ty == Type::Bool
+                    }
+                    "y" | "o" => {
+                        left.ty == Type::Bool
+                            && right.ty == Type::Bool
+                            && expression.ty == Type::Bool
+                    }
+                    _ => false,
+                };
+                if !valid {
+                    diagnostics.push(Diagnostic {
+                        message: "Typeck: operación binaria con tipos incompatibles".to_owned(),
+                        span: expression.span,
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+
     fn collect_expression(
         body_id: BodyId,
         expression: &HirExpr,
@@ -252,6 +406,7 @@ impl TypeckResults {
                 span: expression.span,
             });
         }
+        Self::verify_operator_expression(expression, diagnostics);
 
         match &expression.kind {
             HirExprKind::Local(symbol) => {
@@ -605,6 +760,58 @@ mod tests {
             })
         );
         assert!(results.function_signature(function.symbol).is_some());
+    }
+
+    #[test]
+    fn rejects_binary_operator_type_corruption_independently_of_hir_validation() {
+        let (mut hir, semantic) = analyzed();
+        let crate::hir::HirStatement::Let { value, .. } = hir.functions[0]
+            .body
+            .statements
+            .first_mut()
+            .expect("local declaration")
+        else {
+            panic!("expected local declaration");
+        };
+        value.ty = Type::Bool;
+
+        let errors = TypeckResults::from_hir(&hir, &semantic).expect_err("invalid binary typing");
+        assert!(
+            errors.iter().any(|error| error.message.contains("operación binaria")),
+            "{errors:#?}"
+        );
+    }
+
+    #[test]
+    fn rejects_unary_operator_type_corruption_independently_of_hir_validation() {
+        let source = "funcion negar(x: Entero64) -> Entero64:\n    let valor = -x\n    retornar valor\n";
+        let (program, parse_errors) = parse_program(source);
+        assert!(parse_errors.is_empty(), "{parse_errors:#?}");
+        let resolution = resolve(&program);
+        assert!(resolution.is_valid(), "{:#?}", resolution.diagnostics);
+        let (semantic, diagnostics) = analyze_with_results(&program, &resolution);
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+        let mut hir =
+            lower_program_with_semantic_model(&program, &semantic).expect("valid HIR");
+        let crate::hir::HirStatement::Let { value, .. } = hir.functions[0]
+            .body
+            .statements
+            .first_mut()
+            .expect("local declaration")
+        else {
+            panic!("expected local declaration");
+        };
+        let crate::hir::HirExprKind::Unary { operator, .. } = &mut value.kind else {
+            panic!("expected unary expression");
+        };
+        *operator = "!".to_owned();
+        value.ty = Type::Bool;
+
+        let errors = TypeckResults::from_hir(&hir, &semantic).expect_err("invalid unary typing");
+        assert!(
+            errors.iter().any(|error| error.message.contains("operación unaria")),
+            "{errors:#?}"
+        );
     }
 
     #[test]
