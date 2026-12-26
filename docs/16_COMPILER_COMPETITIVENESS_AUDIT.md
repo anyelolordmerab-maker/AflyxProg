@@ -260,3 +260,20 @@ Los tracks comparten contratos de tipos, spans, efectos, source mapping y prueba
 - Run #887 sobre SHA e7ab63f3c391e2508306d667b89c01483d6e35c9: Android ARM64/Bionic, Clippy estricto, compilación de test targets, tests, release, CLI smoke y diff whitespace pasaron; sólo falló rustfmt por la forma de un arm AArch64 en encode.rs.
 - Corrección aplicada después de #887: arm AArch64 reescrito exactamente como solicita rustfmt. Hace falta un nuevo run para validar el SHA corregido.
 - Ningún run anterior se reutiliza como evidencia de éxito; sólo cuenta un run verde sobre el SHA exacto final.
+
+
+## 9. Incremento Unicode XID — 2026-12-26
+
+**Implementado en `work/b09-foundation`:**
+- Dependencia directa fijada a `unicode-ident = 1.0.27`, con entrada exacta en Cargo.lock.
+- El lexer usa `XID_Start` más underscore para el primer carácter y `XID_Continue` para los siguientes, conforme a UAX #31.
+- Se rechazan con diagnóstico explícito U+061C, U+200B–U+200F, U+202A–U+202E y U+2066–U+2069.
+- Tests añadidos para griego, cirílico, CJK, marcas combinantes como continuación, marca combinante inicial inválida y controles bidi/zero-width.
+
+**No se declara terminado:**
+- NFC en la identidad de símbolos; el lexer conserva el spelling original.
+- Detección de homoglifos y mixed-script mediante UTS #39.
+- Corpus exhaustivo por versión Unicode, fuzzing/property testing y medición de coste.
+- El comportamiento nuevo queda pendiente de CI en el SHA que contiene este incremento.
+
+**Base de referencia:** Rust usa el perfil UAX #31 XID_Start/XID_Continue, normaliza identificadores a NFC y prohíbe ZWNJ/ZWJ; Go usa categorías Unicode Letter/Digit, mientras Swift define su propio conjunto de identificadores Unicode. Aflyx adopta el perfil XID por precisión normativa y mantiene la normalización como gate separado.
