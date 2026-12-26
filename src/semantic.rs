@@ -86,7 +86,7 @@ fn expression_uses_invalid_local(
     resolution: &Resolution,
 ) -> bool {
     match expression {
-        Expr::Name(name, span) if name == "resultado" => false,
+        Expr::Name(name, _) if name == "resultado" => false,
         Expr::Name(_, span) => resolution
             .reference_at(span.start)
             .is_some_and(|symbol| invalid.contains(&symbol)),
@@ -417,7 +417,7 @@ pub fn analyze_with_results(
                 let Some(symbol) = resolution.declaration_at(function.span.start) else {
                     diagnostic(
                         &mut diagnostics,
-                        format!("La función '{}' no tiene un SymbolId resuelto", function.name),
+                        format!("Función duplicada o sin SymbolId: '{}'", function.name),
                         function.span,
                     );
                     continue;
@@ -657,7 +657,7 @@ fn analyze_statements(
                 } else {
                     diagnostic(
                         diagnostics,
-                        format!("La declaración local '{name}' no tiene un SymbolId resuelto"),
+                        format!("Variable duplicada o declaración local sin SymbolId: '{name}'"),
                         *span,
                     );
                 }
@@ -1781,9 +1781,9 @@ fn analyze_expr_expected(
                         .is_some_and(crate::numeric::NumericType::supports_negation)
                 });
                 let actual = if let Some(required) = expected_numeric {
-                    analyze_expr_expected(operand, functions, resolution, scope, diagnostics, Some(required))
+                    analyze_expr_expected(operand, functions, scope, resolution, diagnostics, Some(required))
                 } else {
-                    analyze_expr(operand, functions, resolution, scope, diagnostics)
+                    analyze_expr(operand, functions, scope, resolution, diagnostics)
                 };
                 if actual == Type::Unknown {
                     return Type::Unknown;
@@ -1808,7 +1808,7 @@ fn analyze_expr_expected(
 
             if operator == "!" {
                 let actual =
-                    analyze_expr_expected(operand, functions, resolution, scope, diagnostics, Some(Type::Bool));
+                    analyze_expr_expected(operand, functions, scope, resolution, diagnostics, Some(Type::Bool));
                 if actual == Type::Unknown {
                     return Type::Unknown;
                 }
@@ -1854,13 +1854,11 @@ fn analyze_expr_expected(
                 && is_contextual_integer_expr(left)
                 && !is_contextual_integer_expr(right)
             {
-                let right_type = analyze_expr_expected(right, functions, resolution,
-                    scope,
+                let right_type = analyze_expr_expected(right, functions, scope, resolution,
                     diagnostics,
                     if logical { Some(Type::Bool) } else { None },
                 );
-                let left_type = analyze_expr_expected(left, functions, resolution,
-                    scope,
+                let left_type = analyze_expr_expected(left, functions, scope, resolution,
                     diagnostics,
                     right_type.is_integer().then_some(right_type),
                 );
@@ -1872,7 +1870,7 @@ fn analyze_expr_expected(
                     contextual
                 };
                 let left_type =
-                    analyze_expr_expected(left, functions, resolution, scope, diagnostics, left_expected);
+                    analyze_expr_expected(left, functions, scope, resolution, diagnostics, left_expected);
                 let right_expected = if logical {
                     Some(Type::Bool)
                 } else if left_type != Type::Unknown {
@@ -1881,7 +1879,7 @@ fn analyze_expr_expected(
                     contextual
                 };
                 let right_type =
-                    analyze_expr_expected(right, functions, resolution, scope, diagnostics, right_expected);
+                    analyze_expr_expected(right, functions, scope, resolution, diagnostics, right_expected);
                 (left_type, right_type)
             };
 
@@ -2016,7 +2014,7 @@ fn analyze_expr_expected(
                     );
                     return Type::Unknown;
                 }
-                let value = analyze_expr(&arguments[0], functions, resolution, scope, diagnostics);
+                let value = analyze_expr(&arguments[0], functions, scope, resolution, diagnostics);
                 if value
                     .numeric_type()
                     .is_some_and(|numeric| numeric != crate::numeric::NumericType::Bool)
@@ -2041,7 +2039,7 @@ fn analyze_expr_expected(
                     );
                     return Type::Unknown;
                 }
-                let value = analyze_expr(&arguments[0], functions, resolution, scope, diagnostics);
+                let value = analyze_expr(&arguments[0], functions, scope, resolution, diagnostics);
                 let Some(numeric) = value.numeric_type() else {
                     diagnostic(
                         diagnostics,
@@ -2092,7 +2090,7 @@ fn analyze_expr_expected(
                     );
                     return Type::Unknown;
                 }
-                let value = analyze_expr(&arguments[0], functions, resolution, scope, diagnostics);
+                let value = analyze_expr(&arguments[0], functions, scope, resolution, diagnostics);
                 let Some(numeric) = value.numeric_type() else {
                     diagnostic(
                         diagnostics,
@@ -2140,18 +2138,15 @@ fn analyze_expr_expected(
                             }
                         };
                         let scale_type = Type::Numeric(crate::numeric::NumericType::F32);
-                        let raw = analyze_expr_expected(&arguments[0], functions, resolution,
-                            scope,
+                        let raw = analyze_expr_expected(&arguments[0], functions, scope, resolution,
                             diagnostics,
                             Some(integer_type),
                         );
-                        let scale = analyze_expr_expected(&arguments[1], functions, resolution,
-                            scope,
+                        let scale = analyze_expr_expected(&arguments[1], functions, scope, resolution,
                             diagnostics,
                             Some(scale_type),
                         );
-                        let zero_point = analyze_expr_expected(&arguments[2], functions, resolution,
-                            scope,
+                        let zero_point = analyze_expr_expected(&arguments[2], functions, scope, resolution,
                             diagnostics,
                             Some(integer_type),
                         );
@@ -2232,13 +2227,11 @@ fn analyze_expr_expected(
                             _ => crate::numeric::NumericType::F64,
                         };
                         let component_type = Type::Numeric(component_numeric);
-                        let first = analyze_expr_expected(&arguments[0], functions, resolution,
-                            scope,
+                        let first = analyze_expr_expected(&arguments[0], functions, scope, resolution,
                             diagnostics,
                             Some(component_type),
                         );
-                        let second = analyze_expr_expected(&arguments[1], functions, resolution,
-                            scope,
+                        let second = analyze_expr_expected(&arguments[1], functions, scope, resolution,
                             diagnostics,
                             Some(component_type),
                         );
@@ -2269,13 +2262,11 @@ fn analyze_expr_expected(
                             return Type::Unknown;
                         }
                         if arguments.len() == 4 {
-                            let lower_open_type = analyze_expr_expected(&arguments[2], functions, resolution,
-                                scope,
+                            let lower_open_type = analyze_expr_expected(&arguments[2], functions, scope, resolution,
                                 diagnostics,
                                 Some(Type::Bool),
                             );
-                            let upper_open_type = analyze_expr_expected(&arguments[3], functions, resolution,
-                                scope,
+                            let upper_open_type = analyze_expr_expected(&arguments[3], functions, scope, resolution,
                                 diagnostics,
                                 Some(Type::Bool),
                             );
@@ -2297,16 +2288,14 @@ fn analyze_expr_expected(
                     if target == Type::Numeric(crate::numeric::NumericType::Rational)
                         && arguments.len() == 2
                     {
-                        let numerator = analyze_expr_expected(&arguments[0], functions, resolution,
-                            scope,
+                        let numerator = analyze_expr_expected(&arguments[0], functions, scope, resolution,
                             diagnostics,
                             Some(Type::Integer {
                                 bits: 128,
                                 signed: true,
                             }),
                         );
-                        let denominator = analyze_expr_expected(&arguments[1], functions, resolution,
-                            scope,
+                        let denominator = analyze_expr_expected(&arguments[1], functions, scope, resolution,
                             diagnostics,
                             Some(Type::Integer {
                                 bits: 128,
@@ -2369,13 +2358,12 @@ fn analyze_expr_expected(
                     let source = if target == Type::Numeric(crate::numeric::NumericType::BigInt)
                         && integer_literal_argument
                     {
-                        analyze_expr_expected(&arguments[0], functions, resolution,
-                            scope,
+                        analyze_expr_expected(&arguments[0], functions, scope, resolution,
                             diagnostics,
                             Some(target),
                         )
                     } else {
-                        analyze_expr(&arguments[0], functions, resolution, scope, diagnostics)
+                        analyze_expr(&arguments[0], functions, scope, resolution, diagnostics)
                     };
                     let Some(source_numeric) = source.numeric_type() else {
                         diagnostic(
@@ -2425,12 +2413,11 @@ fn analyze_expr_expected(
 
                         for (index, argument) in arguments.iter().enumerate() {
                             let actual = match info.parameters.get(index) {
-                                Some(expected_type) => analyze_expr_expected(argument, functions, resolution,
-                                    scope,
+                                Some(expected_type) => analyze_expr_expected(argument, functions, scope, resolution,
                                     diagnostics,
                                     Some(*expected_type),
                                 ),
-                                None => analyze_expr(argument, functions, resolution, scope, diagnostics),
+                                None => analyze_expr(argument, functions, scope, resolution, diagnostics),
                             };
 
                             if let Some(expected_type) = info.parameters.get(index)
@@ -2460,7 +2447,7 @@ fn analyze_expr_expected(
                             callee.span(),
                         );
                         for argument in arguments {
-                            analyze_expr(argument, functions, resolution, scope, diagnostics);
+                            analyze_expr(argument, functions, scope, resolution, diagnostics);
                         }
                         Type::Unknown
                     }
@@ -2471,9 +2458,9 @@ fn analyze_expr_expected(
                     "El destino de una llamada debe ser una función identificada por nombre",
                     callee.span(),
                 );
-                analyze_expr(callee, functions, resolution, scope, diagnostics);
+                analyze_expr(callee, functions, scope, resolution, diagnostics);
                 for argument in arguments {
-                    analyze_expr(argument, functions, resolution, scope, diagnostics);
+                    analyze_expr(argument, functions, scope, resolution, diagnostics);
                 }
                 Type::Unknown
             }
