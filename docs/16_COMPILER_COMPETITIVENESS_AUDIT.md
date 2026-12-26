@@ -320,7 +320,7 @@ Fuentes:
 
 ### Zig: declarar tiers de soporte por target
 
-Zig publica niveles de soporte. Tier 1 busca que las features no experimentales funcionen y que el compilador genere machine code sin LLVM; Tier 2 exige abstracciones de stdlib y CI de module tests; Tier 3 permite backend externo como LLVM; Tier 4 puede limitarse a emitir assembly o C.
+Zig publica niveles de soporte. Tier 1 busca que las features no experimentales funcionen y que el compilador genere machine code sin LLVM; Tier 2 exige abstracciones de stdlib y CI de module tests; Tier 3 permite backend externo como LLVM; Tier 4 puede limitarse a emitir assembly o C. El objetivo de cero tests deshabilitados para Tier 1 está documentado como requisito futuro post-1.0, no como condición ya satisfecha en toda versión actual.
 
 **Decisión Aflyx:** cada target tendrá un estado explícito: experimental, cross-compile-only, stdlib-tested o native-validated. Android ARM64/Bionic no se marcará como soportado por tener un target triple o compilar un crate; requiere sysroot/ABI, linker, runtime y ejecución real en Termux. El CI de cross-check y el test en dispositivo son evidencias distintas.
 
