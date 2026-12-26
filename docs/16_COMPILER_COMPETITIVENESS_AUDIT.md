@@ -1,7 +1,7 @@
 # Aflyx v6 — auditoría comparativa de competitividad del compilador
 
 **Fecha de investigación:** 2026-12-25.
-**Rama de auditoría actualizada:** work/frontend-foundation (derivada de work/b09-professional); base de comparación histórica: work/b09-foundation.
+**Base integrada auditada:** `main` en `20c2652b30e810e2b7f692aad1cce797ca53539d`; la siguiente iteración se desarrolla en `work/typeck-verifier-hardening`. Base de comparación histórica: `work/b09-foundation`.
 **Relación con main al iniciar esta auditoría:** 24 commits por delante, sin divergencia; base 970697ebeb88bdfa9623f194c593f28a6afbc483.
 **Estado:** auditoría estática de fuentes y documentación; NO equivale a cargo test, Clippy, build ni CI del HEAD.
 **Propiedad:** Aflyx y este diseño pertenecen al proyecto Aflyx.
@@ -18,7 +18,7 @@ No se atribuyen a Aflyx garantías de ownership/borrowing, seguridad de memoria 
 
 | Referencia | Práctica documentada | Decisión para Aflyx | Brecha actual |
 |---|---|---|---|
-| Rust / rustc | Lexer desacoplado de diagnósticos; parser/AST con spans; resolución antes de HIR; THIR post-type-checking, plenamente tipada y desazucarada; MIR para borrow checking; queries con caché e invalidación incremental. | Mantener fronteras explícitas, THIR por body sólo cuando aporte valor, MIR como base de análisis y queries por unidad semántica. | Tipo source-level unificado en `types.rs`; falta integrar SymbolId/TypeckResults en todo el checker, Place/borrow checker y query engine incremental. |
+| Rust / rustc | Lexer desacoplado de diagnósticos; parser/AST con spans; resolución antes de HIR; THIR post-type-checking, plenamente tipada y desazucarada; MIR para borrow checking; queries con caché e invalidación incremental. | Mantener fronteras explícitas, THIR por body sólo cuando aporte valor, MIR como base de análisis y queries por unidad semántica. | Tipo source-level unificado en `types.rs`; la migración semántica principal a `SymbolId` está integrada (PR #15, CI #950/#951). Siguen pendientes el checker productor de `TypeckResults`, IDs owner-local almacenados en HIR, coerciones/ajustes, Place/borrow checker y query engine incremental. |
 | Swift / SIL / OSSA | SIL conserva semántica de Swift; estados raw/canonical; optimizaciones obligatorias detectan errores de flujo; OSSA impone ownership verificable sobre valores SSA. | Separar IR semántica de IR low-level; introducir estados verificables y ownership SSA cuando Aflyx defina moves/borrows/drops. | MIR no representa ownership; no hay fases raw/canonical ni verifier de lifetime/consumo. |
 | Go | Gramática EBNF pública; reglas léxicas precisas; AST/IR separados; SSA con IDs compactos, reglas y pases machine-independent. | Una gramática normativa versionada, AST separado, MIR y pases con contratos. | La gramática implementada no cubre el lenguaje objetivo; catálogo del lexer supera lo que AST/parser/semántica aceptan. |
 | Clang | Lexer de alto rendimiento sobre buffers; parser recursivo; AST inmutable/canonicalizable; diagnósticos con rangos, notas y fix-it. | Diagnósticos como datos, source manager y AST estable; no acoplar análisis con salida CLI. | Diagnostic aún es básico (message + span); faltan labels, notes, help, códigos, severidad, fix-its y source IDs. |
@@ -75,8 +75,8 @@ La gramática del subset implementado se ha separado de la visión completa en [
 - HIR vuelve a validar símbolos, tipos, flujo, contratos y efectos.
 
 **Brechas críticas**
-- `semantic.rs` y HIR comparten `types::Type`; `SemanticModel` publica firmas/tipos de declaraciones por SymbolId y HIR los verifica. Falta TypeContext/TypeId, lookup interno por SymbolId y tipos de expresiones.
-- Resolver usa SymbolId y HIR/SemanticModel lo consumen; los scopes internos del checker aún usan `HashMap<String, Binding>` y deben migrar a identidad resuelta.
+- `semantic.rs` y HIR comparten `types::Type`; `SemanticModel` publica firmas/tipos de declaraciones por SymbolId y HIR los verifica. La PR #15 migró los lookups semánticos principales a `SymbolId`; faltan TypeContext/TypeId cuando los tipos compuestos lo justifiquen, emisión directa de tipos de expresión por el checker y ajustes.
+- Resolver, SemanticModel y checker principal usan `SymbolId` para scopes, funciones, referencias, declaraciones, inferencia de retornos y efectos. `dataflow::analyze` conserva una API histórica name-keyed, fuera del pipeline semántico principal.
 - Diferenciar ErrorType, inferencia pendiente y tipo dinámico; nunca permitir que Unknown funcione como comodín de compatibilidad en una frontera aceptada.
 - Convertir el análisis estructurado de flujo a análisis CFG para inicialización definitiva, retornos, break/continue y loops.
 - Especificar conversiones, inferencia, subtipado, nulabilidad, ADTs, genéricos, traits, closures y overloads antes de implementarlos.
@@ -84,7 +84,7 @@ La gramática del subset implementado se ha separado de la visión completa en [
 - Formalizar el lenguaje de contratos: ámbito, evaluación, llamadas, overflow, cuantificación y estados de prueba.
 
 ### 3.4 HIR — frontera válida para el subset
-- `src/types.rs` es el modelo source-level canónico compartido por semantic/HIR; la duplicación de enums está cerrada en `work/frontend-foundation`.
+- `src/types.rs` es el modelo source-level canónico compartido por semantic/HIR; la duplicación de enums está cerrada e integrada en `main` mediante PR #14.
 
 **Fortalezas**
 - AST separado; símbolos resueltos a IDs; tipos por expresión; spans, módulos, efectos, contratos y política numérica.
@@ -171,7 +171,7 @@ No se asignan umbrales de rendimiento absolutos sin baseline medido. No se convi
 1. Definir SourceMap/SourceId y diagnósticos estructurados.
 2. Formalizar Unicode XID/NFC/security y fidelidad de literales.
 3. Congelar gramática del subset y alinear lexer/parser/AST.
-4. Integrar SymbolId/Resolution en todo el type checker y publicar TypeckResults por body; los tipos canónicos semantic/HIR ya están unificados.
+4. Con SymbolId/Resolution ya integrados en el checker principal (PR #15), hacer que el checker produzca `TypeckResults` por body y registrar tipos/ajustes por identidad owner-local almacenada en HIR.
 5. Ampliar resolución multiarchivo/imports antes de ampliar sintaxis.
 
 ### Track B — MIR / ownership
@@ -261,7 +261,7 @@ Los tracks comparten contratos de tipos, spans, efectos, source mapping y prueba
 - **Rattle:** AnTT es un proof assistant de teoría de tipos; las obligaciones se elevan sobre MIR y el backend forma parte de la historia de preservación. El frontend source→MIR permanece en la base de confianza. Rattle se declara research preview/no auditado. Fuentes: https://github.com/anthropics/rattle y https://github.com/anthropics/rattle/blob/main/antt/README.md
 - **Blood:** el proyecto vigente es anomalyco/blood; documenta needs/fails, ownership, concurrencia estructurada e incrementalidad direccionada por definiciones, pero sigue en early pre-alpha y declara gaps de ownership. Su lista de targets Linux requiere glibc; no demuestra Android Bionic/Termux. Fuente: https://github.com/anomalyco/blood
 
-**Decisión de arquitectura:** Aflyx conserva sus IR propias y los verifiers por etapa. TypeckResults actual es un índice/verifier post-hoc sobre HIR ya tipada, no el output directo del checker. La migración debe hacer que el checker opere con SymbolId y emita tipos/ajustes indexados por IDs owner-local; después, HIR verificada es la única entrada a MIR. THIR permanece condicionada a necesidades semánticas reales. Ver el diseño y los criterios en docs/19_CANONICAL_TYPES_AND_THIR.md.
+**Decisión de arquitectura:** Aflyx conserva sus IR propias y los verifiers por etapa. `TypeckResults` actual es un índice/verifier post-HIR, no el output directo del checker. La migración principal del checker a `SymbolId` ya está implementada y validada; lo pendiente es que el checker emita tipos/ajustes directamente y que HIR almacene IDs de expresión owner-local. El verifier Typeck también comprueba operadores unarios/binarios de forma independiente. Después, HIR + TypeckResults verificados deben ser la única entrada a MIR. THIR permanece condicionada a necesidades semánticas reales. Ver el diseño y los criterios en `docs/19_CANONICAL_TYPES_AND_THIR.md`.
 
 **Límite de evidencia:** estas comparaciones son investigación documental. No certifican equivalencia de Aflyx con rustc, Swift, MLIR, Rattle o Blood ni sustituyen tests/CI del SHA exacto.
 
@@ -349,3 +349,12 @@ Fuentes:
 ### Resultado transversal
 
 Los proyectos de referencia no comparten una única arquitectura ni el mismo nivel de madurez. Aflyx adopta invariantes concretos: identidades separadas de nombres, tipos/ajustes explícitos, CFG para refinamientos, legalización por target, pruebas por caminos, verifiers en fronteras y niveles honestos de soporte por target. Ninguna referencia justifica anunciar features que Aflyx todavía no implementa.
+
+
+## Estado posterior a PR #15 y endurecimiento del verifier — 2026-12-26
+
+La base integrada en `main` incluye la migración de las rutas semánticas principales a `SymbolId`: scopes/bindings, funciones, parámetros, declaraciones, referencias, asignaciones, inferencia de retornos, efectos y propiedad de parámetros CFG. CI #950 validó el SHA de PR #15 y CI #951 validó el commit integrado `20c2652b30e810e2b7f692aad1cce797ca53539d`; ambos jobs del run #951 (Linux x86_64 y Android ARM64/Bionic) terminaron SUCCESS.
+
+No confundir este resultado con Typeck terminado: `TypeckResults::from_hir` sigue construyéndose después de HIR y sus IDs ordinales no están embebidos en los nodos HIR. La rama `work/typeck-verifier-hardening` añade un chequeo independiente de compatibilidad para operadores unarios y binarios y regresiones que mutan HIR para comprobar el rechazo de tipos incoherentes. Este incremento requiere su propio CI sobre el SHA exacto antes de declararse validado.
+
+La investigación primaria vigente respalda separar identidad de nodo owner-local y claves de query incremental (rustc HIR); producir resultados del checker en una fase explícita de solución/aplicación, incluyendo conversiones (Swift); y declarar legalidad/conversiones mediante targets y TypeConverters en vez de conversiones implícitas dispersas (MLIR). Fuentes: https://rustc-dev-guide.rust-lang.org/hir.html, https://github.com/swiftlang/swift/blob/main/docs/TypeChecker.md y https://mlir.llvm.org/docs/DialectConversion/.
