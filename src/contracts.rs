@@ -253,6 +253,7 @@ fn substitute(
         _ => return expression.clone(),
     };
     HirExpr {
+        id: expression.id,
         kind,
         ty: expression.ty,
         span: expression.span,
@@ -903,6 +904,7 @@ fn substitute_hir_result(expression: &HirExpr, return_value: &HirExpr) -> HirExp
         other => other.clone(),
     };
     HirExpr {
+        id: expression.id,
         kind,
         ty: expression.ty,
         span: expression.span,
