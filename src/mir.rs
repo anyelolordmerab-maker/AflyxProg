@@ -1359,7 +1359,8 @@ fn verify_operation(
             let same_fixed_integer = l == r
                 && l == Some(i.ty)
                 && l.and_then(MirType::numeric_type).is_some_and(|numeric| {
-                    numeric.is_fixed_integer() && numeric.supports_binary_operator(operator.as_str())
+                    numeric.is_fixed_integer()
+                        && numeric.supports_binary_operator(operator.as_str())
                 });
             let valid = match operator.as_str() {
                 "complex" => match i.ty.numeric_type() {

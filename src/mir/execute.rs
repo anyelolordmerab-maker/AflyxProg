@@ -243,15 +243,17 @@ impl<'a> Interpreter<'a> {
                 left,
                 right,
                 ..
-            } if *operator == crate::mir::MirBinaryOp::Add => match (values.get(left), values.get(right)) {
-                (Some(RuntimeValue::Text(left)), Some(RuntimeValue::Text(right))) => (
-                    Some(Self::text_memory_bytes(
-                        left.len().saturating_add(right.len()),
-                    )),
-                    Self::text_memory_bytes(left.len())
-                        .saturating_add(Self::text_memory_bytes(right.len())),
-                ),
-                _ => (None, 0),
+            } if *operator == crate::mir::MirBinaryOp::Add => {
+                match (values.get(left), values.get(right)) {
+                    (Some(RuntimeValue::Text(left)), Some(RuntimeValue::Text(right))) => (
+                        Some(Self::text_memory_bytes(
+                            left.len().saturating_add(right.len()),
+                        )),
+                        Self::text_memory_bytes(left.len())
+                            .saturating_add(Self::text_memory_bytes(right.len())),
+                    ),
+                    _ => (None, 0),
+                }
             },
             MirOperation::Call { arguments, .. } => {
                 let arguments_bytes = arguments
@@ -2714,7 +2716,8 @@ mod tests {
                         result: ValueId(2),
                         ty: mir_ty,
                         operation: MirOperation::Binary {
-                            operator: crate::mir::MirBinaryOp::try_from(operator).expect("test operator must be valid"),
+                            operator: crate::mir::MirBinaryOp::try_from(operator)
+                                .expect("test operator must be valid"),
                             left: ValueId(0),
                             right: ValueId(1),
                             contract: mir_ty.numeric_type().map(NumericContract::checked),

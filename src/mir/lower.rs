@@ -2,8 +2,8 @@
 use std::collections::HashMap;
 
 use super::{
-    BlockId, MirBlock, MirContract, MirContractExpr, MirContractExprKind, MirContractKind,
-    MirBinaryOp, MirFunction, MirInstruction, MirOperation, MirProgram, MirSignature,
+    BlockId, MirBinaryOp, MirBlock, MirContract, MirContractExpr, MirContractExprKind,
+    MirContractKind, MirFunction, MirInstruction, MirOperation, MirProgram, MirSignature,
     MirTerminator, MirType, MirUnaryOp, ValueId,
 };
 use crate::Span;

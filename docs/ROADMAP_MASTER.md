@@ -1740,3 +1740,8 @@ CI #928 confirmó que la implementación tipada compila, pasa Clippy, todos los 
 - Contratos mantienen un AST simbólico distinto y no reutilizan esos enums ejecutables.
 - MIR→LIR y LIR→MIR usan mapeos exhaustivos entre enums; agregar una variante exige actualizar la conversión.
 - Estado: pendiente de CI del nuevo HEAD.
+
+
+### Rustfmt de MIR tipado
+
+CI #935 confirmó PASS en Clippy, compilación de tests, pruebas, release, CLI y Android; sólo rustfmt detectó wrapping/import ordering en los archivos MIR/LIR. Se corrigió exactamente el formato solicitado. Estado: pendiente de CI del nuevo HEAD.

@@ -5,8 +5,8 @@ use std::collections::HashSet;
 
 use crate::Span;
 use crate::mir::{
-    MirBlock, MirContract, MirContractExpr, MirContractExprKind, MirContractKind, MirFunction,
-    MirBinaryOp, MirInstruction, MirOperation, MirProgram, MirSignature, MirTerminator, MirType,
+    MirBinaryOp, MirBlock, MirContract, MirContractExpr, MirContractExprKind, MirContractKind,
+    MirFunction, MirInstruction, MirOperation, MirProgram, MirSignature, MirTerminator, MirType,
     MirUnaryOp,
 };
 use crate::numeric::{NumericContract, NumericType};
