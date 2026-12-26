@@ -203,3 +203,16 @@ La HIR asigna ahora un `ExprId` explícito por body: `BodyId::Function(SymbolId)
 `TypeckResults` ya no inventa IDs durante su recorrido: conserva y verifica los IDs asignados por HIR, rechazando referencias a otro body, índices duplicados o secuencias inconsistentes. Se mantiene la distinción entre identidad local a una compilación y claves persistentes de incrementalidad; no se presenta el índice ordinal como estable frente a ediciones del código fuente.
 
 El lowering HIR emite ahora los hechos de tipo por `ExprId` mientras construye cada expresión; `main` consume ese `TypeckResults` directamente. El verifier independiente reconstruye la expectativa desde HIR y `SemanticModel` y exige igualdad con los hechos emitidos. Esto elimina la fabricación tardía de IDs y la reconstrucción como ruta primaria, pero todavía no unifica `semantic.rs` con el checker de expresiones: hay lógica de tipado que se repite entre el análisis AST y HIR lowering. Los hechos emitidos incluyen ahora el destino `SymbolId` de llamadas y el operador junto con los tipos de sus operandos. Siguen pendientes un descriptor canónico de operación (incluida la promoción matemática exacta), ajustes/coerciones explícitos, tipos previo/ajustado, divergencia/control-flow metadata y una separación más estricta entre verificación e inferencia. Tampoco se debe confundir `Unknown` con un tipo de error final: el rechazo de expresiones HIR con `Unknown` permanece como gate.
+
+
+### Referencias primarias contrastadas para Typeck/IR
+
+- Rust Compiler Development Guide — HIR, THIR, MIR, type checking y queries: https://rustc-dev-guide.rust-lang.org/overview.html
+- Rust compiler `TypeckResults` — tipos de expresiones y ajustes registrados por separado: https://github.com/rust-lang/rust/blob/master/compiler/rustc_middle/src/ty/typeck_results.rs
+- Swift SIL — raw/canonical SIL, pipeline de generación y OSSA verificable: https://github.com/swiftlang/swift/blob/main/docs/SIL/SIL.md
+- MLIR Dialect Conversion — conversión explícita de tipos, materializaciones y legalización: https://mlir.llvm.org/docs/DialectConversion/
+- Kotlin FIR — fases de resolución con invariantes de fase: https://github.com/JetBrains/kotlin/blob/master/docs/fir/fir-basics.md
+- Go `go/types.Info` — separación de definiciones, usos, tipos y símbolos implícitos: https://pkg.go.dev/go/types#Info
+- OCaml Typedtree — AST posterior al tipado con tipos y rutas resueltas: https://ocaml.org/docs/compiler-frontend
+
+**Aplicación a Aflyx:** identidad de expresión local al body, hechos de tipo emitidos durante el lowering, destinos de llamada por `SymbolId`, registro explícito del operador y tipos de operandos, y un verifier que reconstruye expectativas desde HIR. Se conserva la separación entre identidad local de IR y claves de incrementalidad. No se adopta una capa THIR adicional hasta que patrones, coerciones, métodos, closures o async introduzcan desugaring semántico que la justifique.
