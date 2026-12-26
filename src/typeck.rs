@@ -103,7 +103,8 @@ impl TypeckResults {
         let verified = Self::verify_hir(hir, semantic)?;
         if emitted.bodies != verified.bodies {
             return Err(vec![Diagnostic {
-                message: "Typeck: los hechos emitidos durante HIR lowering no coinciden con la verificación independiente".to_owned(),
+                message: "Typeck: los hechos emitidos durante HIR lowering no coinciden con la verificación independiente"
+                    .to_owned(),
                 span: Span::new(0, 0),
             }]);
         }
@@ -290,7 +291,12 @@ impl TypeckResults {
     ) {
         if expression.id.body != body_id || expression.id.index as usize != body.expressions.len() {
             diagnostics.push(Diagnostic {
-                message: format!("TypeckResults: ExprId {:?} fuera de secuencia para body {:?}; índice esperado {}", expression.id, body_id, body.expressions.len()),
+                message: format!(
+                    "TypeckResults: ExprId {:?} fuera de secuencia para body {:?}; índice esperado {}",
+                    expression.id,
+                    body_id,
+                    body.expressions.len()
+                ),
                 span: expression.span,
             });
         }
