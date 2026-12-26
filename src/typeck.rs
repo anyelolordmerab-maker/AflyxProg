@@ -822,6 +822,69 @@ mod tests {
     }
 
     #[test]
+    fn canonical_operator_descriptors_cover_scientific_builtins() {
+        let source = "funcion es_valido(x: Real64) -> Booleano:\n    retornar finito(abs(x))\n\nprincipal:\n    let rango = Interval64(0.0, 1.0)\n    let complejo = Complejo128(1.0, 2.0)\n    let valido = es_valido(3.0)\n";
+        let (program, parse_errors) = parse_program(source);
+        assert!(parse_errors.is_empty(), "{parse_errors:#?}");
+        let resolution = resolve(&program);
+        assert!(resolution.diagnostics.is_empty(), "{:#?}", resolution.diagnostics);
+        let (semantic, diagnostics) = analyze_with_results(&program, &resolution);
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+        let (hir, results) =
+            lower_program_with_typeck_results(&program, &semantic).expect("scientific Typeck");
+
+        let function = hir.functions.first().expect("function");
+        let all = results
+            .body(BodyId::Function(function.symbol))
+            .into_iter()
+            .flat_map(|body| body.expressions().iter())
+            .chain(
+                results
+                    .body(BodyId::Principal(0))
+                    .into_iter()
+                    .flat_map(|body| body.expressions().iter()),
+            )
+            .map(|expression| expression.resolution)
+            .collect::<Vec<_>>();
+        assert!(all.iter().any(|resolution| {
+            matches!(
+                resolution,
+                ExpressionResolution::Unary {
+                    operator: Some(OperatorKind::Finite),
+                    ..
+                }
+            )
+        }));
+        assert!(all.iter().any(|resolution| {
+            matches!(
+                resolution,
+                ExpressionResolution::Unary {
+                    operator: Some(OperatorKind::Absolute),
+                    ..
+                }
+            )
+        }));
+        assert!(all.iter().any(|resolution| {
+            matches!(
+                resolution,
+                ExpressionResolution::Binary {
+                    operator: Some(OperatorKind::IntervalConstructor),
+                    ..
+                }
+            )
+        }));
+        assert!(all.iter().any(|resolution| {
+            matches!(
+                resolution,
+                ExpressionResolution::Binary {
+                    operator: Some(OperatorKind::ComplexConstructor),
+                    ..
+                }
+            )
+        }));
+    }
+
+    #[test]
     fn expression_ids_are_owner_local_and_deterministic() {
         let (hir, semantic) = analyzed();
         let results = TypeckResults::from_hir(&hir, &semantic).expect("valid TypeckResults");
