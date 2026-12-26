@@ -253,6 +253,7 @@ fn substitute(
         _ => return expression.clone(),
     };
     HirExpr {
+        id: expression.id,
         kind,
         ty: expression.ty,
         span: expression.span,
