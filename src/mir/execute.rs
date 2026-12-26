@@ -254,7 +254,7 @@ impl<'a> Interpreter<'a> {
                     ),
                     _ => (None, 0),
                 }
-            },
+            }
             MirOperation::Call { arguments, .. } => {
                 let arguments_bytes = arguments
                     .iter()
