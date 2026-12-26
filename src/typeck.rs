@@ -344,9 +344,9 @@ impl TypeckResults {
             );
         }
 
-        if function.return_type.is_recovery_or_unresolved()
-            || matches!(function.return_type, Type::Dynamic)
-        {
+        if function.return_type.is_some_and(|return_type| {
+            return_type.is_recovery_or_unresolved() || matches!(return_type, Type::Dynamic)
+        }) {
             diagnostics.push(Diagnostic {
                 message: "TypeckResults: tipo de retorno no concreto en HIR".to_owned(),
                 span: function.span,
