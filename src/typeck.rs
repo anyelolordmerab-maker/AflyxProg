@@ -576,7 +576,7 @@ impl TypeckResults {
 #[cfg(test)]
 mod tests {
     use super::{BodyId, ExprId, TypeckResults};
-    use crate::hir::lower_program_with_semantic_model;
+    use crate::hir::{lower_program_with_semantic_model, lower_program_with_typeck_results};
     use crate::program::parse_program;
     use crate::semantic::analyze_with_results;
     use crate::symbols::resolve;
@@ -620,6 +620,28 @@ mod tests {
             })
         );
         assert!(results.function_signature(function.symbol).is_some());
+    }
+
+    #[test]
+    fn lowering_emits_typeck_facts_and_verifier_confirms_them() {
+        let source = "funcion doble(x: Entero64) -> Entero64:\n    retornar x * 2\n\nprincipal:\n    let y = doble(4)\n";
+        let (program, parse_errors) = parse_program(source);
+        assert!(parse_errors.is_empty(), "{parse_errors:#?}");
+        let resolution = resolve(&program);
+        assert!(resolution.diagnostics.is_empty(), "{:#?}", resolution.diagnostics);
+        let (semantic, diagnostics) = analyze_with_results(&program, &resolution);
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+
+        let (hir, emitted) =
+            lower_program_with_typeck_results(&program, &semantic).expect("lowering emits Typeck");
+        let verified = TypeckResults::from_hir(&hir, &semantic).expect("independent verifier");
+        assert_eq!(emitted.body_count(), verified.body_count());
+        assert_eq!(emitted.expression_count(), verified.expression_count());
+        let function = hir.functions.first().expect("function");
+        let body_id = BodyId::Function(function.symbol);
+        let emitted_body = emitted.body(body_id).expect("emitted function facts");
+        let verified_body = verified.body(body_id).expect("verified function facts");
+        assert_eq!(emitted_body.expressions(), verified_body.expressions());
     }
 
     #[test]

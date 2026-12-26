@@ -2955,6 +2955,7 @@ impl HirLowerer<'_> {
         let symbol = self.resolution.declaration_at(function.span.start)?;
         self.current_body = BodyId::Function(symbol);
         self.next_expr_index = 0;
+        self.typed_expressions.entry(self.current_body).or_default();
         let return_type = self
             .signatures
             .get(&symbol)
@@ -3249,6 +3250,7 @@ fn lower_program_with_facts(
                     let mut environment = HashMap::new();
                     lowerer.current_body = BodyId::Principal(0);
                     lowerer.next_expr_index = 0;
+                    lowerer.typed_expressions.entry(lowerer.current_body).or_default();
                     principal = Some(lowerer.lower_block(block, &mut environment, None));
                 }
             }
