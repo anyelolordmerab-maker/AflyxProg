@@ -196,7 +196,7 @@ pub enum MirContractExprKind {
     Parameter(usize),
     Result,
     Unary {
-        operator: MirUnaryOp,
+        operator: String,
         operand: Box<MirContractExpr>,
     },
     Binary {
@@ -371,6 +371,42 @@ impl MirBinaryOp {
     }
 }
 
+impl TryFrom<&str> for MirBinaryOp {
+    type Error = ();
+
+    fn try_from(operator: &str) -> Result<Self, Self::Error> {
+        match operator {
+            "+" => Ok(Self::Add),
+            "-" => Ok(Self::Subtract),
+            "*" => Ok(Self::Multiply),
+            "/" => Ok(Self::Divide),
+            "//" => Ok(Self::FloorDivide),
+            "%" => Ok(Self::Remainder),
+            "**" => Ok(Self::Power),
+            "&" => Ok(Self::BitAnd),
+            "|" => Ok(Self::BitOr),
+            "^" => Ok(Self::BitXor),
+            "<<" => Ok(Self::ShiftLeft),
+            ">>" => Ok(Self::ShiftRight),
+            "<" => Ok(Self::Less),
+            "<=" => Ok(Self::LessEqual),
+            ">" => Ok(Self::Greater),
+            ">=" => Ok(Self::GreaterEqual),
+            "==" => Ok(Self::Equal),
+            "!=" => Ok(Self::NotEqual),
+            "y" => Ok(Self::LogicalAnd),
+            "o" => Ok(Self::LogicalOr),
+            "complex" => Ok(Self::MakeComplex),
+            "interval" => Ok(Self::IntervalClosed),
+            "interval_open" => Ok(Self::IntervalOpen),
+            "interval_open_lower" => Ok(Self::IntervalOpenLower),
+            "interval_open_upper" => Ok(Self::IntervalOpenUpper),
+            "rational" => Ok(Self::MakeRational),
+            _ => Err(()),
+        }
+    }
+}
+
 impl From<crate::hir::HirBinaryOp> for MirBinaryOp {
     fn from(operator: crate::hir::HirBinaryOp) -> Self {
         match operator {
@@ -425,7 +461,7 @@ pub enum MirOperation {
     Text(String),
     Copy(ValueId),
     Unary {
-        operator: String,
+        operator: MirUnaryOp,
         operand: ValueId,
         contract: Option<crate::numeric::NumericContract>,
     },
@@ -1980,7 +2016,7 @@ mod tests {
                         result: ValueId(2),
                         ty: MirType::Text,
                         operation: MirOperation::Binary {
-                            operator: "+".into(),
+                            operator: MirBinaryOp::Add,
                             left: ValueId(0),
                             right: ValueId(1),
                             contract: None,

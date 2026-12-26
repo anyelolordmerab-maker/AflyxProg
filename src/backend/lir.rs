@@ -6,7 +6,8 @@ use std::collections::HashSet;
 use crate::Span;
 use crate::mir::{
     MirBlock, MirContract, MirContractExpr, MirContractExprKind, MirContractKind, MirFunction,
-    MirInstruction, MirOperation, MirProgram, MirSignature, MirTerminator, MirType,
+    MirBinaryOp, MirInstruction, MirOperation, MirProgram, MirSignature, MirTerminator, MirType,
+    MirUnaryOp,
 };
 use crate::numeric::{NumericContract, NumericType};
 
@@ -131,6 +132,50 @@ pub enum LirBinaryOp {
     MakeRational,
 }
 
+impl From<MirUnaryOp> for LirUnaryOp {
+    fn from(operator: MirUnaryOp) -> Self {
+        match operator {
+            MirUnaryOp::Negate => Self::Negate,
+            MirUnaryOp::Cast => Self::Cast,
+            MirUnaryOp::LogicalNot => Self::LogicalNot,
+            MirUnaryOp::IsFinite => Self::IsFinite,
+            MirUnaryOp::Absolute => Self::Absolute,
+            MirUnaryOp::SquareRoot => Self::SquareRoot,
+            MirUnaryOp::Exponential => Self::Exponential,
+            MirUnaryOp::NaturalLog => Self::NaturalLog,
+            MirUnaryOp::Sine => Self::Sine,
+            MirUnaryOp::Cosine => Self::Cosine,
+            MirUnaryOp::Tangent => Self::Tangent,
+            MirUnaryOp::HyperbolicSine => Self::HyperbolicSine,
+            MirUnaryOp::HyperbolicCosine => Self::HyperbolicCosine,
+            MirUnaryOp::HyperbolicTangent => Self::HyperbolicTangent,
+            MirUnaryOp::Conjugate => Self::Conjugate,
+        }
+    }
+}
+
+impl From<LirUnaryOp> for MirUnaryOp {
+    fn from(operator: LirUnaryOp) -> Self {
+        match operator {
+            LirUnaryOp::Negate => Self::Negate,
+            LirUnaryOp::Cast => Self::Cast,
+            LirUnaryOp::LogicalNot => Self::LogicalNot,
+            LirUnaryOp::IsFinite => Self::IsFinite,
+            LirUnaryOp::Absolute => Self::Absolute,
+            LirUnaryOp::SquareRoot => Self::SquareRoot,
+            LirUnaryOp::Exponential => Self::Exponential,
+            LirUnaryOp::NaturalLog => Self::NaturalLog,
+            LirUnaryOp::Sine => Self::Sine,
+            LirUnaryOp::Cosine => Self::Cosine,
+            LirUnaryOp::Tangent => Self::Tangent,
+            LirUnaryOp::HyperbolicSine => Self::HyperbolicSine,
+            LirUnaryOp::HyperbolicCosine => Self::HyperbolicCosine,
+            LirUnaryOp::HyperbolicTangent => Self::HyperbolicTangent,
+            LirUnaryOp::Conjugate => Self::Conjugate,
+        }
+    }
+}
+
 impl LirBinaryOp {
     pub const fn as_str(self) -> &'static str {
         match self {
@@ -173,6 +218,72 @@ impl LirBinaryOp {
                 | Self::Equal
                 | Self::NotEqual
         )
+    }
+}
+
+impl From<MirBinaryOp> for LirBinaryOp {
+    fn from(operator: MirBinaryOp) -> Self {
+        match operator {
+            MirBinaryOp::Add => Self::Add,
+            MirBinaryOp::Subtract => Self::Subtract,
+            MirBinaryOp::Multiply => Self::Multiply,
+            MirBinaryOp::Divide => Self::Divide,
+            MirBinaryOp::FloorDivide => Self::FloorDivide,
+            MirBinaryOp::Remainder => Self::Remainder,
+            MirBinaryOp::Power => Self::Power,
+            MirBinaryOp::BitAnd => Self::BitAnd,
+            MirBinaryOp::BitOr => Self::BitOr,
+            MirBinaryOp::BitXor => Self::BitXor,
+            MirBinaryOp::ShiftLeft => Self::ShiftLeft,
+            MirBinaryOp::ShiftRight => Self::ShiftRight,
+            MirBinaryOp::Less => Self::Less,
+            MirBinaryOp::LessEqual => Self::LessEqual,
+            MirBinaryOp::Greater => Self::Greater,
+            MirBinaryOp::GreaterEqual => Self::GreaterEqual,
+            MirBinaryOp::Equal => Self::Equal,
+            MirBinaryOp::NotEqual => Self::NotEqual,
+            MirBinaryOp::LogicalAnd => Self::LogicalAnd,
+            MirBinaryOp::LogicalOr => Self::LogicalOr,
+            MirBinaryOp::MakeComplex => Self::MakeComplex,
+            MirBinaryOp::IntervalClosed => Self::IntervalClosed,
+            MirBinaryOp::IntervalOpen => Self::IntervalOpen,
+            MirBinaryOp::IntervalOpenLower => Self::IntervalOpenLower,
+            MirBinaryOp::IntervalOpenUpper => Self::IntervalOpenUpper,
+            MirBinaryOp::MakeRational => Self::MakeRational,
+        }
+    }
+}
+
+impl From<LirBinaryOp> for MirBinaryOp {
+    fn from(operator: LirBinaryOp) -> Self {
+        match operator {
+            LirBinaryOp::Add => Self::Add,
+            LirBinaryOp::Subtract => Self::Subtract,
+            LirBinaryOp::Multiply => Self::Multiply,
+            LirBinaryOp::Divide => Self::Divide,
+            LirBinaryOp::FloorDivide => Self::FloorDivide,
+            LirBinaryOp::Remainder => Self::Remainder,
+            LirBinaryOp::Power => Self::Power,
+            LirBinaryOp::BitAnd => Self::BitAnd,
+            LirBinaryOp::BitOr => Self::BitOr,
+            LirBinaryOp::BitXor => Self::BitXor,
+            LirBinaryOp::ShiftLeft => Self::ShiftLeft,
+            LirBinaryOp::ShiftRight => Self::ShiftRight,
+            LirBinaryOp::Less => Self::Less,
+            LirBinaryOp::LessEqual => Self::LessEqual,
+            LirBinaryOp::Greater => Self::Greater,
+            LirBinaryOp::GreaterEqual => Self::GreaterEqual,
+            LirBinaryOp::Equal => Self::Equal,
+            LirBinaryOp::NotEqual => Self::NotEqual,
+            LirBinaryOp::LogicalAnd => Self::LogicalAnd,
+            LirBinaryOp::LogicalOr => Self::LogicalOr,
+            LirBinaryOp::MakeComplex => Self::MakeComplex,
+            LirBinaryOp::IntervalClosed => Self::IntervalClosed,
+            LirBinaryOp::IntervalOpen => Self::IntervalOpen,
+            LirBinaryOp::IntervalOpenLower => Self::IntervalOpenLower,
+            LirBinaryOp::IntervalOpenUpper => Self::IntervalOpenUpper,
+            LirBinaryOp::MakeRational => Self::MakeRational,
+        }
     }
 }
 
@@ -459,7 +570,9 @@ fn lower_operation(op: &MirOperation) -> LirOperation {
             arguments: arguments.iter().map(|v| LirValueId(v.0)).collect(),
         },
     }
-}fn lower_terminator(term: &MirTerminator) -> LirTerminator {
+}
+
+fn lower_terminator(term: &MirTerminator) -> LirTerminator {
     match term {
         MirTerminator::Jump { target, arguments } => LirTerminator::Jump {
             target: LirBlockId(target.0),

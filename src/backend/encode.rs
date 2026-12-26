@@ -1762,7 +1762,7 @@ mod tests {
                             result: ValueId(2),
                             ty,
                             operation: MirOperation::Binary {
-                                operator: "+".into(),
+                                operator: crate::mir::MirBinaryOp::Add,
                                 left: ValueId(0),
                                 right: ValueId(1),
                                 contract: Some(NumericContract::checked(NumericType::I64)),

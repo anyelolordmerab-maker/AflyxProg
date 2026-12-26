@@ -63,7 +63,7 @@ No es profesional declarar que las tres IR están al nivel de rustc, Swift SIL, 
 - Solo se obtiene desde MIR verificada por lower_verified.
 - Preserva tipos, IDs SSA, CFG, contratos, NumericContract y spans.
 - LirProgram::verify adapta exhaustivamente a MIR y reutiliza el verificador semántico para revisar SSA, tipos, usos, dominancia, aristas y contratos incluso después de mutaciones.
-- `LirUnaryOp` y `LirBinaryOp` son enums cerrados para todo el vocabulario de operadores que admite el verificador MIR; `lower_verified` convierte fallidamente ante cualquier spelling desconocido. El selector consume esos tipos, no `String`.
+- `LirUnaryOp` y `LirBinaryOp` son enums cerrados para todo el vocabulario de operadores que admite el verificador MIR; `lower_verified` convierte enums MIR→LIR mediante mapeos exhaustivos; el selector consume esos tipos, no `String`.
 
 **Brecha arquitectónica principal**
 
@@ -217,3 +217,10 @@ Fuentes consultadas el 25-12-2026. Las referencias muestran diseños y decisione
 - MIR verifier e interpreter consumen los enums; sólo el límite de runtime/VC convierte a spelling canónico.
 - MIR→LIR usa conversiones exhaustivas entre enums de cada etapa, no parseo de strings.
 - Los operadores de expresiones contractuales permanecen como AST simbólico separado y se tiparán en una etapa específica.
+
+
+### Separación final de operadores HIR/MIR/LIR
+
+- HIR y MIR tienen enums de operador independientes; MIR executable operations no conservan strings.
+- Los nodos de `MirContractExprKind` permanecen como expresiones simbólicas separadas y conservan strings provisionalmente; no deben confundirse con instrucciones MIR ejecutables.
+- MIR→LIR y LIR→MIR convierten mediante `From` exhaustivos entre enums, para que una variante nueva fuerce actualizar ambas fronteras.

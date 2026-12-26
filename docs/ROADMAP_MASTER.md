@@ -1679,7 +1679,7 @@ CI #925 y #926 confirmaron que los tests funcionales, Clippy, release, CLI y And
 ### B09.2 — opcode enums LIR tipados (2026-12-26)
 
 - Implementados `LirUnaryOp`/`LirBinaryOp` como enums cerrados para el vocabulario validado de MIR.
-- `lower_verified` convierte MIR→LIR de forma fallible; operadores no reconocidos devuelven `UnsupportedOperator`.
+- `lower_verified` convierte enums MIR→LIR mediante mapeos exhaustivos entre tipos de cada etapa.
 - El selector consume enums tipados, no strings.
 - Tests añadidos para la tabla exhaustiva y el lowering de una operación unaria.
 - No marcar B09.2 como completo: la LIR todavía refleja semántica MIR de alto nivel y carece de opcodes primitivos, legalización y verifier independiente.
@@ -1732,3 +1732,11 @@ CI #928 confirmó que la implementación tipada compila, pasa Clippy, todos los 
 - MIR verifier/interpreter usan los enums; MIR→LIR mapea enums de forma exhaustiva.
 - Los contratos simbólicos siguen separados y conservan sus operadores propios.
 - Estado: pendiente de CI del nuevo HEAD; no marcar MIR completo: faltan memoria/ownership y verifier dedicado.
+
+
+### Separación MIR executable / contract expressions
+
+- Operaciones ejecutables MIR usan enums `MirUnaryOp`/`MirBinaryOp`.
+- Contratos mantienen un AST simbólico distinto y no reutilizan esos enums ejecutables.
+- MIR→LIR y LIR→MIR usan mapeos exhaustivos entre enums; agregar una variante exige actualizar la conversión.
+- Estado: pendiente de CI del nuevo HEAD.

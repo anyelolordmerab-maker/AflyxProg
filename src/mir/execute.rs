@@ -2683,7 +2683,7 @@ mod tests {
                         result: ValueId(2),
                         ty: MirType::Text,
                         operation: MirOperation::Binary {
-                            operator: "+".into(),
+                            operator: crate::mir::MirBinaryOp::Add,
                             left: ValueId(0),
                             right: ValueId(1),
                             contract: None,
@@ -2714,7 +2714,7 @@ mod tests {
                         result: ValueId(2),
                         ty: mir_ty,
                         operation: MirOperation::Binary {
-                            operator: operator.into(),
+                            operator: crate::mir::MirBinaryOp::try_from(operator).expect("test operator must be valid"),
                             left: ValueId(0),
                             right: ValueId(1),
                             contract: mir_ty.numeric_type().map(NumericContract::checked),

@@ -665,7 +665,7 @@ mod tests {
                             result: ValueId(2),
                             ty,
                             operation: MirOperation::Binary {
-                                operator: "+".into(),
+                                operator: crate::mir::MirBinaryOp::Add,
                                 left: ValueId(0),
                                 right: ValueId(1),
                                 contract: Some(NumericContract::checked(numeric)),
@@ -775,7 +775,7 @@ mod tests {
                             result: ValueId(2),
                             ty: MirType::Bool,
                             operation: MirOperation::Binary {
-                                operator: "==".into(),
+                                operator: crate::mir::MirBinaryOp::Equal,
                                 left: ValueId(0),
                                 right: ValueId(1),
                                 contract: None,

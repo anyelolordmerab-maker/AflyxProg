@@ -301,7 +301,7 @@ En ambos runs: Android ARM64/Bionic PASS; Clippy PASS; compilación de todos los
 
 **Implementado:**
 - `LirUnaryOp` y `LirBinaryOp` modelan mediante enums el vocabulario completo de operadores aceptado hoy por `MirProgram::verify`.
-- El lowering MIR→LIR es fallible y produce `UnsupportedOperator` ante spelling no reconocido; no se pierde información silenciosamente.
+- El lowering MIR→LIR usa conversiones exhaustivas de enums; no parsea spelling ni permite que una variante MIR quede sin representación LIR.
 - El selector recibe enums tipados y mantiene su selección de ISA existente.
 - El adaptador de verificación LIR→MIR traduce enums a spellings canónicos.
 - Tests de cobertura de la tabla y lowering real de una operación unaria.
@@ -369,3 +369,14 @@ CI #930 identificó consumidores adicionales en `src/contracts.rs` que evaluaban
 - Migrar expresiones simbólicas de contratos a su propio AST tipado.
 - Places/memoria/moves/borrows/drops y verifier MIR independiente de los adapters.
 - Differential testing MIR interpreter↔runtime, fuzzing y benchmarks.
+
+
+### Estado de la migración MIR tipada
+
+La migración separa ahora:
+- HIR executable expressions: `HirUnaryOp`/`HirBinaryOp`.
+- MIR executable SSA operations: `MirUnaryOp`/`MirBinaryOp`.
+- LIR executable operations: `LirUnaryOp`/`LirBinaryOp`.
+- Contract expressions: AST simbólico separado; sus spellings siguen textuales y quedan como trabajo propio, no forman parte de `MirOperation`.
+
+Las conversiones HIR→MIR, MIR→LIR y LIR→MIR son exhaustivas. Unary plus se representa en HIR y se baja a MIR Copy, por lo que no introduce una operación MIR indefinida.
