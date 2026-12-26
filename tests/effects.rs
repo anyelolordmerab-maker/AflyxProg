@@ -133,3 +133,20 @@ fn checks_effects_in_nested_call_arguments() {
         "{diagnostics:#?}"
     );
 }
+
+
+#[test]
+fn effect_analysis_resolves_forward_calls_by_function_symbol() {
+    let diagnostics = check_effects(concat!(
+        "funcion usar():\n",
+        "    let dato = abrir()\n",
+        "funcion abrir() necesita Fs:\n",
+        "    retornar\n",
+    ));
+    assert!(
+        diagnostics
+            .iter()
+            .any(|message| message.contains("falta la capacidad 'Fs'")),
+        "{diagnostics:#?}"
+    );
+}
