@@ -3160,13 +3160,13 @@ fn assign_block_expression_ids(
                 assign_expression_id(condition, owner, next)?;
                 assign_block_expression_ids(then_branch, owner, next)?;
                 for (condition, branch) in else_if_branches {
-                    assign_expression_id(condition, owner, next);
+                    assign_expression_id(condition, owner, next)?;
                     assign_block_expression_ids(branch, owner, next)?;
                 }
                 if let Some(branch) = else_branch { assign_block_expression_ids(branch, owner, next)?; }
             }
             HirStatement::While { condition, body, .. } => {
-                assign_expression_id(condition, owner, next);
+                assign_expression_id(condition, owner, next)?;
                 assign_block_expression_ids(body, owner, next)?;
             }
             HirStatement::Declare { .. } | HirStatement::Return { value: None, .. }
