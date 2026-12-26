@@ -3115,22 +3115,26 @@ fn verify_symbol_type(
 }
 
 
-fn assign_expression_id(expression: &mut HirExpr, owner: HirOwnerId, next: &mut u32) {
+fn assign_expression_id(
+    expression: &mut HirExpr,
+    owner: HirOwnerId,
+    next: &mut u32,
+) -> Result<(), Span> {
     expression.id = HirExprId { owner, local: *next };
-    *next = next.checked_add(1).expect("HIR body has more than u32::MAX expressions");
+    *next = (*next).checked_add(1).ok_or(expression.span)?;
     match &mut expression.kind {
         HirExprKind::Quantized { raw, scale, zero_point, .. } => {
-            assign_expression_id(raw, owner, next);
-            assign_expression_id(scale, owner, next);
-            assign_expression_id(zero_point, owner, next);
+            assign_expression_id(raw, owner, next)?;
+            assign_expression_id(scale, owner, next)?;
+            assign_expression_id(zero_point, owner, next)?;
         }
         HirExprKind::Call { arguments, .. } => {
-            for argument in arguments { assign_expression_id(argument, owner, next); }
+            for argument in arguments { assign_expression_id(argument, owner, next)?; }
         }
-        HirExprKind::Unary { operand, .. } => assign_expression_id(operand, owner, next),
+        HirExprKind::Unary { operand, .. } => assign_expression_id(operand, owner, next)?,
         HirExprKind::Binary { left, right, .. } => {
-            assign_expression_id(left, owner, next);
-            assign_expression_id(right, owner, next);
+            assign_expression_id(left, owner, next)?;
+            assign_expression_id(right, owner, next)?;
         }
         HirExprKind::Integer(..) | HirExprKind::BigInteger(..)
         | HirExprKind::Decimal { .. } | HirExprKind::Float32(..)
@@ -3138,49 +3142,56 @@ fn assign_expression_id(expression: &mut HirExpr, owner: HirOwnerId, next: &mut 
         | HirExprKind::Bool(..) | HirExprKind::Local(..)
         | HirExprKind::Result | HirExprKind::Error => {}
     }
+    Ok(())
 }
 
-fn assign_block_expression_ids(block: &mut HirBlock, owner: HirOwnerId, next: &mut u32) {
+fn assign_block_expression_ids(
+    block: &mut HirBlock,
+    owner: HirOwnerId,
+    next: &mut u32,
+) -> Result<(), Span> {
     for statement in &mut block.statements {
         match statement {
             HirStatement::Let { value, .. } | HirStatement::Assign { value, .. } => {
-                assign_expression_id(value, owner, next);
+                assign_expression_id(value, owner, next)?;
             }
-            HirStatement::Return { value: Some(value), .. } => assign_expression_id(value, owner, next),
+            HirStatement::Return { value: Some(value), .. } => assign_expression_id(value, owner, next)?,
             HirStatement::If { condition, then_branch, else_if_branches, else_branch, .. } => {
-                assign_expression_id(condition, owner, next);
-                assign_block_expression_ids(then_branch, owner, next);
+                assign_expression_id(condition, owner, next)?;
+                assign_block_expression_ids(then_branch, owner, next)?;
                 for (condition, branch) in else_if_branches {
                     assign_expression_id(condition, owner, next);
-                    assign_block_expression_ids(branch, owner, next);
+                    assign_block_expression_ids(branch, owner, next)?;
                 }
-                if let Some(branch) = else_branch { assign_block_expression_ids(branch, owner, next); }
+                if let Some(branch) = else_branch { assign_block_expression_ids(branch, owner, next)?; }
             }
             HirStatement::While { condition, body, .. } => {
                 assign_expression_id(condition, owner, next);
-                assign_block_expression_ids(body, owner, next);
+                assign_block_expression_ids(body, owner, next)?;
             }
             HirStatement::Declare { .. } | HirStatement::Return { value: None, .. }
             | HirStatement::Break { .. } | HirStatement::Continue { .. } => {}
         }
     }
+    Ok(())
 }
 
 /// Assign owner-local expression IDs after lowering, before HIR validation.
 /// IDs are compilation-local and deterministic for an unchanged body traversal.
-fn assign_hir_expression_ids(program: &mut HirProgram) {
+fn assign_hir_expression_ids(program: &mut HirProgram) -> Result<(), Span> {
     for function in &mut program.functions {
         let owner = HirOwnerId::Function(function.symbol);
         let mut next = 0;
         for expression in function.preconditions.iter_mut().chain(function.postconditions.iter_mut()) {
-            assign_expression_id(expression, owner, &mut next);
+            assign_expression_id(expression, owner, &mut next)?;
         }
-        assign_block_expression_ids(&mut function.body, owner, &mut next);
+        assign_block_expression_ids(&mut function.body, owner, &mut next)?;
     }
     if let Some(principal) = &mut program.principal {
         let mut next = 0;
-        assign_block_expression_ids(principal, HirOwnerId::Principal, &mut next);
+        assign_block_expression_ids(principal, HirOwnerId::Principal, &mut next)?;
     }
+    Ok(())
 }
 
 pub fn lower_program(
@@ -3271,7 +3282,12 @@ pub fn lower_program(
         functions,
         principal,
     };
-    assign_hir_expression_ids(&mut hir);
+    if let Err(span) = assign_hir_expression_ids(&mut hir) {
+        return Err(vec![Diagnostic {
+            message: "El body HIR supera el límite de identificadores de expresión".to_owned(),
+            span,
+        }]);
+    }
     hir.validate().map_err(|errors| {
         errors
             .into_iter()
