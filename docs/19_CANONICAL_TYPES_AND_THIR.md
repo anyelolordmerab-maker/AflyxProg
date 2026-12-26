@@ -250,3 +250,26 @@ La fase Typeck no se cierra por tener una estructura llamada TypeckResults. Se c
 - La siguiente mejora de Typeck debe mantener separadas tres responsabilidades: (1) identidad owner-local de cada expresión HIR; (2) resultados semánticos emitidos durante el type checking; y (3) fingerprints/versiones de queries para invalidación incremental. No convertir un offset de fuente ni un ordinal de recorrido en ID persistente.
 - El verifier de Typeck ahora comprueba de forma independiente la compatibilidad de tipos de operadores unarios y binarios, además de firmas, referencias, llamadas, asignaciones, retornos y condiciones. Los tests de regresión mutan HIR ya tipada para comprobar que la frontera rechaza tipos de operador incoherentes aun cuando el modelo semántico de origen siga siendo válido.
 - THIR sigue sin implementarse: el subset actual no requiere todavía una etapa general de typed desugaring. Introducirla sólo con coerciones/ajustes complejos, patrones/ADTs, closures/capturas, temporales/drop, places/borrows o async que hagan necesaria esa frontera.
+
+## 9. Identidad owner-local de expresiones HIR — implementación en curso
+
+La rama work/typeck-verifier-hardening añade identidad explícita a cada nodo HirExpr:
+
+- HirOwnerId::Function(SymbolId) identifica el body de una función; HirOwnerId::Principal identifica el bloque principal.
+- HirExprId { owner, local } proporciona un ordinal local u32 por owner. El campo vive en el propio HirExpr; no se reconstruye únicamente en TypeckResults.
+- lower_program asigna IDs después de construir la HIR completa y antes de ejecutar HirProgram::validate. El recorrido es determinista: precondiciones, postcondiciones y después el body; cada expresión se registra antes que sus operandos/argumentos (preorder).
+- El recorrido cubre declaraciones, asignaciones, retornos, condiciones, ramas, bucles, llamadas, operadores unarios/binarios y los operandos de expresiones cuantizadas.
+- El agotamiento del espacio u32 produce un diagnóstico con span en vez de provocar un panic.
+- TypeckResults::collect_expression consume el ID almacenado, comprueba que el owner corresponde al body y que el ordinal coincide con el orden esperado. Así detecta IDs de otro owner, IDs ausentes/sentinel y duplicaciones o saltos en la secuencia.
+- contracts::substitute conserva la identidad del nodo de origen al crear una expresión derivada temporal; esa expresión sustituida no se inserta en HIR ni se presenta como una nueva identidad persistente.
+
+**Límite importante:** estos IDs son únicos dentro de cada body de una compilación y deterministas mientras se conserve el recorrido. No son estables entre revisiones del código. No deben utilizarse como claves de caché incremental ni confundirse con IDs persistentes de definiciones. Para incrementalidad se requiere una identidad de definición/query, fingerprints de entradas y dependencias explícitas, siguiendo el modelo de consultas de rustc.
+
+**Estado que sigue pendiente:** TypeckResults::from_hir continúa siendo un índice/verifier posterior a la construcción de HIR. El siguiente paso es hacer que el checker produzca tipos, resolución de llamadas/operadores y ajustes durante el análisis, y que el verifier contraste esa salida sin recalcularla. También siguen pendientes Adjustment, ErrorType/InferVar/DynamicType y tipos compuestos.
+
+**Pruebas añadidas:** el test de indexación comprueba que las expresiones de cada body conservan su owner y una secuencia local continua, y que los IDs consultados en TypeckResults coinciden con los almacenados en HIR. El CI del nuevo HEAD debe validar este cambio antes de declararlo aprobado.
+
+Fuentes primarias que motivan la separación:
+- Rust HIR owners e IDs locales: https://rustc-dev-guide.rust-lang.org/hir.html
+- Rust queries e incrementalidad: https://rustc-dev-guide.rust-lang.org/queries/incremental-compilation-in-detail.html
+- Swift constraint generation / solving / solution application: https://github.com/swiftlang/swift/blob/main/docs/TypeChecker.md
