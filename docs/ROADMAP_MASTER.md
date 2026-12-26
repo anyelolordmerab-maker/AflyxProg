@@ -1799,4 +1799,3 @@ Rama `work/typeck-verifier-hardening`, creada desde el SHA de `main` indicado ar
 5. Separar ErrorType/InferVar/DynamicType y bloquear la entrada de tipos de recuperación a HIR/MIR validada.
 6. Ampliar HIR y el modelo canónico con tipos compuestos/ADTs/genéricos sólo con reglas semánticas, verifier, lowering y tests completos.
 7. Crear THIR únicamente cuando patterns, coerciones, closures, temporales/drop, places/borrows o async hagan necesaria esa frontera.
-
