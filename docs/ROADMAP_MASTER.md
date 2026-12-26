@@ -1669,12 +1669,13 @@ Cada cambio debe actualizar el documento de su capa, tests y corpus; indicar evi
 La auditoría inicial de `src/typeck.rs` y `src/semantic.rs` identificó la construcción tardía de `TypeckResults` y lookup por nombre. El bloque posterior `work/typeck-expression-identity` ya cambió esa ruta: HIR emite los hechos por `ExprId`, `main` consume el resultado y `verify_hir` comprueba la expectativa. La brecha que permanece es la duplicación de reglas de tipado entre análisis AST y HIR lowering.
 
 Siguiente bloque obligatorio:
-1. Consolidar las reglas del checker AST y HIR lowering para eliminar inferencia duplicada sin perder los diagnósticos y el flujo de control existentes.
-2. Registrar el tipo previo y ajustado, las promociones numéricas y las coerciones materializadas; no confundir un plan de operación con un cast realmente insertado.
-3. Añadir metadatos de divergencia y control de flujo por `ExprId`; mantener el verifier independiente y los tests negativos.
-4. Integrar un solver general de constraints para `InferVar`; la inferencia iterativa de retornos actual no es un solver universal.
-5. Mantener `DynamicType` interno hasta definir sintaxis, FFI/capabilities y garantías; no aceptar `Dynamic` en HIR/MIR actuales.
-6. Hacer que MIR requiera HIR y `TypeckResults` verificados. Introducir THIR sólo cuando una feature semántica real necesite typed desugaring.
+1. Eliminar la inversión de dependencias HIR → Typeck: HIR debe emitir hechos neutrales por body y Typeck debe orquestar/verificar, sin que HIR construya tipos de resultados del checker.
+2. Consolidar las reglas del checker AST y HIR lowering para eliminar inferencia duplicada sin perder los diagnósticos y el flujo de control existentes.
+3. Registrar el tipo previo y ajustado, las promociones numéricas y las coerciones materializadas; no confundir un plan de operación con un cast realmente insertado.
+4. Añadir metadatos de divergencia y control de flujo por `ExprId`; mantener el verifier independiente y los tests negativos.
+5. Integrar un solver general de constraints para `InferVar`; la inferencia iterativa de retornos actual no es un solver universal.
+6. Mantener `DynamicType` interno hasta definir sintaxis, FFI/capabilities y garantías; no aceptar `Dynamic` en HIR/MIR actuales.
+7. Hacer que MIR requiera HIR y `TypeckResults` verificados. Introducir THIR sólo cuando una feature semántica real necesite typed desugaring.
 
 ### Política de CI en flujo GitHub-only
 
