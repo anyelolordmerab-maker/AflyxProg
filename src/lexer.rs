@@ -149,8 +149,7 @@ impl<'a> Lexer<'a> {
     }
 
     fn identifier_start(ch: char) -> bool {
-        ch == '_'
-            || (unicode_ident::is_xid_start(ch) && !Self::is_reserved_math_symbol(ch))
+        ch == '_' || (unicode_ident::is_xid_start(ch) && !Self::is_reserved_math_symbol(ch))
     }
 
     fn identifier_continue(ch: char) -> bool {

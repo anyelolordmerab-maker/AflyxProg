@@ -287,3 +287,11 @@ Los runs #923 (SHA `7c4733d8a5fe7f0cb3fe780d4150c86f6b6e1333`) y #924 (SHA `fd16
 - Rustfmt exigió dos cambios de formato en tests.
 
 En ambos runs: Android ARM64/Bionic PASS; Clippy PASS; compilación de todos los test targets PASS; release PASS; CLI smoke PASS; diff PASS. Linux falló sólo formato y dos pruebas del lexer. Las correcciones anteriores están aplicadas en el HEAD siguiente y quedan pendientes de validación CI. No se afirma todavía que este incremento esté verde.
+
+
+### Cierre de regresiones Unicode en CI #925/#926
+
+- Ambos runs validaron con éxito Android ARM64/Bionic, Clippy estricto, compilación de todos los test targets, tests, release, CLI smoke y diff whitespace.
+- Los tests del lexer que fallaban en #923/#924 pasan en #925/#926.
+- El único gate rojo restante fue rustfmt: una condición de `identifier_start` debía quedar en una sola línea. La expresión se ajustó exactamente al diff de rustfmt.
+- La aceptación de este cambio depende del check completo sobre el HEAD final de la PR; no se usa el resultado de un SHA anterior como evidencia del siguiente.

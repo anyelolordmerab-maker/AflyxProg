@@ -1669,3 +1669,8 @@ Cada cambio debe actualizar el documento de su capa, tests y corpus; indicar evi
 - Formato de los tests corregido según rustfmt.
 - Ambos runs mantuvieron PASS en Android, Clippy, compilación de test targets, release, CLI y diff.
 - Estado del fix: aplicado en el HEAD siguiente; pendiente de CI completo. NFC, UTS #39, fuzzing y benchmark Unicode siguen abiertos.
+
+
+### Rustfmt final de Unicode XID
+
+CI #925 y #926 confirmaron que los tests funcionales, Clippy, release, CLI y Android pasan; el único fallo restante fue una línea de formato en `identifier_start`. Se ajustó al formato exacto solicitado por rustfmt. El estado de aceptación se determina exclusivamente por el check del HEAD final de esta PR.
