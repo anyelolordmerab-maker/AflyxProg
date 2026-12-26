@@ -78,6 +78,7 @@ struct ReturnCandidate {
     has_prior_error: bool,
 }
 
+// Resolver IDs are dense from zero; this sentinel exists only in postcondition scopes.
 const RESULT_SYMBOL: SymbolId = SymbolId(usize::MAX);
 
 fn expression_uses_invalid_local(
@@ -530,7 +531,7 @@ fn analyze_function(
         } else {
             diagnostic(
                 diagnostics,
-                format!("El parámetro '{}' no tiene un SymbolId resuelto", parameter.name),
+                format!("Parámetro duplicado o sin SymbolId: '{}'", parameter.name),
                 parameter.span,
             );
         }
