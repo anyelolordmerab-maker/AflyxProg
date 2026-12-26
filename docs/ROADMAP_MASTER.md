@@ -1686,3 +1686,41 @@ Cuando el entorno de desarrollo sea GitHub-only y no exista toolchain Rust local
 - agrupar todos los cambios del bloque en un único commit candidato.
 
 Después se permite una sola ejecución completa de GitHub Actions sobre el SHA candidato. Se espera a que terminen Linux y Android ARM64/Bionic, se leen logs de todos los gates y sólo se declara VALIDADO el SHA exacto si todos pasan. Si falla, se corrige el conjunto completo antes de iniciar otro run. No usar [skip ci], no relanzar jobs que ya pasaron salvo que haya una razón concreta, y nunca presentar el éxito de un SHA anterior como evidencia del nuevo.
+
+
+## 15. Consolidación de PR y actualización de Typeck — 2026-12-26
+
+### Estado de integración GitHub
+
+- PR #12 (B09 Foundation) y PR #13 (B09 Professional) quedaron cerradas como supersedidas por PR #14. Sus módulos y cambios de backend permanecen en el árbol consolidado; no se descartó su trabajo.
+- PR #14 es la única PR abierta y ahora apunta directamente a `main`; no depende de otra PR como base.
+- Rama canónica: `work/frontend-foundation`.
+- SHA validado: `db4adf93db6b276af419164130baf0f9ec865ecc`.
+- CI #944 SUCCESS: 743 pruebas aprobadas, 0 fallidas; rustfmt, Clippy estricto, compilación de todos los test targets, release, CLI smoke, diff whitespace y Android ARM64/Bionic cross-check PASS.
+- Evidencia: https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/52003748132
+- El cross-check Android sigue siendo validación de compilación cruzada, no ejecución nativa de programas Aflyx en Termux.
+- PR #14 no se fusiona hasta revisar el diff consolidado y mantener gates verdes sobre el HEAD exacto.
+
+### Actualización de Typeck
+
+El verifier independiente ahora rechaza dos clases adicionales de corrupción/incompletitud de metadatos:
+1. Una asignación cuyo destino `SymbolId` no tiene tipo en `SemanticModel`; antes ese caso podía pasar sin diagnóstico.
+2. Una discrepancia entre la presencia/ausencia del tipo de retorno en HIR y en la firma semántica; antes sólo se comparaban los casos en que ambos eran `Some`.
+
+Se añadieron dos pruebas negativas específicas. La suite del SHA anterior pasó 743/743.
+
+**Estado del bloque:** Typeck sigue PARCIAL, no CERRADO. Esta mejora fortalece el verifier de frontera; no convierte todavía a `TypeckResults` en productor directo del checker.
+
+### Próximo bloque obligatorio — migración semántica a SymbolId
+
+La siguiente implementación debe migrar conjuntamente:
+- tabla de funciones y firmas internas a `HashMap<SymbolId, FunctionInfo>`;
+- scopes locales y parámetros a `HashMap<SymbolId, Binding>`;
+- inicialización/duplicados locales a conjuntos de `SymbolId`;
+- referencias de variables y llamadas mediante `Resolution::reference_at`;
+- declaraciones mediante `Resolution::declaration_at`;
+- inferencia de retorno y contratos usando la misma resolución, sin reintroducir búsquedas por nombre.
+
+Los nombres fuente se conservan únicamente para diagnósticos y presentación. La migración debe cubrir shadowing, ramas, bucles, recursión, llamadas forward, parámetros, contratos y principal con tests positivos/negativos. No se aceptará una migración parcial que deje rutas semánticas resolviendo por nombre.
+
+Después: IDs owner-local de expresión en HIR, emisión directa de `TypeckResults`, representación explícita de coerciones/ajustes y separación de `ErrorType`, `InferVar` y `DynamicType`. THIR sigue diferida hasta que una feature semántica real requiera typed desugaring.
