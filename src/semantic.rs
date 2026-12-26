@@ -331,7 +331,9 @@ fn infer_unannotated_return_types(
         if inferred.is_some() {
             if let Some(candidate) = candidates
                 .iter()
-                .find(|candidate| matches!(candidate.ty, Type::InferVar(_)) && !candidate.has_prior_error)
+                .find(|candidate| {
+                    matches!(candidate.ty, Type::InferVar(_)) && !candidate.has_prior_error
+                })
             {
                 diagnostic(
                     &mut diagnostics,
@@ -371,7 +373,9 @@ fn infer_unannotated_return_types(
             }
         } else if let Some(candidate) = candidates
             .iter()
-            .find(|candidate| matches!(candidate.ty, Type::InferVar(_)) && !candidate.has_prior_error)
+            .find(|candidate| {
+                    matches!(candidate.ty, Type::InferVar(_)) && !candidate.has_prior_error
+                })
         {
             diagnostic(
                 &mut diagnostics,

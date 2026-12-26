@@ -320,5 +320,4 @@ mod tests {
         assert!(Type::from_name("Dinamico").is_none());
     }
 
-
 }

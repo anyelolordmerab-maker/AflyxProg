@@ -316,7 +316,10 @@ impl TypeckResults {
         for (parameter, expected) in function.parameters.iter().zip(&signature.parameters) {
             if parameter.ty.is_recovery_or_unresolved() || matches!(parameter.ty, Type::Dynamic) {
                 diagnostics.push(Diagnostic {
-                    message: format!("TypeckResults: tipo no concreto en parámetro '{}'", parameter.name),
+                    message: format!(
+                        "TypeckResults: tipo no concreto en parámetro '{}'",
+                        parameter.name
+                    ),
                     span: parameter.span,
                 });
             }
@@ -341,7 +344,9 @@ impl TypeckResults {
             );
         }
 
-        if function.return_type.is_recovery_or_unresolved() || matches!(function.return_type, Type::Dynamic) {
+        if function.return_type.is_recovery_or_unresolved()
+            || matches!(function.return_type, Type::Dynamic)
+        {
             diagnostics.push(Diagnostic {
                 message: "TypeckResults: tipo de retorno no concreto en HIR".to_owned(),
                 span: function.span,
@@ -414,7 +419,9 @@ impl TypeckResults {
         semantic: &SemanticModel,
         diagnostics: &mut Vec<Diagnostic>,
     ) {
-        if expression.id.body != body_id || expression.id.index as usize != body.expressions.len() {
+        if expression.id.body != body_id
+            || expression.id.index as usize != body.expressions.len()
+        {
             diagnostics.push(Diagnostic {
                 message: format!(
                     "TypeckResults: ExprId {:?} fuera de secuencia para body {:?}; índice esperado {}",
@@ -615,7 +622,9 @@ impl TypeckResults {
                     span,
                 } => {
                     match semantic.type_of_symbol(*target) {
-                        Some(expected) if value.ty != expected && !value.ty.is_recovery_or_unresolved() => {
+                        Some(expected)
+                            if value.ty != expected && !value.ty.is_recovery_or_unresolved() =>
+                        {
                             diagnostics.push(Diagnostic {
                                 message: format!(
                                     "TypeckResults: asignación de {} a símbolo {} de tipo {}",

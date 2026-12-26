@@ -1818,7 +1818,10 @@ impl HirLowerer<'_> {
     }
 
     fn compatible(&mut self, actual: HirType, expected: HirType, span: Span, context: &str) {
-        if !actual.is_recovery_or_unresolved() && !expected.is_recovery_or_unresolved() && actual != expected {
+        if !actual.is_recovery_or_unresolved()
+            && !expected.is_recovery_or_unresolved()
+            && actual != expected
+        {
             self.error(
                 format!(
                     "Tipo incompatible en {context}: se esperaba {expected:?}, se obtuvo {actual:?}"
