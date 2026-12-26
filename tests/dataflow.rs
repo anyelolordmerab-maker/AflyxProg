@@ -198,8 +198,20 @@ fn symbol_aware_dataflow_scopes_same_named_parameters_to_their_function() {
     let resolution = resolve(&program);
     assert!(resolution.is_valid(), "{:#?}", resolution.diagnostics);
 
-    let first = resolution.parameter_symbols("primero");
-    let second = resolution.parameter_symbols("segundo");
+    let first_function = resolution
+        .symbols
+        .iter()
+        .find(|symbol| symbol.kind == SymbolKind::Function && symbol.name == "primero")
+        .expect("first function SymbolId")
+        .id;
+    let second_function = resolution
+        .symbols
+        .iter()
+        .find(|symbol| symbol.kind == SymbolKind::Function && symbol.name == "segundo")
+        .expect("second function SymbolId")
+        .id;
+    let first = resolution.parameter_symbols(first_function);
+    let second = resolution.parameter_symbols(second_function);
     assert_eq!(first.len(), 1);
     assert_eq!(second.len(), 1);
     assert_ne!(first[0], second[0]);
@@ -229,7 +241,13 @@ fn function_named_principal_does_not_leak_parameters_into_the_principal_block() 
     assert!(errors.is_empty(), "{errors:#?}");
     let resolution = resolve(&program);
     assert!(resolution.is_valid(), "{:#?}", resolution.diagnostics);
-    let parameter = resolution.parameter_symbols("principal")[0];
+    let principal_function = resolution
+        .symbols
+        .iter()
+        .find(|symbol| symbol.kind == SymbolKind::Function && symbol.name == "principal")
+        .expect("function SymbolId")
+        .id;
+    let parameter = resolution.parameter_symbols(principal_function)[0];
     let local = resolution
         .symbols
         .iter()
