@@ -1,5 +1,5 @@
 use aflyx::{
-    hir::{HirExprKind, HirStatement, HirType, lower_program},
+    hir::{HirBinaryOp, HirExprKind, HirStatement, HirType, lower_program},
     program::parse_program,
     symbols::resolve,
 };
@@ -523,7 +523,7 @@ fn lowers_and_verifies_text_concatenation() {
         panic!("expected return");
     };
     assert_eq!(value.ty, HirType::Text);
-    assert!(matches!(&value.kind, HirExprKind::Binary { operator, .. } if operator == "+"));
+    assert!(matches!(&value.kind, HirExprKind::Binary { operator, .. } if operator == &HirBinaryOp::Add));
 }
 
 #[test]

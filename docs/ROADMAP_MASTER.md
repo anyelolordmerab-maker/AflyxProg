@@ -1689,3 +1689,12 @@ CI #925 y #926 confirmaron que los tests funcionales, Clippy, release, CLI y And
 ### Rustfmt de selector LIR tipado
 
 CI #928 confirmó que la implementación tipada compila, pasa Clippy, todos los tests, release, CLI y Android; sólo falló el wrapping de una closure en `select.rs`. El formato se corrigió conforme al diff de rustfmt. La aceptación se decide por CI del nuevo HEAD.
+
+
+### HIR — operadores ejecutables tipados (2026-12-26)
+
+- HIR Unary/Binary migrados de `String` a `HirUnaryOp`/`HirBinaryOp`.
+- Conversión explícita desde parser AST; los operadores no representables no sobreviven como texto libre.
+- HIR validator y constant analysis consumen enums.
+- MIR conserva provisionalmente strings; su migración, verifier, intérprete y VC generator quedan abiertos.
+- Estado: pendiente de CI del nuevo HEAD.

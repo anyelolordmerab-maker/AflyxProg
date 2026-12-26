@@ -192,3 +192,12 @@ Fuentes consultadas el 25-12-2026. Las referencias muestran diseños y decisione
 - El selector consume enums tipados; sólo convierte a spelling en mensajes de diagnóstico y en el adaptador de verificación LIR→MIR.
 - Tests: tabla exhaustiva de operadores y lowering MIR→LIR para logical-not.
 - Límite: esto cierra el tipado de operadores, no la LIR low-level. Aún faltan opcodes primitivos, memoria/layout, legalización, verifier independiente y Machine IR.
+
+
+### Incremento HIR tipada — operadores (2026-12-26)
+
+- `HirExprKind::Unary/Binary` ya no almacena spellings `String`; usa `HirUnaryOp` y `HirBinaryOp`.
+- El lowering desde AST convierte explícitamente cada operador y genera un nodo de error/diagnóstico si no existe representación.
+- Los operadores de HIR tienen variantes cerradas y spelling canónico sólo para interoperar con el contrato MIR provisional.
+- Las validaciones y evaluaciones constantes operan sobre la representación tipada.
+- La frontera HIR→MIR conserva aún strings en `MirOperation`; su conversión tipada será el siguiente cambio, no se declara cerrada.

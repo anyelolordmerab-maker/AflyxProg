@@ -99,13 +99,13 @@ fn lower_contract_expression(
         }
         HirExprKind::Result => MirContractExprKind::Result,
         HirExprKind::Unary { operator, operand }
-            if operator == "-"
+            if operator.as_str() == "-"
                 && let Some(value) = signed_minimum_literal(ty, operand) =>
         {
             MirContractExprKind::Integer(value)
         }
         HirExprKind::Unary { operator, operand } => MirContractExprKind::Unary {
-            operator: operator.clone(),
+            operator: operator.as_str().to_owned(),
             operand: Box::new(lower_contract_expression(
                 operand,
                 function_name,
@@ -124,7 +124,7 @@ fn lower_contract_expression(
                 parameters,
                 functions,
             )?),
-            operator: operator.clone(),
+            operator: operator.as_str().to_owned(),
             right: Box::new(lower_contract_expression(
                 right,
                 function_name,
@@ -397,7 +397,7 @@ impl Builder<'_> {
                         None
                     };
                     MirOperation::Unary {
-                        operator: operator.clone(),
+                        operator: operator.as_str().to_owned(),
                         operand,
                         contract,
                     }
@@ -425,7 +425,7 @@ impl Builder<'_> {
                     None
                 };
                 MirOperation::Binary {
-                    operator: operator.clone(),
+                    operator: operator.as_str().to_owned(),
                     left,
                     right,
                     contract,

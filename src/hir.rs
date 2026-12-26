@@ -237,6 +237,171 @@ impl HirType {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum HirUnaryOp {
+    Negate,
+    Cast,
+    LogicalNot,
+    IsFinite,
+    Absolute,
+    SquareRoot,
+    Exponential,
+    NaturalLog,
+    Sine,
+    Cosine,
+    Tangent,
+    HyperbolicSine,
+    HyperbolicCosine,
+    HyperbolicTangent,
+    Conjugate,
+}
+
+impl HirUnaryOp {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Negate => "-",
+            Self::Cast => "cast",
+            Self::LogicalNot => "!",
+            Self::IsFinite => "finito",
+            Self::Absolute => "abs",
+            Self::SquareRoot => "sqrt",
+            Self::Exponential => "exp",
+            Self::NaturalLog => "ln",
+            Self::Sine => "sin",
+            Self::Cosine => "cos",
+            Self::Tangent => "tan",
+            Self::HyperbolicSine => "sinh",
+            Self::HyperbolicCosine => "cosh",
+            Self::HyperbolicTangent => "tanh",
+            Self::Conjugate => "conjugado",
+        }
+    }
+}
+
+impl TryFrom<&str> for HirUnaryOp {
+    type Error = ();
+
+    fn try_from(operator: &str) -> Result<Self, Self::Error> {
+        match operator {
+            "-" => Ok(Self::Negate),
+            "cast" => Ok(Self::Cast),
+            "!" => Ok(Self::LogicalNot),
+            "finito" => Ok(Self::IsFinite),
+            "abs" | "valor_absoluto" => Ok(Self::Absolute),
+            "sqrt" => Ok(Self::SquareRoot),
+            "exp" => Ok(Self::Exponential),
+            "ln" => Ok(Self::NaturalLog),
+            "sin" => Ok(Self::Sine),
+            "cos" => Ok(Self::Cosine),
+            "tan" => Ok(Self::Tangent),
+            "sinh" => Ok(Self::HyperbolicSine),
+            "cosh" => Ok(Self::HyperbolicCosine),
+            "tanh" => Ok(Self::HyperbolicTangent),
+            "conjugado" | "conj" => Ok(Self::Conjugate),
+            _ => Err(()),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum HirBinaryOp {
+    Add,
+    Subtract,
+    Multiply,
+    Divide,
+    FloorDivide,
+    Remainder,
+    Power,
+    BitAnd,
+    BitOr,
+    BitXor,
+    ShiftLeft,
+    ShiftRight,
+    Less,
+    LessEqual,
+    Greater,
+    GreaterEqual,
+    Equal,
+    NotEqual,
+    LogicalAnd,
+    LogicalOr,
+    MakeComplex,
+    IntervalClosed,
+    IntervalOpen,
+    IntervalOpenLower,
+    IntervalOpenUpper,
+    MakeRational,
+}
+
+impl HirBinaryOp {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Add => "+",
+            Self::Subtract => "-",
+            Self::Multiply => "*",
+            Self::Divide => "/",
+            Self::FloorDivide => "//",
+            Self::Remainder => "%",
+            Self::Power => "**",
+            Self::BitAnd => "&",
+            Self::BitOr => "|",
+            Self::BitXor => "^",
+            Self::ShiftLeft => "<<",
+            Self::ShiftRight => ">>",
+            Self::Less => "<",
+            Self::LessEqual => "<=",
+            Self::Greater => ">",
+            Self::GreaterEqual => ">=",
+            Self::Equal => "==",
+            Self::NotEqual => "!=",
+            Self::LogicalAnd => "y",
+            Self::LogicalOr => "o",
+            Self::MakeComplex => "complex",
+            Self::IntervalClosed => "interval",
+            Self::IntervalOpen => "interval_open",
+            Self::IntervalOpenLower => "interval_open_lower",
+            Self::IntervalOpenUpper => "interval_open_upper",
+            Self::MakeRational => "rational",
+        }
+    }
+}
+
+impl TryFrom<&str> for HirBinaryOp {
+    type Error = ();
+
+    fn try_from(operator: &str) -> Result<Self, Self::Error> {
+        match operator {
+            "+" => Ok(Self::Add),
+            "-" => Ok(Self::Subtract),
+            "*" => Ok(Self::Multiply),
+            "/" => Ok(Self::Divide),
+            "//" => Ok(Self::FloorDivide),
+            "%" => Ok(Self::Remainder),
+            "**" => Ok(Self::Power),
+            "&" => Ok(Self::BitAnd),
+            "|" => Ok(Self::BitOr),
+            "^" => Ok(Self::BitXor),
+            "<<" => Ok(Self::ShiftLeft),
+            ">>" => Ok(Self::ShiftRight),
+            "<" => Ok(Self::Less),
+            "<=" => Ok(Self::LessEqual),
+            ">" => Ok(Self::Greater),
+            ">=" => Ok(Self::GreaterEqual),
+            "==" => Ok(Self::Equal),
+            "!=" => Ok(Self::NotEqual),
+            "y" => Ok(Self::LogicalAnd),
+            "o" => Ok(Self::LogicalOr),
+            "complex" => Ok(Self::MakeComplex),
+            "interval" => Ok(Self::IntervalClosed),
+            "interval_open" => Ok(Self::IntervalOpen),
+            "interval_open_lower" => Ok(Self::IntervalOpenLower),
+            "interval_open_upper" => Ok(Self::IntervalOpenUpper),
+            "rational" => Ok(Self::MakeRational),
+            _ => Err(()),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct HirProgram {
     pub module: Option<String>,
@@ -354,12 +519,12 @@ pub enum HirExprKind {
         arguments: Vec<HirExpr>,
     },
     Unary {
-        operator: String,
+        operator: HirUnaryOp,
         operand: Box<HirExpr>,
     },
     Binary {
         left: Box<HirExpr>,
-        operator: String,
+        operator: HirBinaryOp,
         right: Box<HirExpr>,
     },
     Result,
@@ -745,7 +910,7 @@ fn checked_unsigned_left_shift(value: u128, shift: u32) -> Option<u128> {
 fn constant_integer(expression: &HirExpr) -> Option<i128> {
     match &expression.kind {
         HirExprKind::Integer(value) => value.parse().ok(),
-        HirExprKind::Unary { operator, operand } if operator == "-" => {
+        HirExprKind::Unary { operator, operand } if operator.as_str() == "-" => {
             constant_integer(operand)?.checked_neg()
         }
         HirExprKind::Binary {
@@ -823,7 +988,7 @@ fn constant_text(expression: &HirExpr) -> Option<String> {
             left,
             operator,
             right,
-        } if operator == "+" && left.ty == HirType::Text && right.ty == HirType::Text => {
+        } if operator.as_str() == "+" && left.ty == HirType::Text && right.ty == HirType::Text => {
             let left = constant_text(left)?;
             let right = constant_text(right)?;
             let length = left.len().checked_add(right.len())?;
@@ -842,7 +1007,7 @@ fn constant_text(expression: &HirExpr) -> Option<String> {
 fn constant_boolean(expression: &HirExpr) -> Option<bool> {
     match &expression.kind {
         HirExprKind::Bool(value) => Some(*value),
-        HirExprKind::Unary { operator, operand } if operator == "!" => {
+        HirExprKind::Unary { operator, operand } if operator.as_str() == "!" => {
             constant_boolean(operand).map(|value| !value)
         }
         HirExprKind::Binary {
@@ -876,7 +1041,7 @@ fn constant_boolean(expression: &HirExpr) -> Option<bool> {
                     else {
                         return None;
                     };
-                    Some(if operator == "==" {
+                    Some(if operator.as_str() == "==" {
                         left == right
                     } else {
                         left != right
@@ -1492,7 +1657,7 @@ fn validate_expr(
                 signatures,
                 owner,
                 operand,
-                operator == "-" && matches!(&operand.kind, HirExprKind::Integer(_)),
+                operator.as_str() == "-" && matches!(&operand.kind, HirExprKind::Integer(_)),
                 errors,
             );
             let valid = match operator.as_str() {
@@ -2312,15 +2477,29 @@ impl HirLowerer<'_> {
                             span,
                         };
                     };
+                    let operator = if name == "finito" {
+                        HirUnaryOp::IsFinite
+                    } else if is_abs {
+                        HirUnaryOp::Absolute
+                    } else {
+                        match HirUnaryOp::try_from(name.as_str()) {
+                            Ok(operator) => operator,
+                            Err(()) => {
+                                self.error(
+                                    format!("Operación unaria '{name}' sin opcode HIR"),
+                                    span,
+                                );
+                                return HirExpr {
+                                    kind: HirExprKind::Error,
+                                    ty: HirType::Unknown,
+                                    span,
+                                };
+                            }
+                        }
+                    };
                     return HirExpr {
                         kind: HirExprKind::Unary {
-                            operator: if name == "finito" {
-                                "finito".into()
-                            } else if is_abs {
-                                "abs".into()
-                            } else {
-                                name.clone()
-                            },
+                            operator,
                             operand: Box::new(value),
                         },
                         ty: result_type,
@@ -2440,9 +2619,20 @@ impl HirLowerer<'_> {
                                 }
                             }
                         };
+                        let hir_operator = match HirBinaryOp::try_from(operator) {
+                            Ok(operator) => operator,
+                            Err(()) => {
+                                self.error("Constructor numérico sin opcode HIR", span);
+                                return HirExpr {
+                                    kind: HirExprKind::Error,
+                                    ty: HirType::Unknown,
+                                    span,
+                                };
+                            }
+                        };
                         return HirExpr {
                             kind: HirExprKind::Binary {
-                                operator: operator.into(),
+                                operator: hir_operator,
                                 left: Box::new(first),
                                 right: Box::new(second),
                             },
@@ -2482,7 +2672,7 @@ impl HirLowerer<'_> {
                         }
                         return HirExpr {
                             kind: HirExprKind::Binary {
-                                operator: "rational".into(),
+                                operator: HirBinaryOp::MakeRational,
                                 left: Box::new(numerator),
                                 right: Box::new(denominator),
                             },
@@ -2557,7 +2747,7 @@ impl HirLowerer<'_> {
                     }
                     return HirExpr {
                         kind: HirExprKind::Unary {
-                            operator: "cast".into(),
+                            operator: HirUnaryOp::Cast,
                             operand: Box::new(value),
                         },
                         ty: target,
@@ -2636,7 +2826,7 @@ impl HirLowerer<'_> {
                             let value = self.lower_expr(operand, environment, Some(ty));
                             return HirExpr {
                                 kind: HirExprKind::Unary {
-                                    operator: "-".into(),
+                                    operator: HirUnaryOp::Negate,
                                     operand: Box::new(value),
                                 },
                                 ty,
@@ -2750,12 +2940,22 @@ impl HirLowerer<'_> {
                         )
                     }
                 };
+                let hir_operator = match HirUnaryOp::try_from(operator.as_str()) {
+                    Ok(operator) => operator,
+                    Err(()) => {
+                        return HirExpr {
+                            kind: HirExprKind::Error,
+                            ty: HirType::Unknown,
+                            span,
+                        };
+                    }
+                };
                 if let Some(expected) = expected {
                     self.compatible(ty, expected, span, "expresión unaria");
                 }
                 HirExpr {
                     kind: HirExprKind::Unary {
-                        operator: operator.clone(),
+                        operator: hir_operator,
                         operand: Box::new(value),
                     },
                     ty,
@@ -2812,7 +3012,7 @@ impl HirLowerer<'_> {
                                 left.supports_arithmetic() && right.supports_arithmetic()
                             })
                             .and_then(|(left, right)| left.promote(right).ok())
-                            .filter(|promoted| promoted.supports_binary_operator(operator));
+                            .filter(|promoted| promoted.supports_binary_operator(operator.as_str()));
                         if let Some(promoted) = promoted {
                             HirType::from_numeric_type(promoted)
                         } else {
@@ -2888,13 +3088,23 @@ impl HirLowerer<'_> {
                         HirType::Unknown
                     }
                 };
+                let hir_operator = match HirBinaryOp::try_from(operator.as_str()) {
+                    Ok(operator) => operator,
+                    Err(()) => {
+                        return HirExpr {
+                            kind: HirExprKind::Error,
+                            ty: HirType::Unknown,
+                            span,
+                        };
+                    }
+                };
                 if let Some(expected) = expected {
                     self.compatible(ty, expected, span, "expresión");
                 }
                 HirExpr {
                     kind: HirExprKind::Binary {
                         left: Box::new(lhs),
-                        operator: operator.clone(),
+                        operator: hir_operator,
                         right: Box::new(rhs),
                     },
                     ty,

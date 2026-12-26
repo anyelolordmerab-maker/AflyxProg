@@ -317,3 +317,18 @@ En ambos runs: Android ARM64/Bionic PASS; Clippy PASS; compilación de todos los
 ### Validación y ajuste de formato del LIR tipado
 
 CI #928 sobre SHA `de12ed7a4cb3397a24c004e6c0703d51df8fcef9` pasó Clippy estricto, compilación de todos los test targets, pruebas, release, CLI smoke, diff y Android ARM64/Bionic. El único fallo fue el wrapping de la llamada `binary_opcode(...).ok_or_else(...)` en `src/backend/select.rs`; se aplicó el formato exacto de rustfmt. La aceptación del bloque requiere el check verde del HEAD que contiene esta corrección.
+
+
+## 11. HIR — operadores tipados (2026-12-26)
+
+**Implementado:**
+- `HirUnaryOp` y `HirBinaryOp` como enums cerrados en la HIR.
+- El AST→HIR convierte operadores de forma explícita; unknown spellings producen error HIR en lugar de persistir como texto libre.
+- Constant folding/analysis y el HIR validator consumen los enums.
+- HIR→MIR traduce a la forma MIR existente preservando el spelling canónico.
+
+**Pendiente:**
+- MIR executable operations todavía guarda `String`; tipar esa frontera y actualizar verifier/interpreter/VC generation.
+- Contratos HIR/MIR tienen expresiones simbólicas con operadores string; deben recibir AST de operadores separado y tipado sin mezclarlo con operadores ejecutables.
+- Extender HIR type context/canonical types y módulos/visibilidad según el contrato de aceptación.
+- Añadir tests negativos para lowering de operador no reconocido y cobertura exhaustiva de todos los operadores.
