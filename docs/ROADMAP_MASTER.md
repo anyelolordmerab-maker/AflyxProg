@@ -1,13 +1,13 @@
 # Aflyx — Roadmap maestro único
 **Versión:** 2.1
-**Fecha de auditoría:** 2026-12-25 (S1 integrada; inicio de B09)
+**Fecha de auditoría:** 2026-12-26 (PR #14/#15 integradas; Typeck en endurecimiento)
 **Rama base:** `main`
-**SHA de main:** `970697ebeb88bdfa9623f194c593f28a6afbc483`
+**SHA de main:** `20c2652b30e810e2b7f692aad1cce797ca53539d`
 **Merge S1:** PR #11 fusionada en `970697ebeb88bdfa9623f194c593f28a6afbc483`.
 **Evidencia S1:** CI #880 SUCCESS en PR head `2ea6f739a1fe7d356e61d33afe1387291d9598b6`; tree del PR head y del merge idéntico (`c78cca97221ba698ed2d692739c2df059d65a534`). CI post-merge #881 SUCCESS en main. https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/51835409238
 **S1:** CERRADA e integrada. 680 tests; Rustfmt, Clippy estricto, compilación de test targets, release, CLI smoke, diff y Android ARM64/Bionic cross-check SUCCESS. El cross-check Android valida el compilador, no ejecución nativa de programas Aflyx.
 **Rama base B09:** `work/b09-professional`.
-**Rama activa de frontend/base:** `work/frontend-foundation` (derivada de la rama B09; no fusionada).
+**Rama activa de trabajo:** `work/typeck-verifier-hardening` (derivada del main actualizado; PR de esta etapa pendiente de abrir tras completar preflight).
 **Estado global:** EN DESARROLLO. Aflyx todavía no es un lenguaje de uso general funcional de extremo a extremo.
 **Autoridad:** este documento es la única fuente de verdad para alcance, orden, criterios de cierre y estado de bloques.
 
@@ -152,7 +152,7 @@ Los estados siguientes describen el código y la evidencia vigentes. S1 quedó c
 | B01 | Parser/AST de expresiones y programas | PARCIAL | Subconjunto funcional; construcciones finales ausentes. |
 | B01 | Recuperación y diagnósticos | PARCIAL | Diagnósticos/spans existentes; corpus completo y estabilidad pendientes. |
 | B01 | Unicode, formatter e idempotencia | NO INICIADO | No existe formatter oficial ni normalización NFC completa. |
-| B02 | Resolución de nombres/SymbolId/scopes | PARCIAL | Resolver existente; el checker, la inferencia de retornos, los efectos y la propiedad de parámetros en CFG consultan IDs en `work/semantic-symbolid-migration`; la validación del SHA final se registra en PR #15. Módulos y genéricos siguen pendientes. |
+| B02 | Resolución de nombres/SymbolId/scopes | PARCIAL | Migración principal a `SymbolId` integrada y validada en PR #15/CI #950 y CI #951; quedan módulos, namespaces, visibilidad avanzada y genéricos. `dataflow::analyze` conserva una API name-keyed histórica; el pipeline usa variantes por símbolo. |
 | B02 | Tipos primitivos y numéricos | PARCIAL (S1 numérica validada) | Tipos algebraicos, genéricos, traits, inferencia y reglas de coerción completas. |
 | B02 | Struct/enum/traits/generics/closures | NO INICIADO | No existe soporte completo integrado. |
 | B02 | Inferencia y conversiones | PARCIAL | Inferencia local y matriz numérica en desarrollo; faltan reglas completas. |
@@ -220,7 +220,7 @@ La evaluación técnica y las brechas de diseño están desarrolladas en [docs/1
 ### 2.1 Frontend, semántica e IR
 
 - Lexer/parser: existen archivos y gramática funcional para un subconjunto del lenguaje; faltan construcciones de la especificación final. Los tokens matemáticos reconocidos no implican que tengan gramática o semántica fuente.
-- Símbolos y semántica: resolución léxica/SymbolId, tipos canónicos y primer `TypeckResults` por body desde HIR con verifier independiente; el bloque de migración a IDs está implementado en la rama de trabajo y su validación se registra en PR #15. Siguen faltando IDs de expresión persistentes, resultados Typeck producidos por el checker, coerciones, genéricos/traits/structs/enums.
+- Símbolos y semántica: resolución léxica/SymbolId, tipos canónicos y primer `TypeckResults` por body desde HIR con verifier independiente; la migración principal del checker, inferencia de retornos, efectos y propiedad de parámetros CFG a `SymbolId` está integrada y validada en PR #15/CI #950/#951. Siguen faltando IDs de expresión almacenados en HIR, emisión directa de resultados Typeck, ajustes/coerciones, estados de tipo Error/Infer/Dynamic y tipos compuestos.
 - CFG/dataflow: CFG, dominadores, liveness, reaching definitions e inicialización definida existen parcialmente; no prueban ownership ni ausencia de data races.
 - HIR: lowering y verificador estructural/semántico existen; resolución y ejecución integral de módulos faltan.
 - MIR/SSA: MIR tipada, lowering HIR→MIR, CFG explícito, parámetros de bloque SSA y verificador existen en el alcance S1 validado; el intérprete MIR pasa CI #880/#881, pero no equivale a AOT. LIR posterior incorpora verify semántico antes de selección.
@@ -1642,8 +1642,8 @@ Documentos normativos añadidos:
 | Lexer | Base Unicode XID/NFC y escapes validados en CI #902; no nivel líder todavía. | Seguridad de comentarios/confusables, fidelidad raw/cooked, fuzzing y límites. |
 | Parser | Precedencia unaria corregida, comas finales y recuperación básica validadas en CI #902; gramática general incompleta. | Alinear tokens con AST/gramática completa, recuperación por categorías, golden AST/diagnósticos y fuzzing. |
 | Diagnósticos | Spans y mensajes básicos disponibles. | SourceId, labels, notes/help, codes, fix-its y columnas Unicode/display correctas. |
-| Semántica | Type canónico; la rama `work/semantic-symbolid-migration` migra tablas de funciones, scopes, parámetros, referencias, asignaciones, inferencia de retorno, efectos y owners de parámetros a SymbolId; HIR consume retornos por ID. La validación del SHA final se registra en PR #15. | Hacer que el checker produzca `TypeckResults` y ajustes por expresión; IDs owner-local persistentes, módulos, genéricos, ADTs y reglas composicionales. |
-| HIR | Tipada/resuelta por SymbolId; `TypeckResults` indexa expresiones por body con IDs ordinales locales y verifier independiente antes de MIR. La inferencia de retornos consumida por `lower_program` ya está indexada por SymbolId en la rama de trabajo. | IDs owner-local persistentes en nodos HIR, mapeo completo de tipos/ajustes emitidos por el checker, módulos, ErrorType/InferVar y coerciones. |
+| Semántica | Tipos canónicos; tablas de funciones, scopes, parámetros, referencias, asignaciones, inferencia de retornos, efectos y owners CFG usan `SymbolId` en el pipeline principal (PR #15, CI #950/#951). | Producción directa de `TypeckResults`, ajustes/coerciones, estados ErrorType/InferVar/DynamicType, módulos, genéricos, ADTs y reglas composicionales. |
+| HIR | Tipada/resuelta por `SymbolId`; `TypeckResults` post-HIR indexa expresiones por body con IDs ordinales locales y verifier independiente antes de MIR. | Guardar identidad owner-local en nodos HIR, recibir tipos/ajustes emitidos por el checker, módulos, ErrorType/InferVar y coerciones. |
 | MIR | CFG/SSA y verifier existente. | Places, memoria, inicialización, ownership/moves/borrows/drops, efectos y calls con edges de error. |
 | LIR | Todavía espejo de MIR; verify reutiliza MIR verifier mediante adaptador. | LIR primitiva tipada, verifier propio, legalizer y separación Machine IR. |
 | THIR | No implementada; no necesaria para el subset actual. | Crear sólo al introducir patrones/coerciones/métodos/closures/async que exijan typed desugaring. |
@@ -1662,11 +1662,11 @@ Documentos normativos añadidos:
 Cada cambio debe actualizar el documento de su capa, tests y corpus; indicar evidencia, SHA, límites y criterios que faltan. Ninguna capa se etiqueta como profesional/completa por similitud de diseño. Se requiere verifier, pruebas positivas/negativas, fuzz/property tests, determinismo, benchmarks y CI del SHA exacto. No se inicia CI mientras el candidato no haya pasado validación local con Rust toolchain disponible.
 
 
-## 14. Auditoría de Typeck y política de validación — 2026-12-26
+## 14. Auditoría de Typeck y política de validación — 2026-12-26 (snapshot previo a PR #15; diagnóstico de SymbolId supersedido)
 
 ### Dictamen Typeck
 
-La auditoría de src/typeck.rs y src/semantic.rs confirma que TypeckResults::from_hir todavía construye un índice y verifier después de que semantic/HIR ya asignaron los tipos. No debe describirse como el checker productor de resultados. El checker conserva HashMap<String, Binding> y funciones indexadas por nombre aunque Resolution ya produce SymbolId.
+La auditoría confirmó que `TypeckResults::from_hir` construye un índice/verifier después de que semantic/HIR asignan tipos; esto sigue vigente. La observación de que el checker conservaba `HashMap<String, Binding>` y funciones por nombre quedó supersedida por la migración implementada en PR #15. Este apartado conserva el diagnóstico histórico; el estado actual se registra en la sección 17.
 
 Siguiente bloque obligatorio:
 1. Migrar cada lookup semántico a SymbolId, usando Resolution para referencias/declaraciones; los nombres quedan sólo para diagnósticos.
@@ -1693,13 +1693,7 @@ Después se permite una sola ejecución completa de GitHub Actions sobre el SHA 
 ### Estado de integración GitHub
 
 - PR #12 (B09 Foundation) y PR #13 (B09 Professional) quedaron cerradas como supersedidas por PR #14. Sus módulos y cambios de backend permanecen en el árbol consolidado; no se descartó su trabajo.
-- PR #14 es la única PR abierta y ahora apunta directamente a `main`; no depende de otra PR como base.
-- Rama canónica: `work/frontend-foundation`.
-- SHA validado: `db4adf93db6b276af419164130baf0f9ec865ecc`.
-- CI #944 SUCCESS: 743 pruebas aprobadas, 0 fallidas; rustfmt, Clippy estricto, compilación de todos los test targets, release, CLI smoke, diff whitespace y Android ARM64/Bionic cross-check PASS.
-- Evidencia: https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/52003748132
-- El cross-check Android sigue siendo validación de compilación cruzada, no ejecución nativa de programas Aflyx en Termux.
-- PR #14 no se fusiona hasta revisar el diff consolidado y mantener gates verdes sobre el HEAD exacto.
+- PR #14 quedó fusionada en `main` mediante `c31c17b7f0115cd353c32173c59ce998e56fc09d`; el estado y la evidencia final de integración se detallan en la sección 16. Este apartado conserva el snapshot de revisión previo al merge.
 
 ### Actualización de Typeck
 
@@ -1711,9 +1705,9 @@ Se añadieron dos pruebas negativas específicas. La suite del SHA anterior pas�
 
 **Estado del bloque:** Typeck sigue PARCIAL, no CERRADO. Esta mejora fortalece el verifier de frontera; no convierte todavía a `TypeckResults` en productor directo del checker.
 
-### Próximo bloque obligatorio — migración semántica a SymbolId
+### Bloque siguiente (histórico) — migración semántica a SymbolId
 
-La siguiente implementación debe migrar conjuntamente:
+La migración descrita a continuación quedó implementada en PR #15 y está integrada en `main`; se conserva como registro del alcance ejecutado. La siguiente implementación ya no debe repetir este bloque.
 - tabla de funciones y firmas internas a `HashMap<SymbolId, FunctionInfo>`;
 - scopes locales y parámetros a `HashMap<SymbolId, Binding>`;
 - inicialización/duplicados locales a conjuntos de `SymbolId`;
@@ -1754,7 +1748,7 @@ La inspección directa de `src/semantic.rs`, `src/symbols.rs`, `src/hir.rs`, `sr
 ### 16.2 Migración semántica a SymbolId — implementación en PR #15
 
 **Rama:** `work/semantic-symbolid-migration`.
-**Estado:** implementación y pruebas añadidas en la PR #15; el SHA probado y el resultado final de CI quedan registrados en el PR y en su ejecución de GitHub Actions. La fusión queda bloqueada hasta que todos los gates estén verdes.
+**Estado:** COMPLETADO, VALIDADO E INTEGRADO en `main` mediante commit `20c2652b30e810e2b7f692aad1cce797ca53539d`; PR #15 fusionada. CI #950 validó el SHA de PR y CI #951 validó el commit integrado.
 
 Cambios realizados:
 
@@ -1772,4 +1766,37 @@ Pruebas nuevas:
 - los parámetros se asocian al SymbolId propietario de su función;
 - el análisis de efectos cubre llamadas adelantadas.
 
-**Gates de validación:** consultar PR #15 y la ejecución de GitHub Actions asociada para el SHA final. La aprobación exige rustfmt, Clippy con warnings como errores, todos los tests, release/CLI smoke, diff whitespace y cross-check Android ARM64/Bionic. El cross-check Android no equivale a ejecución nativa de programas Aflyx en Termux. Typeck sigue sin producir directamente todos los `TypeckResults`, y aún faltan IDs owner-local persistentes de expresión, coerciones explícitas, `ErrorType`/`InferVar`/`DynamicType` y tipos compuestos.
+**Gates de validación:** CI #950 SUCCESS sobre el SHA de PR #15 y CI #951 SUCCESS sobre el commit integrado en `main`; 747 pruebas aprobadas según el registro de PR #15. Linux: rustfmt, Clippy estricto, compilación de test targets, suite, release, CLI smoke y diff whitespace PASS. Android ARM64/Bionic cross-check PASS (compilación cruzada, no ejecución nativa Termux). Typeck aún no produce directamente todos los `TypeckResults`; faltan IDs owner-local almacenados en HIR, coerciones explícitas, `ErrorType`/`InferVar`/`DynamicType` y tipos compuestos.
+
+
+## 17. Estado vigente después de PR #15 — 2026-12-26
+
+### Base integrada y evidencia
+
+- `main` apunta al SHA `20c2652b30e810e2b7f692aad1cce797ca53539d` (`refactor: migrate semantic analysis to SymbolId`).
+- PR #14 (frontend + B09 consolidado) y PR #15 (migración semántica SymbolId) están fusionadas. No se debe continuar sobre la rama histórica `work/frontend-foundation`.
+- CI #950 validó la PR #15 con 747 pruebas aprobadas y 0 fallidas; CI #951 volvió a validar el SHA integrado en `main`. El run #951 terminó SUCCESS en ambos jobs: Linux x86_64 y Android ARM64/Bionic. Linux pasó formato, Clippy -D warnings, compilación de todos los test targets, suite, release, CLI smoke y diff whitespace. Android pasó el cross-check de compilación Rust para Bionic; no demuestra ejecución nativa de programas Aflyx en Termux.
+- La migración principal a `SymbolId` está implementada: scopes/bindings, tabla de funciones, parámetros, declaraciones, referencias, asignaciones, inferencia de retornos, efectos y asociación de parámetros CFG. El API legado `dataflow::analyze` conserva claves de texto por compatibilidad; el pipeline usa análisis conscientes de símbolos.
+- El estado general del lenguaje sigue EN DESARROLLO. El merge no cierra frontend completo, Typeck, ownership, MIR, LIR, B09 ni runtime.
+
+### Auditoría Typeck después de PR #15
+
+- `TypeckResults::from_hir` todavía se ejecuta después de que HIR ya trae tipos. Indexa expresiones por body con IDs ordinales de recorrido y verifica coherencia semántica; no es aún el productor de resultados del checker.
+- Los `ExprId` no están almacenados en cada `HirExpr`; son reproducibles sólo mientras no cambie el orden/estructura de recorrido del body. No deben presentarse como IDs persistentes entre ediciones ni como claves de query incremental.
+- La frontera Typeck valida firmas, parámetros, tipos de símbolos, referencias, llamadas, asignaciones, retornos y condiciones. Esta etapa añade verificación independiente de operadores unarios/binarios para detectar HIR corrupta incluso cuando el SemanticModel de origen sea válido.
+- Pendientes: identidad owner-local explícita en HIR; emisión de tipos/resultados durante el checker; resolved callee/operator metadata; ajustes/coerciones explícitos; separación de ErrorType, InferVar y DynamicType; tipos compuestos y módulos. THIR se mantiene diferida hasta que una feature real requiera desazucarado tipado.
+
+### Trabajo en curso: endurecimiento del verifier de operadores
+
+Rama `work/typeck-verifier-hardening`, creada desde el SHA de `main` indicado arriba. El cambio añade comprobación independiente de compatibilidad para operadores unarios y binarios y tests negativos que mutan el tipo HIR de esas expresiones. La PR y la validación CI de este incremento se registrarán después del preflight completo; no declarar VALIDADO este trabajo antes del run sobre su SHA exacto.
+
+### Orden siguiente, sin duplicar trabajo ya cerrado
+
+1. Cerrar el endurecimiento del verifier de expresiones y ampliar mutation tests a literales, llamadas, retornos y condiciones.
+2. Diseñar e implementar IDs owner-local almacenados en HIR, separados de fingerprints de incrementalidad; medir coste de memoria y lookup.
+3. Hacer que el checker emita directamente resultados por body (tipos, resolución de llamadas/operadores y estados de error), sin reconstruirlos recorriendo HIR.
+4. Introducir ajustes/coerciones sólo cuando las reglas de tipos del lenguaje los definan; mantener una tabla explícita de conversiones y materializaciones.
+5. Separar ErrorType/InferVar/DynamicType y bloquear la entrada de tipos de recuperación a HIR/MIR validada.
+6. Ampliar HIR y el modelo canónico con tipos compuestos/ADTs/genéricos sólo con reglas semánticas, verifier, lowering y tests completos.
+7. Crear THIR únicamente cuando patterns, coerciones, closures, temporales/drop, places/borrows o async hagan necesaria esa frontera.
+
