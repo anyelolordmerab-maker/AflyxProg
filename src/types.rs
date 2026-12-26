@@ -319,5 +319,4 @@ mod tests {
         assert_ne!(inference, Type::Dynamic);
         assert!(Type::from_name("Dinamico").is_none());
     }
-
 }
