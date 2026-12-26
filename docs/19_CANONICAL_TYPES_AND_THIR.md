@@ -50,7 +50,7 @@ Ahora `src/types.rs` es la única definición fuente-level:
 - `ExprId { body, index }` asigna IDs deterministas por recorrido preorder dentro de cada body; no son IDs persistentes entre ediciones.
 - Cada `TypedExpression` conserva ID, span fuente y `Type` canónico.
 - Se exponen consultas de tipo por expresión/símbolo y firmas de función.
-- Un verifier independiente contrasta firmas/parámetros, referencias locales, llamadas/argumentos/retornos, declaraciones, asignaciones, retornos y condiciones booleanas contra `SemanticModel`.
+- Un verifier independiente contrasta firmas/parámetros, referencias locales, llamadas/argumentos/retornos, declaraciones, asignaciones, retornos, condiciones booleanas y compatibilidad de operadores unarios/binarios contra `SemanticModel` y las reglas canónicas de tipos.
 - El CLI ejecuta esta frontera obligatoriamente después de HIR y antes de MIR; un desacuerdo impide continuar.
 
 Esta primera versión indexa tipos ya calculados por el lowering HIR; **no** reemplaza todavía el checker ni pretende ofrecer IDs almacenados en los nodos HIR o persistentes entre revisiones. La siguiente mejora debe hacer que el checker produzca `TypeckResults` directamente y que HIR exponga una identidad de expresión owner-local explícita. La identidad local de un nodo y la identidad/fingerprint de una query incremental son conceptos distintos.
