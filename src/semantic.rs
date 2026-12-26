@@ -2558,7 +2558,13 @@ fn analyze_expr_expected(
                                     Some(*expected_type),
                                 ),
                                 None => {
-                                    analyze_expr(argument, functions, scope, resolution, diagnostics)
+                                    analyze_expr(
+                                        argument,
+                                        functions,
+                                        scope,
+                                        resolution,
+                                        diagnostics,
+                                    )
                                 }
                             };
 
