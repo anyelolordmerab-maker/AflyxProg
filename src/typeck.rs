@@ -742,6 +742,30 @@ mod tests {
     }
 
     #[test]
+    fn separate_functions_have_disjoint_owner_local_expression_ids() {
+        let source = "funcion primero(x: Entero64) -> Entero64:\n    retornar x + 1\n\nfuncion segundo(y: Entero64) -> Entero64:\n    retornar y * 2\n\nprincipal:\n    let total = primero(segundo(3))\n";
+        let (program, parse_errors) = parse_program(source);
+        assert!(parse_errors.is_empty(), "{parse_errors:#?}");
+        let resolution = resolve(&program);
+        assert!(resolution.diagnostics.is_empty(), "{:#?}", resolution.diagnostics);
+        let (semantic, diagnostics) = analyze_with_results(&program, &resolution);
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+        let (hir, results) =
+            lower_program_with_typeck_results(&program, &semantic).expect("Typeck facts");
+        assert_eq!(hir.functions.len(), 2);
+
+        let first = results
+            .body(BodyId::Function(hir.functions[0].symbol))
+            .expect("first body");
+        let second = results
+            .body(BodyId::Function(hir.functions[1].symbol))
+            .expect("second body");
+        assert_eq!(first.expressions()[0].id.index, 0);
+        assert_eq!(second.expressions()[0].id.index, 0);
+        assert_ne!(first.expressions()[0].id.body, second.expressions()[0].id.body);
+    }
+
+    #[test]
     fn rejects_expression_ids_from_another_body_or_wrong_order() {
         let (mut hir, semantic) = analyzed();
         let function = hir.functions.first_mut().expect("function");
