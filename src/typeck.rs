@@ -823,7 +823,7 @@ mod tests {
 
     #[test]
     fn canonical_operator_descriptors_cover_scientific_builtins() {
-        let source = "funcion es_valido(x: Real64) -> Booleano:\n    retornar finito(abs(x))\n\nprincipal:\n    let rango = Interval64(0.0, 1.0)\n    let complejo = Complejo128(1.0, 2.0)\n    let valido = es_valido(3.0)\n";
+        let source = "funcion es_valido(x: Real64) -> Booleano:\n    let negado = -x\n    retornar finito(abs(negado))\n\nprincipal:\n    let rango = Interval64(0.0, 1.0)\n    let complejo = Complejo128(1.0, 2.0)\n    let valido = es_valido(3.0)\n";
         let (program, parse_errors) = parse_program(source);
         assert!(parse_errors.is_empty(), "{parse_errors:#?}");
         let resolution = resolve(&program);
@@ -846,6 +846,15 @@ mod tests {
             )
             .map(|expression| expression.resolution)
             .collect::<Vec<_>>();
+        assert!(all.iter().any(|resolution| {
+            matches!(
+                resolution,
+                ExpressionResolution::Unary {
+                    operator: Some(OperatorKind::Negate),
+                    ..
+                }
+            )
+        }));
         assert!(all.iter().any(|resolution| {
             matches!(
                 resolution,
