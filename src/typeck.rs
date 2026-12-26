@@ -862,6 +862,38 @@ mod tests {
     }
 
     #[test]
+    fn negative_minimum_integer_literals_assign_ids_to_synthetic_nodes() {
+        let source = "funcion minimo() -> Entero8:\n    retornar -128\n\nprincipal:\n    let valor = minimo()\n";
+        let (program, parse_errors) = parse_program(source);
+        assert!(parse_errors.is_empty(), "{parse_errors:#?}");
+        let resolution = resolve(&program);
+        assert!(resolution.diagnostics.is_empty(), "{:#?}", resolution.diagnostics);
+        let (semantic, diagnostics) = analyze_with_results(&program, &resolution);
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+        let (hir, results) =
+            lower_program_with_typeck_results(&program, &semantic).expect("negative minimum");
+
+        let function = hir.functions.first().expect("function");
+        let body = results
+            .body(BodyId::Function(function.symbol))
+            .expect("function Typeck body");
+        assert_eq!(body.expressions().len(), 2);
+        assert_eq!(body.expressions()[0].id.index, 0);
+        assert_eq!(body.expressions()[1].id.index, 1);
+        assert!(matches!(
+            body.expressions()[0].resolution,
+            ExpressionResolution::Unary {
+                operator: Some(OperatorKind::Negate),
+                ..
+            }
+        ));
+        assert_eq!(
+            body.expressions()[1].resolution,
+            ExpressionResolution::Value
+        );
+    }
+
+    #[test]
     fn canonical_operator_descriptors_cover_scientific_builtins() {
         let source = "funcion es_valido(x: Real64) -> Booleano:\n    let negado = -x\n    retornar finito(abs(negado))\n\nprincipal:\n    let rango = Intervalo64(0.0, 1.0)\n    let complejo = Complejo128(1.0, 2.0)\n    let valido = es_valido(3.0)\n";
         let (program, parse_errors) = parse_program(source);

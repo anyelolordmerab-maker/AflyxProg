@@ -1831,19 +1831,14 @@ impl HirLowerer<'_> {
         }
     }
 
-    fn lower_expr(
-        &mut self,
-        expression: &Expr,
-        environment: &HashMap<SymbolId, HirType>,
-        expected: Option<HirType>,
-    ) -> HirExpr {
+    fn reserve_expr_id(&mut self, span: Span) -> (ExprId, bool) {
         let id = ExprId {
             body: self.current_body,
             index: self.next_expr_index,
         };
         match self.next_expr_index.checked_add(1) {
             Some(next) => self.next_expr_index = next,
-            None => self.error("Un body excede el límite de ExprId", expression.span()),
+            None => self.error("Un body excede el límite de ExprId", span),
         }
         let index = id.index as usize;
         let slot_reserved = {
@@ -1851,7 +1846,7 @@ impl HirLowerer<'_> {
             if expressions.len() == index {
                 expressions.push(crate::typeck::TypedExpression {
                     id,
-                    span: expression.span(),
+                    span,
                     ty: HirType::Error,
                     resolution: crate::typeck::ExpressionResolution::Value,
                 });
@@ -1863,24 +1858,65 @@ impl HirLowerer<'_> {
         if !slot_reserved {
             self.error(
                 "La secuencia de ExprId no coincide con los hechos Typeck emitidos",
-                expression.span(),
+                span,
             );
         }
-        let mut lowered = self.lower_expr_inner(expression, environment, expected);
-        lowered.id = id;
-        if let Some(fact) = self
-            .typed_expressions
-            .get_mut(&id.body)
-            .and_then(|expressions| expressions.get_mut(index))
-        {
-            *fact = crate::typeck::TypedExpression {
-                id,
-                span: lowered.span,
-                ty: lowered.ty,
-                resolution: crate::typeck::ExpressionResolution::from_hir(&lowered),
-            };
+        (id, slot_reserved)
+    }
+
+    fn finish_expr(
+        &mut self,
+        id: ExprId,
+        mut expression: HirExpr,
+        slot_reserved: bool,
+    ) -> HirExpr {
+        expression.id = id;
+        if slot_reserved {
+            let index = id.index as usize;
+            let fact = self
+                .typed_expressions
+                .get_mut(&id.body)
+                .and_then(|expressions| expressions.get_mut(index));
+            if let Some(fact) = fact {
+                *fact = crate::typeck::TypedExpression {
+                    id,
+                    span: expression.span,
+                    ty: expression.ty,
+                    resolution: crate::typeck::ExpressionResolution::from_hir(&expression),
+                };
+            } else {
+                self.error(
+                    "No se pudo completar el hecho Typeck reservado para ExprId",
+                    expression.span,
+                );
+            }
         }
-        lowered
+        expression
+    }
+
+    fn synthetic_expr(&mut self, kind: HirExprKind, ty: HirType, span: Span) -> HirExpr {
+        let (id, slot_reserved) = self.reserve_expr_id(span);
+        self.finish_expr(
+            id,
+            HirExpr {
+                id: ExprId::UNASSIGNED,
+                kind,
+                ty,
+                span,
+            },
+            slot_reserved,
+        )
+    }
+
+    fn lower_expr(
+        &mut self,
+        expression: &Expr,
+        environment: &HashMap<SymbolId, HirType>,
+        expected: Option<HirType>,
+    ) -> HirExpr {
+        let (id, slot_reserved) = self.reserve_expr_id(expression.span());
+        let lowered = self.lower_expr_inner(expression, environment, expected);
+        self.finish_expr(id, lowered, slot_reserved)
     }
 
     fn lower_expr_inner(
@@ -2572,12 +2608,11 @@ impl HirLowerer<'_> {
                             );
                             if required.accepts_negative_integer(magnitude) {
                                 (
-                                    HirExpr {
-                                        id: ExprId::UNASSIGNED,
-                                        kind: HirExprKind::Integer(magnitude.clone()),
-                                        ty: required,
-                                        span: operand.span(),
-                                    },
+                                    self.synthetic_expr(
+                                        HirExprKind::Integer(magnitude.clone()),
+                                        required,
+                                        operand.span(),
+                                    ),
                                     required,
                                 )
                             } else {
@@ -2586,12 +2621,11 @@ impl HirLowerer<'_> {
                                     span,
                                 );
                                 (
-                                    HirExpr {
-                                        id: ExprId::UNASSIGNED,
-                                        kind: HirExprKind::Error,
-                                        ty: HirType::Error,
-                                        span: operand.span(),
-                                    },
+                                    self.synthetic_expr(
+                                        HirExprKind::Error,
+                                        HirType::Error,
+                                        operand.span(),
+                                    ),
                                     HirType::Error,
                                 )
                             }
@@ -2634,12 +2668,11 @@ impl HirLowerer<'_> {
                             span,
                         );
                         (
-                            HirExpr {
-                                id: ExprId::UNASSIGNED,
-                                kind: HirExprKind::Error,
-                                ty: HirType::Error,
-                                span: operand.span(),
-                            },
+                            self.synthetic_expr(
+                                HirExprKind::Error,
+                                HirType::Error,
+                                operand.span(),
+                            ),
                             HirType::Error,
                         )
                     }
