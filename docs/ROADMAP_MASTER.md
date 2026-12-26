@@ -1761,7 +1761,7 @@ Cambios realizados:
 - `semantic.rs`: tablas de funciones y bindings, scopes, conjuntos de locales inválidos y declaraciones del bloque pasan a `SymbolId`. Lecturas y destinos de asignación usan `Resolution::reference_at`; declaraciones y parámetros usan `declaration_at`. La inferencia iterativa de retornos, incluidas llamadas forward y recursión, comparte la misma resolución y devuelve `HashMap<SymbolId, Option<Type>>`.
 - `hir.rs`: `lower_program` consume la inferencia de retorno por ID; se elimina la API de retorno inferido por nombre.
 - `symbols.rs`: cada símbolo local/parámetro conserva `owner_symbol`; `parameter_symbols` recibe el ID de la función en vez de su nombre.
-- `cfg.rs`, `dataflow.rs`, `interval.rs`, `congruence.rs` y `relational.rs`: CFG conserva el offset de declaración de su función y los análisis recuperan parámetros mediante su SymbolId. El nombre del CFG queda sólo como etiqueta/diagnóstico.
+- `cfg.rs`, `dataflow.rs`, `interval.rs`, `congruence.rs` y `relational.rs`: CFG conserva el offset de declaración de su función y los análisis del pipeline recuperan parámetros mediante su SymbolId. El nombre del CFG queda sólo como etiqueta/diagnóstico. El API histórico `dataflow::analyze` sigue ofreciendo el resultado name-keyed por compatibilidad, pero el pipeline usa `analyze_with_symbols`/`analyze_with_feasible_edges`.
 - `effects.rs`: el grafo de llamadas y las firmas de efectos se indexan por SymbolId y reutilizan la resolución compartida; los builtins sin símbolo no se confunden con funciones definidas por el usuario.
 - `resultado`: se representa con un binding sintético reservado exclusivamente al contexto de postcondición. Una variable local normal llamada `resultado` conserva su propio SymbolId.
 
