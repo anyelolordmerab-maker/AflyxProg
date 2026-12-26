@@ -264,3 +264,88 @@ Los tracks comparten contratos de tipos, spans, efectos, source mapping y prueba
 **Decisión de arquitectura:** Aflyx conserva sus IR propias y los verifiers por etapa. TypeckResults actual es un índice/verifier post-hoc sobre HIR ya tipada, no el output directo del checker. La migración debe hacer que el checker opere con SymbolId y emita tipos/ajustes indexados por IDs owner-local; después, HIR verificada es la única entrada a MIR. THIR permanece condicionada a necesidades semánticas reales. Ver el diseño y los criterios en docs/19_CANONICAL_TYPES_AND_THIR.md.
 
 **Límite de evidencia:** estas comparaciones son investigación documental. No certifican equivalencia de Aflyx con rustc, Swift, MLIR, Rattle o Blood ni sustituyen tests/CI del SHA exacto.
+
+
+## 11. Investigación ampliada de referencias del roadmap — 2026-12-26
+
+### Go: desazucarado, SSA genérica y lowering por target
+
+El pipeline documentado de Go ordena primero evaluación y temporales, desazucara construcciones complejas, convierte a SSA genérica y aplica pases machine-independent. Después un lowering dependiente de arquitectura reemplaza operadores genéricos, aplica optimizaciones específicas, asigna registros y organiza stack frames antes de emitir código. Los valores/bloques SSA usan IDs secuenciales que no pretenden representar nombres fuente.
+
+**Decisión Aflyx:** separar lowering neutral de legalización por target; los IDs de valores SSA son identidades de IR, no nombres de variables. Mantener source mapping/debug metadata aparte. El pass manager debe documentar precondiciones, invariantes y qué análisis conserva cada pase.
+
+Fuentes:
+- https://go.dev/src/cmd/compile/README
+- https://go.dev/src/cmd/compile/internal/ssa/README
+
+### Kotlin: null safety y smart casts son análisis de flujo
+
+Kotlin distingue tipos nullable y non-nullable; las conversiones implícitas se limitan principalmente a upcasts seguros. Sus smart casts dependen de análisis de flujo sobre CFG y sólo afectan sinks estables; no basta con ver una condición local si el valor puede cambiar o ser invalidado por aliasing.
+
+**Decisión Aflyx:** diseñar nulabilidad como parte del sistema canónico de tipos y los refinamientos como resultados de dataflow por CFG. Definir qué bindings son estables y cuándo una escritura/alias invalida un refinamiento. No permitir conversiones implícitas inseguras.
+
+Fuentes:
+- https://kotlinlang.org/spec/type-system.html
+- https://kotlinlang.org/spec/type-inference.html
+
+### Haskell: polimorfismo y sobrecarga no son sólo genéricos
+
+Haskell 2010 parte de inferencia/polimorfismo Hindley–Milner y añade type classes para sobrecarga estructurada. Sus patrones y expresiones case tienen reglas de tipado y semántica; las alternativas deben producir tipos compatibles y el orden de matching/guards forma parte de la semántica.
+
+**Decisión Aflyx:** no llamar genéricos a un simple parámetro de tipo ni sobrecarga a un dispatch por nombre. Antes de traits/typeclasses deben existir variables de tipo, constraints, resolución coherente de instancias, reglas de ambigüedad y límites de inferencia. Antes de pattern matching deben definirse constructores, binding, guards y exhaustividad.
+
+Fuentes:
+- https://haskell.foundation/haskell-2010-revised-report/declarations.html
+- https://haskell.foundation/haskell-2010-revised-report/expressions.html
+
+### OCaml: exhaustividad y redundancia son análisis semánticos
+
+El compilador de OCaml detecta patrones no exhaustivos y ramas redundantes/inutilizables. La recomendación oficial es enumerar constructores explícitos en vez de añadir catch-all innecesarios, para que un nuevo constructor vuelva visible la omisión.
+
+**Decisión Aflyx:** cuando existan ADTs y patterns, añadir análisis de exhaustividad y redundancia sobre el tipo real; las pruebas negativas deben comprobar tanto missing cases como unreachable cases. No introducir un catch-all como escape que oculte una matriz incompleta.
+
+Fuentes:
+- https://ocaml.org/docs/common-errors
+- https://ocaml.org/docs/guidelines
+
+### Python: política Unicode de identificadores debe ser normativa
+
+Python normaliza identificadores a NFKC durante el análisis léxico y define conjuntos XID_Start/XID_Continue derivados de propiedades Unicode, con versión de Unicode ligada a su base de datos. La normalización es léxica, no una transformación general de strings en runtime.
+
+Aflyx actualmente usa XID/NFC en su lexer. No se debe cambiar a NFKC sólo por copiar Python: NFKC fusiona más variantes de compatibilidad. Debe decidirse explícitamente la forma canónica, la versión Unicode, la detección de confusables, bidi controls y el comportamiento de nombres en módulos/FFI. Los tests deben cubrir equivalencias y colisiones entre declaraciones y referencias.
+
+Fuentes:
+- https://docs.python.org/3/reference/lexical_analysis.html
+- https://peps.python.org/pep-0672/
+
+### Zig: declarar tiers de soporte por target
+
+Zig publica niveles de soporte. Tier 1 busca que las features no experimentales funcionen y que el compilador genere machine code sin LLVM; Tier 2 exige abstracciones de stdlib y CI de module tests; Tier 3 permite backend externo como LLVM; Tier 4 puede limitarse a emitir assembly o C.
+
+**Decisión Aflyx:** cada target tendrá un estado explícito: experimental, cross-compile-only, stdlib-tested o native-validated. Android ARM64/Bionic no se marcará como soportado por tener un target triple o compilar un crate; requiere sysroot/ABI, linker, runtime y ejecución real en Termux. El CI de cross-check y el test en dispositivo son evidencias distintas.
+
+Fuente:
+- https://ziglang.org/intro/platform-support/
+
+### SPARK: contratos generan VCs por caminos y dependen de invariantes
+
+SPARK describe VCs como obligaciones asociadas a caminos entre cutpoints: precondición, postcondición y assertions. El razonamiento se puede expresar mediante weakest preconditions; loops requieren invariantes/cutpoints adecuados. La prueba modular de un caller asume el contrato del callee, por lo que cambiar la especificación de una función obliga a revisar sus callers.
+
+**Decisión Aflyx:** cada VC debe conservar owner, span, path condition, hipótesis, conclusión, estado y dependencias de contratos llamados. Separar PROVEN, REFUTED con contraejemplo y UNKNOWN. Los invariantes de loop y las pre/postcondiciones son parte del sistema de prueba, no comentarios.
+
+Fuente:
+- https://docs.adacore.com/sparkdocs-docs/Proof_Manual.htm
+
+### CompCert: el teorema tiene una frontera exacta
+
+CompCert prueba preservación semántica entre AST fuente de CompCert C después de preprocessing/parsing/typechecking/elaboration y AST de ensamblador antes de ensamblar/enlazar. El teorema permite que el compilador rechace programas y afirma que el comportamiento observable del código generado pertenece a los comportamientos permitidos por el programa fuente.
+
+**Decisión Aflyx:** no llamar “verificado formalmente” a un backend sólo porque tenga verifier y differential tests. El objetivo debe formularse por fronteras: semántica de MIR, preservación de cada lowering, y más adelante un teorema compuesto sobre un subconjunto definido. El parser/frontend y assembler/linker sólo quedan cubiertos si se incluyen explícitamente en la prueba.
+
+Fuentes:
+- https://compcert.org/doc/
+- https://compcert.org/man/manual001.html
+
+### Resultado transversal
+
+Los proyectos de referencia no comparten una única arquitectura ni el mismo nivel de madurez. Aflyx adopta invariantes concretos: identidades separadas de nombres, tipos/ajustes explícitos, CFG para refinamientos, legalización por target, pruebas por caminos, verifiers en fronteras y niveles honestos de soporte por target. Ninguna referencia justifica anunciar features que Aflyx todavía no implementa.
