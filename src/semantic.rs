@@ -182,23 +182,35 @@ fn collect_return_candidates(
                 let mut branch_scope = scope.clone();
                 let mut branch_invalid = invalid_locals.clone();
                 collect_return_candidates(
-                    then_branch, functions, &mut branch_scope, &mut branch_invalid,
-                    resolution, candidates,
+                    then_branch,
+                    functions,
+                    &mut branch_scope,
+                    &mut branch_invalid,
+                    resolution,
+                    candidates,
                 );
                 for (_, branch) in else_if_branches {
                     let mut branch_scope = scope.clone();
                     let mut branch_invalid = invalid_locals.clone();
                     collect_return_candidates(
-                        branch, functions, &mut branch_scope, &mut branch_invalid,
-                        resolution, candidates,
+                        branch,
+                        functions,
+                        &mut branch_scope,
+                        &mut branch_invalid,
+                        resolution,
+                        candidates,
                     );
                 }
                 if let Some(branch) = else_branch {
                     let mut branch_scope = scope.clone();
                     let mut branch_invalid = invalid_locals.clone();
                     collect_return_candidates(
-                        branch, functions, &mut branch_scope, &mut branch_invalid,
-                        resolution, candidates,
+                        branch,
+                        functions,
+                        &mut branch_scope,
+                        &mut branch_invalid,
+                        resolution,
+                        candidates,
                     );
                 }
             }
@@ -206,8 +218,12 @@ fn collect_return_candidates(
                 let mut body_scope = scope.clone();
                 let mut body_invalid = invalid_locals.clone();
                 collect_return_candidates(
-                    body, functions, &mut body_scope, &mut body_invalid,
-                    resolution, candidates,
+                    body,
+                    functions,
+                    &mut body_scope,
+                    &mut body_invalid,
+                    resolution,
+                    candidates,
                 );
             }
             Statement::Break { .. } | Statement::Continue { .. } => {}
@@ -264,7 +280,8 @@ fn infer_unannotated_return_types(
             if functions.get(symbol).is_some_and(|info| info.return_type.is_some()) {
                 continue;
             }
-            let candidates = function_return_candidates(function, *symbol, functions, resolution);
+            let candidates =
+                function_return_candidates(function, *symbol, functions, resolution);
             if candidates.is_empty() {
                 if let Some(info) = functions.get_mut(symbol) {
                     info.return_type = Some(Type::Unit);
@@ -272,7 +289,9 @@ fn infer_unannotated_return_types(
                 }
                 continue;
             }
-            let mut known = candidates.iter().map(|candidate| candidate.ty)
+            let mut known = candidates
+                .iter()
+                .map(|candidate| candidate.ty)
                 .filter(|ty| *ty != Type::Unknown);
             if let Some(first) = known.next()
                 && known.all(|ty| ty == first)
@@ -282,7 +301,9 @@ fn infer_unannotated_return_types(
                 changed = true;
             }
         }
-        if !changed { break; }
+        if !changed {
+            break;
+        }
     }
 
     let mut diagnostics = Vec::new();
@@ -290,7 +311,8 @@ fn infer_unannotated_return_types(
         let candidates = function_return_candidates(function, symbol, functions, resolution);
         let inferred = functions.get(&symbol).and_then(|info| info.return_type);
         if inferred.is_some() {
-            if let Some(candidate) = candidates.iter()
+            if let Some(candidate) = candidates
+                .iter()
                 .find(|candidate| candidate.ty == Type::Unknown && !candidate.has_prior_error)
             {
                 diagnostic(
@@ -305,7 +327,8 @@ fn infer_unannotated_return_types(
             continue;
         }
 
-        let mut known = candidates.iter()
+        let mut known = candidates
+            .iter()
             .filter(|candidate| candidate.ty != Type::Unknown)
             .map(|candidate| candidate.ty);
         let first = known.next();
@@ -326,7 +349,8 @@ fn infer_unannotated_return_types(
                     );
                 }
             }
-        } else if let Some(candidate) = candidates.iter()
+        } else if let Some(candidate) = candidates
+            .iter()
             .find(|candidate| candidate.ty == Type::Unknown && !candidate.has_prior_error)
         {
             diagnostic(
@@ -352,8 +376,12 @@ pub(crate) fn inferred_return_types(
             && let Some(symbol) = resolution.declaration_at(function.span.start)
         {
             functions.entry(symbol).or_insert_with(|| FunctionInfo {
-                parameters: function.parameters.iter()
-                    .map(|parameter| Type::from_name(&parameter.type_name).unwrap_or(Type::Unknown))
+                parameters: function
+                    .parameters
+                    .iter()
+                    .map(|parameter| {
+                        Type::from_name(&parameter.type_name).unwrap_or(Type::Unknown)
+                    })
                     .collect(),
                 return_type: function.return_type.as_deref().and_then(Type::from_name),
                 span: function.span,
@@ -361,7 +389,10 @@ pub(crate) fn inferred_return_types(
         }
     }
     let _ = infer_unannotated_return_types(program, resolution, &mut functions);
-    functions.into_iter().map(|(symbol, info)| (symbol, info.return_type)).collect()
+    functions
+        .into_iter()
+        .map(|(symbol, info)| (symbol, info.return_type))
+        .collect()
 }
 
 fn diagnostic(diagnostics: &mut Vec<Diagnostic>, message: impl Into<String>, span: Span) {
@@ -415,16 +446,21 @@ pub fn analyze_with_results(
     for item in &program.items {
         match item {
             Item::Function(function) => {
-                let parameters = function.parameters.iter().map(|parameter| {
-                    declared_type(
-                        &parameter.type_name,
-                        parameter.span,
-                        "parámetro",
-                        &mut diagnostics,
-                    )
-                }).collect();
-                let return_type = function.return_type.as_ref()
-                    .map(|name| declared_type(name, function.span, "retorno", &mut diagnostics));
+                let parameters = function
+                    .parameters
+                    .iter()
+                    .map(|parameter| {
+                        declared_type(
+                            &parameter.type_name,
+                            parameter.span,
+                            "parámetro",
+                            &mut diagnostics,
+                        )
+                    })
+                    .collect();
+                let return_type = function.return_type.as_ref().map(|name| {
+                    declared_type(name, function.span, "retorno", &mut diagnostics)
+                });
                 let Some(symbol) = resolution.declaration_at(function.span.start) else {
                     diagnostic(
                         &mut diagnostics,
@@ -455,7 +491,11 @@ pub fn analyze_with_results(
             }
             Item::Principal(_) => {
                 if principal_seen {
-                    diagnostic(&mut diagnostics, "Bloque principal duplicado", Span::new(0, 0));
+                    diagnostic(
+                        &mut diagnostics,
+                        "Bloque principal duplicado",
+                        Span::new(0, 0),
+                    );
                 }
                 principal_seen = true;
             }
@@ -469,20 +509,31 @@ pub fn analyze_with_results(
             && let Some(symbol) = resolution.declaration_at(function.span.start)
             && let Some(info) = functions.get(&symbol)
         {
-            function_signatures.insert(symbol, FunctionSignature {
-                parameters: info.parameters.clone(),
-                return_type: info.return_type,
-            });
+            function_signatures.insert(
+                symbol,
+                FunctionSignature {
+                    parameters: info.parameters.clone(),
+                    return_type: info.return_type,
+                },
+            );
         }
     }
 
     for item in &program.items {
         match item {
             Item::Function(function) => analyze_function(
-                function, &functions, resolution, &mut symbol_types, &mut diagnostics,
+                function,
+                &functions,
+                resolution,
+                &mut symbol_types,
+                &mut diagnostics,
             ),
             Item::Principal(block) => analyze_block(
-                block, &functions, resolution, &mut symbol_types, &mut diagnostics,
+                block,
+                &functions,
+                resolution,
+                &mut symbol_types,
+                &mut diagnostics,
             ),
         }
     }
@@ -562,10 +613,13 @@ fn analyze_function(
             function.span,
         );
     }
-    postcondition_scope.insert(RESULT_SYMBOL, Binding {
-        ty: expected_return.unwrap_or(Type::Unit),
-        mutable: false,
-    });
+    postcondition_scope.insert(
+        RESULT_SYMBOL,
+        Binding {
+            ty: expected_return.unwrap_or(Type::Unit),
+            mutable: false,
+        },
+    );
     for contract in &function.postconditions {
         let actual = analyze_expr(
             contract,
@@ -585,8 +639,16 @@ fn analyze_function(
 
     let declared_here = scope.keys().copied().collect();
     let falls_through = analyze_statements(
-        &function.body, functions, &mut scope, expected_return, true, 0,
-        declared_here, resolution, symbol_types, diagnostics,
+        &function.body,
+        functions,
+        &mut scope,
+        expected_return,
+        true,
+        0,
+        declared_here,
+        resolution,
+        symbol_types,
+        diagnostics,
     );
 
     if let Some(expected_return) = expected_return.filter(|ty| *ty != Type::Unit)
@@ -612,8 +674,16 @@ fn analyze_block(
 ) {
     let mut scope = HashMap::new();
     let _ = analyze_statements(
-        block, functions, &mut scope, None, false, 0, HashSet::new(),
-        resolution, symbol_types, diagnostics,
+        block,
+        functions,
+        &mut scope,
+        None,
+        false,
+        0,
+        HashSet::new(),
+        resolution,
+        symbol_types,
+        diagnostics,
     );
 }
 
@@ -664,7 +734,13 @@ fn analyze_statements(
         };
 
         let flow = match statement {
-            Statement::Let { name, value, type_name, mutable, span } => {
+            Statement::Let {
+                name,
+                value,
+                type_name,
+                mutable,
+                span,
+            } => {
                 let declared = type_name.as_ref().map(|type_name| {
                     declared_type(type_name, *span, "variable local", diagnostics)
                 });
@@ -701,7 +777,11 @@ fn analyze_statements(
                 }
                 Flow::FALLS
             }
-            Statement::Declare { name, type_name, span } => {
+            Statement::Declare {
+                name,
+                type_name,
+                span,
+            } => {
                 let ty = declared_type(type_name, *span, "variable local", diagnostics);
                 if let Some(symbol) = resolution.declaration_at(span.start) {
                     if declared_here.insert(symbol) {
@@ -824,7 +904,13 @@ fn analyze_statements(
                     Flow::FALLS
                 } else { Flow::CONTINUES }
             }
-            Statement::If { condition, then_branch, else_if_branches, else_branch, .. } => {
+            Statement::If {
+                condition,
+                then_branch,
+                else_if_branches,
+                else_branch,
+                ..
+            } => {
                 let mut possible = true;
                 let mut branch_flows = Flow(0);
                 let mut conditions = Vec::with_capacity(else_if_branches.len() + 1);
@@ -850,28 +936,52 @@ fn analyze_statements(
                     let constant = constant_boolean(branch_condition);
                     let mut branch_scope = active_scope.clone();
                     let flow = analyze_statements(
-                        branch, functions, &mut branch_scope, expected_return, allow_return,
-                        loop_depth, HashSet::new(), resolution, symbol_types, diagnostics,
+                        branch,
+                        functions,
+                        &mut branch_scope,
+                        expected_return,
+                        allow_return,
+                        loop_depth,
+                        HashSet::new(),
+                        resolution,
+                        symbol_types,
+                        diagnostics,
                     );
                     if possible && constant != Some(false) {
                         branch_flows = branch_flows.union(flow);
                     }
-                    if constant == Some(true) { possible = false; }
+                    if constant == Some(true) {
+                        possible = false;
+                    }
                 }
                 if let Some(branch) = else_branch {
                     let mut branch_scope = active_scope.clone();
                     let flow = analyze_statements(
-                        branch, functions, &mut branch_scope, expected_return, allow_return,
-                        loop_depth, HashSet::new(), resolution, symbol_types, diagnostics,
+                        branch,
+                        functions,
+                        &mut branch_scope,
+                        expected_return,
+                        allow_return,
+                        loop_depth,
+                        HashSet::new(),
+                        resolution,
+                        symbol_types,
+                        diagnostics,
                     );
-                    if possible { branch_flows.union(flow) } else { branch_flows }
+                    if possible {
+                        branch_flows.union(flow)
+                    } else {
+                        branch_flows
+                    }
                 } else if possible {
                     branch_flows.union(Flow::FALLS)
                 } else {
                     branch_flows
                 }
             }
-            Statement::While { condition, body, .. } => {
+            Statement::While {
+                condition, body, ..
+            } => {
                 let ty = analyze_expr(condition, functions, active_scope, resolution, diagnostics);
                 if ty != Type::Unknown && ty != Type::Bool {
                     diagnostic(
@@ -882,8 +992,16 @@ fn analyze_statements(
                 }
                 let mut loop_scope = active_scope.clone();
                 let body_flow = analyze_statements(
-                    body, functions, &mut loop_scope, expected_return, allow_return,
-                    loop_depth + 1, HashSet::new(), resolution, symbol_types, diagnostics,
+                    body,
+                    functions,
+                    &mut loop_scope,
+                    expected_return,
+                    allow_return,
+                    loop_depth + 1,
+                    HashSet::new(),
+                    resolution,
+                    symbol_types,
+                    diagnostics,
                 );
                 match constant_boolean(condition) {
                     Some(false) => Flow::FALLS,
@@ -892,12 +1010,17 @@ fn analyze_statements(
                         if body_flow.contains(Flow::RETURNS) {
                             result = result.union(Flow::RETURNS);
                         }
-                        if body_flow.contains(Flow::BREAKS) { result = result.union(Flow::FALLS); }
+                        if body_flow.contains(Flow::BREAKS) {
+                            result = result.union(Flow::FALLS);
+                        }
                         result
                     }
                     None => {
-                        if body_flow.contains(Flow::RETURNS) { Flow::FALLS.union(Flow::RETURNS) }
-                        else { Flow::FALLS }
+                        if body_flow.contains(Flow::RETURNS) {
+                            Flow::FALLS.union(Flow::RETURNS)
+                        } else {
+                            Flow::FALLS
+                        }
                     }
                 }
             }
@@ -908,7 +1031,11 @@ fn analyze_statements(
             reachable = flow.contains(Flow::FALLS);
         }
     }
-    if reachable { outcomes.union(Flow::FALLS) } else { outcomes }
+    if reachable {
+        outcomes.union(Flow::FALLS)
+    } else {
+        outcomes
+    }
 }
 
 fn compare_integer_values(
