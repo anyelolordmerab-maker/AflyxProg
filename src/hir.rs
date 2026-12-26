@@ -3091,7 +3091,7 @@ pub fn lower_program(
                     .get(&id)
                     .copied()
                     .flatten()
-                    .and_then(|ty| HirType::from_name(ty.name()))
+                    .and_then(|ty| HirType::from_name(&ty.name()))
                 {
                     Some(ty) => Some(ty),
                     None => {
