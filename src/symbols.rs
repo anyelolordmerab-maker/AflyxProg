@@ -280,7 +280,7 @@ impl Resolver {
     }
 
     fn resolve_function(&mut self, function: &Function) {
-        let function_symbol = self.functions.get(&function.name).copied();
+        let function_symbol = self.result.declaration_at(function.span.start);
         let previous_owner = self.current_owner.replace(function.name.clone());
         let previous_owner_symbol =
             std::mem::replace(&mut self.current_owner_symbol, function_symbol);
@@ -340,6 +340,7 @@ impl Resolver {
                 Item::Function(function) => self.resolve_function(function),
                 Item::Principal(block) => {
                     self.current_owner = None;
+                    self.current_owner_symbol = None;
                     self.scopes.push(HashMap::new());
                     self.resolve_statements(&block.statements);
                     self.scopes.pop();
