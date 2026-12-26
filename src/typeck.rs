@@ -12,13 +12,72 @@ use crate::symbols::SymbolId;
 use crate::types::Type;
 use crate::{Diagnostic, Span};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OperatorKind {
+    Add,
+    Subtract,
+    Multiply,
+    Divide,
+    FloorDivide,
+    Remainder,
+    Power,
+    BitAnd,
+    BitOr,
+    BitXor,
+    ShiftLeft,
+    ShiftRight,
+    LogicalAnd,
+    LogicalOr,
+    Equal,
+    NotEqual,
+    Less,
+    LessEqual,
+    Greater,
+    GreaterEqual,
+    Negate,
+    LogicalNot,
+    Cast,
+    Rational,
+}
+
+impl OperatorKind {
+    fn from_hir_name(name: &str) -> Option<Self> {
+        Some(match name {
+            "+" => Self::Add,
+            "-" => Self::Subtract,
+            "*" => Self::Multiply,
+            "/" => Self::Divide,
+            "//" => Self::FloorDivide,
+            "%" => Self::Remainder,
+            "**" => Self::Power,
+            "&" => Self::BitAnd,
+            "|" => Self::BitOr,
+            "^" => Self::BitXor,
+            "<<" => Self::ShiftLeft,
+            ">>" => Self::ShiftRight,
+            "y" => Self::LogicalAnd,
+            "o" => Self::LogicalOr,
+            "==" => Self::Equal,
+            "!=" => Self::NotEqual,
+            "<" => Self::Less,
+            "<=" => Self::LessEqual,
+            ">" => Self::Greater,
+            ">=" => Self::GreaterEqual,
+            "!" => Self::LogicalNot,
+            "cast" => Self::Cast,
+            "rational" => Self::Rational,
+            _ => return None,
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExpressionResolution {
     Value,
     Call { function: SymbolId },
-    Unary { operator: String, operand_type: Type },
+    Unary { operator: Option<OperatorKind>, operand_type: Type },
     Binary {
-        operator: String,
+        operator: Option<OperatorKind>,
         left_type: Type,
         right_type: Type,
     },
@@ -31,7 +90,7 @@ impl ExpressionResolution {
                 function: *function,
             },
             HirExprKind::Unary { operator, operand } => Self::Unary {
-                operator: operator.clone(),
+                operator: OperatorKind::from_hir_name(operator),
                 operand_type: operand.ty,
             },
             HirExprKind::Binary {
@@ -39,16 +98,23 @@ impl ExpressionResolution {
                 operator,
                 right,
             } => Self::Binary {
-                operator: operator.clone(),
+                operator: OperatorKind::from_hir_name(operator),
                 left_type: left.ty,
                 right_type: right.ty,
             },
             _ => Self::Value,
         }
     }
+
+    fn is_invalid_operator(self) -> bool {
+        matches!(
+            self,
+            Self::Unary { operator: None, .. } | Self::Binary { operator: None, .. }
+        )
+    }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TypedExpression {
     pub id: ExprId,
     pub span: Span,
@@ -374,11 +440,18 @@ impl TypeckResults {
             _ => {}
         }
 
+        let resolution = ExpressionResolution::from_hir(expression);
+        if resolution.is_invalid_operator() {
+            diagnostics.push(Diagnostic {
+                message: "TypeckResults: operador HIR sin descriptor canónico".to_owned(),
+                span: expression.span,
+            });
+        }
         body.expressions.push(TypedExpression {
             id: expression.id,
             span: expression.span,
             ty: expression.ty,
-            resolution: ExpressionResolution::from_hir(expression),
+            resolution,
         });
 
         match &expression.kind {
@@ -623,7 +696,7 @@ impl TypeckResults {
 
 #[cfg(test)]
 mod tests {
-    use super::{BodyId, ExprId, ExpressionResolution, TypeckResults};
+    use super::{BodyId, ExprId, ExpressionResolution, OperatorKind, TypeckResults};
     use crate::hir::{lower_program_with_semantic_model, lower_program_with_typeck_results};
     use crate::program::parse_program;
     use crate::semantic::analyze_with_results;
@@ -693,7 +766,7 @@ mod tests {
         assert!(emitted_body.expressions().iter().any(|expression| {
             matches!(
                 &expression.resolution,
-                ExpressionResolution::Binary { operator, .. } if operator.as_str() == "*"
+                ExpressionResolution::Binary { operator: Some(OperatorKind::Multiply), .. }
             )
         }));
         let principal = emitted
