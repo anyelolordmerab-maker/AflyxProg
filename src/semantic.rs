@@ -142,7 +142,13 @@ fn collect_return_candidates(
                     {
                         invalid_locals.insert(symbol);
                     }
-                    scope.insert(symbol, Binding { ty, mutable: *mutable });
+                    scope.insert(
+                symbol,
+                Binding {
+                    ty,
+                    mutable: *mutable,
+                },
+            );
                 }
             }
             Statement::Declare { type_name, span, .. } => {
@@ -151,7 +157,13 @@ fn collect_return_candidates(
                     if ty == Type::Unknown {
                         invalid_locals.insert(symbol);
                     }
-                    scope.insert(symbol, Binding { ty, mutable: true });
+                    scope.insert(
+                        symbol,
+                        Binding {
+                            ty,
+                            mutable: true,
+                        },
+                    );
                 }
             }
             Statement::Assign { .. } => {}
@@ -244,7 +256,13 @@ fn function_return_candidates(
     let mut invalid_locals = HashSet::new();
     for (parameter, ty) in function.parameters.iter().zip(&info.parameters) {
         if let Some(symbol) = resolution.declaration_at(parameter.span.start) {
-            scope.insert(symbol, Binding { ty: *ty, mutable: false });
+            scope.insert(
+                symbol,
+                Binding {
+                    ty: *ty,
+                    mutable: false,
+                },
+            );
             if *ty == Type::Unknown {
                 invalid_locals.insert(symbol);
             }
@@ -252,8 +270,12 @@ fn function_return_candidates(
     }
     let mut candidates = Vec::new();
     collect_return_candidates(
-        &function.body, functions, &mut scope, &mut invalid_locals,
-        resolution, &mut candidates,
+        &function.body,
+        functions,
+        &mut scope,
+        &mut invalid_locals,
+        resolution,
+        &mut candidates,
     );
     candidates
 }
@@ -576,7 +598,13 @@ fn analyze_function(
     for parameter in &function.parameters {
         let ty = Type::from_name(&parameter.type_name).unwrap_or(Type::Unknown);
         if let Some(symbol) = resolution.declaration_at(parameter.span.start) {
-            scope.insert(symbol, Binding { ty, mutable: false });
+            scope.insert(
+                symbol,
+                Binding {
+                    ty,
+                    mutable: false,
+                },
+            );
             record_symbol_type(resolution, symbol_types, parameter.span, ty);
         } else {
             diagnostic(
@@ -765,7 +793,13 @@ fn analyze_statements(
                 }
                 if let Some(symbol) = resolution.declaration_at(span.start) {
                     if declared_here.insert(symbol) {
-                        active_scope.insert(symbol, Binding { ty, mutable: *mutable });
+                        active_scope.insert(
+                            symbol,
+                            Binding {
+                                ty,
+                                mutable: *mutable,
+                            },
+                        );
                         record_symbol_type(resolution, symbol_types, *span, ty);
                     }
                 } else {
@@ -785,7 +819,13 @@ fn analyze_statements(
                 let ty = declared_type(type_name, *span, "variable local", diagnostics);
                 if let Some(symbol) = resolution.declaration_at(span.start) {
                     if declared_here.insert(symbol) {
-                        active_scope.insert(symbol, Binding { ty, mutable: true });
+                        active_scope.insert(
+                            symbol,
+                            Binding {
+                                ty,
+                                mutable: true,
+                            },
+                        );
                         record_symbol_type(resolution, symbol_types, *span, ty);
                     }
                 } else {
@@ -892,7 +932,9 @@ fn analyze_statements(
                         *span,
                     );
                     Flow::FALLS
-                } else { Flow::BREAKS }
+                } else {
+                    Flow::BREAKS
+                }
             }
             Statement::Continue { span } => {
                 if loop_depth == 0 {
@@ -902,7 +944,9 @@ fn analyze_statements(
                         *span,
                     );
                     Flow::FALLS
-                } else { Flow::CONTINUES }
+                } else {
+                    Flow::CONTINUES
+                }
             }
             Statement::If {
                 condition,
