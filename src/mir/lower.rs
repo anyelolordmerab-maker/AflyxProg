@@ -7,7 +7,9 @@ use super::{
     ValueId,
 };
 use crate::Span;
-use crate::hir::{HirBlock, HirExpr, HirExprKind, HirFunction, HirProgram, HirStatement, HirType};
+use crate::hir::{
+    HirBlock, HirExpr, HirExprKind, HirFunction, HirProgram, HirStatement, HirType, HirUnaryOp,
+};
 use crate::symbols::SymbolId;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -373,8 +375,15 @@ impl Builder<'_> {
                     arguments: lowered,
                 }
             }
+            HirExprKind::Unary {
+                operator: HirUnaryOp::Positive,
+                operand,
+            } => {
+                let value = self.expression(operand, env, local_types)?;
+                MirOperation::Copy(value)
+            }
             HirExprKind::Unary { operator, operand } => {
-                if operator == "-"
+                if operator.as_str() == "-"
                     && let Some(value) = signed_minimum_literal(result_type, operand)
                 {
                     MirOperation::Integer(value)
@@ -1943,7 +1952,7 @@ mod tests {
             .any(|instruction| {
                 matches!(
                     &instruction.operation,
-                    MirOperation::Unary { operator, .. } if operator == "-"
+                    MirOperation::Unary { operator, .. } if operator.as_str() == "-"
                 )
             });
         assert!(has_float32);

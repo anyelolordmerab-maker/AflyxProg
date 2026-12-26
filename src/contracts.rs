@@ -6,7 +6,10 @@
 use std::collections::HashMap;
 
 use crate::Span;
-use crate::hir::{HirBlock, HirExpr, HirExprKind, HirFunction, HirProgram, HirStatement, HirType};
+use crate::hir::{
+    HirBinaryOp, HirBlock, HirExpr, HirExprKind, HirFunction, HirProgram, HirStatement, HirType,
+    HirUnaryOp,
+};
 use crate::relational::DifferenceBounds;
 use crate::symbols::SymbolId;
 
@@ -125,10 +128,10 @@ fn integer_fits(value: i128, ty: HirType) -> bool {
 fn integer_value(expression: &HirExpr) -> Option<i128> {
     let value = match &expression.kind {
         HirExprKind::Integer(value) => value.replace('_', "").parse().ok()?,
-        HirExprKind::Unary { operator, operand } if operator == "-" => {
+        HirExprKind::Unary { operator, operand } if operator == &HirUnaryOp::Negate => {
             integer_value(operand)?.checked_neg()?
         }
-        HirExprKind::Unary { operator, operand } if operator == "+" => integer_value(operand)?,
+        HirExprKind::Unary { operator, operand } if operator == &HirUnaryOp::Positive => integer_value(operand)?,
         HirExprKind::Binary {
             left,
             operator,
@@ -153,14 +156,14 @@ fn integer_value(expression: &HirExpr) -> Option<i128> {
 fn boolean_value(expression: &HirExpr) -> Option<bool> {
     match &expression.kind {
         HirExprKind::Bool(value) => Some(*value),
-        HirExprKind::Unary { operator, operand } if operator == "!" => {
+        HirExprKind::Unary { operator, operand } if operator == &HirUnaryOp::LogicalNot => {
             boolean_value(operand).map(|value| !value)
         }
         HirExprKind::Binary {
             left,
             operator,
             right,
-        } if operator == "y" || operator == "&&" => {
+        } if operator == &HirBinaryOp::LogicalAnd => {
             match (boolean_value(left), boolean_value(right)) {
                 (Some(false), _) | (_, Some(false)) => Some(false),
                 (Some(true), Some(true)) => Some(true),
@@ -171,7 +174,7 @@ fn boolean_value(expression: &HirExpr) -> Option<bool> {
             left,
             operator,
             right,
-        } if operator == "o" || operator == "||" => {
+        } if operator == &HirBinaryOp::LogicalOr => {
             match (boolean_value(left), boolean_value(right)) {
                 (Some(true), _) | (_, Some(true)) => Some(true),
                 (Some(false), Some(false)) => Some(false),
@@ -384,7 +387,7 @@ fn affine_return(expression: &HirExpr) -> Option<Affine> {
         };
         return Some(left);
     }
-    if operator == "+"
+    if operator == &HirUnaryOp::Positive
         && let Some(mut right) = affine_return(right)
         && let Some(constant) = integer_value(left)
     {
@@ -430,7 +433,7 @@ fn refine_parameter_bounds(
     else {
         return;
     };
-    if operator == "y" || operator == "&&" {
+    if operator == &HirBinaryOp::LogicalAnd {
         refine_parameter_bounds(left, symbol, lower, upper);
         refine_parameter_bounds(right, symbol, lower, upper);
         return;
@@ -529,14 +532,14 @@ fn postcondition_value(
 ) -> Option<bool> {
     match &expression.kind {
         HirExprKind::Bool(value) => Some(*value),
-        HirExprKind::Unary { operator, operand } if operator == "!" => {
+        HirExprKind::Unary { operator, operand } if operator == &HirUnaryOp::LogicalNot => {
             postcondition_value(operand, return_value, preconditions).map(|value| !value)
         }
         HirExprKind::Binary {
             left,
             operator,
             right,
-        } if operator == "y" || operator == "&&" => {
+        } if operator == &HirBinaryOp::LogicalAnd => {
             match (
                 postcondition_value(left, return_value, preconditions),
                 postcondition_value(right, return_value, preconditions),
@@ -550,7 +553,7 @@ fn postcondition_value(
             left,
             operator,
             right,
-        } if operator == "o" || operator == "||" => {
+        } if operator == &HirBinaryOp::LogicalOr => {
             match (
                 postcondition_value(left, return_value, preconditions),
                 postcondition_value(right, return_value, preconditions),
@@ -568,14 +571,14 @@ fn postcondition_value(
             if matches!(&left.kind, HirExprKind::Result)
                 && affine_return_is_safe(return_value, preconditions)
                 && let (Some(left), Some(right)) = (affine_return(return_value), affine_atom(right))
-                && let Some(value) = compare_affine(operator, left, right)
+                && let Some(value) = compare_affine(operator.as_str(), left, right)
             {
                 return Some(value);
             }
             if matches!(&right.kind, HirExprKind::Result)
                 && affine_return_is_safe(return_value, preconditions)
                 && let (Some(left), Some(right)) = (affine_atom(left), affine_return(return_value))
-                && let Some(value) = compare_affine(operator, left, right)
+                && let Some(value) = compare_affine(operator.as_str(), left, right)
             {
                 return Some(value);
             }
@@ -664,20 +667,20 @@ fn hir_difference_form(expression: &HirExpr) -> Option<HirDifferenceForm> {
             .parse::<i128>()
             .ok()
             .map(HirDifferenceForm::constant),
-        HirExprKind::Unary { operator, operand } if operator == "+" => hir_difference_form(operand),
-        HirExprKind::Unary { operator, operand } if operator == "-" => {
+        HirExprKind::Unary { operator, operand } if operator == &HirUnaryOp::Positive => hir_difference_form(operand),
+        HirExprKind::Unary { operator, operand } if operator == &HirUnaryOp::Negate => {
             hir_difference_form(operand)?.negate()
         }
         HirExprKind::Binary {
             left,
             operator,
             right,
-        } if operator == "+" => hir_difference_form(left)?.add(hir_difference_form(right)?),
+        } if operator == &HirUnaryOp::Positive => hir_difference_form(left)?.add(hir_difference_form(right)?),
         HirExprKind::Binary {
             left,
             operator,
             right,
-        } if operator == "-" => hir_difference_form(left)?.subtract(hir_difference_form(right)?),
+        } if operator == &HirUnaryOp::Negate => hir_difference_form(left)?.subtract(hir_difference_form(right)?),
         _ => None,
     }
 }
@@ -736,14 +739,14 @@ fn prove_difference_comparison(
 fn hir_prove_condition(expression: &HirExpr, state: &DifferenceBounds) -> Option<bool> {
     match &expression.kind {
         HirExprKind::Bool(value) => Some(*value),
-        HirExprKind::Unary { operator, operand } if operator == "!" => {
+        HirExprKind::Unary { operator, operand } if operator == &HirUnaryOp::LogicalNot => {
             hir_prove_condition(operand, state).map(|value| !value)
         }
         HirExprKind::Binary {
             left,
             operator,
             right,
-        } if operator == "y" || operator == "&&" => {
+        } if operator == &HirBinaryOp::LogicalAnd => {
             match (
                 hir_prove_condition(left, state),
                 hir_prove_condition(right, state),
@@ -757,7 +760,7 @@ fn hir_prove_condition(expression: &HirExpr, state: &DifferenceBounds) -> Option
             left,
             operator,
             right,
-        } if operator == "o" || operator == "||" => {
+        } if operator == &HirBinaryOp::LogicalOr => {
             match (
                 hir_prove_condition(left, state),
                 hir_prove_condition(right, state),
@@ -773,7 +776,7 @@ fn hir_prove_condition(expression: &HirExpr, state: &DifferenceBounds) -> Option
             right,
         } if matches!(operator.as_str(), "==" | "!=" | "<" | "<=" | ">" | ">=") => {
             let form = hir_difference_form(left)?.subtract(hir_difference_form(right)?)?;
-            prove_difference_comparison(state, operator, form)
+            prove_difference_comparison(state, operator.as_str(), form)
         }
         _ => None,
     }
@@ -786,15 +789,15 @@ fn hir_assume_condition(expression: &HirExpr, truth: bool, state: &mut Differenc
                 *state = DifferenceBounds::bottom();
             }
         }
-        HirExprKind::Unary { operator, operand } if operator == "!" => {
+        HirExprKind::Unary { operator, operand } if operator == &HirUnaryOp::LogicalNot => {
             hir_assume_condition(operand, !truth, state);
         }
         HirExprKind::Binary {
             left,
             operator,
             right,
-        } if ((operator == "y" || operator == "&&") && truth)
-            || ((operator == "o" || operator == "||") && !truth) =>
+        } if ((operator == &HirBinaryOp::LogicalAnd) && truth)
+            || ((operator == &HirBinaryOp::LogicalOr) && !truth) =>
         {
             hir_assume_condition(left, truth, state);
             hir_assume_condition(right, truth, state);

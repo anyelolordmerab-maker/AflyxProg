@@ -201,3 +201,10 @@ Fuentes consultadas el 25-12-2026. Las referencias muestran diseños y decisione
 - Los operadores de HIR tienen variantes cerradas y spelling canónico sólo para interoperar con el contrato MIR provisional.
 - Las validaciones y evaluaciones constantes operan sobre la representación tipada.
 - La frontera HIR→MIR conserva aún strings en `MirOperation`; su conversión tipada será el siguiente cambio, no se declara cerrada.
+
+
+### Integración de HIR tipada con análisis de contratos
+
+- El evaluador simbólico de contratos consume `HirUnaryOp`/`HirBinaryOp`, no compara enums con spellings.
+- Se añadió `HirUnaryOp::Positive`; unary plus es identidad en lowering ejecutable MIR y se conserva como nodo tipado en HIR/contratos.
+- El spelling se usa únicamente en los límites de serialización/representación simbólica heredada.

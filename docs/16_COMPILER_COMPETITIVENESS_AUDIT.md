@@ -332,3 +332,8 @@ CI #928 sobre SHA `de12ed7a4cb3397a24c004e6c0703d51df8fcef9` pasó Clippy estric
 - Contratos HIR/MIR tienen expresiones simbólicas con operadores string; deben recibir AST de operadores separado y tipado sin mezclarlo con operadores ejecutables.
 - Extender HIR type context/canonical types y módulos/visibilidad según el contrato de aceptación.
 - Añadir tests negativos para lowering de operador no reconocido y cobertura exhaustiva de todos los operadores.
+
+
+### Corrección de la migración HIR tras CI #930
+
+CI #930 identificó consumidores adicionales en `src/contracts.rs` que evaluaban expresiones HIR y aún comparaban los operadores como strings, además de un literal negativo que seguía construyendo el operador con `String`. Se migraron esos consumidores a `HirUnaryOp`/`HirBinaryOp`, se corrigió la frontera HIR→MIR y se definió unary plus como identidad (MIR Copy). Se añadió una prueba de representación tipada. El HEAD siguiente requiere CI completo.

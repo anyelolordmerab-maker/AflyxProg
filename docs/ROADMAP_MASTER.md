@@ -1698,3 +1698,12 @@ CI #928 confirmó que la implementación tipada compila, pasa Clippy, todos los 
 - HIR validator y constant analysis consumen enums.
 - MIR conserva provisionalmente strings; su migración, verifier, intérprete y VC generator quedan abiertos.
 - Estado: pendiente de CI del nuevo HEAD.
+
+
+### Corrección de HIR tipada tras CI #930
+
+- Actualizado `src/contracts.rs` para operar sobre enums HIR en evaluación constante, refinamiento de rangos, formas afines y prueba de condiciones.
+- Añadido `HirUnaryOp::Positive` y lowering a MIR Copy, evitando introducir un operador "+" no soportado por el MIR actual.
+- Corregidos los últimos constructores/comparaciones HIR→MIR.
+- Test de mapeo unary plus añadido.
+- Estado: pendiente de CI del nuevo HEAD.

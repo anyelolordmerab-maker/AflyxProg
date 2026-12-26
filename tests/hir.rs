@@ -1,5 +1,5 @@
 use aflyx::{
-    hir::{HirBinaryOp, HirExprKind, HirStatement, HirType, lower_program},
+    hir::{HirBinaryOp, HirExprKind, HirStatement, HirType, HirUnaryOp, lower_program},
     program::parse_program,
     symbols::resolve,
 };
@@ -738,4 +738,11 @@ fn verifier_rejects_result_placeholder_outside_postconditions() {
     };
     value.kind = HirExprKind::Result;
     assert!(hir.validate().is_err());
+}
+
+
+#[test]
+fn unary_plus_is_represented_by_a_typed_hir_opcode() {
+    assert_eq!(HirUnaryOp::try_from("+"), Ok(HirUnaryOp::Positive));
+    assert_eq!(HirUnaryOp::Positive.as_str(), "+");
 }

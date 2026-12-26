@@ -239,6 +239,7 @@ impl HirType {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum HirUnaryOp {
+    Positive,
     Negate,
     Cast,
     LogicalNot,
@@ -259,6 +260,7 @@ pub enum HirUnaryOp {
 impl HirUnaryOp {
     pub const fn as_str(self) -> &'static str {
         match self {
+            Self::Positive => "+",
             Self::Negate => "-",
             Self::Cast => "cast",
             Self::LogicalNot => "!",
@@ -283,6 +285,7 @@ impl TryFrom<&str> for HirUnaryOp {
 
     fn try_from(operator: &str) -> Result<Self, Self::Error> {
         match operator {
+            "+" => Ok(Self::Positive),
             "-" => Ok(Self::Negate),
             "cast" => Ok(Self::Cast),
             "!" => Ok(Self::LogicalNot),
@@ -1052,7 +1055,7 @@ fn constant_boolean(expression: &HirExpr) -> Option<bool> {
                     else {
                         return None;
                     };
-                    Some(if operator == "==" {
+                    Some(if operator.as_str() == "==" {
                         left == right
                     } else {
                         left != right
@@ -1661,6 +1664,13 @@ fn validate_expr(
                 errors,
             );
             let valid = match operator.as_str() {
+                "+" => {
+                    operand
+                        .ty
+                        .numeric_type()
+                        .is_some_and(crate::numeric::NumericType::supports_arithmetic)
+                        && expression.ty == operand.ty
+                }
                 "-" => {
                     operand
                         .ty
@@ -1781,7 +1791,7 @@ fn validate_expr(
                         left.supports_arithmetic() && right.supports_arithmetic()
                     })
                     .and_then(|(left, right)| left.promote(right).ok())
-                    .filter(|promoted| promoted.supports_binary_operator(operator))
+                    .filter(|promoted| promoted.supports_binary_operator(operator.as_str()))
                     .is_some_and(|promoted| expression.ty == HirType::from_numeric_type(promoted)),
                 "&" | "|" | "^" | "<<" | ">>" => {
                     left.ty.is_integer() && left.ty == right.ty && expression.ty == left.ty
@@ -2803,6 +2813,11 @@ impl HirLowerer<'_> {
                 operator, operand, ..
             } => {
                 let (value, ty) = match operator.as_str() {
+                    "+" => {
+                        let value = self.lower_expr(operand, environment, expected);
+                        let ty = value.ty;
+                        (value, ty)
+                    }
                     "-" => {
                         if let Expr::Number(magnitude, _) = operand.as_ref()
                             && let Some(decimal_type) =
@@ -2850,7 +2865,7 @@ impl HirLowerer<'_> {
                                 );
                                 return HirExpr {
                                     kind: HirExprKind::Unary {
-                                        operator: "-".into(),
+                                        operator: HirUnaryOp::Negate,
                                         operand: Box::new(value),
                                     },
                                     ty: HirType::Numeric(crate::numeric::NumericType::BigInt),
