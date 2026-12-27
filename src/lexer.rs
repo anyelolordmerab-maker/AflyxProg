@@ -1294,8 +1294,7 @@ mod tests {
                 }
             }
 
-            let (tokens, diagnostics) =
-                Lexer::with_limits(&source, lexer_limits).tokenize();
+            let (tokens, diagnostics) = Lexer::with_limits(&source, lexer_limits).tokenize();
             assert!(tokens.len() <= lexer_limits.max_tokens + 1);
             assert!(diagnostics.len() <= lexer_limits.max_diagnostics);
 
