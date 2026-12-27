@@ -43,7 +43,6 @@ impl From<Type> for TypeTerm {
     }
 }
 
-
 /// Stable, compilation-local identity for an interned structural type.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct TypeId(pub u32);
@@ -88,7 +87,8 @@ impl TypeStore {
         if let Some(id) = self.ids.get(&term) {
             return Ok(*id);
         }
-        let raw_id = u32::try_from(self.types.len()).map_err(|_| TypeStoreError::CapacityExceeded)?;
+        let raw_id =
+            u32::try_from(self.types.len()).map_err(|_| TypeStoreError::CapacityExceeded)?;
         let id = TypeId(raw_id);
         self.types.push(term.clone());
         self.ids.insert(term, id);
@@ -152,37 +152,37 @@ impl std::fmt::Display for UnifyError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Mismatch { left, right } => {
-                write!(
-                    formatter,
-                    "incompatible types: {left:?} and {right:?}"
-                )
-            },
+                write!(formatter, "incompatible types: {left:?} and {right:?}")
+            }
             Self::OccursCheck { variable, within } => {
-                write!(
-                    formatter,
-                    "infinite type: {variable:?} occurs in {within:?}"
-                )
-            },
+                write!(formatter, "infinite type: {variable:?} occurs in {within:?}")
+            }
             Self::ArityMismatch {
                 left,
                 right,
                 context,
-            } => write!(
-                formatter,
-                "{context} arity mismatch: {left} versus {right}"
-            ),
+            } => write!(formatter, "{context} arity mismatch: {left} versus {right}"),
             Self::MutabilityMismatch => formatter.write_str("reference mutability does not match"),
             Self::ArrayLengthMismatch { left, right } => {
-                write!(
-                    formatter,
-                    "array lengths do not match: {left} versus {right}"
-                )
-            },
+                write!(formatter, "array lengths do not match: {left} versus {right}")
+            }
         }
     }
 }
 
 impl std::error::Error for UnifyError {}
+
+/// Failure to allocate another compilation-local inference variable.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct InferenceCapacityError;
+
+impl std::fmt::Display for InferenceCapacityError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("inference variable identity space exhausted")
+    }
+}
+
+impl std::error::Error for InferenceCapacityError {}
 
 /// A per-compilation constraint store. Bindings are kept in an ordered map so
 /// snapshots and diagnostics remain deterministic across runs.
@@ -197,13 +197,23 @@ impl InferenceTable {
         Self::default()
     }
 
-    pub fn fresh_variable(&mut self) -> TypeTerm {
-        let variable = InferVar(self.next_variable);
-        self.next_variable = self
+    /// Allocate a fresh variable without panicking on identity exhaustion.
+    pub fn try_fresh_variable(&mut self) -> Result<TypeTerm, InferenceCapacityError> {
+        let next = self
             .next_variable
             .checked_add(1)
-            .expect("inference variable space exhausted");
-        TypeTerm::Variable(variable)
+            .ok_or(InferenceCapacityError)?;
+        let variable = InferVar(self.next_variable);
+        self.next_variable = next;
+        Ok(TypeTerm::Variable(variable))
+    }
+
+    /// Convenience allocator for compiler-internal code with a bounded,
+    /// compiler-controlled variable count. External callers should use
+    /// `try_fresh_variable` when exhaustion must be handled.
+    pub fn fresh_variable(&mut self) -> TypeTerm {
+        self.try_fresh_variable()
+            .expect("inference variable space exhausted")
     }
 
     pub fn variable_count(&self) -> u32 {
@@ -249,11 +259,30 @@ impl InferenceTable {
     pub fn unify(&mut self, left: &TypeTerm, right: &TypeTerm) -> Result<TypeTerm, UnifyError> {
         let checkpoint = self.bindings.clone();
         match self.unify_inner(left, right) {
-            Ok(()) => Ok(self.resolve(left)),
+            Ok(()) => Ok(Self::merge_resolved(self.resolve(left), self.resolve(right))),
             Err(error) => {
                 self.bindings = checkpoint;
                 Err(error)
             }
+        }
+    }
+
+    fn merge_resolved(left: TypeTerm, right: TypeTerm) -> TypeTerm {
+        match (left, right) {
+            (
+                TypeTerm::Array {
+                    element: left_element,
+                    length: left_length,
+                },
+                TypeTerm::Array {
+                    element: right_element,
+                    length: right_length,
+                },
+            ) => TypeTerm::Array {
+                element: Box::new(Self::merge_resolved(*left_element, *right_element)),
+                length: left_length.or(right_length),
+            },
+            (left, _) => left,
         }
     }
 
@@ -392,7 +421,9 @@ impl InferenceTable {
             | TypeTerm::Array {
                 element: target, ..
             } => self.occurs(variable, target),
-            TypeTerm::Named { arguments, .. } => arguments.iter().any(|item| self.occurs(variable, item)),
+            TypeTerm::Named { arguments, .. } => {
+                arguments.iter().any(|item| self.occurs(variable, item))
+            }
             TypeTerm::Concrete(_) => false,
         }
     }
@@ -404,7 +435,10 @@ mod tests {
     use crate::types::Type;
 
     fn named(name: &str, arguments: Vec<TypeTerm>) -> TypeTerm {
-        TypeTerm::Named { name: name.into(), arguments }
+        TypeTerm::Named {
+            name: name.into(),
+            arguments,
+        }
     }
 
     #[test]
@@ -435,6 +469,34 @@ mod tests {
         let right = named("Lista", vec![TypeTerm::Concrete(Type::Bool)]);
         assert_eq!(table.unify(&left, &right), Ok(right.clone()));
         assert_eq!(table.resolve(&variable), TypeTerm::Concrete(Type::Bool));
+    }
+
+    #[test]
+    fn inference_variable_exhaustion_is_reported_without_panicking() {
+        let mut table = InferenceTable {
+            next_variable: u32::MAX,
+            bindings: BTreeMap::new(),
+        };
+        assert_eq!(
+            table.try_fresh_variable(),
+            Err(InferenceCapacityError)
+        );
+        assert_eq!(table.variable_count(), u32::MAX);
+    }
+
+    #[test]
+    fn array_unification_returns_the_most_specific_known_length() {
+        let mut table = InferenceTable::new();
+        let unsized = TypeTerm::Array {
+            element: Box::new(TypeTerm::Concrete(Type::Bool)),
+            length: None,
+        };
+        let sized = TypeTerm::Array {
+            element: Box::new(TypeTerm::Concrete(Type::Bool)),
+            length: Some(8),
+        };
+        assert_eq!(table.unify(&unsized, &sized), Ok(sized.clone()));
+        assert_eq!(table.unify(&sized, &unsized), Ok(sized));
     }
 
     #[test]
@@ -470,8 +532,14 @@ mod tests {
     #[test]
     fn references_require_matching_mutability() {
         let mut table = InferenceTable::new();
-        let left = TypeTerm::Reference { mutable: true, target: Box::new(TypeTerm::Concrete(Type::Bool)) };
-        let right = TypeTerm::Reference { mutable: false, target: Box::new(TypeTerm::Concrete(Type::Bool)) };
+        let left = TypeTerm::Reference {
+            mutable: true,
+            target: Box::new(TypeTerm::Concrete(Type::Bool)),
+        };
+        let right = TypeTerm::Reference {
+            mutable: false,
+            target: Box::new(TypeTerm::Concrete(Type::Bool)),
+        };
         assert_eq!(
             table.unify(&left, &right),
             Err(UnifyError::MutabilityMismatch)
@@ -481,10 +549,19 @@ mod tests {
     #[test]
     fn arrays_unify_unknown_lengths_but_not_conflicting_known_lengths() {
         let mut table = InferenceTable::new();
-        let left = TypeTerm::Array { element: Box::new(TypeTerm::Concrete(Type::Bool)), length: None };
-        let right = TypeTerm::Array { element: Box::new(TypeTerm::Concrete(Type::Bool)), length: Some(4) };
+        let left = TypeTerm::Array {
+            element: Box::new(TypeTerm::Concrete(Type::Bool)),
+            length: None,
+        };
+        let right = TypeTerm::Array {
+            element: Box::new(TypeTerm::Concrete(Type::Bool)),
+            length: Some(4),
+        };
         assert!(table.unify(&left, &right).is_ok());
-        let mismatch = TypeTerm::Array { element: Box::new(TypeTerm::Concrete(Type::Bool)), length: Some(5) };
+        let mismatch = TypeTerm::Array {
+            element: Box::new(TypeTerm::Concrete(Type::Bool)),
+            length: Some(5),
+        };
         assert!(matches!(
             table.unify(&right, &mismatch),
             Err(UnifyError::ArrayLengthMismatch { .. })
@@ -496,7 +573,10 @@ mod tests {
         let mut table = InferenceTable::new();
         let variable = table.fresh_variable();
         let left = TypeTerm::Tuple(vec![variable.clone(), TypeTerm::Concrete(Type::Bool)]);
-        let right = TypeTerm::Tuple(vec![TypeTerm::Concrete(Type::Unit), TypeTerm::Concrete(Type::Unit)]);
+        let right = TypeTerm::Tuple(vec![
+            TypeTerm::Concrete(Type::Unit),
+            TypeTerm::Concrete(Type::Unit),
+        ]);
         assert!(table.unify(&left, &right).is_err());
         assert_eq!(table.resolve(&variable), variable);
     }
@@ -536,7 +616,10 @@ mod tests {
         use super::{TypeStore, TypeStoreError};
         let mut store = TypeStore::new();
         let nested = named("Lista", vec![TypeTerm::Concrete(Type::Unknown)]);
-        assert_eq!(store.intern(nested), Err(TypeStoreError::RecoveryUnknown));
+        assert_eq!(
+            store.intern(nested),
+            Err(TypeStoreError::RecoveryUnknown)
+        );
         assert!(store.is_empty());
     }
 
