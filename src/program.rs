@@ -1405,7 +1405,7 @@ mod layout_tests {
 
     #[test]
     fn layout_and_program_parser_support_lf_crlf_and_bare_cr() {
-        use super::super::parse_program;
+        use super::parse_program;
 
         let sources = [
             "principal:\n    let valor = 1\n",
