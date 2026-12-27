@@ -54,6 +54,7 @@ El subset actual admite funciones `principal` que retornan `Unidad`, llamadas di
 - [Backend nativo y codegen](docs/11_NATIVE_CODEGEN.md).
 - [Auditoría y arquitectura de HIR, MIR y LIR](docs/13_IR_ARCHITECTURE.md).
 - [Auditoría comparativa de competitividad del compilador](docs/16_COMPILER_COMPETITIVENESS_AUDIT.md).
+- [Fuentes, spans, diagnósticos y límites del frontend](docs/20_FRONTEND_SOURCE_AND_DIAGNOSTICS.md).
 - [Rendimiento del compilador y optimización](docs/12_COMPILER_PERFORMANCE.md), incluidos los benchmarks `compiler_pipeline` y `native_backend`.
 - [Modelo numérico](docs/adr/ADR-001-numeric-model.md).
 - [Computación científica e IA](docs/08_SCIENTIFIC_COMPUTING_AND_AI.md).

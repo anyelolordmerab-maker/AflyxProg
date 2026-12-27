@@ -70,17 +70,36 @@ impl Expr {
     }
 }
 
-const MAX_EXPRESSION_DEPTH: usize = 256;
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ParserLimits {
+    pub max_expression_depth: usize,
+    pub max_diagnostics: usize,
+}
+
+impl Default for ParserLimits {
+    fn default() -> Self {
+        Self {
+            max_expression_depth: 256,
+            max_diagnostics: 1_000,
+        }
+    }
+}
 
 pub struct Parser {
     tokens: Vec<Token>,
     current: usize,
     expression_depth: usize,
     diagnostics: Vec<Diagnostic>,
+    limits: ParserLimits,
+    diagnostics_truncated: bool,
 }
 
 impl Parser {
-    pub fn new(mut tokens: Vec<Token>) -> Self {
+    pub fn new(tokens: Vec<Token>) -> Self {
+        Self::with_limits(tokens, ParserLimits::default())
+    }
+
+    pub fn with_limits(mut tokens: Vec<Token>, limits: ParserLimits) -> Self {
         let has_eof = tokens
             .last()
             .is_some_and(|token| matches!(token.kind, TokenKind::Eof));
@@ -98,6 +117,8 @@ impl Parser {
             current: 0,
             expression_depth: 0,
             diagnostics: Vec::new(),
+            limits,
+            diagnostics_truncated: false,
         }
     }
 
@@ -114,10 +135,23 @@ impl Parser {
     }
 
     fn error(&mut self, message: impl Into<String>, span: Span) {
-        self.diagnostics.push(Diagnostic {
+        if self.limits.max_diagnostics == 0 || self.diagnostics_truncated {
+            return;
+        }
+        let diagnostic = Diagnostic {
             message: message.into(),
             span,
-        });
+        };
+        if self.diagnostics.len() < self.limits.max_diagnostics {
+            self.diagnostics.push(diagnostic);
+        } else {
+            if let Some(last) = self.diagnostics.last_mut() {
+                last.message =
+                    "Se omitieron diagnósticos adicionales por el límite configurado".into();
+                last.span = diagnostic.span;
+            }
+            self.diagnostics_truncated = true;
+        }
     }
 
     fn precedence(kind: &TokenKind) -> Option<u8> {
@@ -211,7 +245,7 @@ impl Parser {
     }
 
     fn expression(&mut self, min_precedence: u8) -> Option<Expr> {
-        if self.expression_depth >= MAX_EXPRESSION_DEPTH {
+        if self.expression_depth >= self.limits.max_expression_depth {
             self.error(
                 "Se excedió la profundidad máxima de anidamiento de expresiones",
                 self.peek().span,
@@ -320,8 +354,21 @@ impl Parser {
 }
 
 pub fn parse_expression(source: &str) -> (Option<Expr>, Vec<Diagnostic>) {
-    let (tokens, mut diagnostics) = Lexer::new(source).tokenize();
-    let (expression, mut parser_diagnostics) = Parser::new(tokens).parse_expression();
+    parse_expression_with_limits(
+        source,
+        super::lexer::LexerLimits::default(),
+        ParserLimits::default(),
+    )
+}
+
+pub fn parse_expression_with_limits(
+    source: &str,
+    lexer_limits: super::lexer::LexerLimits,
+    parser_limits: ParserLimits,
+) -> (Option<Expr>, Vec<Diagnostic>) {
+    let (tokens, mut diagnostics) = Lexer::with_limits(source, lexer_limits).tokenize();
+    let (expression, mut parser_diagnostics) =
+        Parser::with_limits(tokens, parser_limits).parse_expression();
 
     diagnostics.append(&mut parser_diagnostics);
     (expression, diagnostics)
@@ -361,6 +408,28 @@ mod extended_operator_tests {
             Some(Expr::Unary { operator, operand, .. })
                 if operator == "!" && matches!(operand.as_ref(), Expr::Bool(true, _))
         ));
+    }
+
+    #[test]
+    fn configurable_parser_depth_rejects_adversarial_nesting_without_panicking() {
+        use super::{ParserLimits, parse_expression_with_limits};
+        use crate::lexer::LexerLimits;
+
+        let source = format!("{}1{}", "(".repeat(32), ")".repeat(32));
+        let (expression, diagnostics) = parse_expression_with_limits(
+            &source,
+            LexerLimits::default(),
+            ParserLimits {
+                max_expression_depth: 8,
+                max_diagnostics: 4,
+            },
+        );
+        assert!(expression.is_none());
+        assert!(
+            diagnostics
+                .iter()
+                .any(|diagnostic| { diagnostic.message.contains("profundidad máxima") })
+        );
     }
 
     #[test]

@@ -1,9 +1,11 @@
 #![forbid(unsafe_code)]
 
+pub mod diagnostics;
 pub mod lexer;
 pub mod parser;
+pub mod source;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Span {
     pub start: usize,
     pub end: usize,

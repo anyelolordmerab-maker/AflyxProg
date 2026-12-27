@@ -96,20 +96,48 @@ pub struct Token {
     pub span: Span,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LexerLimits {
+    /// Maximum number of non-EOF tokens accepted from one source file.
+    pub max_tokens: usize,
+    /// Maximum UTF-8 byte length of one identifier, number, or string token.
+    pub max_token_bytes: usize,
+    /// Maximum number of diagnostics retained for one source file.
+    pub max_diagnostics: usize,
+}
+
+impl Default for LexerLimits {
+    fn default() -> Self {
+        Self {
+            max_tokens: 1_000_000,
+            max_token_bytes: 1_048_576,
+            max_diagnostics: 1_000,
+        }
+    }
+}
+
 pub struct Lexer<'a> {
     source: &'a str,
     position: usize,
     tokens: Vec<Token>,
     diagnostics: Vec<Diagnostic>,
+    limits: LexerLimits,
+    diagnostics_truncated: bool,
 }
 
 impl<'a> Lexer<'a> {
     pub fn new(source: &'a str) -> Self {
+        Self::with_limits(source, LexerLimits::default())
+    }
+
+    pub fn with_limits(source: &'a str, limits: LexerLimits) -> Self {
         Self {
             source,
             position: 0,
             tokens: Vec::new(),
             diagnostics: Vec::new(),
+            limits,
+            diagnostics_truncated: false,
         }
     }
 
@@ -137,10 +165,44 @@ impl<'a> Lexer<'a> {
     }
 
     fn error(&mut self, message: impl Into<String>, start: usize) {
-        self.diagnostics.push(Diagnostic {
+        if self.limits.max_diagnostics == 0 || self.diagnostics_truncated {
+            return;
+        }
+        let diagnostic = Diagnostic {
             message: message.into(),
             span: Span::new(start, self.position.max(start)),
-        });
+        };
+        if self.diagnostics.len() < self.limits.max_diagnostics {
+            self.diagnostics.push(diagnostic);
+        } else {
+            if let Some(last) = self.diagnostics.last_mut() {
+                last.message =
+                    "Se omitieron diagnósticos adicionales por el límite configurado".into();
+                last.span = diagnostic.span;
+            }
+            self.diagnostics_truncated = true;
+        }
+    }
+
+    fn push_string_character(
+        &mut self,
+        value: &mut String,
+        character: char,
+        start: usize,
+        too_long: &mut bool,
+    ) {
+        if *too_long {
+            return;
+        }
+        if value.len().saturating_add(character.len_utf8()) > self.limits.max_token_bytes {
+            *too_long = true;
+            self.error(
+                "La cadena supera el tamaño máximo de token configurado",
+                start,
+            );
+        } else {
+            value.push(character);
+        }
     }
 
     fn identifier_start(ch: char) -> bool {
@@ -155,6 +217,13 @@ impl<'a> Lexer<'a> {
     fn scan_identifier(&mut self, start: usize) {
         while self.peek().is_some_and(Self::identifier_continue) {
             self.advance();
+        }
+        if self.position - start > self.limits.max_token_bytes {
+            self.error(
+                "El identificador supera el tamaño máximo de token configurado",
+                start,
+            );
+            return;
         }
 
         // Aflyx compares identifiers by their NFC form while spans continue to
@@ -221,6 +290,13 @@ impl<'a> Lexer<'a> {
             if digits.starts_with('_') || digits.ends_with('_') || digits.contains("__") {
                 self.error("Separadores numéricos mal colocados", start);
             }
+            if self.position - start > self.limits.max_token_bytes {
+                self.error(
+                    "El literal numérico supera el tamaño máximo de token configurado",
+                    start,
+                );
+                return;
+            }
             self.emit(
                 TokenKind::Number(self.source[start..self.position].to_owned()),
                 start,
@@ -275,6 +351,13 @@ impl<'a> Lexer<'a> {
             .any(|part| part.starts_with('_') || part.ends_with('_') || part.contains("__"))
         {
             self.error("Separadores numéricos mal colocados", start);
+        }
+        if self.position - start > self.limits.max_token_bytes {
+            self.error(
+                "El literal numérico supera el tamaño máximo de token configurado",
+                start,
+            );
+            return;
         }
         self.emit(TokenKind::Number(literal.to_owned()), start);
     }
@@ -342,15 +425,25 @@ impl<'a> Lexer<'a> {
 
     fn scan_string(&mut self, start: usize) {
         let mut value = String::new();
+        let mut too_long = false;
 
         loop {
+            if !too_long && self.position - start >= self.limits.max_token_bytes {
+                too_long = true;
+                self.error(
+                    "La cadena supera el tamaño máximo de token configurado",
+                    start,
+                );
+            }
             match self.advance() {
                 None => {
                     self.error("Cadena sin cerrar", start);
                     return;
                 }
                 Some('"') => {
-                    self.emit(TokenKind::String(value), start);
+                    if !too_long {
+                        self.emit(TokenKind::String(value), start);
+                    }
                     return;
                 }
                 Some('\n') => {
@@ -358,16 +451,18 @@ impl<'a> Lexer<'a> {
                     return;
                 }
                 Some('\\') => match self.advance() {
-                    Some('0') => value.push('\0'),
-                    Some('n') => value.push('\n'),
-                    Some('r') => value.push('\r'),
-                    Some('t') => value.push('\t'),
-                    Some('"') => value.push('"'),
-                    Some('\\') => value.push('\\'),
+                    Some('0') => self.push_string_character(&mut value, '\0', start, &mut too_long),
+                    Some('n') => self.push_string_character(&mut value, '\n', start, &mut too_long),
+                    Some('r') => self.push_string_character(&mut value, '\r', start, &mut too_long),
+                    Some('t') => self.push_string_character(&mut value, '\t', start, &mut too_long),
+                    Some('"') => self.push_string_character(&mut value, '"', start, &mut too_long),
+                    Some('\\') => {
+                        self.push_string_character(&mut value, '\\', start, &mut too_long)
+                    }
                     Some('u') => {
                         let escape_start = self.position - 2;
                         if let Some(character) = self.scan_unicode_escape(escape_start) {
-                            value.push(character);
+                            self.push_string_character(&mut value, character, start, &mut too_long);
                         }
                     }
                     Some(other) => {
@@ -375,20 +470,30 @@ impl<'a> Lexer<'a> {
                             format!("Escape no reconocido: \\{other}"),
                             self.position - other.len_utf8() - 1,
                         );
-                        value.push(other);
+                        self.push_string_character(&mut value, other, start, &mut too_long);
                     }
                     None => {
                         self.error("Escape incompleto", start);
                         return;
                     }
                 },
-                Some(ch) => value.push(ch),
+                Some(ch) => self.push_string_character(&mut value, ch, start, &mut too_long),
             }
         }
     }
 
     pub fn tokenize(mut self) -> (Vec<Token>, Vec<Diagnostic>) {
         while let Some(ch) = self.peek() {
+            if self.tokens.len() >= self.limits.max_tokens && !matches!(ch, ' ' | '\t' | '\r' | '#')
+            {
+                let start = self.position;
+                self.position = self.source.len();
+                self.error(
+                    "El archivo supera el número máximo de tokens configurado",
+                    start,
+                );
+                break;
+            }
             let start = self.position;
 
             match ch {
@@ -786,6 +891,98 @@ mod tests {
         let (tokens, diagnostics) = Lexer::new(source).tokenize();
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
         tokens.into_iter().map(|token| token.kind).collect()
+    }
+
+    #[test]
+    fn lexer_limits_bound_tokens_literals_and_diagnostic_volume() {
+        use super::LexerLimits;
+
+        let limits = LexerLimits {
+            max_tokens: 2,
+            max_token_bytes: 16,
+            max_diagnostics: 2,
+        };
+        let (tokens, diagnostics) = Lexer::with_limits("alpha beta gamma", limits).tokenize();
+        assert_eq!(
+            tokens.last().map(|token| &token.kind),
+            Some(&TokenKind::Eof)
+        );
+        assert!(tokens.len() <= 3);
+        assert!(diagnostics.len() <= 2);
+        assert!(
+            diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.message.contains("máximo de tokens"))
+        );
+
+        let literal_limits = LexerLimits {
+            max_tokens: 32,
+            max_token_bytes: 4,
+            max_diagnostics: 8,
+        };
+        let (tokens, diagnostics) =
+            Lexer::with_limits("\"demasiado largo\"", literal_limits).tokenize();
+        assert!(
+            tokens
+                .iter()
+                .all(|token| !matches!(token.kind, TokenKind::String(_)))
+        );
+        assert!(
+            diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.message.contains("tamaño máximo"))
+        );
+
+        let escaped_source = r#""\0\0\0\0""#;
+        let (tokens, diagnostics) = Lexer::with_limits(escaped_source, literal_limits).tokenize();
+        assert!(
+            tokens
+                .iter()
+                .all(|token| !matches!(token.kind, TokenKind::String(_)))
+        );
+        assert!(
+            diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.message.contains("tamaño máximo"))
+        );
+    }
+
+    #[test]
+    fn token_limit_does_not_reject_trailing_whitespace_or_comments() {
+        use super::LexerLimits;
+
+        let limits = LexerLimits {
+            max_tokens: 1,
+            max_token_bytes: 16,
+            max_diagnostics: 4,
+        };
+        let (tokens, diagnostics) =
+            Lexer::with_limits("alpha   # trailing comment", limits).tokenize();
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+        assert_eq!(tokens.len(), 2);
+        assert!(matches!(tokens[0].kind, TokenKind::Identifier(_)));
+        assert!(matches!(tokens[1].kind, TokenKind::Eof));
+    }
+
+    #[test]
+    fn lexer_rejects_oversized_identifiers_and_numeric_literals_without_panicking() {
+        use super::LexerLimits;
+
+        let limits = LexerLimits {
+            max_tokens: 32,
+            max_token_bytes: 4,
+            max_diagnostics: 8,
+        };
+        let (tokens, diagnostics) = Lexer::with_limits("identifier 123456789 1", limits).tokenize();
+        assert!(tokens.iter().all(|token| !matches!(
+            &token.kind,
+            TokenKind::Identifier(name) if name == "identifier"
+        )));
+        assert!(tokens.iter().all(|token| !matches!(
+            &token.kind,
+            TokenKind::Number(number) if number == "123456789"
+        )));
+        assert!(diagnostics.len() >= 2);
     }
 
     #[test]

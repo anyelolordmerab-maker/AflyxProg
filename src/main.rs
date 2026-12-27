@@ -62,29 +62,20 @@ fn expand_tabs(text: &str) -> String {
 }
 
 fn print_diagnostics(source: &str, diagnostics: &[Diagnostic]) {
+    let source_file = aflyx::source::SourceFile::new("<input>", source);
     for diagnostic in diagnostics {
-        let offset = diagnostic.span.start.min(source.len());
-        let safe_offset = (0..=offset)
-            .rev()
-            .find(|candidate| source.is_char_boundary(*candidate))
-            .unwrap_or(0);
-        let prefix = &source[..safe_offset];
-        let line = prefix.bytes().filter(|byte| *byte == b'\n').count() + 1;
-        let line_start = prefix.rfind('\n').map_or(0, |index| index + 1);
-        let line_end = source[safe_offset..]
-            .find('\n')
-            .map_or(source.len(), |index| safe_offset + index);
-        let line_text = source[line_start..line_end]
-            .strip_suffix('\r')
-            .unwrap_or(&source[line_start..line_end]);
-        let before = &source[line_start..safe_offset];
+        let span = source_file.clamp_span(diagnostic.span);
+        let Some(location) = source_file.location(span.start) else {
+            continue;
+        };
+        let line = location.line;
+        let line_text = source_file.line_text(line).unwrap_or("");
+        let line_start = source_file.line_start(line).unwrap_or(0);
+        let before = source_file.text().get(line_start..span.start).unwrap_or("");
         let column = display_width(before) + 1;
-        let end = diagnostic.span.end.min(source.len()).max(safe_offset);
-        let safe_end = (safe_offset..=end)
-            .rev()
-            .find(|candidate| source.is_char_boundary(*candidate))
-            .unwrap_or(safe_offset);
-        let marked = source[safe_offset..safe_end]
+        let marked = source_file
+            .slice(span)
+            .unwrap_or("")
             .split('\n')
             .next()
             .unwrap_or("");
@@ -103,6 +94,7 @@ fn print_diagnostics(source: &str, diagnostics: &[Diagnostic]) {
         );
     }
 }
+
 fn usage() {
     println!("{USAGE}");
 }

@@ -1,7 +1,7 @@
 # Aflyx v6 — gramática del subconjunto implementado
 
 **Propiedad:** Aflyx.
-**Estado:** gramática descriptiva/normativa para el subconjunto que actualmente aceptan `src/lexer.rs`, `src/parser.rs` y `src/program.rs` en la rama `work/frontend-foundation`. No describe todavía todo el lenguaje objetivo.
+**Estado:** gramática descriptiva/normativa para el subconjunto que actualmente aceptan `src/lexer.rs`, `src/parser.rs` y `src/program.rs` en la rama `work/core-professional-foundation`. No describe todavía todo el lenguaje objetivo.
 **Regla:** una producción escrita aquí sólo se considera soportada si tiene AST, semántica, lowering y pruebas. Los símbolos reconocidos por el lexer no implican que su producción esté implementada.
 
 ## 1. Convenciones léxicas

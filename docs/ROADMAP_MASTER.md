@@ -153,10 +153,10 @@ Los estados siguientes describen el código y la evidencia vigentes. S1 quedó c
 
 | Bloque | Subbloque | Estado real | Evidencia / límite |
 |---|---|---|---|
-| B01 | Lexer, tokens y spans | PARCIAL | Lexer implementado; gramática final y cobertura total pendientes. |
-| B01 | Parser/AST de expresiones y programas | PARCIAL | Subconjunto funcional; construcciones finales ausentes. |
-| B01 | Recuperación y diagnósticos | PARCIAL | Diagnósticos/spans existentes; corpus completo y estabilidad pendientes. |
-| B01 | Unicode, formatter e idempotencia | NO INICIADO | No existe formatter oficial ni normalización NFC completa. |
+| B01 | Lexer, tokens y spans | PARCIAL | XID/NFC, spans UTF-8 y límites configurables de tokens/literales añadidos en `work/core-professional-foundation`; pendiente CI y corpus exhaustivo/adversarial. |
+| B01 | Parser/AST de expresiones y programas | PARCIAL | Límites configurables de profundidad/diagnósticos y recuperación multi-error añadidos; gramática y AST siguen siendo un subconjunto. |
+| B01 | Recuperación y diagnósticos | PARCIAL | SourceMap/FileSpan, columnas UTF-8/escalar/UTF-16 y API estructurada con códigos/labels/notes/help/fix-its añadidas; emisores legacy y catálogo estable pendientes. |
+| B01 | Unicode, formatter e idempotencia | PARCIAL | XID/NFC y rechazo de controles invisibles existentes; UTS #39 confusables/mixed-script, display width y formatter idempotente pendientes. |
 | B02 | Resolución de nombres/SymbolId/scopes | PARCIAL | Migración principal a `SymbolId` integrada y validada en PR #15/CI #950 y CI #951; quedan módulos, namespaces, visibilidad avanzada y genéricos. `dataflow::analyze` conserva una API name-keyed histórica; el pipeline usa variantes por símbolo. |
 | B02 | Tipos primitivos y numéricos | PARCIAL (S1 numérica validada) | Tipos algebraicos, genéricos, traits, inferencia y reglas de coerción completas. |
 | B02 | Struct/enum/traits/generics/closures | NO INICIADO | No existe soporte completo integrado. |
