@@ -234,8 +234,6 @@ impl GenericSubstitution {
 pub enum TypeDefinitionKind {
     Struct,
     Enum,
-    Alias,
-    Opaque,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
