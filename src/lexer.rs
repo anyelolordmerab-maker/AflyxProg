@@ -931,7 +931,7 @@ mod tests {
                 .any(|diagnostic| diagnostic.message.contains("tamaño máximo"))
         );
 
-        let escaped_source = r#""\\0\\0\\0\\0""#;
+        let escaped_source = r#""\0\0\0\0""#;
         let (tokens, diagnostics) =
             Lexer::with_limits(escaped_source, literal_limits).tokenize();
         assert!(tokens.iter().all(|token| !matches!(token.kind, TokenKind::String(_))));
