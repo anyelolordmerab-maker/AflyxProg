@@ -35,10 +35,6 @@ Comandos:
 
 Los archivos fuente deben utilizar la extensión .aflyx.";
 
-fn display_width(text: &str) -> usize {
-    aflyx::source::SourceFile::display_width(text, 0, 4)
-}
-
 fn expand_tabs(text: &str) -> String {
     aflyx::source::SourceFile::expand_tabs(text, 4)
 }
@@ -54,7 +50,7 @@ fn print_diagnostics(source: &str, diagnostics: &[Diagnostic]) {
         let line_text = source_file.line_text(line).unwrap_or("");
         let line_start = source_file.line_start(line).unwrap_or(0);
         let before = source_file.text().get(line_start..span.start).unwrap_or("");
-        let column = display_width(before) + 1;
+        let column = location.display_column;
         let marked = source_file
             .slice(span)
             .unwrap_or("")
@@ -76,7 +72,7 @@ fn print_diagnostics(source: &str, diagnostics: &[Diagnostic]) {
         eprintln!(
             " {:>line_number_width$} | {}{}",
             "",
-            " ".repeat(display_width(before)),
+            " ".repeat(location.display_column.saturating_sub(1)),
             underline
         );
     }
