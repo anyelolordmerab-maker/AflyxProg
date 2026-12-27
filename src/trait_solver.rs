@@ -92,7 +92,9 @@ impl std::fmt::Display for TraitSolverError {
                 formatter,
                 "trait obligation {obligation:?} is ambiguous between {candidates:?}"
             ),
-            Self::InferenceCapacity => formatter.write_str("trait solver inference capacity exceeded"),
+            Self::InferenceCapacity => {
+                formatter.write_str("trait solver inference capacity exceeded")
+            }
         }
     }
 }

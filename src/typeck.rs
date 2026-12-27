@@ -610,7 +610,8 @@ impl TypeckResults {
             || canonical_index.expression_types != self.expression_types
         {
             diagnostics.push(Diagnostic {
-                message: "TypeckResults: el índice canónico de tipos fue alterado o está incompleto".to_owned(),
+                message: "TypeckResults: el índice canónico de tipos fue alterado o está incompleto"
+                    .to_owned(),
                 span: Span::new(0, 0),
             });
         }
@@ -815,7 +816,9 @@ impl TypeckResults {
             {
                 if let Err(error) = self.type_store.intern(TypeTerm::Concrete(ty)) {
                     diagnostics.push(Diagnostic {
-                        message: format!("TypeckResults: tipo de firma no canonicalizable: {error}"),
+                        message: format!(
+                            "TypeckResults: tipo de firma no canonicalizable: {error}"
+                        ),
                         span: Span::new(0, 0),
                     });
                 }
