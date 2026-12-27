@@ -515,3 +515,16 @@ Fuentes primarias:
 - El smoke Linux ejecuta una llamada local de nueve argumentos y comprueba el retorno del segundo slot overflow; otro fixture ejecuta un merge SSA y loop backedge.
 - readelf verifica ET_REL, secciones y símbolos; objdump verifica la instrucción call; size mide 516 bytes de texto para native_call.o en el snapshot de CI #1031. No hay relocations porque las calls son locales y se parchean antes de escribir el objeto.
 - Siguen pendientes relocations externas/PLT/GOT/TLS, ABI float/SIMD/agregados/variádicos/FFI, runtime general, linker Aflyx, DWARF/unwind, ejecución Termux/Bionic y pruebas diferenciales amplias.
+
+
+## Addendum B01/B02 — 2026-12-27: canonicalización nominal y obligaciones recursivas
+
+En la rama `work/b01-b02-professional-engine` se han ampliado las fronteras internas del sistema de tipos:
+
+- `TypeContext` ya no almacena `Named` como una identidad nominal paralela: intenta resolver el nombre NFC a una definición registrada, valida la aridad y canonicaliza recursivamente a `Nominal(TypeDefId, arguments)`. Los nombres no registrados y las aplicaciones con aridad incorrecta se rechazan.
+- Los `TypeParameterId` quedan asociados a una única definición dentro de un `TypeContext`; se rechaza su reutilización entre definiciones para evitar colisiones de sustitución.
+- `TraitSolver` admite obligaciones `where` asociadas a implementaciones, prueba recursivamente sus requisitos, rechaza parámetros que sólo aparezcan en requisitos y aplica límites de búsqueda explícitos. El estado de inferencia se confirma sólo ante una solución única completa; los ciclos no coinductivos y los límites excedidos fallan cerrados.
+
+**Dictamen:** son mejoras del motor interno de B02, no soporte de traits/genéricos de cara al usuario. No existe aún integración con AST/gramática, recolección de declaraciones fuente, resolución de métodos ni aplicación de coerciones. Associated types, supertraits, orphan rules, specialization, negative impls y reglas de solver de orden superior siguen fuera de la capacidad implementada. Los cambios no han recibido todavía la validación integral del HEAD actual y no alteran el estado PARCIAL de B01/B02.
+
+**Referencias de contraste:** el flujo HIR/typeck y la separación entre recolección de firmas y comprobación de cuerpos de rustc; la inferencia de tipos del Rust Compiler Development Guide; el tratamiento lógico de obligaciones y coherencia documentado por Chalk; y la detección de confusables definida por UTS #39. Fuentes: https://rustc-dev-guide.rust-lang.org/hir-typeck/summary.html, https://rustc-dev-guide.rust-lang.org/type-inference.html, https://rust-lang.github.io/chalk/book/clauses/coherence.html, https://www.unicode.org/reports/tr39/.
