@@ -426,21 +426,27 @@ fn main() {
                 aflyx::backend::target::TargetSpec::android_aarch64(api_level)
                     .unwrap_or_else(|error| fail(error, 2))
             } else {
-                fail("Target no soportado; usa linux-x86_64 o android-aarch64:API", 2);
+                fail(
+                    "Target no soportado; usa linux-x86_64 o android-aarch64:API",
+                    2,
+                );
             };
             let output = Path::new(&args[4]);
             if output == path {
                 fail("La salida no puede sobrescribir el archivo fuente.", 2);
             }
-            aflyx::backend::object_writer::compile_mir_executable(
-                &analyzed.mir,
-                &target,
-                output,
-            )
-            .unwrap_or_else(|error| {
-                fail(format!("No se pudo compilar/enlazar el ejecutable: {error:?}"), 1)
-            });
-            println!("Ejecutable ELF generado: {} ({})", output.display(), target.triple);
+            aflyx::backend::object_writer::compile_mir_executable(&analyzed.mir, &target, output)
+                .unwrap_or_else(|error| {
+                    fail(
+                        format!("No se pudo compilar/enlazar el ejecutable: {error:?}"),
+                        1,
+                    )
+                });
+            println!(
+                "Ejecutable ELF generado: {} ({})",
+                output.display(),
+                target.triple
+            );
         }
         Command::Verify => {
             let analyzed = match analyze_source(&source) {

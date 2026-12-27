@@ -135,11 +135,11 @@ fn with_process_entry(program: &EncodedProgram) -> Result<EncodedProgram, Object
             let mut bytes = Vec::with_capacity(24);
             for word in [
                 0xA9BF7BFD_u32, // stp x29, x30, [sp, #-16]!
-                0x910003FD, // mov x29, sp
-                0x94000000, // bl __aflyx_principal (imm26 patched below)
-                0xD2800000, // mov x0, #0
-                0xA8C17BFD, // ldp x29, x30, [sp], #16
-                0xD65F03C0, // ret
+                0x910003FD,     // mov x29, sp
+                0x94000000,     // bl __aflyx_principal (imm26 patched below)
+                0xD2800000,     // mov x0, #0
+                0xA8C17BFD,     // ldp x29, x30, [sp], #16
+                0xD65F03C0,     // ret
             ] {
                 bytes.extend_from_slice(&word.to_le_bytes());
             }
