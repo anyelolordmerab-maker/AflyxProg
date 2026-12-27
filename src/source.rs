@@ -169,7 +169,7 @@ mod tests {
         let file = SourceFile::new("unicode.aflyx", "aé🦀z\\n");
         let location = file.location("aé🦀".len()).expect("valid boundary");
         assert_eq!(location.line, 1);
-        assert_eq!(location.byte_column, 7);
+        assert_eq!(location.byte_column, 8);
         assert_eq!(location.scalar_column, 4);
         assert_eq!(location.utf16_column, 5);
         assert_eq!(file.slice(Span::new(1, 3)), Some("é"));
