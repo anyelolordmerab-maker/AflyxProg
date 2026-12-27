@@ -6,7 +6,7 @@ use aflyx::{
     Diagnostic,
     cfg::build_program,
     contracts::{ContractObligationKind, ContractStatus, verify_contracts},
-    hir::lower_program_with_semantic_model,
+    hir::lower_program_with_semantic_model_and_typeck,
     parser::parse_expression,
     program::parse_program,
     semantic::analyze_with_results,
@@ -146,32 +146,16 @@ fn analyze_source(source: &str) -> Result<AnalyzedProgram, Vec<Diagnostic>> {
         }
     }
 
-    let hir = if diagnostics.is_empty() {
-        match lower_program_with_semantic_model(&program, &semantic_model) {
-            Ok(hir) => Some(hir),
+    let (hir, typeck) = if diagnostics.is_empty() {
+        match lower_program_with_semantic_model_and_typeck(&program, &semantic_model) {
+            Ok((hir, typeck)) => (Some(hir), Some(typeck)),
             Err(hir_diagnostics) => {
                 diagnostics.extend(hir_diagnostics);
-                None
+                (None, None)
             }
         }
     } else {
-        None
-    };
-
-    let typeck = if diagnostics.is_empty() {
-        if let Some(hir) = hir.as_ref() {
-            match aflyx::typeck::TypeckResults::from_hir(hir, &semantic_model) {
-                Ok(results) => Some(results),
-                Err(typeck_diagnostics) => {
-                    diagnostics.extend(typeck_diagnostics);
-                    None
-                }
-            }
-        } else {
-            None
-        }
-    } else {
-        None
+        (None, None)
     };
 
     let mir = if diagnostics.is_empty() {

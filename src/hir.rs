@@ -9,6 +9,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use crate::parser::Expr;
 use crate::program::{Block, Function, Item, Program, Statement};
 use crate::symbols::{Resolution, Symbol, SymbolId, SymbolKind};
+use crate::typeck::TypeckResultsBuilder;
 use crate::{Diagnostic, Span};
 
 pub use crate::types::Type as HirType;
@@ -1788,6 +1789,7 @@ struct HirLowerer<'a> {
     current_result_type: Option<HirType>,
     current_owner: HirOwnerId,
     next_expression_id: u32,
+    typeck_builder: Option<TypeckResultsBuilder>,
 }
 
 impl HirLowerer<'_> {
@@ -1808,10 +1810,14 @@ impl HirLowerer<'_> {
             return HirExprId::UNASSIGNED;
         }
         self.next_expression_id = local + 1;
-        HirExprId {
+        let id = HirExprId {
             owner: self.current_owner,
             local,
+        };
+        if let Some(builder) = self.typeck_builder.as_mut() {
+            builder.reserve_expression(self.current_owner, id, span);
         }
+        id
     }
 
     fn named_type(&mut self, name: &str, span: Span) -> HirType {
@@ -1852,7 +1858,8 @@ impl HirLowerer<'_> {
     ) -> HirExpr {
         let span = expression.span();
         let expr_id = self.alloc_expression_id(span);
-        match expression {
+        let lowered = (|| {
+            match expression {
             Expr::Number(value, _) => {
                 if let Some(decimal_type) = crate::numeric::parse_decimal_literal(value) {
                     let ty = HirType::Numeric(decimal_type);
@@ -2759,7 +2766,11 @@ impl HirLowerer<'_> {
                     span,
                 }
             }
+        })();
+        if let Some(builder) = self.typeck_builder.as_mut() {
+            builder.complete_expression(self.current_owner, expr_id, span, lowered.ty);
         }
+        lowered
     }
 
     fn lower_block(
@@ -2929,6 +2940,9 @@ impl HirLowerer<'_> {
         let symbol = self.resolution.declaration_at(function.span.start)?;
         self.current_owner = HirOwnerId::Function(symbol);
         self.next_expression_id = 0;
+        if let Some(builder) = self.typeck_builder.as_mut() {
+            builder.begin_body(self.current_owner, function.span);
+        }
         let return_type = self
             .signatures
             .get(&symbol)
@@ -3008,7 +3022,20 @@ pub fn lower_program_with_semantic_model(
     program: &Program,
     semantic: &crate::semantic::SemanticModel,
 ) -> Result<HirProgram, Vec<Diagnostic>> {
-    let hir = lower_program(program, &semantic.resolution)?;
+    let (hir, _) = lower_program_with_semantic_model_and_typeck(program, semantic)?;
+    Ok(hir)
+}
+
+/// Lower HIR and produce typed expression results at the point each expression is lowered.
+pub fn lower_program_with_semantic_model_and_typeck(
+    program: &Program,
+    semantic: &crate::semantic::SemanticModel,
+) -> Result<(HirProgram, crate::typeck::TypeckResults), Vec<Diagnostic>> {
+    let (hir, typeck_results) = lower_program_internal(
+        program,
+        &semantic.resolution,
+        Some(TypeckResultsBuilder::new(semantic)),
+    )?;
     let mut diagnostics = Vec::new();
 
     for function in &hir.functions {
@@ -3068,11 +3095,17 @@ pub fn lower_program_with_semantic_model(
         verify_semantic_block_types(semantic, principal, &mut diagnostics);
     }
 
-    if diagnostics.is_empty() {
-        Ok(hir)
-    } else {
-        Err(diagnostics)
+    if !diagnostics.is_empty() {
+        return Err(diagnostics);
     }
+    let Some(typeck_results) = typeck_results else {
+        return Err(vec![Diagnostic {
+            message: "No se produjeron TypeckResults durante el lowering".to_owned(),
+            span: Span::new(0, 0),
+        }]);
+    };
+    typeck_results.verify_hir(&hir, semantic)?;
+    Ok((hir, typeck_results))
 }
 
 fn verify_semantic_block_types(
@@ -3142,6 +3175,14 @@ pub fn lower_program(
     program: &Program,
     resolution: &Resolution,
 ) -> Result<HirProgram, Vec<Diagnostic>> {
+    lower_program_internal(program, resolution, None).map(|(hir, _)| hir)
+}
+
+fn lower_program_internal(
+    program: &Program,
+    resolution: &Resolution,
+    typeck_builder: Option<TypeckResultsBuilder>,
+) -> Result<(HirProgram, Option<crate::typeck::TypeckResults>), Vec<Diagnostic>> {
     if !resolution.is_valid() {
         return Err(resolution.diagnostics.clone());
     }
@@ -3155,6 +3196,7 @@ pub fn lower_program(
         current_result_type: None,
         current_owner: HirOwnerId::Principal,
         next_expression_id: 0,
+        typeck_builder,
     };
 
     for item in &program.items {
@@ -3214,6 +3256,9 @@ pub fn lower_program(
                     let mut environment = HashMap::new();
                     lowerer.current_owner = HirOwnerId::Principal;
                     lowerer.next_expression_id = 0;
+                    if let Some(builder) = lowerer.typeck_builder.as_mut() {
+                        builder.begin_body(HirOwnerId::Principal, block.span);
+                    }
                     principal = Some(lowerer.lower_block(block, &mut environment, None));
                 }
             }
@@ -3239,7 +3284,12 @@ pub fn lower_program(
             })
             .collect::<Vec<_>>()
     })?;
-    Ok(hir)
+    let typeck_results = lowerer
+        .typeck_builder
+        .take()
+        .map(TypeckResultsBuilder::finish)
+        .transpose()?;
+    Ok((hir, typeck_results))
 }
 
 #[cfg(test)]
