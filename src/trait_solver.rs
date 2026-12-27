@@ -4,7 +4,7 @@
 //! over the structural type terms. It intentionally does not implement
 //! specialization, negative implementations, orphan rules, or source syntax.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::type_engine::{GenericSubstitution, InferenceCapacityError, InferenceTable, TypeTerm};
 
@@ -54,6 +54,9 @@ pub enum TraitSolverError {
         obligation: TraitObligation,
         candidates: Vec<ImplId>,
     },
+    RecursiveObligation(TraitObligation),
+    RecursionLimit { limit: usize },
+    UnconstrainedImplementationParameter(TypeParameterId),
     InferenceCapacity,
 }
 
@@ -90,6 +93,16 @@ impl std::fmt::Display for TraitSolverError {
                 formatter,
                 "trait obligation {obligation:?} is ambiguous between {candidates:?}"
             ),
+            Self::RecursiveObligation(obligation) => {
+                write!(formatter, "recursive trait obligation has no coinductive rule: {obligation:?}")
+            }
+            Self::RecursionLimit { limit } => {
+                write!(formatter, "trait solver recursion limit ({limit}) exceeded")
+            }
+            Self::UnconstrainedImplementationParameter(parameter) => write!(
+                formatter,
+                "implementation generic parameter {parameter:?} does not occur in its head"
+            ),
             Self::InferenceCapacity => {
                 formatter.write_str("trait solver inference capacity exceeded")
             }
@@ -107,10 +120,28 @@ impl From<InferenceCapacityError> for TraitSolverError {
 
 type ImplMatch = Option<(InferenceTable, GenericSubstitution)>;
 
+/// Resource limits for recursive obligation search. Exceeding a limit is an
+/// explicit compiler error, never an implicit success or an unsatisfied trait.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TraitSolverLimits {
+    pub max_recursion_depth: usize,
+    pub max_candidate_evaluations: usize,
+}
+
+impl Default for TraitSolverLimits {
+    fn default() -> Self {
+        Self {
+            max_recursion_depth: 64,
+            max_candidate_evaluations: 100_000,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TraitSolver {
     trait_arities: BTreeMap<TraitId, usize>,
     implementations: BTreeMap<TraitId, Vec<ImplDefinition>>,
+    implementation_obligations: BTreeMap<ImplId, Vec<TraitObligation>>,
 }
 
 impl TraitSolver {
@@ -133,6 +164,17 @@ impl TraitSolver {
     pub fn register_impl(
         &mut self,
         implementation: ImplDefinition,
+    ) -> Result<(), TraitSolverError> {
+        self.register_impl_with_obligations(implementation, Vec::new())
+    }
+
+    /// Register an implementation together with its generic where-clauses.
+    /// Registration is transactional: malformed obligations, unconstrained
+    /// parameters, duplicate IDs and overlapping heads leave the solver intact.
+    pub fn register_impl_with_obligations(
+        &mut self,
+        implementation: ImplDefinition,
+        obligations: Vec<TraitObligation>,
     ) -> Result<(), TraitSolverError> {
         let expected_arity = self
             .trait_arities
@@ -157,6 +199,40 @@ impl TraitSolver {
             ));
         }
 
+        let mut head_parameters = BTreeSet::new();
+        Self::collect_parameters(&implementation.self_pattern, &mut head_parameters);
+        for argument in &implementation.arguments {
+            Self::collect_parameters(argument, &mut head_parameters);
+        }
+        for obligation in &obligations {
+            let expected = self
+                .trait_arities
+                .get(&obligation.trait_id)
+                .copied()
+                .ok_or(TraitSolverError::UnknownTrait(obligation.trait_id))?;
+            if obligation.arguments.len() != expected {
+                return Err(TraitSolverError::TraitArityMismatch {
+                    trait_id: obligation.trait_id,
+                    expected,
+                    actual: obligation.arguments.len(),
+                });
+            }
+            let mut required_parameters = BTreeSet::new();
+            Self::collect_parameters(&obligation.self_type, &mut required_parameters);
+            for argument in &obligation.arguments {
+                Self::collect_parameters(argument, &mut required_parameters);
+            }
+            if let Some(unconstrained) = required_parameters
+                .difference(&head_parameters)
+                .next()
+                .copied()
+            {
+                return Err(TraitSolverError::UnconstrainedImplementationParameter(
+                    unconstrained,
+                ));
+            }
+        }
+
         if let Some(existing_implementations) =
             self.implementations.get(&implementation.trait_id)
         {
@@ -170,13 +246,43 @@ impl TraitSolver {
             }
         }
 
+        let implementation_id = implementation.id;
         let entries = self
             .implementations
             .entry(implementation.trait_id)
             .or_default();
         entries.push(implementation);
         entries.sort_by_key(|entry| entry.id);
+        self.implementation_obligations
+            .insert(implementation_id, obligations);
         Ok(())
+    }
+
+    fn collect_parameters(term: &TypeTerm, output: &mut BTreeSet<crate::type_engine::TypeParameterId>) {
+        match term {
+            TypeTerm::Parameter(parameter) => {
+                output.insert(*parameter);
+            }
+            TypeTerm::Tuple(items) => {
+                for item in items {
+                    Self::collect_parameters(item, output);
+                }
+            }
+            TypeTerm::Function { parameters, result } => {
+                for parameter in parameters {
+                    Self::collect_parameters(parameter, output);
+                }
+                Self::collect_parameters(result, output);
+            }
+            TypeTerm::Reference { target, .. } => Self::collect_parameters(target, output),
+            TypeTerm::Array { element, .. } => Self::collect_parameters(element, output),
+            TypeTerm::Named { arguments, .. } | TypeTerm::Nominal { arguments, .. } => {
+                for argument in arguments {
+                    Self::collect_parameters(argument, output);
+                }
+            }
+            TypeTerm::Concrete(_) | TypeTerm::Variable(_) => {}
+        }
     }
 
     fn heads_overlap(
@@ -233,6 +339,49 @@ impl TraitSolver {
         obligation: &TraitObligation,
         inference: &mut InferenceTable,
     ) -> Result<TraitSolution, TraitSolverError> {
+        self.solve_with_limits(obligation, inference, TraitSolverLimits::default())
+    }
+
+    /// Solve an obligation and all implementation where-clauses. Inference
+    /// changes are committed only when the complete proof search succeeds.
+    pub fn solve_with_limits(
+        &self,
+        obligation: &TraitObligation,
+        inference: &mut InferenceTable,
+        limits: TraitSolverLimits,
+    ) -> Result<TraitSolution, TraitSolverError> {
+        let mut trial_inference = inference.clone();
+        let mut stack = Vec::new();
+        let mut candidate_evaluations = 0usize;
+        let solution = self.solve_inner(
+            obligation,
+            &mut trial_inference,
+            &mut stack,
+            0,
+            &mut candidate_evaluations,
+            limits,
+        )?;
+        *inference = trial_inference;
+        Ok(solution)
+    }
+
+    fn solve_inner(
+        &self,
+        obligation: &TraitObligation,
+        inference: &mut InferenceTable,
+        stack: &mut Vec<TraitObligation>,
+        depth: usize,
+        candidate_evaluations: &mut usize,
+        limits: TraitSolverLimits,
+    ) -> Result<TraitSolution, TraitSolverError> {
+        if depth >= limits.max_recursion_depth {
+            return Err(TraitSolverError::RecursionLimit {
+                limit: limits.max_recursion_depth,
+            });
+        }
+        if stack.iter().any(|active| active == obligation) {
+            return Err(TraitSolverError::RecursiveObligation(obligation.clone()));
+        }
         let expected_arity = self
             .trait_arities
             .get(&obligation.trait_id)
@@ -246,12 +395,82 @@ impl TraitSolver {
             });
         }
 
+        stack.push(obligation.clone());
+        let result = self.solve_candidates(
+            obligation,
+            inference,
+            stack,
+            depth,
+            candidate_evaluations,
+            limits,
+        );
+        stack.pop();
+        result
+    }
+
+    fn solve_candidates(
+        &self,
+        obligation: &TraitObligation,
+        inference: &mut InferenceTable,
+        stack: &mut Vec<TraitObligation>,
+        depth: usize,
+        candidate_evaluations: &mut usize,
+        limits: TraitSolverLimits,
+    ) -> Result<TraitSolution, TraitSolverError> {
         let mut matches = Vec::new();
         if let Some(implementations) = self.implementations.get(&obligation.trait_id) {
             for implementation in implementations {
-                if let Some((trial_inference, substitution)) =
+                *candidate_evaluations = candidate_evaluations
+                    .checked_add(1)
+                    .ok_or(TraitSolverError::RecursionLimit {
+                        limit: limits.max_candidate_evaluations,
+                    })?;
+                if *candidate_evaluations > limits.max_candidate_evaluations {
+                    return Err(TraitSolverError::RecursionLimit {
+                        limit: limits.max_candidate_evaluations,
+                    });
+                }
+                let Some((mut trial_inference, mut substitution)) =
                     Self::match_impl(implementation, obligation, inference)?
+                else {
+                    continue;
+                };
+
+                let mut applicable = true;
+                if let Some(requirements) =
+                    self.implementation_obligations.get(&implementation.id)
                 {
+                    for requirement in requirements {
+                        let instantiated = TraitObligation {
+                            trait_id: requirement.trait_id,
+                            self_type: substitution
+                                .instantiate(&requirement.self_type, &mut trial_inference)?,
+                            arguments: requirement
+                                .arguments
+                                .iter()
+                                .map(|argument| {
+                                    substitution.instantiate(argument, &mut trial_inference)
+                                })
+                                .collect::<Result<_, _>>()?,
+                        };
+                        match self.solve_inner(
+                            &instantiated,
+                            &mut trial_inference,
+                            stack,
+                            depth + 1,
+                            candidate_evaluations,
+                            limits,
+                        ) {
+                            Ok(_) => {}
+                            Err(TraitSolverError::Unsatisfied(_)) => {
+                                applicable = false;
+                                break;
+                            }
+                            Err(error) => return Err(error),
+                        }
+                    }
+                }
+                if applicable {
                     matches.push((implementation.id, trial_inference, substitution));
                 }
             }
@@ -457,6 +676,180 @@ mod tests {
             Err(TraitSolverError::Unsatisfied(_))
         ));
         assert_eq!(inference.resolve(&variable), variable);
+    }
+
+    #[test]
+    fn generic_impl_where_clauses_are_solved_recursively() {
+        let copy_trait = TraitId(20);
+        let display_trait = TraitId(21);
+        let parameter = TypeParameterId(20);
+        let mut solver = TraitSolver::new();
+        solver.register_trait(copy_trait, 0).unwrap();
+        solver.register_trait(display_trait, 0).unwrap();
+        solver.register_impl(ImplDefinition {
+            id: ImplId(200),
+            trait_id: copy_trait,
+            self_pattern: TypeTerm::Concrete(Type::Bool),
+            arguments: vec![],
+        }).unwrap();
+        solver.register_impl_with_obligations(
+            ImplDefinition {
+                id: ImplId(201),
+                trait_id: display_trait,
+                self_pattern: TypeTerm::Named {
+                    name: "Caja".into(),
+                    arguments: vec![TypeTerm::Parameter(parameter)],
+                },
+                arguments: vec![],
+            },
+            vec![TraitObligation {
+                trait_id: copy_trait,
+                self_type: TypeTerm::Parameter(parameter),
+                arguments: vec![],
+            }],
+        ).unwrap();
+
+        let obligation = TraitObligation {
+            trait_id: display_trait,
+            self_type: TypeTerm::Named {
+                name: "Caja".into(),
+                arguments: vec![TypeTerm::Concrete(Type::Bool)],
+            },
+            arguments: vec![],
+        };
+        let solution = solver.solve(&obligation, &mut InferenceTable::new()).unwrap();
+        assert_eq!(solution.implementation, ImplId(201));
+    }
+
+    #[test]
+    fn unsatisfied_where_clause_rejects_candidate_without_committing_inference() {
+        let copy_trait = TraitId(22);
+        let display_trait = TraitId(23);
+        let parameter = TypeParameterId(22);
+        let mut solver = TraitSolver::new();
+        solver.register_trait(copy_trait, 0).unwrap();
+        solver.register_trait(display_trait, 0).unwrap();
+        solver.register_impl_with_obligations(
+            ImplDefinition {
+                id: ImplId(220),
+                trait_id: display_trait,
+                self_pattern: TypeTerm::Named {
+                    name: "Caja".into(),
+                    arguments: vec![TypeTerm::Parameter(parameter)],
+                },
+                arguments: vec![],
+            },
+            vec![TraitObligation {
+                trait_id: copy_trait,
+                self_type: TypeTerm::Parameter(parameter),
+                arguments: vec![],
+            }],
+        ).unwrap();
+        let mut inference = InferenceTable::new();
+        let variable = inference.fresh_variable();
+        let obligation = TraitObligation {
+            trait_id: display_trait,
+            self_type: TypeTerm::Named {
+                name: "Caja".into(),
+                arguments: vec![variable.clone()],
+            },
+            arguments: vec![],
+        };
+        assert!(matches!(
+            solver.solve(&obligation, &mut inference),
+            Err(TraitSolverError::Unsatisfied(_))
+        ));
+        assert_eq!(inference.variable_count(), 1);
+        assert_eq!(inference.resolve(&variable), variable);
+    }
+
+    #[test]
+    fn recursive_where_clauses_fail_closed_instead_of_accepting_cycles() {
+        let trait_id = TraitId(24);
+        let parameter = TypeParameterId(24);
+        let mut solver = TraitSolver::new();
+        solver.register_trait(trait_id, 0).unwrap();
+        solver.register_impl_with_obligations(
+            ImplDefinition {
+                id: ImplId(240),
+                trait_id,
+                self_pattern: TypeTerm::Named {
+                    name: "Nodo".into(),
+                    arguments: vec![TypeTerm::Parameter(parameter)],
+                },
+                arguments: vec![],
+            },
+            vec![TraitObligation {
+                trait_id,
+                self_type: TypeTerm::Named {
+                    name: "Nodo".into(),
+                    arguments: vec![TypeTerm::Parameter(parameter)],
+                },
+                arguments: vec![],
+            }],
+        ).unwrap();
+        let obligation = TraitObligation {
+            trait_id,
+            self_type: TypeTerm::Named {
+                name: "Nodo".into(),
+                arguments: vec![TypeTerm::Concrete(Type::Bool)],
+            },
+            arguments: vec![],
+        };
+        assert!(matches!(
+            solver.solve(&obligation, &mut InferenceTable::new()),
+            Err(TraitSolverError::RecursiveObligation(_))
+        ));
+    }
+
+    #[test]
+    fn implementation_where_clauses_cannot_introduce_unconstrained_parameters() {
+        let trait_id = TraitId(25);
+        let required_trait = TraitId(26);
+        let parameter = TypeParameterId(25);
+        let mut solver = TraitSolver::new();
+        solver.register_trait(trait_id, 0).unwrap();
+        solver.register_trait(required_trait, 0).unwrap();
+        assert_eq!(
+            solver.register_impl_with_obligations(
+                ImplDefinition {
+                    id: ImplId(250),
+                    trait_id,
+                    self_pattern: TypeTerm::Concrete(Type::Bool),
+                    arguments: vec![],
+                },
+                vec![TraitObligation {
+                    trait_id: required_trait,
+                    self_type: TypeTerm::Parameter(parameter),
+                    arguments: vec![],
+                }],
+            ),
+            Err(TraitSolverError::UnconstrainedImplementationParameter(parameter))
+        );
+        assert_eq!(solver.implementation_count(trait_id), 0);
+    }
+
+    #[test]
+    fn trait_solver_enforces_candidate_budget() {
+        let trait_id = TraitId(27);
+        let mut solver = TraitSolver::new();
+        solver.register_trait(trait_id, 0).unwrap();
+        let obligation = TraitObligation {
+            trait_id,
+            self_type: TypeTerm::Concrete(Type::Bool),
+            arguments: vec![],
+        };
+        assert!(matches!(
+            solver.solve_with_limits(
+                &obligation,
+                &mut InferenceTable::new(),
+                super::TraitSolverLimits {
+                    max_recursion_depth: 4,
+                    max_candidate_evaluations: 0,
+                },
+            ),
+            Err(TraitSolverError::RecursionLimit { limit: 0 })
+        ));
     }
 
     #[test]
