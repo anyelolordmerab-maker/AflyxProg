@@ -1267,6 +1267,45 @@ mod tests {
     }
 
     #[test]
+    fn deterministic_unicode_mutation_corpus_respects_frontend_limits() {
+        use super::LexerLimits;
+        use crate::parser::{Parser, ParserLimits};
+
+        let lexer_limits = LexerLimits {
+            max_tokens: 64,
+            max_token_bytes: 64,
+            max_diagnostics: 16,
+        };
+        let parser_limits = ParserLimits {
+            max_expression_depth: 32,
+            max_diagnostics: 16,
+        };
+
+        for seed in 0..256_u64 {
+            let mut state = seed.wrapping_add(1);
+            let mut source = String::new();
+            for _ in 0..80 {
+                state = state
+                    .wrapping_mul(6_364_136_223_846_793_005)
+                    .wrapping_add(1);
+                let codepoint = ((state >> 32) % 0x11_0000) as u32;
+                if let Some(character) = char::from_u32(codepoint) {
+                    source.push(character);
+                }
+            }
+
+            let (tokens, diagnostics) =
+                Lexer::with_limits(&source, lexer_limits).tokenize();
+            assert!(tokens.len() <= lexer_limits.max_tokens + 1);
+            assert!(diagnostics.len() <= lexer_limits.max_diagnostics);
+
+            let (_, parser_diagnostics) =
+                Parser::with_limits(tokens, parser_limits).parse_expression();
+            assert!(parser_diagnostics.len() <= parser_limits.max_diagnostics);
+        }
+    }
+
+    #[test]
     fn rejects_mixed_latin_greek_cyrillic_identifiers() {
         let (_, diagnostics) = Lexer::new("let aа = 1").tokenize();
         assert!(diagnostics.iter().any(|diagnostic| {
