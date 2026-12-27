@@ -1,6 +1,6 @@
 # Aflyx v6 — fuentes, posiciones, diagnósticos y límites del frontend
 
-**Estado:** base de fuentes/diagnósticos en `work/core-professional-foundation`, ampliaciones parciales en `work/b01-b02-professional-engine` (HEAD `2f353fafcc4a80f9ae8519f82683512de89adccb`, todavía sin CI final). La validez de cada revisión depende del CI asociado a su SHA exacto. Este documento describe sólo las garantías añadidas; no declara cerrado B01 ni el frontend completo.
+**Estado:** base de fuentes/diagnósticos en `work/core-professional-foundation`, ampliaciones parciales en `work/b01-b02-professional-engine` (HEAD `bd9a061ee65aeb984ea421e2481a330e2abaec99`, todavía sin CI final). La validez de cada revisión depende del CI asociado a su SHA exacto. Este documento describe sólo las garantías añadidas; no declara cerrado B01 ni el frontend completo.
 
 ## 1. Contrato de posiciones y spans
 
