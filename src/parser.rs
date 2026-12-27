@@ -146,7 +146,8 @@ impl Parser {
             self.diagnostics.push(diagnostic);
         } else {
             if let Some(last) = self.diagnostics.last_mut() {
-                last.message = "Se omitieron diagnósticos adicionales por el límite configurado".into();
+                last.message =
+                    "Se omitieron diagnósticos adicionales por el límite configurado".into();
                 last.span = diagnostic.span;
             }
             self.diagnostics_truncated = true;
