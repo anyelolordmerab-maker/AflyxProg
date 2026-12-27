@@ -363,17 +363,10 @@ fn select_instruction(
             opcode(architecture, X86Opcode::LoadBool, Aarch64Opcode::LoadBool),
             vec![SelectedOperand::Boolean(*value)],
         ),
-        LirOperation::NumericCast {
-            from,
-            to,
-            kind,
-            ..
-        } => {
+        LirOperation::NumericCast { from, to, kind, .. } => {
             return Err(SelectionError::UnsupportedOperation {
                 function: function.into(),
-                operation: format!(
-                    "numeric cast {from:?} -> {to:?} ({kind:?}) is unsupported"
-                ),
+                operation: format!("numeric cast {from:?} -> {to:?} ({kind:?}) is unsupported"),
             });
         }
         LirOperation::Copy(value) => {

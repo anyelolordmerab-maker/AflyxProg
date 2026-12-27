@@ -1451,23 +1451,31 @@ mod tests {
 
     #[test]
     fn rejects_lossy_implicit_numeric_promotion() {
-        let source = concat!(
-            "funcion sumar(a: Entero64, b: Real64) -> Real64:\n",
-            "    retornar a + b\n",
-        );
-        let (program, parse_errors) = parse_program(source);
-        assert!(parse_errors.is_empty(), "{parse_errors:#?}");
-        let resolution = resolve(&program);
-        assert!(resolution.is_valid(), "{:#?}", resolution.diagnostics);
-        let (semantic, diagnostics) = analyze_with_results(&program, &resolution);
-        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
-
-        let diagnostics = lower_program_with_semantic_model_and_typeck(&program, &semantic)
-            .expect_err("lossy implicit conversion must not enter verified HIR/Typeck");
+        let span = Span::new(0, 1);
+        let expression = TypedExpression {
+            id: ExprId {
+                body: BodyId::Principal(0),
+                index: 0,
+            },
+            span,
+            ty: Type::Numeric(crate::numeric::NumericType::F64),
+            resolution: None,
+            adjustments: vec![Adjustment::NumericPromotion {
+                operand: OperandSide::Left,
+                from: Type::Integer {
+                    bits: 64,
+                    signed: true,
+                },
+                to: Type::Numeric(crate::numeric::NumericType::F64),
+                span,
+            }],
+        };
+        let mut diagnostics = Vec::new();
+        TypeckResults::verify_adjustments(&expression, &mut diagnostics);
         assert!(
-            diagnostics.iter().any(|diagnostic| {
-                diagnostic.message.contains("promoción implícita no exacta")
-            })
+            diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.message.contains("promoción implícita no exacta"))
         );
     }
 

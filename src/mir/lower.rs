@@ -1221,15 +1221,17 @@ mod tests {
             .blocks
             .iter()
             .flat_map(|block| &block.instructions)
-            .find_map(|instruction| match &instruction.operation {
-                MirOperation::NumericCast {
-                    from: MirType::Numeric(crate::numeric::NumericType::F32),
-                    to: MirType::Numeric(crate::numeric::NumericType::F64),
-                    kind: crate::numeric::ConversionKind::Exact,
-                    resolution: None,
-                    ..
-                } => Some(instruction),
-                _ => None,
+            .find(|instruction| {
+                matches!(
+                    &instruction.operation,
+                    MirOperation::NumericCast {
+                        from: MirType::Numeric(crate::numeric::NumericType::F32),
+                        to: MirType::Numeric(crate::numeric::NumericType::F64),
+                        kind: crate::numeric::ConversionKind::Exact,
+                        resolution: None,
+                        ..
+                    }
+                )
             })
             .expect("implicit numeric promotion must become an explicit MIR cast");
         assert_eq!(
