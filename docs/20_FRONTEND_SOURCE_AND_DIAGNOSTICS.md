@@ -72,8 +72,9 @@ Referencias normativas:
 - Diagnósticos: tests de orden/deduplicación, spans corruptos, labels múltiples, notas/ayudas y clasificación de fix-its.
 - Lexer: límites de tokens/literales/diagnósticos, escapes Unicode, radix, exponentes, XID/NFC y entradas truncadas.
 - Parser: límites de profundidad, corpus de prefijos truncados, recuperación multi-error y ausencia de panics.
+- Robustez Unicode: corpus determinista de mutación de 256 entradas pseudoaleatorias; comprueba que lexer/parser respeten presupuestos y no entren en pánico. Es un corpus de regresión, no reemplaza fuzzing continuo con libFuzzer/AFL.
 - CI: rustfmt, Clippy `-D warnings`, build de todos los test targets, suite completa, release, CLI smoke y Android ARM64/Bionic cross-check sobre el mismo SHA.
 
 ## 8. Lo que este bloque no cierra
 
-No cierra la gramática completa, parser de todos los constructos, AST de tipos compuestos/patrones, módulos multiarchivo end-to-end, namespaces/visibilidad, catálogo de diagnósticos migrado, UTS #39 completo, formatter, LSP, tipos algebraicos fuente, genéricos/traits fuente, inferencia general, ownership/borrowing/lifetimes ni la semántica completa. Esos trabajos requieren bloques propios con AST, reglas normativas, lowering, verifier, tests positivos/negativos y ejecución real.
+No cierra la gramática completa, parser de todos los constructos, AST de tipos compuestos/patrones, módulos multiarchivo end-to-end, namespaces/visibilidad, catálogo de diagnósticos migrado, UTS #39 completo, formatter de programas/CLI, LSP, tipos algebraicos fuente, genéricos/traits fuente, inferencia general, ownership/borrowing/lifetimes ni la semántica completa. Esos trabajos requieren bloques propios con AST, reglas normativas, lowering, verifier, tests positivos/negativos y ejecución real.
