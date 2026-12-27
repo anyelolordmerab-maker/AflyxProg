@@ -1680,6 +1680,29 @@ mod tests {
     }
 
     #[test]
+    fn unresolved_unknown_types_are_rejected_at_the_typed_hir_boundary() {
+        let (mut hir, semantic) = analyzed();
+        let crate::hir::HirStatement::Let { value, .. } = hir.functions[0]
+            .body
+            .statements
+            .first_mut()
+            .expect("local declaration")
+        else {
+            panic!("expected local declaration");
+        };
+        value.ty = Type::Unknown;
+
+        let errors = TypeckResults::from_hir(&hir, &semantic)
+            .expect_err("Unknown must not cross the typed-HIR boundary");
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.message.contains("conserva el tipo Unknown")),
+            "{errors:#?}"
+        );
+    }
+
+    #[test]
     fn rejects_binary_operator_type_corruption_independently_of_hir_validation() {
         let (mut hir, semantic) = analyzed();
         let crate::hir::HirStatement::Let { value, .. } = hir.functions[0]
