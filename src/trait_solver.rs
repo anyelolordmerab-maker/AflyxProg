@@ -6,9 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::type_engine::{
-    GenericSubstitution, InferenceCapacityError, InferenceTable, TypeTerm,
-};
+use crate::type_engine::{GenericSubstitution, InferenceCapacityError, InferenceTable, TypeTerm};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct TraitId(pub u32);
@@ -196,13 +194,9 @@ impl TraitSolver {
         if inference.unify(&left_self, &right_self).is_err() {
             return Ok(false);
         }
-        for (left_argument, right_argument) in
-            left.arguments.iter().zip(&right.arguments)
-        {
-            let left_argument =
-                left_substitution.instantiate(left_argument, &mut inference)?;
-            let right_argument =
-                right_substitution.instantiate(right_argument, &mut inference)?;
+        for (left_argument, right_argument) in left.arguments.iter().zip(&right.arguments) {
+            let left_argument = left_substitution.instantiate(left_argument, &mut inference)?;
+            let right_argument = right_substitution.instantiate(right_argument, &mut inference)?;
             if inference.unify(&left_argument, &right_argument).is_err() {
                 return Ok(false);
             }
@@ -220,12 +214,8 @@ impl TraitSolver {
         }
         let mut inference = base_inference.clone();
         let mut substitution = GenericSubstitution::new();
-        let self_pattern =
-            substitution.instantiate(&implementation.self_pattern, &mut inference)?;
-        if inference
-            .unify(&self_pattern, &obligation.self_type)
-            .is_err()
-        {
+        let self_pattern = substitution.instantiate(&implementation.self_pattern, &mut inference)?;
+        if inference.unify(&self_pattern, &obligation.self_type).is_err() {
             return Ok(None);
         }
 
@@ -286,9 +276,7 @@ impl TraitSolver {
     }
 
     pub fn implementation_count(&self, trait_id: TraitId) -> usize {
-        self.implementations
-            .get(&trait_id)
-            .map_or(0, Vec::len)
+        self.implementations.get(&trait_id).map_or(0, Vec::len)
     }
 }
 
@@ -297,9 +285,7 @@ mod tests {
     use super::{
         ImplDefinition, ImplId, TraitId, TraitObligation, TraitSolver, TraitSolverError,
     };
-    use crate::type_engine::{
-        InferenceTable, TypeDefId, TypeParameterId, TypeTerm,
-    };
+    use crate::type_engine::{InferenceTable, TypeDefId, TypeParameterId, TypeTerm};
     use crate::types::Type;
 
     #[test]
@@ -320,9 +306,7 @@ mod tests {
             self_type: TypeTerm::Concrete(Type::Bool),
             arguments: vec![],
         };
-        let solution = solver
-            .solve(&obligation, &mut InferenceTable::new())
-            .unwrap();
+        let solution = solver.solve(&obligation, &mut InferenceTable::new()).unwrap();
         assert_eq!(solution.implementation, ImplId(10));
     }
 
@@ -359,10 +343,7 @@ mod tests {
             .substitution
             .get(TypeParameterId(0))
             .expect("generic parameter substitution");
-        assert_eq!(
-            inference.resolve(variable),
-            TypeTerm::Concrete(Type::Bool)
-        );
+        assert_eq!(inference.resolve(variable), TypeTerm::Concrete(Type::Bool));
     }
 
     #[test]
@@ -492,5 +473,4 @@ mod tests {
             Err(TraitSolverError::TraitArityMismatch { .. })
         ));
     }
-
 }
