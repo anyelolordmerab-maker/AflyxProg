@@ -1,4 +1,5 @@
 //! Aflyx-owned native backend architecture. Machine emission is experimental and subset-limited.
+pub mod abi;
 pub mod encode;
 pub mod frame;
 pub mod lir;
