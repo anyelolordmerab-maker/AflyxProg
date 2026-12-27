@@ -1,7 +1,7 @@
 # Aflyx v6 — tipos canónicos, semántica resuelta y preparación de THIR
 
 **Propiedad:** Aflyx.
-**Estado (2026-12-27):** cada `HirExpr` contiene `HirExprId { owner, local }`. `TypeckResultsBuilder` produce tipos, `CallResolution`, `OperatorResolution` y `Adjustment` tipados. `lower_with_typeck` verifica la tabla antes de MIR; las operaciones MIR transportan resolución y ajustes, y MIR→LIR los conserva también en el round-trip. `TypeckResults::from_hir` permanece como compatibilidad/prueba. Siguen pendientes que la selección de instrucciones consuma esos enums/ajustes en lugar de strings, la unificación del checker AST de `semantic.rs`, ErrorType/InferVar/DynamicType y tipos compuestos. THIR continúa diferida hasta que una feature requiera typed desugaring.
+**Estado (2026-12-27):** cada `HirExpr` contiene `HirExprId { owner, local }`. `TypeckResultsBuilder` produce tipos, `CallResolution`, `OperatorResolution` y `Adjustment` tipados. `lower_with_typeck` verifica la tabla antes de MIR; MIR consume los ajustes y genera `MirOperation::NumericCast` explícitos con tipo fuente/destino, clase de conversión y `NumericContract`. Los operadores binarios reciben operandos ya convertidos al tipo común; LIR y su round-trip preservan los casts, y el intérprete los ejecuta mediante el runtime numérico. `TypeckResults::from_hir` permanece como compatibilidad/prueba. La selección de instrucciones falla de forma explícita para casts sin opcode de destino implementado. Siguen pendientes el lowering de casts en x86-64/AArch64, la unificación del checker AST de `semantic.rs`, ErrorType/InferVar/DynamicType y tipos compuestos. THIR continúa diferida hasta que una feature requiera typed desugaring.
 
 ## 1. Investigación y decisiones de arquitectura
 
@@ -265,12 +265,14 @@ La rama work/typeck-verifier-hardening añade identidad explícita a cada nodo H
 
 **Límite importante:** estos IDs son únicos dentro de cada body de una compilación y deterministas mientras se conserve el recorrido. No son estables entre revisiones del código. No deben utilizarse como claves de caché incremental ni confundirse con IDs persistentes de definiciones. Para incrementalidad se requiere una identidad de definición/query, fingerprints de entradas y dependencias explícitas, siguiendo el modelo de consultas de rustc.
 
-**Estado que sigue pendiente:** MIR consume los resultados tipados y LIR los preserva; falta que la selección de instrucciones use los enums/ajustes y emita conversiones explícitas. También falta integrar el checker AST para evitar decisiones duplicadas, separar ErrorType/InferVar/DynamicType y añadir tipos compuestos.
+**Estado que sigue pendiente:** MIR materializa `Adjustment` en `NumericCast` SSA, LIR preserva el cast y el intérprete lo ejecuta. El selector target aún falla cerradamente hasta que existan opcodes/codificación de conversión. También falta integrar el checker AST para evitar decisiones duplicadas, separar ErrorType/InferVar/DynamicType y añadir tipos compuestos.
 
-**Pruebas y evidencia:** además de owner/ID, hay regresiones para operandos sintéticos, resolución de llamadas, operadores tipados y promoción `Real32`→`Real64`. CI #984 terminó SUCCESS sobre `fc7e4ba11d8ce4a50f91be39909de3a67777ea96`: 753 tests aprobados; rustfmt, Clippy estricto, compilación de todos los test targets, suite, release, CLI smoke, diff whitespace y cross-check Android ARM64/Bionic PASS. El cross-check Android es compilación cruzada, no ejecución nativa de programas Aflyx en Termux.
+**Pruebas y evidencia:** además de owner/ID, hay regresiones para operandos sintéticos, resolución de llamadas, operadores tipados y promoción `Real32`→`Real64`. La nueva regresión verifica que la promoción genera `NumericCast`, que LIR conserva la operación y que el intérprete calcula el resultado convertido. El selector tiene una prueba negativa que confirma que los casts sin opcode target fallan cerradamente. CI #988 validó la base anterior sobre `6c5d354ce93f35151452430fee470d75e4ebefb3` con 754 tests; la extensión actual requiere su CI en el HEAD exacto de PR #16. El cross-check Android es compilación cruzada, no ejecución nativa de programas Aflyx en Termux.
 
 Fuentes primarias que motivan la separación:
 - Rust AST→HIR lowering y contextos por owner: https://rustc-dev-guide.rust-lang.org/hir/lowering.html
 - Rust HIR owners e IDs locales: https://rustc-dev-guide.rust-lang.org/hir.html
 - Rust queries e incrementalidad: https://rustc-dev-guide.rust-lang.org/queries/incremental-compilation-in-detail.html
 - Swift constraint generation / solving / solution application: https://github.com/swiftlang/swift/blob/main/docs/TypeChecker.md
+- Rust MIR como CFG tipada, sin expresiones anidadas, y casts explícitos: https://rustc-dev-guide.rust-lang.org/mir/index.html y https://doc.rust-lang.org/stable/nightly-rustc/rustc_middle/mir/enum.Rvalue.html
+- Swift pipeline AST type-checked → raw SIL → canonical SIL → LLVM IR: https://www.swift.org/documentation/swift-compiler/ y https://github.com/swiftlang/swift/blob/main/docs/SIL/SIL.md

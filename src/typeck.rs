@@ -859,6 +859,51 @@ impl TypeckResults {
         }
     }
 
+    fn verify_adjustments(expression: &TypedExpression, diagnostics: &mut Vec<Diagnostic>) {
+        for adjustment in &expression.adjustments {
+            let (valid, span, message) = match *adjustment {
+                Adjustment::NumericPromotion { from, to, span, .. } => {
+                    let exact = from
+                        .numeric_type()
+                        .zip(to.numeric_type())
+                        .is_some_and(|(source, target)| {
+                            source.conversion_to(target) == crate::numeric::ConversionKind::Exact
+                        });
+                    (
+                        exact,
+                        span,
+                        "Typeck: promoción implícita no exacta; use un cast explícito",
+                    )
+                }
+                Adjustment::ExplicitNumericCast {
+                    from,
+                    to,
+                    kind,
+                    span,
+                } => {
+                    let matches = from
+                        .numeric_type()
+                        .zip(to.numeric_type())
+                        .is_some_and(|(source, target)| {
+                            source.conversion_to(target) == kind
+                                && kind != crate::numeric::ConversionKind::Unsupported
+                        });
+                    (
+                        matches,
+                        span,
+                        "Typeck: ExplicitNumericCast no coincide con la conversión declarada",
+                    )
+                }
+            };
+            if !valid {
+                diagnostics.push(Diagnostic {
+                    message: message.to_owned(),
+                    span,
+                });
+            }
+        }
+    }
+
     fn verify_operator_expression(expression: &HirExpr, diagnostics: &mut Vec<Diagnostic>) {
         match &expression.kind {
             HirExprKind::Unary { operator, operand } => {
@@ -1043,23 +1088,23 @@ impl TypeckResults {
                 span: expression.span,
             });
         }
+        let expected = TypedExpression::from_hir(
+            expression,
+            match &expression.kind {
+                HirExprKind::Call { function, .. } => {
+                    walk.semantic.function_signature(*function)
+                }
+                _ => None,
+            },
+        );
+        Self::verify_adjustments(&expected, walk.diagnostics);
         if let Some(results) = walk.expected_results {
             let id = ExprId {
                 body: walk.body_id,
                 index,
             };
             match results.expression(id) {
-                Some(typed)
-                    if typed
-                        == &TypedExpression::from_hir(
-                            expression,
-                            match &expression.kind {
-                                HirExprKind::Call { function, .. } => {
-                                    walk.semantic.function_signature(*function)
-                                }
-                                _ => None,
-                            },
-                        ) => {}
+                Some(typed) if typed == &expected => {}
                 Some(_) => walk.diagnostics.push(Diagnostic {
                     message: format!(
                         "TypeckResults: resultado divergente para expresión {:?}",
@@ -1406,6 +1451,28 @@ mod tests {
         assert!(diagnostics.is_empty(), "{diagnostics:#?}");
         let hir = lower_program_with_semantic_model(&program, &semantic).expect("valid HIR");
         (hir, semantic)
+    }
+
+    #[test]
+    fn rejects_lossy_implicit_numeric_promotion() {
+        let source = concat!(
+            "funcion sumar(a: Entero64, b: Real64) -> Real64:\n",
+            "    retornar a + b\n",
+        );
+        let (program, parse_errors) = parse_program(source);
+        assert!(parse_errors.is_empty(), "{parse_errors:#?}");
+        let resolution = resolve(&program);
+        assert!(resolution.is_valid(), "{:#?}", resolution.diagnostics);
+        let (semantic, diagnostics) = analyze_with_results(&program, &resolution);
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+
+        let diagnostics = lower_program_with_semantic_model_and_typeck(&program, &semantic)
+            .expect_err("lossy implicit conversion must not enter verified HIR/Typeck");
+        assert!(diagnostics.iter().any(|diagnostic| {
+            diagnostic
+                .message
+                .contains("promoción implícita no exacta")
+        }));
     }
 
     #[test]

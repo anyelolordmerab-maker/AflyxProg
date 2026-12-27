@@ -154,6 +154,17 @@ impl MirType {
     }
 }
 
+fn mir_type_from_type(ty: crate::types::Type) -> Option<MirType> {
+    Some(match ty {
+        crate::types::Type::Unit => MirType::Unit,
+        crate::types::Type::Bool => MirType::Bool,
+        crate::types::Type::Integer { bits, signed } => MirType::Integer { bits, signed },
+        crate::types::Type::Numeric(ty) => MirType::from_numeric_type(ty),
+        crate::types::Type::Text => MirType::Text,
+        crate::types::Type::Unknown => return None,
+    })
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MirSignature {
     pub parameters: Vec<MirType>,
@@ -262,6 +273,14 @@ pub enum MirOperation {
     Boolean(bool),
     Text(String),
     Copy(ValueId),
+    NumericCast {
+        operand: ValueId,
+        from: MirType,
+        to: MirType,
+        kind: crate::numeric::ConversionKind,
+        contract: crate::numeric::NumericContract,
+        resolution: Option<crate::typeck::OperatorResolution>,
+    },
     Unary {
         operator: String,
         operand: ValueId,
@@ -963,6 +982,7 @@ fn check_use(
 fn operation_uses(op: &MirOperation) -> Vec<ValueId> {
     match op {
         MirOperation::Copy(v) => vec![*v],
+        MirOperation::NumericCast { operand, .. } => vec![*operand],
         MirOperation::Unary { operand, .. } => vec![*operand],
         MirOperation::Binary { left, right, .. } => vec![*left, *right],
         MirOperation::Quantized {
@@ -1082,6 +1102,43 @@ fn verify_operation(
         }
         MirOperation::Copy(v) if ty(v) != Some(i.ty) => {
             fail("copia SSA con tipo incompatible", errors)
+        }
+        MirOperation::NumericCast {
+            operand,
+            from,
+            to,
+            kind,
+            contract,
+            resolution,
+        } => {
+            let source = from.numeric_type();
+            let target = to.numeric_type();
+            let conversion = source.zip(target).map(|(source, target)| {
+                source.conversion_to(target)
+            });
+            let resolution_valid = match *resolution {
+                None => *kind == crate::numeric::ConversionKind::Exact,
+                Some(resolution) => matches!(
+                    resolution,
+                    crate::typeck::OperatorResolution::Unary {
+                        operator: crate::typeck::UnaryOperator::NumericCast,
+                        operand_type,
+                        result_type,
+                    } if mir_type_from_type(operand_type) == Some(*from)
+                        && mir_type_from_type(result_type) == Some(*to)
+                ),
+            };
+            if ty(operand) != Some(*from)
+                || i.ty != *to
+                || conversion != Some(*kind)
+                || *kind == crate::numeric::ConversionKind::Unsupported
+                || contract.validate().is_err()
+                || target != Some(contract.result_type)
+                || target != Some(contract.value_type)
+                || !resolution_valid
+            {
+                fail("conversión numérica MIR incompatible o sin contrato", errors);
+            }
         }
         MirOperation::Unary {
             operator,

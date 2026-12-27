@@ -10,7 +10,7 @@ use crate::Span;
 use crate::hir::{HirBlock, HirExpr, HirExprKind, HirFunction, HirProgram, HirStatement, HirType};
 use crate::semantic::SemanticModel;
 use crate::symbols::SymbolId;
-use crate::typeck::{ExpressionResolution, OperatorResolution, TypeckResults};
+use crate::typeck::{Adjustment, ExpressionResolution, OperatorResolution, TypeckResults};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MirLoweringError {
@@ -27,6 +27,17 @@ fn lower_type(ty: HirType) -> Option<MirType> {
         HirType::Numeric(ty) => MirType::Numeric(ty),
         HirType::Text => MirType::Text,
         HirType::Unknown => return None,
+    })
+}
+
+fn lower_semantic_type(ty: crate::types::Type) -> Option<MirType> {
+    Some(match ty {
+        crate::types::Type::Unit => MirType::Unit,
+        crate::types::Type::Bool => MirType::Bool,
+        crate::types::Type::Integer { bits, signed } => MirType::Integer { bits, signed },
+        crate::types::Type::Numeric(ty) => MirType::from_numeric_type(ty),
+        crate::types::Type::Text => MirType::Text,
+        crate::types::Type::Unknown => return None,
     })
 }
 
@@ -243,6 +254,75 @@ impl Builder<'_> {
         result
     }
 
+    fn apply_adjustment(
+        &mut self,
+        value: ValueId,
+        adjustment: &Adjustment,
+        resolution: Option<OperatorResolution>,
+    ) -> Option<ValueId> {
+        let (source, target, kind, span) = match adjustment {
+            Adjustment::NumericPromotion {
+                from, to, span, ..
+            } => (*from, *to, crate::numeric::ConversionKind::Exact, *span),
+            Adjustment::ExplicitNumericCast {
+                from,
+                to,
+                kind,
+                span,
+            } => (*from, *to, *kind, *span),
+        };
+        let (Some(from), Some(to)) = (lower_semantic_type(source), lower_semantic_type(target))
+        else {
+            self.error(span, "ajuste Typeck con tipo no representable en MIR");
+            return None;
+        };
+        let (Some(source_numeric), Some(target_numeric)) = (from.numeric_type(), to.numeric_type())
+        else {
+            self.error(span, "ajuste Typeck no numérico en conversión MIR");
+            return None;
+        };
+        let actual_kind = source_numeric.conversion_to(target_numeric);
+        if actual_kind != kind || kind == crate::numeric::ConversionKind::Unsupported {
+            self.error(
+                span,
+                format!(
+                    "conversión Typeck inconsistente: {:?} -> {:?} ({:?})",
+                    source_numeric,
+                    target_numeric,
+                    kind
+                ),
+            );
+            return None;
+        }
+        if from == to {
+            return Some(value);
+        }
+        let contract = match self.numeric_policy.apply_conversion(target_numeric) {
+            Ok(contract) => contract,
+            Err(error) => {
+                self.error(
+                    span,
+                    format!(
+                        "política numérica incompatible con cast a {target_numeric:?}: {error:?}"
+                    ),
+                );
+                return None;
+            }
+        };
+        Some(self.emit(
+            to,
+            MirOperation::NumericCast {
+                operand: value,
+                from,
+                to,
+                kind,
+                contract,
+                resolution,
+            },
+            span,
+        ))
+    }
+
     fn terminate(&mut self, terminator: MirTerminator) {
         if let Some(block) = self
             .current
@@ -394,22 +474,67 @@ impl Builder<'_> {
                     );
                     return None;
                 }
+                if !typed_adjustments.is_empty() {
+                    self.error(
+                        expression.span,
+                        "ajustes de argumentos de llamada aún no materializados en MIR",
+                    );
+                    return None;
+                }
                 MirOperation::Call {
                     function: name,
                     arguments: lowered,
                     resolution,
-                    adjustments: typed_adjustments,
+                    adjustments: Vec::new(),
                 }
             }
             HirExprKind::Unary { operator, operand } => {
+                if operator == "cast" && self.typeck.is_some() {
+                    let [adjustment @ Adjustment::ExplicitNumericCast { .. }] =
+                        typed_adjustments.as_slice()
+                    else {
+                        self.error(
+                            expression.span,
+                            "cast Typeck sin un único ExplicitNumericCast válido",
+                        );
+                        return None;
+                    };
+                    let Some(ExpressionResolution::Operator(
+                        resolution @ OperatorResolution::Unary {
+                            operator: crate::typeck::UnaryOperator::NumericCast,
+                            ..
+                        },
+                    )) = typed_resolution
+                    else {
+                        self.error(
+                            expression.span,
+                            "cast Typeck sin OperatorResolution::NumericCast",
+                        );
+                        return None;
+                    };
+                    let operand = self.expression(operand, env, local_types)?;
+                    return self.apply_adjustment(operand, adjustment, Some(resolution));
+                }
                 if operator == "-"
                     && let Some(value) = signed_minimum_literal(result_type, operand)
                 {
                     MirOperation::Integer(value)
                 } else {
+                    if !typed_adjustments.is_empty() {
+                        self.error(
+                            expression.span,
+                            "ajuste unario inesperado sin operación de conversión",
+                        );
+                        return None;
+                    }
                     let operand = self.expression(operand, env, local_types)?;
                     let contract = if let Some(target) = result_type.numeric_type() {
-                        match self.numeric_policy.apply(target) {
+                        let policy = if operator == "cast" {
+                            self.numeric_policy.apply_conversion(target)
+                        } else {
+                            self.numeric_policy.apply(target)
+                        };
+                        match policy {
                             Ok(contract) => Some(contract),
                             Err(error) => {
                                 self.error(
@@ -442,7 +567,7 @@ impl Builder<'_> {
                         operand,
                         contract,
                         resolution,
-                        adjustments: typed_adjustments,
+                        adjustments: Vec::new(),
                     }
                 }
             }
@@ -451,8 +576,28 @@ impl Builder<'_> {
                 operator,
                 right,
             } => {
-                let left = self.expression(left, env, local_types)?;
-                let right = self.expression(right, env, local_types)?;
+                let mut left_value = self.expression(left, env, local_types)?;
+                let mut right_value = self.expression(right, env, local_types)?;
+                for adjustment in &typed_adjustments {
+                    match adjustment {
+                        Adjustment::NumericPromotion { operand, .. } => match operand {
+                            crate::typeck::OperandSide::Left => {
+                                left_value = self.apply_adjustment(left_value, adjustment, None)?;
+                            }
+                            crate::typeck::OperandSide::Right => {
+                                right_value =
+                                    self.apply_adjustment(right_value, adjustment, None)?;
+                            }
+                        },
+                        Adjustment::ExplicitNumericCast { .. } => {
+                            self.error(
+                                expression.span,
+                                "ExplicitNumericCast no es válido como ajuste de operador binario",
+                            );
+                            return None;
+                        }
+                    }
+                }
                 let contract = if let Some(target) = result_type.numeric_type() {
                     match self.numeric_policy.apply(target) {
                         Ok(contract) => Some(contract),
@@ -482,11 +627,11 @@ impl Builder<'_> {
                 }
                 MirOperation::Binary {
                     operator: operator.clone(),
-                    left,
-                    right,
+                    left: left_value,
+                    right: right_value,
                     contract,
                     resolution,
-                    adjustments: typed_adjustments,
+                    adjustments: Vec::new(),
                 }
             }
             HirExprKind::Result => {
@@ -1046,6 +1191,8 @@ mod tests {
     use crate::hir::lower_program;
     use crate::program::parse_program;
     use crate::symbols::resolve;
+    use crate::mir::execute::{execute, ExecutionLimits, RuntimeValue};
+    use crate::numeric_runtime::{NumericValue, float::BinaryFloat};
 
     #[test]
     fn carries_typeck_call_resolution_and_numeric_adjustments_into_mir() {
@@ -1072,6 +1219,25 @@ mod tests {
             .iter()
             .find(|function| function.name == "suma")
             .expect("suma function");
+        let promoted = suma
+            .blocks
+            .iter()
+            .flat_map(|block| &block.instructions)
+            .find_map(|instruction| match &instruction.operation {
+                MirOperation::NumericCast {
+                    from: MirType::Numeric(crate::numeric::NumericType::F32),
+                    to: MirType::Numeric(crate::numeric::NumericType::F64),
+                    kind: crate::numeric::ConversionKind::Exact,
+                    resolution: None,
+                    ..
+                } => Some(instruction),
+                _ => None,
+            })
+            .expect("implicit numeric promotion must become an explicit MIR cast");
+        assert_eq!(
+            promoted.ty,
+            MirType::Numeric(crate::numeric::NumericType::F64)
+        );
         let addition = suma
             .blocks
             .iter()
@@ -1092,16 +1258,42 @@ mod tests {
                 _ => None,
             })
             .expect("typed addition metadata in MIR");
-        assert_eq!(addition.len(), 1);
-        assert!(matches!(
-            addition[0],
-            crate::typeck::Adjustment::NumericPromotion {
-                operand: crate::typeck::OperandSide::Left,
-                from: crate::types::Type::Numeric(crate::numeric::NumericType::F32),
-                to: crate::types::Type::Numeric(crate::numeric::NumericType::F64),
-                ..
-            }
-        ));
+        assert!(addition.is_empty(), "MIR must consume Typeck adjustments");
+        let lir = crate::backend::lir::lower_verified(&mir)
+            .expect("LIR must preserve materialized numeric casts");
+        assert!(lir.functions.iter().any(|function| {
+            function.blocks.iter().any(|block| {
+                block.instructions.iter().any(|instruction| {
+                    matches!(
+                        &instruction.operation,
+                        crate::backend::lir::LirOperation::NumericCast {
+                            from: crate::backend::lir::LirType::Numeric(
+                                crate::numeric::NumericType::F32
+                            ),
+                            to: crate::backend::lir::LirType::Numeric(
+                                crate::numeric::NumericType::F64
+                            ),
+                            kind: crate::numeric::ConversionKind::Exact,
+                            ..
+                        }
+                    )
+                })
+            })
+        }));
+        let result = execute(
+            &mir,
+            "suma",
+            vec![
+                RuntimeValue::Numeric(NumericValue::Float(BinaryFloat::F32(1.5_f32.to_bits()))),
+                RuntimeValue::Numeric(NumericValue::Float(BinaryFloat::F64(2.25_f64.to_bits()))),
+            ],
+            ExecutionLimits::default(),
+        )
+        .expect("MIR interpreter must execute the explicit widening cast");
+        assert_eq!(
+            result,
+            RuntimeValue::Numeric(NumericValue::Float(BinaryFloat::F64(3.75_f64.to_bits())))
+        );
 
         let caller = mir
             .functions

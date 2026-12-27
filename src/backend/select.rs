@@ -191,6 +191,19 @@ fn integer_info(ty: LirType) -> Option<(u16, bool)> {
     }
 }
 
+fn typeck_type_to_lir(ty: crate::types::Type) -> Option<LirType> {
+    Some(match ty {
+        crate::types::Type::Unit => LirType::Unit,
+        crate::types::Type::Bool => LirType::Bool,
+        crate::types::Type::Integer { bits, signed } => LirType::Integer { bits, signed },
+        crate::types::Type::Numeric(ty) => {
+            LirType::from(crate::mir::MirType::from_numeric_type(ty))
+        }
+        crate::types::Type::Text => LirType::Text,
+        crate::types::Type::Unknown => return None,
+    })
+}
+
 fn supported_type(ty: LirType) -> bool {
     matches!(ty, LirType::Unit | LirType::Bool) || integer_info(ty).is_some()
 }
@@ -449,31 +462,21 @@ fn select_instruction(
                     operation: "binary adjustments require explicit conversion lowering".into(),
                 });
             }
-            let (resolved_operator, common_type) = match resolution {
+            let (resolved_operator, common_type, source_types) = match resolution {
                 Some(OperatorResolution::Binary {
                     operator,
                     left_type,
                     right_type,
                     common_type,
                     ..
-                }) => {
-                    if left_type != right_type
-                        || common_type.is_some_and(|common_type| common_type != *left_type)
-                    {
-                        return Err(SelectionError::UnsupportedOperation {
-                            function: function.into(),
-                            operation: "binary type adjustments have not been materialized".into(),
-                        });
-                    }
-                    (Some(*operator), *common_type)
-                }
+                }) => (Some(*operator), *common_type, Some((*left_type, *right_type))),
                 Some(OperatorResolution::Unary { .. }) => {
                     return Err(SelectionError::UnsupportedOperation {
                         function: function.into(),
                         operation: "binary MIR operation carries unary resolution".into(),
                     });
                 }
-                None => (None, None),
+                None => (None, None, None),
             };
             let operator_symbol = match resolved_operator {
                 Some(operator) => resolved_binary_symbol(operator).ok_or_else(|| {
@@ -485,7 +488,6 @@ fn select_instruction(
                 })?,
                 None => operator.as_str(),
             };
-            let _resolved_common_type = common_type;
             let left_ty = value_type(function, types, *left)?;
             let right_ty = value_type(function, types, *right)?;
             if left_ty != right_ty {
@@ -493,6 +495,36 @@ fn select_instruction(
                     function: function.into(),
                     operation: format!("binary {operator} has mismatched operand types"),
                 });
+            }
+            if let (Some(common_type), Some((source_left, source_right))) =
+                (common_type, source_types)
+            {
+                let expected = typeck_type_to_lir(common_type).ok_or_else(|| {
+                    SelectionError::UnsupportedOperation {
+                        function: function.into(),
+                        operation: "typed operator has an unresolved common type".into(),
+                    }
+                })?;
+                let can_promote = |source: crate::types::Type| {
+                    source == common_type
+                        || source
+                            .numeric_type()
+                            .zip(common_type.numeric_type())
+                            .is_some_and(|(source, target)| {
+                                source.conversion_to(target)
+                                    == crate::numeric::ConversionKind::Exact
+                            })
+                };
+                if left_ty != expected
+                    || right_ty != expected
+                    || !can_promote(source_left)
+                    || !can_promote(source_right)
+                {
+                    return Err(SelectionError::UnsupportedOperation {
+                        function: function.into(),
+                        operation: "binary operands do not match the verified common type".into(),
+                    });
+                }
             }
             let comparison = matches!(operator_symbol, "==" | "!=" | "<" | "<=" | ">" | ">=");
             let signed = match integer_info(left_ty) {
@@ -794,6 +826,35 @@ mod tests {
             .expect("typed resolution should select integer addition");
 
         assert_eq!(selected.opcode, TargetOpcode::X86_64(X86Opcode::Add));
+    }
+
+    #[test]
+    fn rejects_numeric_cast_until_target_lowering_is_available() {
+        let from = LirType::Integer {
+            bits: 32,
+            signed: true,
+        };
+        let to = LirType::Integer {
+            bits: 64,
+            signed: true,
+        };
+        let instruction = LirInstruction {
+            result: LirValueId(1),
+            ty: to,
+            operation: LirOperation::NumericCast {
+                operand: LirValueId(0),
+                from,
+                to,
+                kind: crate::numeric::ConversionKind::Exact,
+                contract: NumericContract::checked(NumericType::I64),
+                resolution: None,
+            },
+            source: Span::new(0, 1),
+        };
+        let types = HashMap::from([(LirValueId(0), from)]);
+        let error = select_instruction(Architecture::X86_64, "cast", &instruction, &types)
+            .expect_err("unsupported casts must fail closed");
+        assert!(matches!(error, SelectionError::UnsupportedOperation { .. }));
     }
 
     fn add_program(bits: u16) -> MirProgram {

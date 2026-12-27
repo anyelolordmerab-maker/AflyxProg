@@ -134,6 +134,14 @@ pub enum LirOperation {
     Boolean(bool),
     Text(String),
     Copy(LirValueId),
+    NumericCast {
+        operand: LirValueId,
+        from: LirType,
+        to: LirType,
+        kind: crate::numeric::ConversionKind,
+        contract: NumericContract,
+        resolution: Option<crate::typeck::OperatorResolution>,
+    },
     Unary {
         operator: String,
         operand: LirValueId,
@@ -260,6 +268,21 @@ fn lower_operation(op: &MirOperation) -> LirOperation {
         MirOperation::Boolean(v) => LirOperation::Boolean(*v),
         MirOperation::Text(v) => LirOperation::Text(v.clone()),
         MirOperation::Copy(v) => LirOperation::Copy(LirValueId(v.0)),
+        MirOperation::NumericCast {
+            operand,
+            from,
+            to,
+            kind,
+            contract,
+            resolution,
+        } => LirOperation::NumericCast {
+            operand: LirValueId(operand.0),
+            from: (*from).into(),
+            to: (*to).into(),
+            kind: *kind,
+            contract: *contract,
+            resolution: *resolution,
+        },
         MirOperation::Unary {
             operator,
             operand,
@@ -403,6 +426,21 @@ fn to_mir_operation(operation: &LirOperation) -> MirOperation {
         LirOperation::Boolean(value) => MirOperation::Boolean(*value),
         LirOperation::Text(value) => MirOperation::Text(value.clone()),
         LirOperation::Copy(value) => MirOperation::Copy(crate::mir::ValueId(value.0)),
+        LirOperation::NumericCast {
+            operand,
+            from,
+            to,
+            kind,
+            contract,
+            resolution,
+        } => MirOperation::NumericCast {
+            operand: crate::mir::ValueId(operand.0),
+            from: to_mir_type(*from),
+            to: to_mir_type(*to),
+            kind: *kind,
+            contract: *contract,
+            resolution: *resolution,
+        },
         LirOperation::Unary {
             operator,
             operand,

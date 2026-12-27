@@ -1028,6 +1028,49 @@ impl NumericPolicy {
         contract.validate()?;
         Ok(contract)
     }
+
+    /// Build a conversion contract without applying the enclosing function's
+    /// arithmetic result/accumulation type to an intermediate cast.
+    pub fn apply_conversion(self, target: NumericType) -> Result<NumericContract, ContractError> {
+        let mut contract = NumericContract::checked(target);
+        if let Some(overflow) = self.overflow {
+            contract.overflow = overflow;
+        }
+        if let Some(rounding) = self.rounding {
+            contract.rounding = rounding;
+        }
+        if (target.is_float() || target.is_complex() || target.is_interval())
+            && let Some(require_finite) = self.require_finite
+        {
+            contract.require_finite = require_finite;
+        }
+        if (target.is_float()
+            || target.is_complex()
+            || matches!(target, NumericType::Decimal32 | NumericType::Decimal64))
+            && let Some(trap_fp_exceptions) = self.trap_fp_exceptions
+        {
+            contract.trap_fp_exceptions = trap_fp_exceptions;
+        }
+        if matches!(target, NumericType::Decimal32 | NumericType::Decimal64) {
+            contract.decimal_precision = self.decimal_precision;
+        }
+        if target.is_fixed_integer() {
+            contract.integer_range = self.integer_range;
+        }
+        if target.is_quantized() {
+            contract.quantized_output_scale = self.quantized_output_scale;
+            contract.quantized_output_zero_point = self.quantized_output_zero_point;
+        }
+        if target.is_float()
+            || target.is_complex()
+            || matches!(target, NumericType::Decimal32 | NumericType::Decimal64)
+        {
+            contract.absolute_error = self.absolute_error;
+            contract.relative_error = self.relative_error;
+        }
+        contract.validate()?;
+        Ok(contract)
+    }
 }
 
 /// Inclusive range (minimum, maximum); unsigned 128-bit uses u128::MAX.
@@ -1813,6 +1856,21 @@ mod tests {
             NumericContract::checked(NumericType::QUInt8).with_quantized_output(1.0, -1),
             Err(ContractError::InvalidQuantizedOutputZeroPoint)
         );
+    }
+
+    #[test]
+    fn conversion_contract_uses_target_type_not_function_result_type() {
+        let policy = NumericPolicy {
+            result_type: Some(NumericType::I32),
+            rounding: Some(RoundingMode::TowardZero),
+            ..NumericPolicy::default()
+        };
+        let contract = policy
+            .apply_conversion(NumericType::F64)
+            .expect("an intermediate cast may target a type distinct from function result");
+        assert_eq!(contract.value_type, NumericType::F64);
+        assert_eq!(contract.result_type, NumericType::F64);
+        assert_eq!(contract.rounding, RoundingMode::TowardZero);
     }
 
     #[test]

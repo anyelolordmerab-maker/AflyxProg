@@ -247,6 +247,13 @@ fn operation_expression(
         MirOperation::Boolean(value) => VcExprKind::Boolean(*value),
         MirOperation::Text(value) => VcExprKind::Text(value.clone()),
         MirOperation::Copy(id) => return operand(*id),
+        MirOperation::NumericCast {
+            operand: id,
+            ..
+        } => VcExprKind::Unary {
+            operator: "cast".into(),
+            operand: Box::new(operand(*id)),
+        },
         MirOperation::Unary {
             operator,
             operand: id,

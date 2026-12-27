@@ -871,6 +871,35 @@ impl<'a> Interpreter<'a> {
             MirOperation::Boolean(value) => Ok(RuntimeValue::Boolean(*value)),
             MirOperation::Text(value) => Ok(RuntimeValue::Text(value.clone())),
             MirOperation::Copy(id) => Self::lookup(values, *id, name, block, span),
+            MirOperation::NumericCast {
+                operand,
+                from,
+                to,
+                kind,
+                contract,
+                ..
+            } => {
+                let value = Self::lookup(values, *operand, name, block, span)?;
+                let valid_source = match (&value, from.numeric_type()) {
+                    (RuntimeValue::Numeric(value), Some(expected)) => {
+                        value.numeric_type() == expected
+                    }
+                    _ => false,
+                };
+                if !valid_source
+                    || *kind == crate::numeric::ConversionKind::Unsupported
+                    || to.numeric_type().is_none()
+                {
+                    return Err(Self::error(
+                        name,
+                        Some(block),
+                        span,
+                        "numeric cast operand does not match its verified source type",
+                    ));
+                }
+                self.eval_unary_with_status(value, "cast", *to, Some(*contract))
+                    .map_err(numeric_error)
+            }
             MirOperation::Unary {
                 operator,
                 operand,
