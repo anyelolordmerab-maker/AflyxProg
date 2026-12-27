@@ -96,7 +96,7 @@ fn quote_string(value: &str) -> String {
 
 fn render(
     expression: &Expr,
-    parent: Option<(u8, &'static str, Side)>,
+    parent: Option<(u8, &str, Side)>,
     depth: usize,
     limits: FormatLimits,
 ) -> Result<String, FormatError> {
