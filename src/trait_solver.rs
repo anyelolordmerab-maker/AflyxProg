@@ -1,4 +1,4 @@
-//! Deterministic first-order trait obligation solver.
+//! Constraint-based trait obligation solver with coherence and bounded search.
 //!
 //! The solver provides coherence checking and unique implementation selection
 //! over the structural type terms. It intentionally does not implement
@@ -6,7 +6,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::type_engine::{GenericSubstitution, InferenceCapacityError, InferenceTable, TypeTerm};
+use crate::type_engine::{
+    GenericSubstitution, InferenceCapacityError, InferenceTable, TypeParameterId, TypeTerm,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct TraitId(pub u32);
@@ -56,6 +58,7 @@ pub enum TraitSolverError {
     },
     RecursiveObligation(TraitObligation),
     RecursionLimit { limit: usize },
+    CandidateLimit { limit: usize },
     UnconstrainedImplementationParameter(TypeParameterId),
     InferenceCapacity,
 }
@@ -98,6 +101,9 @@ impl std::fmt::Display for TraitSolverError {
             }
             Self::RecursionLimit { limit } => {
                 write!(formatter, "trait solver recursion limit ({limit}) exceeded")
+            }
+            Self::CandidateLimit { limit } => {
+                write!(formatter, "trait solver candidate limit ({limit}) exceeded")
             }
             Self::UnconstrainedImplementationParameter(parameter) => write!(
                 formatter,
@@ -258,7 +264,10 @@ impl TraitSolver {
         Ok(())
     }
 
-    fn collect_parameters(term: &TypeTerm, output: &mut BTreeSet<crate::type_engine::TypeParameterId>) {
+    fn collect_parameters(
+        term: &TypeTerm,
+        output: &mut BTreeSet<TypeParameterId>,
+    ) {
         match term {
             TypeTerm::Parameter(parameter) => {
                 output.insert(*parameter);
@@ -420,13 +429,13 @@ impl TraitSolver {
         let mut matches = Vec::new();
         if let Some(implementations) = self.implementations.get(&obligation.trait_id) {
             for implementation in implementations {
-                *candidate_evaluations = candidate_evaluations
+                *candidate_evaluations = (*candidate_evaluations)
                     .checked_add(1)
-                    .ok_or(TraitSolverError::RecursionLimit {
+                    .ok_or(TraitSolverError::CandidateLimit {
                         limit: limits.max_candidate_evaluations,
                     })?;
                 if *candidate_evaluations > limits.max_candidate_evaluations {
-                    return Err(TraitSolverError::RecursionLimit {
+                    return Err(TraitSolverError::CandidateLimit {
                         limit: limits.max_candidate_evaluations,
                     });
                 }
@@ -848,7 +857,7 @@ mod tests {
                     max_candidate_evaluations: 0,
                 },
             ),
-            Err(TraitSolverError::RecursionLimit { limit: 0 })
+            Err(TraitSolverError::CandidateLimit { limit: 0 })
         ));
     }
 
