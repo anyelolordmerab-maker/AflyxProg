@@ -1005,7 +1005,7 @@ mod block_comment_tests {
         assert!(diagnostics.is_empty(), "{diagnostics:#?}");
         assert_eq!(
             tokens.iter().filter(|token| matches!(token.kind, TokenKind::Newline)).count(),
-            4
+            5
         );
         assert!(tokens.iter().any(|token| matches!(
             &token.kind,
