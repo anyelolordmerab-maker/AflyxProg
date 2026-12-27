@@ -1,5 +1,6 @@
 //! Aflyx-owned scalar calling-convention classification.
-//! Integer/bool scalars use target GPR argument registers followed by stack slots;
+//! Integer/bool scalars use target GPR argument registers followed by stack slots.
+//! Classification is independent of the current encoder's finite addressing limits.
 //! aggregates, vectors, floating-point registers and variadics remain unsupported.
 
 use super::lir::{LirSignature, LirType};
@@ -14,7 +15,6 @@ pub struct AbiSignature {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AbiError {
-    TooManyArguments { count: usize, maximum: usize },
     UnsupportedParameter { index: usize, ty: LirType },
     UnsupportedResult { ty: LirType },
 }
@@ -40,13 +40,6 @@ pub fn classify_signature(
         Architecture::X86_64 => &["rdi", "rsi", "rdx", "rcx", "r8", "r9"],
         Architecture::Aarch64 => &["x0", "x1", "x2", "x3", "x4", "x5", "x6", "x7"],
     };
-    let maximum = registers.len() + 30;
-    if signature.parameters.len() > maximum {
-        return Err(AbiError::TooManyArguments {
-            count: signature.parameters.len(),
-            maximum,
-        });
-    }
     for (index, ty) in signature.parameters.iter().copied().enumerate() {
         if !scalar_register_type(ty) {
             return Err(AbiError::UnsupportedParameter { index, ty });
@@ -139,13 +132,6 @@ mod tests {
             .expect("ninth AAPCS64 argument is stack-passed");
         assert_eq!(arm.argument_registers.len(), 8);
         assert_eq!(arm.stack_argument_count, 1);
-        assert_eq!(
-            classify_signature(Architecture::X86_64, &signature(37, LirType::Unit)),
-            Err(AbiError::TooManyArguments {
-                count: 37,
-                maximum: 36
-            })
-        );
         let text = LirSignature {
             parameters: vec![LirType::Text],
             result: LirType::Unit,
@@ -160,22 +146,20 @@ mod tests {
     }
 
     #[test]
-    fn classifies_the_full_supported_stack_argument_boundary_for_both_targets() {
-        for (architecture, register_count, maximum) in [
-            (Architecture::X86_64, 6, 36),
-            (Architecture::Aarch64, 8, 38),
-        ] {
-            let maximum_abi = classify_signature(architecture, &signature(maximum, LirType::Unit))
-                .expect("maximum supported scalar argument count");
-            assert_eq!(maximum_abi.argument_registers.len(), register_count);
-            assert_eq!(maximum_abi.stack_argument_count, 30);
-
+    fn abi_classification_is_not_limited_by_current_encoder_capacity() {
+        const ARGUMENT_COUNT: usize = 512;
+        for (architecture, register_count) in
+            [(Architecture::X86_64, 6), (Architecture::Aarch64, 8)]
+        {
+            let abi = classify_signature(
+                architecture,
+                &signature(ARGUMENT_COUNT, LirType::Unit),
+            )
+            .expect("ABI classification supports large scalar signatures");
+            assert_eq!(abi.argument_registers.len(), register_count);
             assert_eq!(
-                classify_signature(architecture, &signature(maximum + 1, LirType::Unit)),
-                Err(AbiError::TooManyArguments {
-                    count: maximum + 1,
-                    maximum,
-                })
+                abi.stack_argument_count,
+                ARGUMENT_COUNT - register_count
             );
         }
     }

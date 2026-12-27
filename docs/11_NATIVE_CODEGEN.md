@@ -1,6 +1,6 @@
 # Backend nativo Aflyx — B09
 
-**Estado verificado:** parcial/experimental, con camino nativo x86-64 de extremo a extremo para subset escalar, edge stubs para parámetros SSA y pruebas de ejecución de merge/loop. PR #16, CI #1032, SHA df384aa8a50fb0bf55327d793bb3cf4c36f0f4f8 (780 tests).
+**Estado verificado:** parcial/experimental, con camino nativo x86-64 de extremo a extremo para subset escalar, edge stubs para parámetros SSA y pruebas de ejecución de merge/loop. PR #16, CI #1037 SUCCESS, SHA `731a84abba1c8074862b868a960be592e6c15801` (783 tests en total: 464 de biblioteca y 319 en los demás targets de test).
 
 ## 1. Principios y límites
 
@@ -17,7 +17,7 @@
 | x86_64-unknown-linux-gnu | ELF64 | System V AMD64: RDI, RSI, RDX, RCX, R8, R9; retorno RAX; stack args alineados a 16 | Programa Aflyx compilado, enlazado y ejecutado en CI Linux |
 | aarch64-linux-android | ELF64 | AAPCS64: X0–X7; retorno X0; stack args con SP alineado a 16; LR preservado en funciones no-leaf | Tests de bytes y cross-check del compilador; falta ejecutar un binario Aflyx real en Termux |
 
-La clasificación actual acepta parámetros y retornos Booleano y enteros Aflyx de 8/16/32/64 bits. Se normalizan los enteros estrechos con extensión signed/unsigned. Los argumentos se pasan primero por los registros enteros de la convención y luego por slots de 8 bytes en la pila. Se permiten hasta 30 argumentos en pila además de los registros (36 parámetros en x86-64 y 38 en AArch64). Los límites reflejan la capacidad actual del encoder/frame addressing, no un límite del lenguaje.
+La clasificación actual acepta parámetros y retornos Booleano y enteros Aflyx de 8/16/32/64 bits. Se normalizan los enteros estrechos con extensión signed/unsigned. Los argumentos se pasan primero por los registros enteros de la convención y luego por slots de 8 bytes en la pila. El clasificador ABI asigna argumentos escalares enteros a los GPR disponibles y clasifica el resto como argumentos de pila, sin imponer un máximo artificial derivado del encoder. El encoder/frame actual sí limita la codificación a 30 argumentos en pila (36 parámetros x86-64 y 38 AArch64); ese límite es de implementación y debe desaparecer al generalizar los offsets y el frame addressing, no es un límite del ABI ni del lenguaje.
 
 No están implementados ABI de floats, vectores, structs/tuplas, retornos agregados indirectos, variádicos, FFI ni reglas completas de interoperabilidad C.
 
@@ -104,3 +104,12 @@ B09 no se etiqueta terminado hasta que:
 - Android NDK — other build systems: https://developer.android.com/ndk/guides/other_build_systems. Integración de Clang/sysroot/target Android.
 
 Rattle y Blood permanecen como referencias obligatorias y permanentes, junto con Rust, Go, Zig, Swift, LLVM/MLIR, SPARK y CompCert. Cada decisión se valida contra la semántica y la madurez real de la fuente y contra los requisitos de Aflyx.
+
+
+## 8. Referencias normativas para cerrar B09
+
+- System V AMD64 psABI: https://gitlab.com/x86-psABIs/x86-64-ABI — clasificación por eightbytes (INTEGER, SSE, SSEUP, MEMORY y otras clases), asignación/rollback de aggregates, retornos y reglas variádicas.
+- Arm AAPCS64 2026Q3: https://github.com/ARM-software/abi-aa/blob/main/aapcs64/aapcs64.rst — bancos GPR y SIMD/FP, reglas de marshaling, HFA/HVA, parámetros variádicos, registros preservados y retorno indirecto mediante X8.
+- ELF gABI: https://gabi.xinuos.com/elf/ — tablas de símbolos, REL/RELA, GOT/PLT, segmentos dinámicos y resolución por linker/loader.
+
+Estas referencias describen estándares completos; el soporte actual de Aflyx continúa limitado al subset enumerado arriba. La implementación debe modelar la clasificación ABI como asignaciones por argumento y clase de retorno, no como una lista de GPR más un contador de argumentos de pila.
