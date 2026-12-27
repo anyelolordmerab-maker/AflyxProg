@@ -395,6 +395,13 @@ impl TypeContext {
         self.store.len()
     }
 
+    /// Clear only interned structural instances while preserving nominal
+    /// declarations and their namespace identities. Type-check result indexes
+    /// are rebuilt from scratch, but the compilation's type environment is not.
+    pub fn clear_interned_types(&mut self) {
+        self.store = TypeStore::new();
+    }
+
     pub fn len(&self) -> usize {
         self.type_count()
     }

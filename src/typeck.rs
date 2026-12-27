@@ -821,7 +821,7 @@ impl TypeckResults {
     }
 
     fn rebuild_type_index(&mut self, diagnostics: &mut Vec<Diagnostic>) {
-        self.type_context = TypeContext::new();
+        self.type_context.clear_interned_types();
         self.expression_types.clear();
 
         self.symbol_type_ids.clear();
@@ -1895,6 +1895,36 @@ mod tests {
         let mut results = TypeckResults::from_hir(&hir, &semantic).unwrap();
         results.symbol_type_ids.clear();
         assert!(results.verify_hir(&hir, &semantic).is_err());
+    }
+
+    #[test]
+    fn rebuilding_typeck_indexes_preserves_registered_nominal_definitions() {
+        use crate::type_engine::{
+            TypeContext, TypeDefinition, TypeDefinitionKind, TypeDefId, TypeParameterId,
+        };
+
+        let (hir, semantic) = analyzed();
+        let definition = TypeDefId(900);
+        let mut context = TypeContext::new();
+        context
+            .register_definition(TypeDefinition {
+                id: definition,
+                name: "Contenedor".to_owned(),
+                kind: TypeDefinitionKind::Struct,
+                parameters: vec![TypeParameterId(900)],
+            })
+            .expect("nominal definition registration");
+
+        let results = TypeckResults::from_hir_with_type_context(&hir, &semantic, context)
+            .expect("typed results retain the compilation type environment");
+        let retained = results
+            .type_definition(definition)
+            .expect("nominal definition must survive canonical index construction");
+        assert_eq!(retained.name, "Contenedor");
+        assert_eq!(retained.parameters, vec![TypeParameterId(900)]);
+        results
+            .verify_hir(&hir, &semantic)
+            .expect("independent verification must preserve nominal definitions");
     }
 
     #[test]
