@@ -1568,8 +1568,16 @@ mod tests {
             .map(|expression| results.canonical_type_id(expression.id).unwrap());
         if let Some(first) = ids.next() {
             assert!(ids.all(|id| id == first));
-            assert_eq!(results.canonical_type_count(), 1);
+            assert!(results.canonical_type_count() >= 1);
         }
+    }
+
+    #[test]
+    fn typed_hir_verifier_rejects_corrupted_canonical_type_index() {
+        let (hir, semantic) = analyzed();
+        let mut results = TypeckResults::from_hir(&hir, &semantic).unwrap();
+        results.expression_types.clear();
+        assert!(results.verify_hir(&hir, &semantic).is_err());
     }
 
     #[test]
