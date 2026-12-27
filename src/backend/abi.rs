@@ -165,22 +165,13 @@ mod tests {
             (Architecture::X86_64, 6, 36),
             (Architecture::Aarch64, 8, 38),
         ] {
-            let maximum_abi = classify_signature(
-                architecture,
-                &signature(
-                    maximum,
-                    LirType::Unit,
-                ),
-            )
-            .expect("maximum supported scalar argument count");
+            let maximum_abi = classify_signature(architecture, &signature(maximum, LirType::Unit))
+                .expect("maximum supported scalar argument count");
             assert_eq!(maximum_abi.argument_registers.len(), register_count);
             assert_eq!(maximum_abi.stack_argument_count, 30);
 
             assert_eq!(
-                classify_signature(
-                    architecture,
-                    &signature(maximum + 1, LirType::Unit),
-                ),
+                classify_signature(architecture, &signature(maximum + 1, LirType::Unit)),
                 Err(AbiError::TooManyArguments {
                     count: maximum + 1,
                     maximum,
@@ -199,9 +190,7 @@ mod tests {
                     result: LirType::Text,
                 },
             ),
-            Err(AbiError::UnsupportedResult {
-                ty: LirType::Text,
-            })
+            Err(AbiError::UnsupportedResult { ty: LirType::Text })
         );
     }
 
