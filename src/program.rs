@@ -296,8 +296,7 @@ impl<'a> ProgramParser<'a> {
             self.diagnostics.push(diagnostic);
         } else {
             if let Some(last) = self.diagnostics.last_mut() {
-                last.message =
-                    "Se omitieron diagnósticos adicionales por el límite configurado".into();
+            last.message = "Se omitieron diagnósticos adicionales por el límite configurado".into();
                 last.span = diagnostic.span;
             }
             self.diagnostics_truncated = true;
@@ -1367,8 +1366,7 @@ pub fn parse_program_with_limits(
     if diagnostics.len() > limits.max_diagnostics {
         diagnostics.truncate(limits.max_diagnostics);
         if let Some(last) = diagnostics.last_mut() {
-                last.message =
-                    "Se omitieron diagnósticos adicionales por el límite configurado".into();
+            last.message = "Se omitieron diagnósticos adicionales por el límite configurado".into();
         }
     }
 
@@ -1385,8 +1383,7 @@ pub fn parse_program_with_limits(
     if diagnostics.len() > limits.max_diagnostics {
         diagnostics.truncate(limits.max_diagnostics);
         if let Some(last) = diagnostics.last_mut() {
-                last.message =
-                    "Se omitieron diagnósticos adicionales por el límite configurado".into();
+            last.message = "Se omitieron diagnósticos adicionales por el límite configurado".into();
         }
     }
     (program, diagnostics)
@@ -1498,7 +1495,7 @@ mod parser_recovery_tests {
         mientras verdadero:
             si falso:
                 retornar
-#";
+"#;
         let (program, diagnostics) = parse_program_with_limits(
             source,
             ProgramLimits {
