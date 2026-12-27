@@ -78,7 +78,9 @@ fn needs_parentheses(
     own_precedence < parent_precedence
         || (own_precedence == parent_precedence
             && ((parent_operator == "**" && side == Side::Left)
-                || (parent_operator != "**" && side == Side::Right)))
+                || (parent_operator != "**"
+                    && parent_operator != "unary"
+                    && side == Side::Right)))
 }
 
 fn quote_string(value: &str) -> String {
@@ -134,7 +136,7 @@ fn render(
         } => {
             let operand = render(
                 operand,
-                Some((11, operator, Side::Right)),
+                Some((11, "unary", Side::Right)),
                 depth + 1,
                 limits,
             )?;
@@ -220,6 +222,10 @@ mod tests {
             "no (a y b)",
             "f(a+1, g(b))",
             "a << (b + 1)",
+            "-a**b",
+            "(-a)**b",
+            "a**-b",
+            "no a**b",
         ] {
             assert_idempotent(source);
         }
