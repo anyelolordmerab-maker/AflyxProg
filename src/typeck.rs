@@ -342,6 +342,8 @@ pub struct TypeckResults {
     function_signatures: BTreeMap<SymbolId, FunctionSignature>,
     /// Canonical structural types used by later IR and backend phases.
     type_store: TypeStore,
+    /// Canonical identities for resolved symbols.
+    symbol_type_ids: BTreeMap<SymbolId, TypeId>,
     /// Exact expression-to-type identity index, scoped by BodyId.
     expression_types: BTreeMap<ExprId, TypeId>,
 }
@@ -550,6 +552,7 @@ impl TypeckResultsBuilder {
                 symbol_types: self.symbol_types,
                 function_signatures: self.function_signatures,
                 type_store: TypeStore::new(),
+                symbol_type_ids: BTreeMap::new(),
                 expression_types: BTreeMap::new(),
             };
             results.rebuild_type_index(&mut diagnostics);
@@ -603,6 +606,7 @@ impl TypeckResults {
         let mut canonical_index = self.clone();
         canonical_index.rebuild_type_index(&mut diagnostics);
         if canonical_index.type_store != self.type_store
+            || canonical_index.symbol_type_ids != self.symbol_type_ids
             || canonical_index.expression_types != self.expression_types
         {
             diagnostics.push(Diagnostic {
@@ -735,6 +739,7 @@ impl TypeckResults {
                 .map(|(symbol, signature)| (*symbol, signature.clone()))
                 .collect(),
             type_store: TypeStore::new(),
+            symbol_type_ids: BTreeMap::new(),
             expression_types: BTreeMap::new(),
         };
         let mut diagnostics = Vec::new();
@@ -789,12 +794,16 @@ impl TypeckResults {
         self.type_store = TypeStore::new();
         self.expression_types.clear();
 
-        for ty in self.symbol_types.values().copied() {
-            if let Err(error) = self.type_store.intern(TypeTerm::Concrete(ty)) {
-                diagnostics.push(Diagnostic {
+        self.symbol_type_ids.clear();
+        for (symbol, ty) in &self.symbol_types {
+            match self.type_store.intern(TypeTerm::Concrete(*ty)) {
+                Ok(type_id) => {
+                    self.symbol_type_ids.insert(*symbol, type_id);
+                }
+                Err(error) => diagnostics.push(Diagnostic {
                     message: format!("TypeckResults: tipo de símbolo no canonicalizable: {error}"),
                     span: Span::new(0, 0),
-                });
+                }),
             }
         }
         for signature in self.function_signatures.values() {
@@ -1506,6 +1515,10 @@ impl TypeckResults {
         self.type_store.len()
     }
 
+    pub fn canonical_symbol_type_id(&self, symbol: SymbolId) -> Option<TypeId> {
+        self.symbol_type_ids.get(&symbol).copied()
+    }
+
     pub fn type_of_symbol(&self, symbol: SymbolId) -> Option<Type> {
         self.symbol_types.get(&symbol).copied()
     }
@@ -1618,6 +1631,19 @@ mod tests {
             }
         }
         assert!(repeated_type_found, "fixture should contain repeated expression types");
+    }
+
+    #[test]
+    fn canonical_symbol_type_ids_resolve_to_the_semantic_type() {
+        let (hir, semantic) = analyzed();
+        let results = TypeckResults::from_hir(&hir, &semantic).unwrap();
+        for (symbol, ty) in &semantic.symbol_types {
+            let type_id = results.canonical_symbol_type_id(*symbol).unwrap();
+            assert_eq!(
+                results.canonical_type(type_id),
+                Some(&TypeTerm::Concrete(*ty))
+            );
+        }
     }
 
     #[test]
