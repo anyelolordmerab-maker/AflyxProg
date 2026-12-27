@@ -428,6 +428,10 @@ impl<'a> Lexer<'a> {
         let mut too_long = false;
 
         loop {
+            if !too_long && self.position - start >= self.limits.max_token_bytes {
+                too_long = true;
+                self.error("La cadena supera el tamaño máximo de token configurado", start);
+            }
             match self.advance() {
                 None => {
                     self.error("Cadena sin cerrar", start);
