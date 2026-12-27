@@ -364,6 +364,53 @@ mod tests {
     }
 
     #[test]
+    fn generic_parameters_are_shared_between_self_type_and_trait_arguments() {
+        let trait_id = TraitId(7);
+        let definition = TypeDefId(70);
+        let parameter = TypeTerm::Parameter(TypeParameterId(0));
+        let mut solver = TraitSolver::new();
+        solver.register_trait(trait_id, 1).unwrap();
+        solver
+            .register_impl(ImplDefinition {
+                id: ImplId(71),
+                trait_id,
+                self_pattern: TypeTerm::Nominal {
+                    definition,
+                    arguments: vec![parameter.clone()],
+                },
+                arguments: vec![parameter],
+            })
+            .unwrap();
+
+        let mut inference = InferenceTable::new();
+        let obligation = TraitObligation {
+            trait_id,
+            self_type: TypeTerm::Nominal {
+                definition,
+                arguments: vec![TypeTerm::Concrete(Type::Bool)],
+            },
+            arguments: vec![TypeTerm::Concrete(Type::Bool)],
+        };
+        assert_eq!(
+            solver.solve(&obligation, &mut inference).unwrap().implementation,
+            ImplId(71)
+        );
+
+        let conflicting = TraitObligation {
+            trait_id,
+            self_type: TypeTerm::Nominal {
+                definition,
+                arguments: vec![TypeTerm::Concrete(Type::Bool)],
+            },
+            arguments: vec![TypeTerm::Concrete(Type::Unit)],
+        };
+        assert!(matches!(
+            solver.solve(&conflicting, &mut InferenceTable::new()),
+            Err(TraitSolverError::Unsatisfied(_))
+        ));
+    }
+
+    #[test]
     fn coherence_rejects_a_generic_impl_overlapping_a_concrete_impl() {
         let trait_id = TraitId(3);
         let mut solver = TraitSolver::new();
