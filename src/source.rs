@@ -11,6 +11,18 @@ use crate::Span;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct FileId(pub u32);
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct FileSpan {
+    pub file: FileId,
+    pub range: Span,
+}
+
+impl FileSpan {
+    pub fn new(file: FileId, range: Span) -> Self {
+        Self { file, range }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SourceLocation {
     /// One-based line number.
@@ -154,6 +166,14 @@ impl SourceMap {
         self.files.get(id.0 as usize)
     }
 
+    pub fn location(&self, span: FileSpan) -> Option<SourceLocation> {
+        self.file(span.file)?.location(span.range.start)
+    }
+
+    pub fn slice(&self, span: FileSpan) -> Option<&str> {
+        self.file(span.file)?.slice(span.range)
+    }
+
     pub fn file_count(&self) -> usize {
         self.files.len()
     }
@@ -199,6 +219,20 @@ mod tests {
         assert_eq!(file.clamp_span(Span::new(1, 2)), Span::new(0, 2));
         assert_eq!(file.clamp_span(Span::new(90, 100)), Span::new(3, 3));
         assert_eq!(file.clamp_span(Span::new(2, 1)), Span::new(2, 2));
+    }
+
+    #[test]
+    fn file_spans_keep_file_identity_across_multiple_sources() {
+        use super::FileSpan;
+
+        let mut map = SourceMap::new();
+        let first = map.add_source("first.aflyx", "uno").expect("first file");
+        let second = map.add_source("second.aflyx", "dos").expect("second file");
+        let first_span = FileSpan::new(first, Span::new(0, 3));
+        let second_span = FileSpan::new(second, Span::new(0, 3));
+        assert_eq!(map.slice(first_span), Some("uno"));
+        assert_eq!(map.slice(second_span), Some("dos"));
+        assert_eq!(map.location(second_span).expect("location").line, 1);
     }
 
     #[test]
