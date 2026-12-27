@@ -5,7 +5,9 @@
 
 use std::collections::BTreeMap;
 
-use crate::hir::{HirBlock, HirExpr, HirExprKind, HirFunction, HirOwnerId, HirProgram, HirStatement};
+use crate::hir::{
+    HirBlock, HirExpr, HirExprKind, HirFunction, HirOwnerId, HirProgram, HirStatement,
+};
 use crate::semantic::{FunctionSignature, SemanticModel};
 use crate::symbols::SymbolId;
 use crate::types::Type;
