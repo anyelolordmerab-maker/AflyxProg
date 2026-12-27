@@ -42,6 +42,13 @@
 - El texto Unicode ordinario de comentarios continúa permitido.
 - Se añadieron pruebas para bidi override, isolates, ZWJ/ZWNJ y comentarios Unicode normales.
 
+### Ampliación incorporada en esta continuación
+- El lexer ahora tokeniza asignaciones compuestas aritméticas (`+=`, `-=`, `*=`, `/=`, `//=`, `%=`, `**=`), bit a bit (`&=`, `|=`, `^=`) y desplazamientos (`<<=`, `>>=`).
+- Se añadieron tokens específicos para coalescencia nula (`??`), acceso opcional (`?.`) y spread (`...`), con reconocimiento maximal-munch y spans originales.
+- Se añadieron pruebas de regresión para la familia de operadores compuestos y para desambiguar `..`, `..=`, decimales y `...`.
+- El parser incorpora `??` como operador binario de coalescencia, con precedencia inferior a `o`/`||` y asociatividad por la derecha; se añadieron pruebas de forma del AST.
+- La gramática normativa se actualizó para reflejar la precedencia real y distinguir tokens reservados de producciones aceptadas. `?.`, `...` y las asignaciones compuestas siguen sin ser sintaxis aceptada por el parser hasta integrar AST, semántica y lowering.
+
 ### Pendiente para cerrar B01.3
 - Aplicar un perfil UTS #39 versionado: skeletons de confusables, detección de mixed-script y restricción contextual.
 - Fijar y exponer la versión Unicode exacta de las tablas XID/NFC/seguridad.
@@ -65,7 +72,7 @@
 
 ## B01.4 — Parser y AST
 
-**Estado:** PARCIAL. Se corrigió la integración de terminadores LF/CRLF/CR entre lexer, cálculo de líneas e indentación del parser de programas. Se añadió rechazo de comparaciones encadenadas, conforme a la decisión de no-asociatividad, con aceptación de comparaciones separadas por operadores lógicos. La gramática completa, AST de todas las producciones, recuperación por categorías y golden tests siguen pendientes.
+**Estado:** PARCIAL. Además de los cambios previos, `??` ya tiene producción de expresión binaria, precedencia explícita y asociatividad derecha. El AST completo de tipos, colecciones, acceso/indexación, patrones, lambdas, asignaciones compuestas y declaraciones sigue pendiente. Se corrigió la integración de terminadores LF/CRLF/CR entre lexer, cálculo de líneas e indentación del parser de programas. Se añadió rechazo de comparaciones encadenadas, conforme a la decisión de no-asociatividad, con aceptación de comparaciones separadas por operadores lógicos. La gramática completa, AST de todas las producciones, recuperación por categorías y golden tests siguen pendientes.
 
 ## B01.5 — Diagnósticos
 
