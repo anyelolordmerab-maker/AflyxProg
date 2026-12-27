@@ -241,6 +241,10 @@ mod tests {
     fn formatting_is_idempotent_for_precedence_and_associativity() {
         for source in [
             "a+(b-c)",
+            "a+(b+c)",
+            "(a+b)(c)",
+            "(f)(x)",
+            "a == (b == c)",
             "(a**b)**c",
             "a**b**c",
             "a+(b*c)",
