@@ -1,7 +1,5 @@
 # Aflyx v6 — auditoría comparativa de competitividad del compilador
 
-> **Decisión de dirección (2026-12-27):** las dos referencias históricas que antes aparecían como inspiración de contratos y efectos quedan excluidas permanentemente del diseño, la implementación, la comparación y los criterios de aceptación de Aflyx. Las menciones antiguas que permanezcan en el historial de este documento son archivo histórico, no recomendaciones vigentes. Las decisiones futuras se fundamentarán en especificaciones públicas y proyectos maduros, especialmente Rust, Swift, Go, Zig, LLVM/MLIR, SPARK y CompCert, según el subsistema y sin atribuirles equivalencia automática.
-
 **Fecha de investigación:** 2026-12-25.
 **Base integrada auditada:** `main` en `20c2652b30e810e2b7f692aad1cce797ca53539d`; la siguiente iteración se desarrolla en `work/typeck-verifier-hardening`. Base de comparación histórica: `work/b09-foundation`.
 **Relación con main al iniciar esta auditoría:** 24 commits por delante, sin divergencia; base 970697ebeb88bdfa9623f194c593f28a6afbc483.
@@ -20,7 +18,7 @@ No se atribuyen a Aflyx garantías de ownership/borrowing, seguridad de memoria 
 
 | Referencia | Práctica documentada | Decisión para Aflyx | Brecha actual |
 |---|---|---|---|
-| Rust / rustc | Lexer desacoplado de diagnósticos; parser/AST con spans; resolución antes de HIR; THIR post-type-checking, plenamente tipada y desazucarada; MIR como CFG, sin expresiones anidadas y con tipos explícitos; casts representados como operaciones MIR. | Mantener fronteras explícitas, THIR por body sólo cuando aporte valor, MIR como base de análisis y queries por unidad semántica. | Aflyx ya tiene `HirExprId` owner-local, TypeckResults tipado y `NumericCast` explícito MIR/LIR; faltan unificar semantic.rs con el productor Typeck, query engine incremental y ampliar coerciones/targets. |
+| Rust / rustc | Lexer desacoplado de diagnósticos; parser/AST con spans; resolución antes de HIR; THIR post-type-checking, plenamente tipada y desazucarada; MIR como CFG, sin expresiones anidadas y con tipos explícitos; casts representados como operaciones MIR. | Mantener fronteras explícitas, THIR por body sólo cuando aporte valor, MIR como base de análisis y queries por unidad semántica. | Aflyx tiene `HirExprId` owner-local, TypeckResults tipado y `NumericCast` explícito; B09 codifica widening exacto 8/16/32→64 en x86-64/AArch64, con cargas de rango verificado. Faltan unificar semantic.rs con el productor Typeck, ABI de parámetros, narrowing/float y query engine incremental. |
 | Swift / SIL / OSSA | SIL conserva semántica de Swift; estados raw/canonical; optimizaciones obligatorias detectan errores de flujo; OSSA impone ownership verificable sobre valores SSA. | Separar IR semántica de IR low-level; introducir estados verificables y ownership SSA cuando Aflyx defina moves/borrows/drops. | MIR no representa ownership; no hay fases raw/canonical ni verifier de lifetime/consumo. |
 | Go | Gramática EBNF pública; reglas léxicas precisas; AST/IR separados; SSA con IDs compactos, reglas y pases machine-independent. | Una gramática normativa versionada, AST separado, MIR y pases con contratos. | La gramática implementada no cubre el lenguaje objetivo; catálogo del lexer supera lo que AST/parser/semántica aceptan. |
 | Clang | Lexer de alto rendimiento sobre buffers; parser recursivo; AST inmutable/canonicalizable; diagnósticos con rangos, notas y fix-it. | Diagnósticos como datos, source manager y AST estable; no acoplar análisis con salida CLI. | Diagnostic aún es básico (message + span); faltan labels, notes, help, códigos, severidad, fix-its y source IDs. |
@@ -367,7 +365,7 @@ La rama work/typeck-verifier-hardening introduce HirOwnerId y HirExprId en cada 
 
 La decisión sigue el modelo de rustc de HirId compuesto por owner y local_id, pero no afirma estabilidad entre ediciones. rustc diferencia IDs locales de HIR y DefPathHash/fingerprints usados para cachear definiciones y queries. Aflyx debe mantener la misma separación conceptual: identidad del nodo en la sesión actual versus identidad/versionado incremental.
 
-El bloque previo de HIR/Typeck/MIR metadata pasó CI #988 sobre SHA `6c5d354ce93f35151452430fee470d75e4ebefb3`: 754 tests aprobados; Linux y Android ARM64/Bionic cross-check PASS. Esta extensión materializa `Adjustment` en `NumericCast` MIR, preserva el cast en LIR y lo ejecuta en el intérprete. La selección target falla cerrada mientras no existan opcodes/codificación de conversión. El nuevo CI de esta extensión se debe evaluar sobre el SHA exacto de la PR, no inferirlo del CI anterior.
+El bloque previo de HIR/Typeck/MIR metadata y la primera selección de extensiones pasó CI #994 sobre SHA `4f626fed7f7cda5d2b3369f924f85e44f1c2d436`. La corrección actual limita el destino a 64 bits, valida loads signed/unsigned de 8/16/32/64 bits, permite moves canonicalizados y corrige el MOV r32 de zero-extension. El CI de esta corrección debe evaluarse sobre el SHA exacto de PR #16; no hereda el resultado #994.
 
 Fuentes primarias:
 - https://rustc-dev-guide.rust-lang.org/hir.html
@@ -376,16 +374,18 @@ Fuentes primarias:
 - https://mlir.llvm.org/docs/DialectConversion/
 - Rust MIR and explicit cast rvalues: https://rustc-dev-guide.rust-lang.org/mir/index.html and https://doc.rust-lang.org/stable/nightly-rustc/rustc_middle/mir/enum.Rvalue.html
 - Swift typed AST to raw/canonical SIL pipeline: https://www.swift.org/documentation/swift-compiler/ and https://github.com/swiftlang/swift/blob/main/docs/SIL/SIL.md
+- Intel SDM, MOVSX/MOVSXD/MOVZX: https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html
+- Arm A64 ISA, SBFM/UBFM: https://developer.arm.com/documentation/ddi0602/latest
 
 
 ## Implementación de casts enteros exactos en selección/codificación — 2026-12-27
 
 La siguiente iteración de PR #16 implementa una primera legalización nativa de conversiones enteras exactas para x86-64 y AArch64:
 
-- La selección acepta únicamente conversiones enteras de ampliación con ConversionKind::Exact, anchura origen menor que destino y compatibilidad real según NumericType::conversion_to. Verifica además que el tipo real del operando coincida con el tipo fuente declarado y que el resultado LIR coincida con el destino.
-- Para origen con signo selecciona extensión con signo; para origen sin signo selecciona extensión con ceros. Se preserva NumericContract en la instrucción seleccionada.
-- x86-64 emite MOVSX/MOVSXD o MOVZX; AArch64 emite las formas equivalentes SBFM/UBFM. Las extensiones de 32 bits sin signo escriben el registro de 32 bits, limpiando la mitad alta en x86-64.
-- Tests verifican la selección de U32→I64 en ambas arquitecturas, el rechazo de narrowing checked y los bytes/palabras de extensión signed/unsigned.
+- La selección acepta únicamente conversiones enteras de ampliación con ConversionKind::Exact, fuente de 8/16/32 bits y destino exactamente de 64 bits. Verifica compatibilidad según NumericType::conversion_to, tipo real del operando y resultado LIR; rechaza destinos 8/16/32 para evitar codificar un resultado de 64 bits con un tipo lógico más estrecho.
+- Para origen con signo selecciona extensión con signo; para origen sin signo selecciona extensión con ceros. Los loads inmediatos de 8/16/32/64 bits validan el rango y canonicalizan el valor en registros de 64 bits; los movimientos mantienen esa representación. Se preserva NumericContract en la instrucción seleccionada.
+- x86-64 emite MOVSX/MOVSXD o MOVZX; para U32→64 usa MOV r32,r/m32 con el orden de operandos correcto para limpiar la mitad alta. AArch64 emite SBFM/UBFM equivalentes.
+- Tests verifican extensiones signed/unsigned de fuente 8/16/32 en ambas arquitecturas, cargas pequeñas fuera de rango, rechazo de destino no-64 y una función MIR leaf con I32/U32→I64 compilada a bytes x86-64 y palabras AArch64.
 - Todavía no se habilitan casts narrowing, checked, saturating, float, decimal, racional, complejo, intervalos ni I128. Deben permanecer rechazados hasta implementar y probar su semántica exacta, incluidos traps/rangos/redondeo.
 
 ### Lectura comparativa actualizada
@@ -414,3 +414,34 @@ La brecha no se cierra acumulando sintaxis. Aflyx necesita completar, especifica
 10. Competitividad demostrable: benchmarks públicos y reproducibles de compile-time, incrementalidad, runtime, memoria, tamaño de binario, latencia, seguridad y productividad; comparar mismos algoritmos, flags, hardware y dependencias frente a Rust/Go/Zig/C++/Swift/Kotlin/Python según dominio.
 
 Criterio honesto: Aflyx no será mejor que todos por diseño ni por cantidad de features. Sólo podrá afirmarlo en dominios medidos, con suites comparables y garantías verificables. El objetivo debe ser superioridad por dominio y una experiencia general consistente, no una promesa absoluta imposible de demostrar.
+
+## Investigación B09 siguiente: llamadas y ABI
+
+La siguiente ampliación del backend no debe inventar una convención común. \`TargetSpec\` ya distingue \`SystemV64\` y \`Aapcs64\`; B09 debe convertir esos perfiles en reglas tipadas consumidas por selección, asignación, frames, encoder y object writer.
+
+### System V AMD64
+
+- Los primeros seis argumentos INTEGER se asignan, en orden, a RDI, RSI, RDX, RCX, R8 y R9; los retornos INTEGER usan RAX y, cuando el tipo lo requiere, RDX.
+- RBX, RBP y R12–R15 son preservados por el callee; los demás registros generales habituales son caller-clobbered. RSP debe estar alineado a 16 bytes inmediatamente antes de ejecutar CALL.
+- La zona red-zone de 128 bytes sólo es una optimización de funciones leaf bajo el ABI System V; Aflyx no debe depender de ella para funciones que llaman ni para el target Android.
+
+### AAPCS64
+
+- X0–X7 transportan argumentos y resultados generales; X8 tiene el rol de indirect result location. X19–X28 son callee-saved; X29 es frame pointer y X30 es link register.
+- SP debe permanecer alineado a 16 bytes en accesos a memoria mediante SP y en interfaces públicas. BL/BLR escriben el retorno en X30; una función no-leaf debe preservar su LR antes de ejecutar otra llamada.
+- X16/X17 son registros temporales de veneer/PLT y no deben reservarse como valores vivos a través de una llamada.
+
+### Primer subset Aflyx que se puede implementar sin fingir soporte completo
+
+1. Aceptar inicialmente parámetros y retornos INTEGER/Bool de hasta 64 bits; como máximo seis argumentos en System V64 y ocho en AAPCS64. Rechazar argumentos stack, agregados, varargs y FP hasta implementar sus reglas.
+2. Generar movimientos paralelos de argumentos de llamada y parámetros de entrada. El algoritmo debe resolver ciclos con scratch reservado o spill temporal; no emitir una secuencia ingenua que destruya argumentos aún no copiados.
+3. Marcar los valores vivos a través de CALL/BL como caller-clobbered y asignarlos a callee-saved o spill; el análisis de liveness ya identifica valores que cruzan llamadas, pero falta conectarlo con lowering/codificación real.
+4. Guardar/restaurar los registros callee-saved usados. Para AAPCS64, guardar X30 en toda función no-leaf; mantener SP alineado a 16 bytes en prologue, outgoing area y epilogue.
+5. Emitir relocations explícitas para llamadas: \`R_X86_64_PLT32\`/\`PC32\` en ELF x86-64 y \`R_AARCH64_CALL26\` en ELF AArch64. No parchear símbolos externos como si fueran direcciones locales; el object writer debe conservar símbolo, tipo y addend.
+6. Implementar llamadas internas primero; después símbolos externos y linker driver. Stack arguments, retornos agregados, floats, varargs, unwind y debug info siguen siendo etapas separadas.
+
+Fuentes primarias:
+- x86-64 System V psABI: https://gitlab.com/x86-psABIs/x86-64-ABI
+- System V AMD64 ABI reference: https://refspecs.linuxfoundation.org/elf/x86_64-SysV-psABI.pdf
+- Arm AAPCS64 oficial: https://github.com/ARM-software/abi-aa/blob/main/aapcs64/aapcs64.rst
+- LLVM Code Generator design and target lowering: https://llvm.org/docs/CodeGenerator.html

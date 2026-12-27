@@ -11,7 +11,8 @@ use super::regalloc::{
 };
 use super::select::{
     Aarch64Opcode, SelectedBlock, SelectedFunction, SelectedInstruction, SelectedOperand,
-    SelectedProgram, SelectedTerminator, SelectionError, TargetOpcode, X86Opcode, select_verified,
+    SelectedProgram, SelectedTerminator, SelectionError, TargetOpcode, X86Opcode, integer_info,
+    select_verified,
 };
 use super::target::{Architecture, TargetError, TargetSpec};
 use crate::mir::MirProgram;
@@ -136,25 +137,7 @@ fn value_register(
 }
 
 fn is_supported_integer_lir_type(ty: LirType) -> bool {
-    matches!(
-        ty,
-        LirType::Integer {
-            bits: 8 | 16 | 32 | 64,
-            ..
-        }
-    ) || matches!(
-        ty,
-        LirType::Numeric(
-            crate::numeric::NumericType::I8
-                | crate::numeric::NumericType::I16
-                | crate::numeric::NumericType::I32
-                | crate::numeric::NumericType::I64
-                | crate::numeric::NumericType::U8
-                | crate::numeric::NumericType::U16
-                | crate::numeric::NumericType::U32
-                | crate::numeric::NumericType::U64
-        )
-    )
+    integer_info(ty).is_some()
 }
 
 fn is_i64_type(ty: LirType) -> bool {
@@ -226,7 +209,7 @@ fn x86_integer_extension(
         }
         (32, false) => {
             x86_rex(bytes, false, destination, source);
-            bytes.extend_from_slice(&[0x89, x86_modrm(destination, source)]);
+            bytes.extend_from_slice(&[0x8B, x86_modrm(destination, source)]);
         }
         _ => unreachable!("selector admits only 8/16/32-bit integer extensions"),
     }
@@ -249,34 +232,53 @@ fn encode_x86_instruction(
     match instruction.opcode {
         TargetOpcode::X86_64(X86Opcode::LoadSigned)
         | TargetOpcode::X86_64(X86Opcode::LoadUnsigned) => {
-            if !is_i64_type(instruction.ty) {
+            let Some((bits, signed)) = integer_info(instruction.ty) else {
+                return Err(EncodingError::UnsupportedType {
+                    function: function.into(),
+                    ty: instruction.ty,
+                });
+            };
+            let signed_load = matches!(
+                instruction.opcode,
+                TargetOpcode::X86_64(X86Opcode::LoadSigned)
+            );
+            if signed != signed_load {
                 return Err(EncodingError::UnsupportedType {
                     function: function.into(),
                     ty: instruction.ty,
                 });
             }
-            let value = match instruction.operands.first() {
-                Some(SelectedOperand::SignedImmediate(value)) => u64::try_from(*value)
-                    .or({
-                        if *value < 0 {
-                            Ok(*value as u64)
-                        } else {
-                            Err(())
-                        }
-                    })
-                    .map_err(|_| EncodingError::ImmediateOutOfRange {
-                        function: function.into(),
-                    })?,
-                Some(SelectedOperand::UnsignedImmediate(value)) => {
-                    u64::try_from(*value).map_err(|_| EncodingError::ImmediateOutOfRange {
-                        function: function.into(),
-                    })?
-                }
-                _ => {
+            let value = if signed_load {
+                let Some(SelectedOperand::SignedImmediate(value)) = instruction.operands.first()
+                else {
                     return Err(EncodingError::MissingOperand {
                         function: function.into(),
                     });
+                };
+                let min = -(1_i128 << (bits - 1));
+                let max = (1_i128 << (bits - 1)) - 1;
+                if *value < min || *value > max {
+                    return Err(EncodingError::ImmediateOutOfRange {
+                        function: function.into(),
+                    });
                 }
+                *value as u64
+            } else {
+                let Some(SelectedOperand::UnsignedImmediate(value)) = instruction.operands.first()
+                else {
+                    return Err(EncodingError::MissingOperand {
+                        function: function.into(),
+                    });
+                };
+                let max = (1_u128 << bits) - 1;
+                if *value > max {
+                    return Err(EncodingError::ImmediateOutOfRange {
+                        function: function.into(),
+                    });
+                }
+                u64::try_from(*value).map_err(|_| EncodingError::ImmediateOutOfRange {
+                    function: function.into(),
+                })?
             };
             x86_load_immediate(&mut bytes, destination, value);
         }
@@ -305,8 +307,7 @@ fn encode_x86_instruction(
             | X86Opcode::ZeroExtend16
             | X86Opcode::ZeroExtend32,
         ) => {
-            if !is_supported_integer_lir_type(instruction.ty)
-                || instruction.numeric_contract.is_none()
+            if !is_i64_type(instruction.ty) || instruction.numeric_contract.is_none()
             {
                 return Err(EncodingError::UnsupportedType {
                     function: function.into(),
@@ -341,7 +342,7 @@ fn encode_x86_instruction(
             x86_integer_extension(&mut bytes, destination, source, bits, signed);
         }
         TargetOpcode::X86_64(X86Opcode::Move) => {
-            if !is_i64_type(instruction.ty) && instruction.ty != LirType::Bool {
+            if !is_supported_integer_lir_type(instruction.ty) && instruction.ty != LirType::Bool {
                 return Err(EncodingError::UnsupportedType {
                     function: function.into(),
                     ty: instruction.ty,
@@ -698,24 +699,53 @@ fn encode_arm_instruction(
     match instruction.opcode {
         TargetOpcode::Aarch64(Aarch64Opcode::LoadSigned)
         | TargetOpcode::Aarch64(Aarch64Opcode::LoadUnsigned) => {
-            if !is_i64_type(instruction.ty) {
+            let Some((bits, signed)) = integer_info(instruction.ty) else {
+                return Err(EncodingError::UnsupportedType {
+                    function: function.into(),
+                    ty: instruction.ty,
+                });
+            };
+            let signed_load = matches!(
+                instruction.opcode,
+                TargetOpcode::Aarch64(Aarch64Opcode::LoadSigned)
+            );
+            if signed != signed_load {
                 return Err(EncodingError::UnsupportedType {
                     function: function.into(),
                     ty: instruction.ty,
                 });
             }
-            let value = match instruction.operands.first() {
-                Some(SelectedOperand::SignedImmediate(value)) => *value as u64,
-                Some(SelectedOperand::UnsignedImmediate(value)) => {
-                    u64::try_from(*value).map_err(|_| EncodingError::ImmediateOutOfRange {
-                        function: function.into(),
-                    })?
-                }
-                _ => {
+            let value = if signed_load {
+                let Some(SelectedOperand::SignedImmediate(value)) = instruction.operands.first()
+                else {
                     return Err(EncodingError::MissingOperand {
                         function: function.into(),
                     });
+                };
+                let min = -(1_i128 << (bits - 1));
+                let max = (1_i128 << (bits - 1)) - 1;
+                if *value < min || *value > max {
+                    return Err(EncodingError::ImmediateOutOfRange {
+                        function: function.into(),
+                    });
                 }
+                *value as u64
+            } else {
+                let Some(SelectedOperand::UnsignedImmediate(value)) = instruction.operands.first()
+                else {
+                    return Err(EncodingError::MissingOperand {
+                        function: function.into(),
+                    });
+                };
+                let max = (1_u128 << bits) - 1;
+                if *value > max {
+                    return Err(EncodingError::ImmediateOutOfRange {
+                        function: function.into(),
+                    });
+                }
+                u64::try_from(*value).map_err(|_| EncodingError::ImmediateOutOfRange {
+                    function: function.into(),
+                })?
             };
             arm_load_immediate(&mut bytes, destination, value);
         }
@@ -744,8 +774,7 @@ fn encode_arm_instruction(
             | Aarch64Opcode::ZeroExtend16
             | Aarch64Opcode::ZeroExtend32,
         ) => {
-            if !is_supported_integer_lir_type(instruction.ty)
-                || instruction.numeric_contract.is_none()
+            if !is_i64_type(instruction.ty) || instruction.numeric_contract.is_none()
             {
                 return Err(EncodingError::UnsupportedType {
                     function: function.into(),
@@ -780,7 +809,7 @@ fn encode_arm_instruction(
             arm_integer_extension(&mut bytes, destination, source, bits, signed);
         }
         TargetOpcode::Aarch64(Aarch64Opcode::Move) => {
-            if !is_i64_type(instruction.ty) && instruction.ty != LirType::Bool {
+            if !is_supported_integer_lir_type(instruction.ty) && instruction.ty != LirType::Bool {
                 return Err(EncodingError::UnsupportedType {
                     function: function.into(),
                     ty: instruction.ty,
@@ -2032,6 +2061,71 @@ mod tests {
     }
 
     #[test]
+    fn rejects_small_integer_immediates_outside_declared_width() {
+        let x86_alloc = FunctionAllocation {
+            function: "load".into(),
+            locations: HashMap::from([(LirValueId(0), Location::Register("rax"))]),
+            callee_saved_used: Vec::new(),
+            spill_slots: 0,
+            live_in: HashMap::new(),
+            live_out: HashMap::new(),
+        };
+        let signed = SelectedInstruction {
+            result: LirValueId(0),
+            ty: LirType::Integer {
+                bits: 8,
+                signed: true,
+            },
+            opcode: TargetOpcode::X86_64(X86Opcode::LoadSigned),
+            operands: vec![SelectedOperand::SignedImmediate(128)],
+            numeric_contract: None,
+            source: crate::Span::new(0, 1),
+        };
+        assert!(matches!(
+            encode_x86_instruction("load", &signed, &x86_alloc),
+            Err(EncodingError::ImmediateOutOfRange { .. })
+        ));
+        let unsigned = SelectedInstruction {
+            ty: LirType::Integer {
+                bits: 8,
+                signed: false,
+            },
+            opcode: TargetOpcode::X86_64(X86Opcode::LoadUnsigned),
+            operands: vec![SelectedOperand::UnsignedImmediate(256)],
+            ..signed.clone()
+        };
+        assert!(matches!(
+            encode_x86_instruction("load", &unsigned, &x86_alloc),
+            Err(EncodingError::ImmediateOutOfRange { .. })
+        ));
+
+        let arm_alloc = FunctionAllocation {
+            function: "load".into(),
+            locations: HashMap::from([(LirValueId(0), Location::Register("x0"))]),
+            callee_saved_used: Vec::new(),
+            spill_slots: 0,
+            live_in: HashMap::new(),
+            live_out: HashMap::new(),
+        };
+        let arm_signed = SelectedInstruction {
+            opcode: TargetOpcode::Aarch64(Aarch64Opcode::LoadSigned),
+            ..signed
+        };
+        assert!(matches!(
+            encode_arm_instruction("load", &arm_signed, &arm_alloc),
+            Err(EncodingError::ImmediateOutOfRange { .. })
+        ));
+        let arm_unsigned = SelectedInstruction {
+            opcode: TargetOpcode::Aarch64(Aarch64Opcode::LoadUnsigned),
+            ..unsigned
+        };
+        assert!(matches!(
+            encode_arm_instruction("load", &arm_unsigned, &arm_alloc),
+            Err(EncodingError::ImmediateOutOfRange { .. })
+        ));
+    }
+
+    #[test]
     fn integer_extension_encodes_correct_signedness_on_both_targets() {
         let x86_alloc = FunctionAllocation {
             function: "cast".into(),
@@ -2080,7 +2174,7 @@ mod tests {
         };
         let x86_unsigned_bytes =
             encode_x86_instruction("cast", &unsigned, &x86_alloc).expect("x86 zero extension");
-        assert_eq!(x86_unsigned_bytes.as_slice(), &[0x89, 0xC8]);
+        assert_eq!(x86_unsigned_bytes.as_slice(), &[0x8B, 0xC8]);
         let arm_unsigned = SelectedInstruction {
             opcode: TargetOpcode::Aarch64(Aarch64Opcode::ZeroExtend32),
             ..signed
@@ -2088,6 +2182,185 @@ mod tests {
         let arm_unsigned_bytes =
             encode_arm_instruction("cast", &arm_unsigned, &arm_alloc).expect("arm zero extension");
         assert_eq!(arm_unsigned_bytes.as_slice(), &[0x23, 0x7C, 0x40, 0xD3]);
+    }
+
+    #[test]
+    fn integer_extension_encodes_all_supported_source_widths() {
+        let x86_alloc = FunctionAllocation {
+            function: "cast".into(),
+            locations: HashMap::from([
+                (LirValueId(0), Location::Register("rax")),
+                (LirValueId(1), Location::Register("rcx")),
+            ]),
+            callee_saved_used: Vec::new(),
+            spill_slots: 0,
+            live_in: HashMap::new(),
+            live_out: HashMap::new(),
+        };
+        let base = SelectedInstruction {
+            result: LirValueId(1),
+            ty: LirType::Numeric(NumericType::I64),
+            opcode: TargetOpcode::X86_64(X86Opcode::SignExtend32),
+            operands: vec![SelectedOperand::Value(LirValueId(0))],
+            numeric_contract: Some(NumericContract::checked(NumericType::I64)),
+            source: crate::Span::new(0, 1),
+        };
+        for (opcode, expected) in [
+            (X86Opcode::SignExtend8, vec![0x48, 0x0F, 0xBE, 0xC8]),
+            (X86Opcode::SignExtend16, vec![0x48, 0x0F, 0xBF, 0xC8]),
+            (X86Opcode::ZeroExtend8, vec![0x48, 0x0F, 0xB6, 0xC8]),
+            (X86Opcode::ZeroExtend16, vec![0x48, 0x0F, 0xB7, 0xC8]),
+        ] {
+            let instruction = SelectedInstruction {
+                opcode: TargetOpcode::X86_64(opcode),
+                ..base.clone()
+            };
+            assert_eq!(
+                encode_x86_instruction("cast", &instruction, &x86_alloc).expect("x86 extension"),
+                expected
+            );
+        }
+
+        let arm_alloc = FunctionAllocation {
+            function: "cast".into(),
+            locations: HashMap::from([
+                (LirValueId(0), Location::Register("x1")),
+                (LirValueId(1), Location::Register("x3")),
+            ]),
+            callee_saved_used: Vec::new(),
+            spill_slots: 0,
+            live_in: HashMap::new(),
+            live_out: HashMap::new(),
+        };
+        for (opcode, expected) in [
+            (Aarch64Opcode::SignExtend8, 0x93401C23_u32),
+            (Aarch64Opcode::SignExtend16, 0x93403C23_u32),
+            (Aarch64Opcode::ZeroExtend8, 0xD3401C23_u32),
+            (Aarch64Opcode::ZeroExtend16, 0xD3403C23_u32),
+        ] {
+            let instruction = SelectedInstruction {
+                opcode: TargetOpcode::Aarch64(opcode),
+                ..base.clone()
+            };
+            assert_eq!(
+                encode_arm_instruction("cast", &instruction, &arm_alloc).expect("AArch64 cast"),
+                expected.to_le_bytes().to_vec()
+            );
+        }
+    }
+
+    #[test]
+    fn exact_i32_and_u32_widening_compiles_for_both_leaf_targets() {
+        use crate::mir::{
+            BlockId, MirBlock, MirFunction, MirInstruction, MirOperation, MirProgram, MirSignature,
+            MirTerminator, MirType, ValueId,
+        };
+        let i32 = MirType::Integer {
+            bits: 32,
+            signed: true,
+        };
+        let u32 = MirType::Integer {
+            bits: 32,
+            signed: false,
+        };
+        let i64 = MirType::Integer {
+            bits: 64,
+            signed: true,
+        };
+        let mir = MirProgram {
+            functions: vec![MirFunction {
+                name: "widen".into(),
+                signature: MirSignature {
+                    parameters: Vec::new(),
+                    result: i64,
+                },
+                entry: BlockId(0),
+                blocks: vec![MirBlock {
+                    id: BlockId(0),
+                    parameters: Vec::new(),
+                    instructions: vec![
+                        MirInstruction {
+                            result: ValueId(0),
+                            ty: i32,
+                            operation: MirOperation::Integer(-7),
+                            span: crate::Span::new(0, 1),
+                        },
+                        MirInstruction {
+                            result: ValueId(1),
+                            ty: i64,
+                            operation: MirOperation::NumericCast {
+                                operand: ValueId(0),
+                                from: i32,
+                                to: i64,
+                                kind: crate::numeric::ConversionKind::Exact,
+                                contract: NumericContract::checked(NumericType::I64),
+                                resolution: None,
+                            },
+                            span: crate::Span::new(0, 2),
+                        },
+                        MirInstruction {
+                            result: ValueId(2),
+                            ty: u32,
+                            operation: MirOperation::Natural(9),
+                            span: crate::Span::new(3, 4),
+                        },
+                        MirInstruction {
+                            result: ValueId(3),
+                            ty: i64,
+                            operation: MirOperation::NumericCast {
+                                operand: ValueId(2),
+                                from: u32,
+                                to: i64,
+                                kind: crate::numeric::ConversionKind::Exact,
+                                contract: NumericContract::checked(NumericType::I64),
+                                resolution: None,
+                            },
+                            span: crate::Span::new(3, 5),
+                        },
+                        MirInstruction {
+                            result: ValueId(4),
+                            ty: i64,
+                            operation: MirOperation::Binary {
+                                operator: "+".into(),
+                                left: ValueId(1),
+                                right: ValueId(3),
+                                contract: Some(NumericContract::checked(NumericType::I64)),
+                                resolution: None,
+                                adjustments: Vec::new(),
+                            },
+                            span: crate::Span::new(0, 5),
+                        },
+                    ],
+                    terminator: MirTerminator::Return(Some(ValueId(4))),
+                }],
+                contracts: Vec::new(),
+            }],
+        };
+        let x86 = compile_mir_leaf(&mir, &TargetSpec::linux_x86_64()).expect("x86 leaf");
+        let arm = compile_mir_leaf(
+            &mir,
+            &TargetSpec::android_aarch64(28).expect("Android target"),
+        )
+        .expect("AArch64 leaf");
+        assert!(
+            x86.functions[0]
+                .bytes
+                .windows(2)
+                .any(|window| window == [0x48, 0x63]),
+            "x86 output must contain MOVSXD"
+        );
+        assert!(
+            x86.functions[0].bytes.iter().any(|byte| *byte == 0x8B),
+            "x86 output must contain the 32-bit MOV zero-extension"
+        );
+        let arm_has = |base: u32| {
+            arm.functions[0].bytes.chunks_exact(4).any(|chunk| {
+                let word = u32::from_le_bytes(chunk.try_into().expect("instruction word"));
+                word & 0xFFFF_FC00 == base
+            })
+        };
+        assert!(arm_has(0x9340_7C00), "AArch64 output must contain SXTW");
+        assert!(arm_has(0xD340_7C00), "AArch64 output must contain UBFM zero extension");
     }
 
     #[test]

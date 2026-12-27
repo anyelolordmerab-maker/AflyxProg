@@ -186,7 +186,7 @@ pub enum SelectionError {
     MissingNumericContract { function: String, operator: String },
 }
 
-fn integer_info(ty: LirType) -> Option<(u16, bool)> {
+pub(super) fn integer_info(ty: LirType) -> Option<(u16, bool)> {
     match ty {
         LirType::Integer { bits, signed } if matches!(bits, 8 | 16 | 32 | 64) => {
             Some((bits, signed))
@@ -436,13 +436,14 @@ fn select_instruction(
             if actual_source != *from
                 || instruction.ty != *to
                 || *kind != crate::numeric::ConversionKind::Exact
+                || target_bits != 64
                 || source_bits >= target_bits
                 || !exact_integer_widening
             {
                 return Err(SelectionError::UnsupportedOperation {
                     function: function.into(),
                     operation: format!(
-                        "numeric cast {from:?} -> {to:?} ({kind:?}) is not a supported exact integer widening"
+                        "numeric cast {from:?} -> {to:?} is not an exact widening to 64 bits"
                     ),
                 });
             }
@@ -970,6 +971,26 @@ mod tests {
         let types = HashMap::from([(LirValueId(0), LirType::Numeric(NumericType::I64))]);
         assert!(matches!(
             select_instruction(Architecture::X86_64, "cast", &lossy, &types),
+            Err(SelectionError::UnsupportedOperation { .. })
+        ));
+
+        let narrow_target = LirInstruction {
+            result: LirValueId(1),
+            ty: LirType::Numeric(NumericType::I32),
+            operation: LirOperation::NumericCast {
+                operand: LirValueId(0),
+                from: LirType::Numeric(NumericType::U8),
+                to: LirType::Numeric(NumericType::I32),
+                kind: crate::numeric::ConversionKind::Exact,
+                contract: NumericContract::checked(NumericType::I32),
+                resolution: None,
+            },
+            source: Span::new(2, 3),
+        };
+        let narrow_types =
+            HashMap::from([(LirValueId(0), LirType::Numeric(NumericType::U8))]);
+        assert!(matches!(
+            select_instruction(Architecture::X86_64, "cast", &narrow_target, &narrow_types),
             Err(SelectionError::UnsupportedOperation { .. })
         ));
     }

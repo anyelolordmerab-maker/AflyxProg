@@ -1,6 +1,6 @@
 # Aflyx — Roadmap maestro único
 
-> **Actualización verificada 2026-12-27:** PR #16 sigue abierta y sin fusionar. HEAD validado: `4c493f66f88b1076b5882d1ea8f87684997220d1`. CI #995 (`52124344821`) terminó SUCCESS sobre este SHA: Android ARM64/Bionic cross-check y Linux x86_64 (formato, Clippy estricto, compilación de test targets, suite, release, CLI smoke y diff whitespace). El cross-check Android demuestra compilación cruzada del compilador, no ejecución nativa de programas Aflyx en Termux. La implementación nativa sigue limitada a un subconjunto leaf; faltan ABI general, calls, spills/reloads, relocations, linker y ejecutables generales. [PR #16](https://github.com/anyelolordmerab-maker/AflyxProg/pull/16) · [CI #995](https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/52124344821).
+> **Actualización verificada 2026-12-27:** PR #16 sigue abierta y sin fusionar. Último HEAD validado: `70c87d79fcecb44dd008a7eaadfb3f25ce4bf73e`. CI #997 (`52124751333`) terminó SUCCESS sobre ese SHA: 758 tests, rustfmt, Clippy estricto, compilación de test targets, release, CLI smoke, diff whitespace y Android ARM64/Bionic cross-check. Cualquier corrección de backend posterior requiere CI propio sobre su SHA exacto. El cross-check Android demuestra compilación cruzada del compilador, no ejecución nativa de programas Aflyx en Termux. La implementación nativa sigue limitada a un subconjunto leaf; faltan ABI general, calls, spills/reloads, relocations, linker y ejecutables generales. [PR #16](https://github.com/anyelolordmerab-maker/AflyxProg/pull/16) · [CI #997](https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/52124751333).
 
 > **Referencias obligatorias de diseño:** Rattle y Blood forman parte permanente del estudio comparativo de Aflyx, junto con Rust, Go, Zig, Swift, LLVM/MLIR, SPARK, CompCert y otras fuentes pertinentes. Sus ideas se investigan y contrastan por subsistema; no se copian sin definir semántica Aflyx ni se presentan sus garantías como propias. Las limitaciones, estado de madurez y targets de cada referencia deben documentarse con fuentes actuales.
 
@@ -1568,7 +1568,7 @@ S1 no incluye runtime ABI para AOT, codegen AOT, objeto ELF de programas Aflyx, 
 |---|---|---|
 | B09.1 Target description/data layout/ABI | PARCIAL | Perfiles Linux x86_64/System V64 y Android AArch64/AAPCS64; faltan clasificación ABI completa e interoperabilidad. |
 | B09.2 LIR neutral | PARCIAL | Lowering de MIR verificada, contratos y spans; no emite instrucciones. |
-| B09.3 Selección de instrucciones | EXPERIMENTAL/PARCIAL | Selector x86_64/AArch64 para enteros/bool 8–64 bits y encoder de funciones leaf i64/u64 (constantes, move, add/sub/mul, bitwise, comparaciones signed/unsigned, logical-not, branches/jumps parcheados, return/trap con overflow controlado); sin block params/calls/relocations. |
+| B09.3 Selección de instrucciones | EXPERIMENTAL/PARCIAL | Selector x86_64/AArch64 para enteros/bool 8–64 bits; ampliaciones exactas 8/16/32→64 con loads de rango verificado; encoder leaf i64/u64 (constantes, move, aritmética, bitwise, comparaciones, branches/jumps, return/trap). Call opcodes están tipados en selección pero aún no se codifican; sin ABI params, block params ni relocations. |
 | B09.4 Asignación de registros | PARCIAL | Liveness CFG y linear scan determinista; inserción inicial real de spill/reload x86_64/AArch64 con scratch reservados y slots de frame. Faltan splitting, eviction, slot reuse, constraints ABI y validación diferencial/disassembly. |
 | B09.5 Stack frames | PARCIAL | Plan alineado y emisión de prólogos/epílogos y transfers spill/reload de 8 bytes para el subset actual; faltan locales, argumentos, outgoing area, frame lowering general y unwind. |
 | B09.6 Calls/returns/relocations/object writer | PARCIAL | Writer ELF64 ET_REL con .text, símbolo local STT_SECTION, símbolos globales STT_FUNC, .symtab/.strtab/.shstrtab/.note.GNU-stack; sin relocations, llamadas ni ABI general. |
@@ -1648,14 +1648,14 @@ Documentos normativos añadidos:
 | Parser | Precedencia unaria corregida, comas finales y recuperación básica validadas en CI #902; gramática general incompleta. | Alinear tokens con AST/gramática completa, recuperación por categorías, golden AST/diagnósticos y fuzzing. |
 | Diagnósticos | Spans y mensajes básicos disponibles. | SourceId, labels, notes/help, codes, fix-its y columnas Unicode/display correctas. |
 | Semántica | Tipos canónicos; tablas de funciones, scopes, parámetros, referencias, asignaciones, inferencia de retornos, efectos y owners CFG usan `SymbolId` en el pipeline principal (PR #15, CI #950/#951). | Producción directa de `TypeckResults`, ajustes/coerciones, estados ErrorType/InferVar/DynamicType, módulos, genéricos, ADTs y reglas composicionales. |
-| HIR/MIR/LIR | HIR almacena `HirExprId`; Typeck produce `CallResolution`, `OperatorResolution` y `Adjustment`; MIR consume ajustes y los materializa como `NumericCast` SSA con contrato, LIR conserva el cast y el intérprete lo ejecuta. la validación de esta extensión debe usar el SHA exacto del HEAD de PR #16; el CI anterior no la cubre. | Añadir opcodes/codificación de casts para x86-64 y AArch64; unificar checker AST; ErrorType/InferVar, módulos y tipos compuestos. |
+| HIR/MIR/LIR/B09 | HIR almacena `HirExprId`; Typeck produce `CallResolution`, `OperatorResolution` y `Adjustment`; MIR materializa `NumericCast` SSA; LIR y el intérprete preservan/ejecutan la conversión. B09 codifica ampliaciones exactas 8/16/32→64 en x86-64/AArch64, valida rangos de immediates y rechaza destinos no-64. | Añadir calls/ABI y relocations; unificar checker AST; narrowing/float sólo con semántica verificada; ErrorType/InferVar, módulos y tipos compuestos. La evidencia CI se sigue por SHA exacto en PR #16. |
 | MIR | CFG/SSA y verifier existente. | Places, memoria, inicialización, ownership/moves/borrows/drops, efectos y calls con edges de error. |
 | LIR | Todavía espejo de MIR; verify reutiliza MIR verifier mediante adaptador. | LIR primitiva tipada, verifier propio, legalizer y separación Machine IR. |
 | THIR | No implementada; no necesaria para el subset actual. | Crear sólo al introducir patrones/coerciones/métodos/closures/async que exijan typed desugaring. |
 
 ### Orden de ejecución en paralelo
 
-1. **B09:** mantener B09.1–B09.6 y avanzar primero spill/reload real, parallel copies, ABI calls/relocations y validación de frames. B09.7–B09.8 siguen posteriores según dependencias.
+1. **B09:** priorizar CALL/BL y ABI System V64/AAPCS64, parámetros/retornos, parallel copies, guardado de LR no-leaf AArch64 y relocations ELF; continuar spill/reload/frame validation en paralelo. B09.7–B09.8 siguen posteriores según dependencias.
 2. **LIR:** definir opcodes tipados y etapas neutral/legalized; retirar el espejo de MIR sin perder NumericContract, efectos ni source provenance.
 3. **MIR:** diseñar Places/projections y operaciones de memoria/ownership antes de añadir borrow checker; construir verifier y dataflow analyses en incrementos independientes.
 4. **HIR/Typeck:** hacer que el checker emita directamente `TypeckResults` con IDs owner-local de expresión, resolución de operadores y ajustes/coerciones explícitos; ampliar tipos compuestos manteniendo control estructurado y spans. La migración de lookup por SymbolId está implementada en PR #15; su validación se registra allí.
@@ -1808,7 +1808,7 @@ Rama `work/typeck-verifier-hardening`, creada desde el SHA de `main` indicado ar
 ## 18. IDs owner-local de expresión HIR — implementación en PR #16
 
 **Rama:** work/typeck-verifier-hardening.
-**Estado:** identidad owner-local, TypeckResultsBuilder y materialización de casts en MIR/LIR implementados; PR #16 CI #992 SUCCESS sobre SHA `04d79b9a0250b648c207b68679a88bb80d8c04bc` (757 tests). La nueva legalización/codificación de ampliaciones enteras exactas se añade después de ese SHA y requiere CI propio.
+**Estado:** identidad owner-local, TypeckResultsBuilder y materialización de casts en MIR/LIR implementados. CI #994 validó la primera selección de ampliaciones enteras sobre `4f626fed7f7cda5d2b3369f924f85e44f1c2d436`; CI #997 validó el HEAD documental `70c87d79fcecb44dd008a7eaadfb3f25ce4bf73e` (758 tests). Las correcciones de rango de destino, loads pequeños y zero-extension x86 requieren CI propio sobre el SHA exacto.
 
 - Cada HirExpr contiene HirExprId { owner, local }; el owner distingue funciones mediante SymbolId y el bloque principal.
 - HirLowerer::lower_expr asigna el ID al entrar en cada expresión, antes de bajar operandos/argumentos. El contador se reinicia por función y por principal; cubre contratos, cuerpos, ramas, bucles y operandos anidados, sin recorrido mutador post-lowering.
@@ -1817,8 +1817,9 @@ Rama `work/typeck-verifier-hardening`, creada desde el SHA de `main` indicado ar
 - Las sustituciones temporales de expresiones usadas por el análisis de contratos preservan el ID de origen, pero no se insertan de nuevo en HIR.
 - Los IDs son locales a owner y a una compilación. No son claves persistentes ni sustituyen fingerprints/versiones de queries para compilación incremental.
 - CI #984 SUCCESS: 753 tests aprobados; rustfmt, Clippy -D warnings, compilación de test targets, suite, release, CLI smoke, diff whitespace y Android ARM64/Bionic cross-check PASS. Android es compilación cruzada, no ejecución nativa Termux.
+- CI #997 SUCCESS: 758 tests aprobados sobre el último HEAD documental `70c87d79fcecb44dd008a7eaadfb3f25ce4bf73e`; no valida correcciones de backend posteriores.
 
-**No está terminado Typeck:** el builder ya emite tipos, llamadas, operadores y ajustes; MIR materializa promociones/casts en `NumericCast` y LIR los preserva. El intérprete ejecuta la conversión; el selector target aún falla cerradamente porque faltan opcodes/codificación por arquitectura. `semantic.rs` todavía no es el productor único; faltan unificación del checker, ErrorType/InferVar/DynamicType y tipos compuestos.
+**No está terminado Typeck/B09:** el builder emite tipos, llamadas, operadores y ajustes; MIR materializa promociones/casts en `NumericCast`; LIR y el intérprete preservan/ejecutan. B09 codifica ampliaciones exactas 8/16/32→64 en x86-64/AArch64 y valida rangos de loads pequeños. Las llamadas aún no tienen encoder/relocations ni lowering ABI; faltan block params/parallel copies, outgoing arguments y linker. `semantic.rs` todavía no es el productor único; faltan unificación del checker, ErrorType/InferVar/DynamicType y tipos compuestos.
 
 **Preflight obligatorio antes de aceptar:** rustfmt; Clippy -D warnings; compilación de todos los test targets; suite completa; release; CLI smoke; diff whitespace; cross-check Android ARM64/Bionic. No declarar PASS hasta que ambos jobs terminen sobre el SHA exacto. El cross-check Android no equivale a ejecución nativa de programas Aflyx en Termux.
 
@@ -1829,7 +1830,7 @@ Rama `work/typeck-verifier-hardening`, creada desde el SHA de `main` indicado ar
 3. **COMPLETADO EN TYPECK:** registrar `CallResolution` y `OperatorResolution` mediante IDs, firmas y enums tipados, no strings ni búsquedas tardías.
 4. **COMPLETADO:** MIR consume `OperatorResolution`/`CallResolution` y `Adjustment`; LIR preserva estos datos y el round-trip los conserva.
 5. **COMPLETADO EN MIR/LIR:** consumir `Adjustment` y materializar conversiones en `NumericCast` SSA, con verificación de origen/destino/clase/contrato; conservar y ejecutar el cast en LIR/intérprete.
-6. **PARCIALMENTE COMPLETADO:** selección/codificación x86-64 y AArch64 para ampliaciones enteras exactas con extensión signed/unsigned (8/16/32 bits); falta integrar y validar end-to-end con el compilador/encoder. Siguiente: añadir tests de ejecución diferencial y después ampliar por separado float widening y casts checked/rounded, con traps y redondeo definidos.
+6. **COMPLETADO PARCIAL EN B09:** ampliaciones enteras exactas 8/16/32→64, loads inmediatos con validación de rango y extensión signed/unsigned en x86-64/AArch64; tests MIR→encoder en ambos targets. **SIGUIENTE B09:** materializar CALL/BL, parámetros/retornos ABI, movimientos paralelos, LR de AArch64 y relocations ELF; narrowing y float quedan después.
 7. Retirar strings de operadores del MIR/LIR ejecutable y mantener sólo enums/resoluciones tipadas.
 8. Separar ErrorType, InferVar y DynamicType y hacer que HIR/MIR validadas rechacen estados no resueltos.
 9. Añadir benchmarks por body para coste de asignación de IDs, lookups y producción de resultados antes de introducir interning global o un query engine.
