@@ -18,6 +18,7 @@
 - Spans por bytes UTF-8 y rechazo de offsets que no caen en límites de escalar.
 - Conversión centralizada a columnas byte, escalar, UTF-16, grafema extendido y columna visual de terminal.
 - Anchura visual basada en grafemas y tablas Unicode, con tab stop configurable; el valor por defecto es cuatro columnas.
+- La expansión de tabs, la medición de anchura y el posicionamiento del caret comparten una única implementación en SourceFile.
 - El renderer de diagnósticos estructurados y la CLI comparten el cálculo de anchura visual.
 - Acceso seguro a líneas, slices y clamp de spans.
 

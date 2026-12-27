@@ -2,8 +2,6 @@
 
 use std::{collections::HashSet, env, fs, path::Path, process};
 
-use unicode_segmentation::UnicodeSegmentation;
-use unicode_width::UnicodeWidthStr;
 
 use aflyx::{
     Diagnostic,
@@ -43,19 +41,7 @@ fn display_width(text: &str) -> usize {
 }
 
 fn expand_tabs(text: &str) -> String {
-    let mut expanded = String::new();
-    let mut column = 0;
-    for grapheme in text.graphemes(true) {
-        if grapheme == "\t" {
-            let spaces = 4 - column % 4;
-            expanded.push_str(&" ".repeat(spaces));
-            column += spaces;
-        } else {
-            expanded.push_str(grapheme);
-            column += UnicodeWidthStr::width(grapheme);
-        }
-    }
-    expanded
+    aflyx::source::SourceFile::expand_tabs(text, 4)
 }
 
 fn print_diagnostics(source: &str, diagnostics: &[Diagnostic]) {

@@ -157,7 +157,8 @@ impl StructuredDiagnostic {
                 location.display_column
             );
             let _ = writeln!(output, "   |");
-            let _ = writeln!(output, "{:>3} | {}", location.line, line_text);
+            let rendered_line = SourceFile::expand_tabs(line_text, 4);
+            let _ = writeln!(output, "{:>3} | {}", location.line, rendered_line);
             let marked = source
                 .slice(span)
                 .unwrap_or("")

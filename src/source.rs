@@ -124,6 +124,24 @@ impl SourceFile {
         })
     }
 
+    /// Expand tabs using the same display-width policy as source coordinates.
+    pub fn expand_tabs(text: &str, tab_width: usize) -> String {
+        let tab_width = tab_width.max(1);
+        let mut expanded = String::new();
+        let mut column = 0;
+        for grapheme in text.graphemes(true) {
+            if grapheme == "\t" {
+                let spaces = tab_width - column % tab_width;
+                expanded.push_str(&" ".repeat(spaces));
+                column += spaces;
+            } else {
+                expanded.push_str(grapheme);
+                column += UnicodeWidthStr::width(grapheme);
+            }
+        }
+        expanded
+    }
+
     /// Return terminal display width in columns, expanding tabs to the next tab stop.
     /// Grapheme clusters are measured with Unicode width tables rather than scalar count.
     pub fn display_width(text: &str, initial_column: usize, tab_width: usize) -> usize {
