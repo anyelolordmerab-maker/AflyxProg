@@ -6,6 +6,8 @@ Aflyx es un lenguaje de programación generalista, multiparadigma, legible, segu
 
 El desglose ejecutable de dependencias, entregables y gates de B00–B23 está en [docs/ROADMAP_EXECUTION_DETAIL.md](docs/ROADMAP_EXECUTION_DETAIL.md).
 
+La especificación normativa de sintaxis y modelo léxico de B01.1 está en [docs/20_B01_1_LANGUAGE_DESIGN.md](docs/20_B01_1_LANGUAGE_DESIGN.md). B01.1 está cerrado como diseño; B01 continúa parcial.
+
 ## Estado real
 
 Aflyx sigue en desarrollo y **todavía no es un lenguaje generalista funcional de extremo a extremo**.
