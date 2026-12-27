@@ -1363,6 +1363,12 @@ pub fn parse_program_with_limits(
     let (tokens, layout_diagnostics) = apply_layout(source, tokens);
 
     diagnostics.extend(layout_diagnostics);
+    if diagnostics.len() > limits.max_diagnostics {
+        diagnostics.truncate(limits.max_diagnostics);
+        if let Some(last) = diagnostics.last_mut() {
+            last.message = "Se omitieron diagnósticos adicionales por el límite configurado".into();
+        }
+    }
 
     let (program, mut diagnostics) =
         ProgramParser::new(source, tokens, diagnostics, limits).parse();
