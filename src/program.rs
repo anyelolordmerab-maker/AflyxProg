@@ -1484,7 +1484,7 @@ mod parser_recovery_tests {
         use super::{ProgramLimits, parse_program_with_limits};
         use crate::lexer::LexerLimits;
 
-        let source = "principal:\\n    si verdadero:\\n        mientras verdadero:\\n            si falso:\\n                retornar\\n";
+        let source = "principal:\n    si verdadero:\n        mientras verdadero:\n            si falso:\n                retornar\n";
         let (program, diagnostics) = parse_program_with_limits(
             source,
             ProgramLimits {
