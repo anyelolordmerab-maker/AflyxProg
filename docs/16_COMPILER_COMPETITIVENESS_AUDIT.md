@@ -361,11 +361,11 @@ La investigación primaria vigente respalda separar identidad de nodo owner-loca
 
 ## Implementación posterior: identidad de expresión HIR — PR #16
 
-La rama work/typeck-verifier-hardening introduce HirOwnerId y HirExprId en cada HirExpr. El lowering asigna una secuencia preorder local al owner (función identificada por SymbolId o principal), incluyendo contratos y expresiones anidadas. TypeckResults consume la identidad que HIR ya transporta y verifica owner/ordinal en vez de reconstruirla independientemente. El análisis de contratos conserva la identidad de origen al crear sustituciones temporales.
+La rama work/typeck-verifier-hardening introduce HirOwnerId y HirExprId en cada HirExpr. HirLowerer::lower_expr asigna la identidad directamente al entrar en la expresión y antes de bajar operandos/argumentos; los contadores se reinician por función (SymbolId) y por principal. TypeckResults consume la identidad que HIR ya transporta y verifica owner/ordinal. Se elimina el recorrido mutador post-lowering. El análisis de contratos conserva la identidad de origen al crear sustituciones temporales.
 
 La decisión sigue el modelo de rustc de HirId compuesto por owner y local_id, pero no afirma estabilidad entre ediciones. rustc diferencia IDs locales de HIR y DefPathHash/fingerprints usados para cachear definiciones y queries. Aflyx debe mantener la misma separación conceptual: identidad del nodo en la sesión actual versus identidad/versionado incremental.
 
-El trabajo está IMPLEMENTADO EN LA RAMA, pero el nuevo HEAD requiere CI completo antes de declararse validado. La producción directa de TypeckResults por el checker, ajustes/coerciones explícitos y separación ErrorType/InferVar/DynamicType siguen pendientes.
+El trabajo está IMPLEMENTADO Y VALIDADO en CI #970 sobre SHA `00b530db8766e18290e1d3e462d132a866515185`: 749 tests aprobados; Linux completo y Android ARM64/Bionic cross-check PASS. La producción directa de TypeckResults por el checker, ajustes/coerciones explícitos y separación ErrorType/InferVar/DynamicType siguen pendientes.
 
 Fuentes primarias:
 - https://rustc-dev-guide.rust-lang.org/hir.html

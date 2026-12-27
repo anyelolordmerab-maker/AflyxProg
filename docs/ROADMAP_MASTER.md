@@ -1643,7 +1643,7 @@ Documentos normativos añadidos:
 | Parser | Precedencia unaria corregida, comas finales y recuperación básica validadas en CI #902; gramática general incompleta. | Alinear tokens con AST/gramática completa, recuperación por categorías, golden AST/diagnósticos y fuzzing. |
 | Diagnósticos | Spans y mensajes básicos disponibles. | SourceId, labels, notes/help, codes, fix-its y columnas Unicode/display correctas. |
 | Semántica | Tipos canónicos; tablas de funciones, scopes, parámetros, referencias, asignaciones, inferencia de retornos, efectos y owners CFG usan `SymbolId` en el pipeline principal (PR #15, CI #950/#951). | Producción directa de `TypeckResults`, ajustes/coerciones, estados ErrorType/InferVar/DynamicType, módulos, genéricos, ADTs y reglas composicionales. |
-| HIR | Tipada/resuelta por `SymbolId`; `TypeckResults` post-HIR indexa expresiones por body con IDs ordinales locales y verifier independiente antes de MIR. | Guardar identidad owner-local en nodos HIR, recibir tipos/ajustes emitidos por el checker, módulos, ErrorType/InferVar y coerciones. |
+| HIR | Tipada/resuelta por `SymbolId`; cada `HirExpr` almacena `HirExprId { owner, local }` asignado directamente durante lowering; `TypeckResults` post-HIR verifica owner y continuidad antes de MIR. CI #970 valida el incremento. | Hacer que el checker produzca resultados/ajustes por expresión, resolución explícita de llamadas/operadores, módulos, ErrorType/InferVar y coerciones. |
 | MIR | CFG/SSA y verifier existente. | Places, memoria, inicialización, ownership/moves/borrows/drops, efectos y calls con edges de error. |
 | LIR | Todavía espejo de MIR; verify reutiliza MIR verifier mediante adaptador. | LIR primitiva tipada, verifier propio, legalizer y separación Machine IR. |
 | THIR | No implementada; no necesaria para el subset actual. | Crear sólo al introducir patrones/coerciones/métodos/closures/async que exijan typed desugaring. |
@@ -1803,14 +1803,15 @@ Rama `work/typeck-verifier-hardening`, creada desde el SHA de `main` indicado ar
 ## 18. IDs owner-local de expresión HIR — implementación en PR #16
 
 **Rama:** work/typeck-verifier-hardening.
-**Estado:** IMPLEMENTADO EN CÓDIGO; VALIDACIÓN CI DEL NUEVO HEAD PENDIENTE.
+**Estado:** IMPLEMENTADO Y VALIDADO EN CI #970 sobre SHA `00b530db8766e18290e1d3e462d132a866515185`.
 
 - Cada HirExpr contiene HirExprId { owner, local }; el owner distingue funciones mediante SymbolId y el bloque principal.
-- El lowering asigna los IDs en un recorrido preorder determinista, después de construir HIR y antes de validar. Incluye contratos, cuerpos, ramas, bucles y operandos anidados.
+- HirLowerer::lower_expr asigna el ID al entrar en cada expresión, antes de bajar operandos/argumentos. El contador se reinicia por función y por principal; cubre contratos, cuerpos, ramas, bucles y operandos anidados, sin recorrido mutador post-lowering.
 - TypeckResults consume los IDs de HIR y comprueba owner y continuidad local; deja de inventar una identidad distinta durante su propio recorrido.
 - El agotamiento del rango u32 se convierte en diagnóstico con span, no en panic.
 - Las sustituciones temporales de expresiones usadas por el análisis de contratos preservan el ID de origen, pero no se insertan de nuevo en HIR.
 - Los IDs son locales a owner y a una compilación. No son claves persistentes ni sustituyen fingerprints/versiones de queries para compilación incremental.
+- CI #970 SUCCESS: 749 tests aprobados; rustfmt, Clippy -D warnings, compilación de test targets, suite, release, CLI smoke, diff whitespace y Android ARM64/Bionic cross-check PASS. Android es compilación cruzada, no ejecución nativa Termux.
 
 **No está terminado Typeck:** TypeckResults::from_hir todavía se construye después de HIR. Falta que el checker emita directamente los resultados semánticos; faltan resolución explícita de llamadas/operadores como resultados, Adjustment/coerciones, estados ErrorType/InferVar/DynamicType y tipos compuestos.
 

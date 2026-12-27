@@ -251,13 +251,13 @@ La fase Typeck no se cierra por tener una estructura llamada TypeckResults. Se c
 - El verifier de Typeck ahora comprueba de forma independiente la compatibilidad de tipos de operadores unarios y binarios, además de firmas, referencias, llamadas, asignaciones, retornos y condiciones. Los tests de regresión mutan HIR ya tipada para comprobar que la frontera rechaza tipos de operador incoherentes aun cuando el modelo semántico de origen siga siendo válido.
 - THIR sigue sin implementarse: el subset actual no requiere todavía una etapa general de typed desugaring. Introducirla sólo con coerciones/ajustes complejos, patrones/ADTs, closures/capturas, temporales/drop, places/borrows o async que hagan necesaria esa frontera.
 
-## 9. Identidad owner-local de expresiones HIR — implementación en curso
+## 9. Identidad owner-local de expresiones HIR — implementada y validada
 
 La rama work/typeck-verifier-hardening añade identidad explícita a cada nodo HirExpr:
 
 - HirOwnerId::Function(SymbolId) identifica el body de una función; HirOwnerId::Principal identifica el bloque principal.
 - HirExprId { owner, local } proporciona un ordinal local u32 por owner. El campo vive en el propio HirExpr; no se reconstruye únicamente en TypeckResults.
-- lower_program asigna IDs después de construir la HIR completa y antes de ejecutar HirProgram::validate. El recorrido es determinista: precondiciones, postcondiciones y después el body; cada expresión se registra antes que sus operandos/argumentos (preorder).
+- HirLowerer::lower_expr asigna el ID al entrar en cada expresión, antes de bajar operandos o argumentos. El owner y el contador se reinician al comenzar cada función y el bloque principal; así la secuencia se produce directamente en preorder, sin un recorrido mutador posterior sobre toda la HIR.
 - El recorrido cubre declaraciones, asignaciones, retornos, condiciones, ramas, bucles, llamadas, operadores unarios/binarios y los operandos de expresiones cuantizadas.
 - El agotamiento del espacio u32 produce un diagnóstico con span en vez de provocar un panic.
 - TypeckResults::collect_expression consume el ID almacenado, comprueba que el owner corresponde al body y que el ordinal coincide con el orden esperado. Así detecta IDs de otro owner, IDs ausentes/sentinel y duplicaciones o saltos en la secuencia.
@@ -267,9 +267,10 @@ La rama work/typeck-verifier-hardening añade identidad explícita a cada nodo H
 
 **Estado que sigue pendiente:** TypeckResults::from_hir continúa siendo un índice/verifier posterior a la construcción de HIR. El siguiente paso es hacer que el checker produzca tipos, resolución de llamadas/operadores y ajustes durante el análisis, y que el verifier contraste esa salida sin recalcularla. También siguen pendientes Adjustment, ErrorType/InferVar/DynamicType y tipos compuestos.
 
-**Pruebas añadidas:** el test de indexación comprueba que las expresiones de cada body conservan su owner y una secuencia local continua, y que los IDs consultados en TypeckResults coinciden con los almacenados en HIR. El CI del nuevo HEAD debe validar este cambio antes de declararlo aprobado.
+**Pruebas y evidencia:** los tests de Typeck comprueban que las expresiones de cada body conservan su owner y una secuencia local continua, y que los IDs consultados en TypeckResults coinciden con los almacenados en HIR. CI #970 terminó SUCCESS sobre `00b530db8766e18290e1d3e462d132a866515185`: 749 tests aprobados; rustfmt, Clippy estricto, compilación de todos los test targets, suite, release, CLI smoke, diff whitespace y cross-check Android ARM64/Bionic PASS. El cross-check Android es compilación cruzada, no ejecución nativa de programas Aflyx en Termux.
 
 Fuentes primarias que motivan la separación:
+- Rust AST→HIR lowering y contextos por owner: https://rustc-dev-guide.rust-lang.org/hir/lowering.html
 - Rust HIR owners e IDs locales: https://rustc-dev-guide.rust-lang.org/hir.html
 - Rust queries e incrementalidad: https://rustc-dev-guide.rust-lang.org/queries/incremental-compilation-in-detail.html
 - Swift constraint generation / solving / solution application: https://github.com/swiftlang/swift/blob/main/docs/TypeChecker.md
