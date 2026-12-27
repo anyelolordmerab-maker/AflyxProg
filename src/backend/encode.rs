@@ -307,8 +307,7 @@ fn encode_x86_instruction(
             | X86Opcode::ZeroExtend16
             | X86Opcode::ZeroExtend32,
         ) => {
-            if !is_i64_type(instruction.ty) || instruction.numeric_contract.is_none()
-            {
+            if !is_i64_type(instruction.ty) || instruction.numeric_contract.is_none() {
                 return Err(EncodingError::UnsupportedType {
                     function: function.into(),
                     ty: instruction.ty,
@@ -774,8 +773,7 @@ fn encode_arm_instruction(
             | Aarch64Opcode::ZeroExtend16
             | Aarch64Opcode::ZeroExtend32,
         ) => {
-            if !is_i64_type(instruction.ty) || instruction.numeric_contract.is_none()
-            {
+            if !is_i64_type(instruction.ty) || instruction.numeric_contract.is_none() {
                 return Err(EncodingError::UnsupportedType {
                     function: function.into(),
                     ty: instruction.ty,
@@ -2350,17 +2348,22 @@ mod tests {
             "x86 output must contain MOVSXD"
         );
         assert!(
-            x86.functions[0].bytes.iter().any(|byte| *byte == 0x8B),
+            x86.functions[0].bytes.contains(&0x8B),
             "x86 output must contain the 32-bit MOV zero-extension"
         );
         let arm_has = |base: u32| {
-            arm.functions[0].bytes.chunks_exact(4).any(|chunk| {
-                let word = u32::from_le_bytes(chunk.try_into().expect("instruction word"));
-                word & 0xFFFF_FC00 == base
-            })
+            arm.functions[0]
+                .bytes
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .any(|chunk| u32::from_le_bytes(*chunk) & 0xFFFF_FC00 == base)
         };
         assert!(arm_has(0x9340_7C00), "AArch64 output must contain SXTW");
-        assert!(arm_has(0xD340_7C00), "AArch64 output must contain UBFM zero extension");
+        assert!(
+            arm_has(0xD340_7C00),
+            "AArch64 output must contain UBFM zero extension"
+        );
     }
 
     #[test]

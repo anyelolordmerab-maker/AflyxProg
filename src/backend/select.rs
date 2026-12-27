@@ -987,8 +987,7 @@ mod tests {
             },
             source: Span::new(2, 3),
         };
-        let narrow_types =
-            HashMap::from([(LirValueId(0), LirType::Numeric(NumericType::U8))]);
+        let narrow_types = HashMap::from([(LirValueId(0), LirType::Numeric(NumericType::U8))]);
         assert!(matches!(
             select_instruction(Architecture::X86_64, "cast", &narrow_target, &narrow_types),
             Err(SelectionError::UnsupportedOperation { .. })
