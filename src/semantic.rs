@@ -1454,6 +1454,23 @@ mod semantic_model_tests {
     }
 
     #[test]
+    fn unannotated_function_infers_a_consistent_return_type() {
+        let source = "funcion elegir(condicion: Booleano):\n    si condicion:\n        retornar 1\n    sino:\n        retornar 2\n";
+        let (program, parse_diagnostics) = crate::program::parse_program(source);
+        assert!(parse_diagnostics.is_empty(), "{parse_diagnostics:#?}");
+        let resolution = resolve(&program);
+        assert!(resolution.diagnostics.is_empty(), "{:#?}", resolution.diagnostics);
+        let (model, diagnostics) = analyze_with_results(&program, &resolution);
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+        let signature = model
+            .function_signatures
+            .values()
+            .next()
+            .expect("inferred function signature");
+        assert!(signature.return_type.is_some());
+    }
+
+    #[test]
     fn semantic_model_publishes_types_by_resolved_symbol_id() {
         let source = "funcion doble(x: Entero64) -> Entero64:\n    let producto = x * 2\n    retornar producto\n\nprincipal:\n    let z = doble(3)\n";
         let (program, parse_diagnostics) = crate::program::parse_program(source);
