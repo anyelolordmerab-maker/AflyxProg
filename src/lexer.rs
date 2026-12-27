@@ -396,7 +396,7 @@ impl<'a> Lexer<'a> {
             self.advance();
         }
         let digits_end = self.position;
-        let digits = self.source[digits_start..digits_end].to_owned();
+        let digits = &self.source[digits_start..digits_end];
 
         let has_invalid_tail = self
             .peek()
@@ -916,6 +916,65 @@ mod tests {
         let (tokens, diagnostics) = Lexer::new(source).tokenize();
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
         tokens.into_iter().map(|token| token.kind).collect()
+    }
+
+    #[test]
+    fn oversized_unicode_escape_does_not_create_an_unbounded_temporary_string() {
+        use super::LexerLimits;
+
+        let source = format!("\"\\u{{{}}}\"", "A".repeat(100_000));
+        let limits = LexerLimits {
+            max_tokens: 8,
+            max_token_bytes: 16,
+            max_diagnostics: 4,
+        };
+        let (tokens, diagnostics) = Lexer::with_limits(&source, limits).tokenize();
+        assert!(tokens.iter().all(|token| !matches!(token.kind, TokenKind::String(_))));
+        assert!(!diagnostics.is_empty());
+        assert!(diagnostics.len() <= limits.max_diagnostics);
+    }
+
+    #[test]
+    fn generated_adversarial_unicode_inputs_preserve_lexer_invariants() {
+        use super::LexerLimits;
+
+        let alphabet = [
+            'a', 'é', '界', '🦀', '\u{202e}', '\u{2066}', '\u{200d}', '\r', '\n',
+            '"', '#', '\\', '{', '}', '0', '_', '∑', '\u{00a0}',
+        ];
+        let limits = LexerLimits {
+            max_tokens: 128,
+            max_token_bytes: 64,
+            max_diagnostics: 16,
+        };
+
+        for seed in 0..128_u64 {
+            let mut state = seed.wrapping_add(0x9e37_79b9_7f4a_7c15);
+            let mut source = String::new();
+            for _ in 0..64 {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                source.push(alphabet[(state as usize) % alphabet.len()]);
+            }
+
+            let (tokens, diagnostics) = Lexer::with_limits(&source, limits).tokenize();
+            assert_eq!(
+                tokens.iter().filter(|token| matches!(token.kind, TokenKind::Eof)).count(),
+                1
+            );
+            assert_eq!(tokens.last().map(|token| token.span.start), Some(source.len()));
+            assert!(diagnostics.len() <= limits.max_diagnostics);
+            for token in &tokens {
+                assert!(token.span.start <= token.span.end);
+                assert!(token.span.end <= source.len());
+                assert!(source.is_char_boundary(token.span.start));
+                assert!(source.is_char_boundary(token.span.end));
+                if !matches!(token.kind, TokenKind::Eof) {
+                    assert!(token.span.start < token.span.end);
+                }
+            }
+        }
     }
 
     #[test]

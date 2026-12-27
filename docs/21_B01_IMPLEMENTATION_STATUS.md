@@ -45,6 +45,17 @@
 - Corpus léxico completo, pruebas property/fuzz y verificación de progreso/span/EOF bajo entradas adversarias.
 - Alinear tokens con gramática y parser: reconocer un token no implica que la sintaxis esté soportada.
 
+## B01.7 — Corpus y hardening
+
+### Implementado en esta iteración
+- Prueba generativa determinista con entradas Unicode adversarias que comprueba un único EOF, spans dentro de fuente y alineados a límites UTF-8, progreso observable y presupuesto de diagnósticos.
+- Escape Unicode largo de string cubierto contra el límite de token; el lexer ya no copia los dígitos del escape a un String temporal antes de validar su longitud.
+
+### Pendiente para cerrar B01.7
+- Fuzzing continuo con cargo-fuzz/libFuzzer y corpus persistente minimizado.
+- Propiedades para parser/AST, límites de profundidad, recuperación y estabilidad de diagnósticos.
+- Corpus golden multiversión para Unicode, literales, comentarios, CR/LF y errores combinados.
+
 ## B01.5 — Diagnósticos
 
 **Estado:** PARCIAL. La base PR #17 aporta códigos, severidad, labels, notes, help, sugerencias y orden determinista. CLI y renderer estructurado ya usan coordenadas visuales/grapheme-aware; falta integrar SourceMap en IDE/LSP/JSON, migrar diagnósticos legacy y añadir snapshots golden multilingües.
