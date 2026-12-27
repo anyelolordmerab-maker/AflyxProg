@@ -431,7 +431,7 @@ impl InferenceTable {
 
 #[cfg(test)]
 mod tests {
-    use super::{InferVar, InferenceTable, TypeTerm, UnifyError};
+    use super::{InferVar, InferenceCapacityError, InferenceTable, TypeTerm, UnifyError};
     use crate::types::Type;
 
     fn named(name: &str, arguments: Vec<TypeTerm>) -> TypeTerm {
@@ -475,7 +475,7 @@ mod tests {
     fn inference_variable_exhaustion_is_reported_without_panicking() {
         let mut table = InferenceTable {
             next_variable: u32::MAX,
-            bindings: BTreeMap::new(),
+            bindings: std::collections::BTreeMap::new(),
         };
         assert_eq!(
             table.try_fresh_variable(),
