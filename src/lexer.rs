@@ -1018,6 +1018,32 @@ mod block_comment_tests {
     }
 
     #[test]
+    fn block_comment_preserves_lf_crlf_and_bare_cr_as_newline_tokens() {
+        let (tokens, diagnostics) = Lexer::new("/* uno\\r\\ndos\\rtres\\n */x").tokenize();
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+        assert_eq!(
+            tokens.iter().filter(|token| matches!(token.kind, TokenKind::Newline)).count(),
+            3
+        );
+        assert!(matches!(
+            tokens.iter().find(|token| matches!(token.kind, TokenKind::Identifier(_))).map(|token| &token.kind),
+            Some(TokenKind::Identifier(name)) if name == "x"
+        ));
+    }
+
+    #[test]
+    fn excessive_block_comment_nesting_is_bounded_and_reported() {
+        let source = format!("{}x{}", "/*".repeat(300), "*/".repeat(300));
+        let (_, diagnostics) = Lexer::new(&source).tokenize();
+        assert_eq!(
+            diagnostics.iter().filter(|diagnostic| {
+                diagnostic.message.contains("anidamiento de comentarios")
+            }).count(),
+            1
+        );
+    }
+
+    #[test]
     fn unterminated_block_comment_reports_its_opening_delimiter() {
         let source = "let valor = 1 /* sin cerrar";
         let (_, diagnostics) = Lexer::new(source).tokenize();
