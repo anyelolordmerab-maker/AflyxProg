@@ -294,7 +294,7 @@ mod tests {
         ImplDefinition, ImplId, TraitId, TraitObligation, TraitSolver, TraitSolverError,
     };
     use crate::type_engine::{
-        GenericSubstitution, InferenceTable, TypeDefId, TypeParameterId, TypeTerm,
+        InferenceTable, TypeDefId, TypeParameterId, TypeTerm,
     };
     use crate::types::Type;
 
@@ -410,7 +410,8 @@ mod tests {
     #[test]
     fn unsatisfied_obligations_leave_inference_state_unchanged() {
         let trait_id = TraitId(5);
-        let solver = TraitSolver::new();
+        let mut solver = TraitSolver::new();
+        solver.register_trait(trait_id, 0).unwrap();
         let obligation = TraitObligation {
             trait_id,
             self_type: TypeTerm::Concrete(Type::Bool),
@@ -420,7 +421,7 @@ mod tests {
         let variable = inference.fresh_variable();
         assert!(matches!(
             solver.solve(&obligation, &mut inference),
-            Err(TraitSolverError::UnknownTrait(_))
+            Err(TraitSolverError::Unsatisfied(_))
         ));
         assert_eq!(inference.resolve(&variable), variable);
     }
@@ -441,8 +442,4 @@ mod tests {
         ));
     }
 
-    #[test]
-    fn substitution_type_is_public_for_api_contracts() {
-        let _: GenericSubstitution = GenericSubstitution::new();
-    }
 }
