@@ -148,7 +148,7 @@ EOF, NEWLINE, INDENT, DEDENT, IDENT, RAW_IDENT, NUMBER, STRING, RAW_STRING, BYTE
 | Asignación | = += -= *= /= //= %= **= |
 | Comparación | == != < <= > >= |
 | Lógica | y/&& o/|| no/! |
-| Bits | & | ^ ~ << >> |
+| Bits | AND (&), OR (|), XOR (^), NOT (~), shifts (<< >>) |
 | Rangos | .. ..= |
 | Acceso/propagación | . ?. ? |
 | Otros | ?? |> <- |
@@ -304,8 +304,8 @@ impl_decl        = "implementa", [ generic_params ], type, [ "para", type ], blo
 
 ~~~ebnf
 block            = brace_block | layout_block ;
-brace_block      = "{", { statement, { separator } }, "}" ;
-layout_block     = ":", NEWLINE, INDENT,
+brace_block      = "{", contract_prefix, { statement, { separator } }, "}" ;
+layout_block     = ":", NEWLINE, INDENT, contract_prefix,
                    { statement, { separator } }, DEDENT ;
 statement        = let_decl | assignment | return_stmt | break_stmt
                  | continue_stmt | if_stmt | while_stmt | for_stmt
@@ -384,7 +384,7 @@ De mayor a menor precedencia:
 | 10 | << >> | izquierda |
 | 9 | & | izquierda |
 | 8 | ^ | izquierda |
-| 7 | | | izquierda |
+| 7 | bitwise OR (|) | izquierda |
 | 6 | == != < <= > >= | no encadenable |
 | 5 | y && | izquierda, cortocircuito |
 | 4 | o || | izquierda, cortocircuito |
