@@ -1,10 +1,10 @@
 # Aflyx — Roadmap maestro único
 
-> **Actualización verificada 2026-12-27:** PR #16 sigue abierta y sin fusionar. HEAD: `4f626fed7f7cda5d2b3369f924f85e44f1c2d436`. CI #994 (`52123557148`) terminó SUCCESS sobre este SHA: rustfmt, Clippy estricto, compilación de test targets, 758 tests, release, CLI smoke, diff whitespace y cross-check de compilación Android ARM64/Bionic. Este último no demuestra ejecución nativa de programas Aflyx en Termux. La implementación de casts cubre solo extensiones enteras exactas soportadas; no equivale a casts generales ni a un backend AOT completo. [PR #16](https://github.com/anyelolordmerab-maker/AflyxProg/pull/16) · [CI #994](https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/52123557148).
+> **Actualización verificada 2026-12-27:** PR #16 sigue abierta y sin fusionar. HEAD validado: `4c493f66f88b1076b5882d1ea8f87684997220d1`. CI #995 (`52124344821`) terminó SUCCESS sobre este SHA: Android ARM64/Bionic cross-check y Linux x86_64 (formato, Clippy estricto, compilación de test targets, suite, release, CLI smoke y diff whitespace). El cross-check Android demuestra compilación cruzada del compilador, no ejecución nativa de programas Aflyx en Termux. La implementación nativa sigue limitada a un subconjunto leaf; faltan ABI general, calls, spills/reloads, relocations, linker y ejecutables generales. [PR #16](https://github.com/anyelolordmerab-maker/AflyxProg/pull/16) · [CI #995](https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/52124344821).
 
-> **Exclusión permanente:** las referencias históricas antes usadas para contratos, efectos y concurrencia quedan fuera de la dirección de Aflyx. Cualquier mención antigua en secciones de auditoría se considera archivo histórico y no fuente de requisitos. Las decisiones vigentes se basarán en proyectos maduros y estándares verificables.
+> **Referencias obligatorias de diseño:** Rattle y Blood forman parte permanente del estudio comparativo de Aflyx, junto con Rust, Go, Zig, Swift, LLVM/MLIR, SPARK, CompCert y otras fuentes pertinentes. Sus ideas se investigan y contrastan por subsistema; no se copian sin definir semántica Aflyx ni se presentan sus garantías como propias. Las limitaciones, estado de madurez y targets de cada referencia deben documentarse con fuentes actuales.
 
-**Versión:** 2.2
+**Versión:** 2.3
 **Fecha de auditoría:** 2026-12-27 (PR #16: Typeck/MIR/LIR y primera legalización de casts enteros)
 **Rama base:** `main`
 **SHA de main:** `20c2652b30e810e2b7f692aad1cce797ca53539d`
@@ -1862,3 +1862,29 @@ El objetivo de Aflyx es un lenguaje general, seguro, eficiente, verificable, cie
 - benchmarks reproducibles frente a Rust, Go, Zig, C/C++, Swift, Kotlin y Python, por dominio y no con afirmaciones absolutas.
 
 Las ideas de Rattle (contratos y backend verificado) y Blood (needs/fails, concurrencia estructurada e incrementalidad) son referencias, no equivalencia de madurez: Rattle declara research preview/no mantenido y soporte x86-64 Linux; Blood declara early pre-alpha y gaps en ownership, con Linux glibc como requisito. La investigación y las fuentes primarias se registran en docs/16_COMPILER_COMPETITIVENESS_AUDIT.md.
+
+
+## 14. Orden de cierre del primer lanzamiento funcional
+
+Este orden tiene prioridad sobre las ampliaciones de ciencia, IA, UI y multimedia. El objetivo es que un usuario pueda escribir, compilar, enlazar y ejecutar programas Aflyx reales en los targets anunciados. No se declarará lanzamiento funcional por tener un intérprete experimental o por generar objetos aislados.
+
+1. **B09 — Camino nativo completo:** completar el lowering de llamadas y ABI para x86-64 System V y AArch64 AAPCS64; argumentos, retornos, registros caller/callee-saved, stack frames, block parameters, spills/reloads, relocations, símbolos externos y objetos ELF. Mantener el backend independiente de C/LLVM; el linker del target se invoca mediante una interfaz de toolchain.
+2. **B10 — Driver de build/link/run:** añadir comandos de producto para compilar y enlazar ejecutables, propagar argumentos/entorno/código de salida, localizar herramientas del target y emitir diagnósticos accionables. No confundir `obj` con `build`.
+3. **B08/B15/B16 — Seguridad y runtime mínimo:** definir y verificar moves, préstamos, aliasing, drops, errores y efectos/capacidades antes de permitir que el código seguro acceda a memoria/recursos. Las características no implementadas deben rechazarse explícitamente.
+4. **B04/B11/B12 — Proyectos utilizables:** módulos e imports reproducibles, biblioteca estándar mínima estable (texto, colecciones, errores, consola, archivos, argumentos, procesos y tiempo), gestor de proyecto y lockfile.
+5. **B13/B21 — Validación real de targets:** pruebas end-to-end con ejecutables generados y ejecutados en Linux x86_64 y en Android ARM64/Bionic dentro de Termux real; pruebas diferenciales, property tests, fuzzing de lexer/parser/IR y pruebas negativas de seguridad. La compilación cruzada sola no cierra el target.
+6. **B00/B23 — Release:** especificación del subset soportado, documentación ejecutable, ejemplos, versionado semántico, paquetes reproducibles, política de compatibilidad/licencias y artefactos instalables.
+
+### Gate de lanzamiento
+
+El primer lanzamiento funcional no se etiqueta estable hasta que, en un SHA único:
+- `aflyx new`, `check`, `build`, `run`, `test`, `fmt` y `doc` tengan contratos CLI documentados y pruebas;
+- un proyecto de varios módulos importe dependencias locales, compile, enlace y ejecute sin pasos manuales ocultos;
+- llamadas entre funciones, parámetros, retornos, ramas, bucles y errores funcionen en código nativo;
+- la biblioteca estándar permita programas de consola reales;
+- el subconjunto anunciado tenga reglas completas y rechace lo no soportado;
+- Linux x86_64 y Android ARM64/Bionic pasen pruebas de ejecución nativa, no solo cross-check;
+- el verificador, sanitización de artefactos y pruebas diferenciales no detecten regresiones;
+- el README, la gramática y los ejemplos describan exactamente lo que el compilador ejecuta.
+
+Las funciones científicas avanzadas, GPU, UI/UX, multimedia, LSP/IDE completo y auto-hospedaje permanecen en el roadmap general, pero no bloquean un primer producto de consola útil salvo que una función se anuncie como disponible.
