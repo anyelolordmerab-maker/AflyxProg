@@ -1019,7 +1019,7 @@ mod block_comment_tests {
 
     #[test]
     fn block_comment_preserves_lf_crlf_and_bare_cr_as_newline_tokens() {
-        let (tokens, diagnostics) = Lexer::new("/* uno\\r\\ndos\\rtres\\n */x").tokenize();
+        let (tokens, diagnostics) = Lexer::new("/* uno\r\ndos\rtres\n */x").tokenize();
         assert!(diagnostics.is_empty(), "{diagnostics:#?}");
         assert_eq!(
             tokens.iter().filter(|token| matches!(token.kind, TokenKind::Newline)).count(),
