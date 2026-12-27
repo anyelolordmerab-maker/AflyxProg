@@ -4,7 +4,11 @@
 //! frontend stages migrate to stable codes, severities, secondary labels,
 //! notes, and machine-applicable suggestions.
 
-use crate::{Diagnostic as LegacyDiagnostic, Span, source::SourceFile};
+use crate::{
+    Diagnostic as LegacyDiagnostic,
+    Span,
+    source::{FileId, FileSpan, SourceFile, SourceMap},
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Severity {
@@ -211,6 +215,68 @@ impl StructuredDiagnostic {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourceDiagnostic {
+    pub file: FileId,
+    pub diagnostic: StructuredDiagnostic,
+}
+
+impl SourceDiagnostic {
+    pub fn new(file: FileId, diagnostic: StructuredDiagnostic) -> Self {
+        Self { file, diagnostic }
+    }
+
+    pub fn primary_file_span(&self) -> FileSpan {
+        FileSpan::new(self.file, self.diagnostic.primary_span())
+    }
+
+    /// Render using the canonical source registered for this diagnostic's FileId.
+    pub fn render(&self, sources: &SourceMap) -> Option<String> {
+        Some(self.diagnostic.render(sources.file(self.file)?))
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct SourceDiagnosticBag {
+    diagnostics: Vec<SourceDiagnostic>,
+}
+
+impl SourceDiagnosticBag {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn push(&mut self, diagnostic: SourceDiagnostic) {
+        if !self.diagnostics.contains(&diagnostic) {
+            self.diagnostics.push(diagnostic);
+        }
+    }
+
+    pub fn into_sorted(self) -> Vec<SourceDiagnostic> {
+        let mut diagnostics = self.diagnostics;
+        diagnostics.sort_by(|left, right| {
+            let left_span = left.diagnostic.primary_span();
+            let right_span = right.diagnostic.primary_span();
+            left.file
+                .cmp(&right.file)
+                .then(left_span.start.cmp(&right_span.start))
+                .then(left_span.end.cmp(&right_span.end))
+                .then(left.diagnostic.severity.cmp(&right.diagnostic.severity))
+                .then(left.diagnostic.code.cmp(&right.diagnostic.code))
+                .then(left.diagnostic.message.cmp(&right.diagnostic.message))
+        });
+        diagnostics
+    }
+
+    pub fn len(&self) -> usize {
+        self.diagnostics.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.diagnostics.is_empty()
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct DiagnosticBag {
     diagnostics: Vec<StructuredDiagnostic>,
@@ -292,6 +358,48 @@ mod tests {
         assert!(rendered.contains("tipo esperado"));
         assert!(rendered.contains("machine-applicable"));
         assert_eq!(diagnostic.to_legacy().span, Span::new(0, 2));
+    }
+
+    #[test]
+    fn source_diagnostics_keep_file_identity_and_sort_by_file_then_span() {
+        use super::{SourceDiagnostic, SourceDiagnosticBag};
+
+        let mut sources = crate::source::SourceMap::new();
+        let first = sources
+            .add_source("first.aflyx", "uno")
+            .expect("first source");
+        let second = sources
+            .add_source("second.aflyx", "dos")
+            .expect("second source");
+        let first_diagnostic = StructuredDiagnostic::new(
+            "E2001",
+            Severity::Error,
+            "primero",
+            Span::new(0, 1),
+        );
+        let second_diagnostic = StructuredDiagnostic::new(
+            "E2002",
+            Severity::Warning,
+            "segundo",
+            Span::new(0, 1),
+        );
+
+        let source_diagnostic = SourceDiagnostic::new(second, second_diagnostic.clone());
+        assert_eq!(
+            source_diagnostic.primary_file_span(),
+            crate::source::FileSpan::new(second, Span::new(0, 1))
+        );
+        let rendered = source_diagnostic.render(&sources).expect("known file");
+        assert!(rendered.contains("second.aflyx:1:1"));
+
+        let mut bag = SourceDiagnosticBag::new();
+        bag.push(SourceDiagnostic::new(second, second_diagnostic.clone()));
+        bag.push(SourceDiagnostic::new(first, first_diagnostic));
+        bag.push(SourceDiagnostic::new(second, second_diagnostic));
+        assert_eq!(bag.len(), 2);
+        let sorted = bag.into_sorted();
+        assert_eq!(sorted[0].file, first);
+        assert_eq!(sorted[1].file, second);
     }
 
     #[test]

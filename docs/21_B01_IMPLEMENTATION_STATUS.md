@@ -63,7 +63,7 @@
 
 ## B01.5 — Diagnósticos
 
-**Estado:** PARCIAL. La base PR #17 aporta códigos, severidad, labels, notes, help, sugerencias y orden determinista. CLI y renderer estructurado ya usan coordenadas visuales/grapheme-aware; falta integrar SourceMap en IDE/LSP/JSON, migrar diagnósticos legacy y añadir snapshots golden multilingües.
+**Estado:** PARCIAL. La base PR #17 aporta códigos, severidad, labels, notes, help, sugerencias y orden determinista. CLI y renderer estructurado ya usan coordenadas visuales/grapheme-aware. Se añadió una envoltura SourceDiagnostic con FileId/FileSpan, renderizado mediante SourceMap y orden/deduplicación deterministas por archivo; falta migrar el pipeline real y los diagnósticos legacy, añadir labels secundarios entre archivos y snapshots golden multilingües.
 
 ## Política de validación durante B01
 
