@@ -1814,7 +1814,7 @@ impl HirLowerer<'_> {
         }
     }
 
-    fn named_type(&mut self, name: &str, span: Span) {
+    fn named_type(&mut self, name: &str, span: Span) -> HirType {
         match HirType::from_name(name) {
             Some(ty) => ty,
             None => {
