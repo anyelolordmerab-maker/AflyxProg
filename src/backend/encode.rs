@@ -2248,10 +2248,7 @@ fn build_edge_stub(
     }
 
     let mut copies = Vec::with_capacity(arguments.len());
-    for (source, (destination, ty)) in arguments
-        .iter()
-        .zip(target_block.parameters.iter())
-    {
+    for (source, (destination, ty)) in arguments.iter().zip(target_block.parameters.iter()) {
         if value_types.get(source).copied() != Some(*ty) {
             return Err(EncodingError::UnsupportedFunctionShape {
                 function: function.name.clone(),
@@ -2261,22 +2258,21 @@ fn build_edge_stub(
                 ),
             });
         }
-        let source_location = allocation
-            .locations
-            .get(source)
-            .cloned()
-            .ok_or(EncodingError::MissingRegister {
-                function: function.name.clone(),
-                value: *source,
-            })?;
-        let destination_location = allocation
-            .locations
-            .get(destination)
-            .cloned()
-            .ok_or(EncodingError::MissingRegister {
+        let source_location =
+            allocation
+                .locations
+                .get(source)
+                .cloned()
+                .ok_or(EncodingError::MissingRegister {
+                    function: function.name.clone(),
+                    value: *source,
+                })?;
+        let destination_location = allocation.locations.get(destination).cloned().ok_or(
+            EncodingError::MissingRegister {
                 function: function.name.clone(),
                 value: *destination,
-            })?;
+            },
+        )?;
         copies.push(ParallelCopy {
             source: source_location,
             destination: destination_location,
@@ -2493,14 +2489,7 @@ fn encode_function(
                 }
             })?;
             let id = LirBlockId(next_stub_id);
-            let stub = build_edge_stub(
-                function,
-                id,
-                target,
-                arguments,
-                &value_types,
-                allocation,
-            )?;
+            let stub = build_edge_stub(function, id, target, arguments, &value_types, allocation)?;
             edge_stub_targets.insert((source_block, edge_index), id);
             edge_stubs.push(stub);
             Ok(())
@@ -2592,9 +2581,7 @@ fn encode_function(
                     .copied()
                     .unwrap_or(*target);
                 match architecture {
-                    Architecture::X86_64 => {
-                        emit_x86_jump(&mut bytes, edge_target, &mut patches)
-                    }
+                    Architecture::X86_64 => emit_x86_jump(&mut bytes, edge_target, &mut patches),
                     Architecture::Aarch64 => {
                         let instruction_offset = bytes.len();
                         arm_word(&mut bytes, 0x14000000);
@@ -2605,7 +2592,7 @@ fn encode_function(
                         });
                     }
                 }
-            },
+            }
             SelectedTerminator::Branch {
                 condition,
                 then_target,
@@ -3065,7 +3052,7 @@ mod tests {
                 name: name.clone(),
                 signature: LirSignature {
                     parameters: Vec::new(),
-                    result: ty,
+                    result: LirType::Bool,
                 },
                 entry: LirBlockId(0),
                 blocks: vec![SelectedBlock {
@@ -4058,25 +4045,25 @@ mod tests {
             bits: 64,
             signed: true,
         };
-        let (load, add, ret, first_register, second_register, result_register) =
-            match architecture {
-                Architecture::X86_64 => (
-                    TargetOpcode::X86_64(X86Opcode::LoadSigned),
-                    TargetOpcode::X86_64(X86Opcode::Add),
-                    TargetOpcode::X86_64(X86Opcode::Return),
-                    "rbx",
-                    "r12",
-                    "rax",
-                ),
-                Architecture::Aarch64 => (
-                    TargetOpcode::Aarch64(Aarch64Opcode::LoadSigned),
-                    TargetOpcode::Aarch64(Aarch64Opcode::Add),
-                    TargetOpcode::Aarch64(Aarch64Opcode::Return),
-                    "x19",
-                    "x20",
-                    "x0",
-                ),
-            };
+        let (load, compare, ret, first_register, second_register, result_register) = match architecture
+        {
+            Architecture::X86_64 => (
+                TargetOpcode::X86_64(X86Opcode::LoadSigned),
+                TargetOpcode::X86_64(X86Opcode::CompareEq),
+                TargetOpcode::X86_64(X86Opcode::Return),
+                "rbx",
+                "r12",
+                "rax",
+            ),
+            Architecture::Aarch64 => (
+                TargetOpcode::Aarch64(Aarch64Opcode::LoadSigned),
+                TargetOpcode::Aarch64(Aarch64Opcode::CompareEq),
+                TargetOpcode::Aarch64(Aarch64Opcode::Return),
+                "x19",
+                "x20",
+                "x0",
+            ),
+        };
         let name = "block_parameter_swap".to_owned();
         let target_triple = match architecture {
             Architecture::X86_64 => "x86_64-unknown-linux-gnu",
@@ -4118,9 +4105,7 @@ mod tests {
                         terminator: SelectedTerminator::Jump {
                             opcode: match architecture {
                                 Architecture::X86_64 => TargetOpcode::X86_64(X86Opcode::Jump),
-                                Architecture::Aarch64 => {
-                                    TargetOpcode::Aarch64(Aarch64Opcode::Jump)
-                                }
+                                Architecture::Aarch64 => TargetOpcode::Aarch64(Aarch64Opcode::Jump),
                             },
                             target: LirBlockId(1),
                             arguments: vec![LirValueId(1), LirValueId(0)],
@@ -4181,11 +4166,24 @@ mod tests {
             let encoded = encode_leaf_program(&selected, &allocated, &target)
                 .expect("block parameters must lower through a parallel-copy edge stub");
             let bytes = &encoded.functions[0].bytes;
-            assert!(bytes.len() > 40, "frame, cycle resolution and edge stub are emitted");
+            assert!(
+                bytes.len() > 40,
+                "frame, cycle resolution and edge stub are emitted"
+            );
             match architecture {
                 Architecture::X86_64 => {
-                    assert!(bytes.contains(&0xE9), "edge stub must be reached by a patched JMP");
-                    assert!(bytes.windows(2).any(|window| window == [0x4C, 0x89]));
+                    assert!(
+                        bytes.contains(&0xE9),
+                        "edge stub must be reached by a patched JMP"
+                    );
+                    assert!(
+                        bytes.windows(3).any(|window| window == [0x4D, 0x89, 0xE2]),
+                        "the old r12 value must be saved in the reserved r10 scratch"
+                    );
+                    assert!(
+                        bytes.windows(3).any(|window| window == [0x4C, 0x89, 0xD3]),
+                        "the saved value must be copied back into rbx"
+                    );
                 }
                 Architecture::Aarch64 => {
                     let words = bytes
@@ -4199,8 +4197,12 @@ mod tests {
                         "edge stub must contain a patched B"
                     );
                     assert!(
-                        words.iter().any(|word| word & 0xFFE0_0000 == 0xAA00_0000),
-                        "cycle resolution must emit an ORR-register move"
+                        words.contains(&0xAA1403EF),
+                        "the old x20 value must be saved in the reserved x15 scratch"
+                    );
+                    assert!(
+                        words.contains(&0xAA0F03F3),
+                        "the saved value must be copied back into x19"
                     );
                 }
             }

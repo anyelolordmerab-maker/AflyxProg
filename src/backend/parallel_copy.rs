@@ -89,45 +89,27 @@ mod tests {
     #[test]
     fn removes_identity_copies_and_orders_acyclic_moves() {
         let resolved = resolve_parallel_copies(
-            vec![
-                copy("rax", "rax"),
-                copy("rbx", "rcx"),
-                copy("rcx", "rdx"),
-            ],
+            vec![copy("rax", "rax"), copy("rbx", "rcx"), copy("rcx", "rdx")],
             "r10",
         )
         .expect("acyclic copies");
-        assert_eq!(
-            resolved,
-            vec![copy("rcx", "rdx"), copy("rbx", "rcx")]
-        );
+        assert_eq!(resolved, vec![copy("rcx", "rdx"), copy("rbx", "rcx")]);
     }
 
     #[test]
     fn resolves_two_register_swap_without_losing_either_old_value() {
-        let resolved = resolve_parallel_copies(
-            vec![copy("rbx", "r12"), copy("r12", "rbx")],
-            "r10",
-        )
-        .expect("two-register cycle");
+        let resolved = resolve_parallel_copies(vec![copy("rbx", "r12"), copy("r12", "rbx")], "r10")
+            .expect("two-register cycle");
         assert_eq!(
             resolved,
-            vec![
-                copy("rbx", "r10"),
-                copy("r12", "rbx"),
-                copy("r10", "r12")
-            ]
+            vec![copy("rbx", "r10"), copy("r12", "rbx"), copy("r10", "r12")]
         );
     }
 
     #[test]
     fn resolves_three_register_cycle_deterministically() {
         let resolved = resolve_parallel_copies(
-            vec![
-                copy("rax", "rbx"),
-                copy("rbx", "rcx"),
-                copy("rcx", "rax"),
-            ],
+            vec![copy("rax", "rbx"), copy("rbx", "rcx"), copy("rcx", "rax")],
             "r10",
         )
         .expect("three-register cycle");
@@ -137,7 +119,7 @@ mod tests {
                 copy("rax", "r10"),
                 copy("rcx", "rax"),
                 copy("rbx", "rcx"),
-                copy("r10", "rbx")
+                copy("r10", "rbx"),
             ]
         );
     }
