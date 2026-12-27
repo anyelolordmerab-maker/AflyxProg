@@ -176,6 +176,26 @@ impl Parser {
         }
     }
 
+    fn is_comparison_operator(kind: &TokenKind) -> bool {
+        matches!(
+            kind,
+            TokenKind::EqualEqual
+                | TokenKind::BangEqual
+                | TokenKind::Less
+                | TokenKind::LessEqual
+                | TokenKind::Greater
+                | TokenKind::GreaterEqual
+        )
+    }
+
+    fn is_comparison_expression(expression: &Expr) -> bool {
+        matches!(
+            expression,
+            Expr::Binary { operator, .. }
+                if matches!(operator.as_str(), "==" | "!=" | "<" | "<=" | ">" | ">=")
+        )
+    }
+
     fn operator(kind: &TokenKind) -> Option<&'static str> {
         Some(match kind {
             TokenKind::Or => "o",
@@ -310,6 +330,16 @@ impl Parser {
                 break;
             }
 
+            if Self::is_comparison_operator(&self.peek().kind)
+                && Self::is_comparison_expression(&left)
+            {
+                self.error(
+                    "Las comparaciones no se pueden encadenar; combina comparaciones completas con un operador lógico",
+                    self.peek().span,
+                );
+                return None;
+            }
+
             let operator_token = self.advance();
             let operator = Self::operator(&operator_token.kind)?.to_owned();
             let right_minimum = if matches!(operator_token.kind, TokenKind::Power) {
@@ -342,7 +372,7 @@ impl Parser {
             self.advance();
         }
 
-        if !matches!(self.peek().kind, TokenKind::Eof) {
+        if expression.is_some() && !matches!(self.peek().kind, TokenKind::Eof) {
             self.error(
                 "Contenido inesperado después de la expresión",
                 self.peek().span,
@@ -377,6 +407,27 @@ pub fn parse_expression_with_limits(
 #[cfg(test)]
 mod extended_operator_tests {
     use super::{Expr, parse_expression};
+
+    #[test]
+    fn rejects_chained_comparisons_and_accepts_logically_separated_comparisons() {
+        for source in ["a < b < c", "a == b != c", "a < b == c", "a == b < c"] {
+            let (expression, diagnostics) = parse_expression(source);
+            assert!(expression.is_none(), "source={source:?}: {expression:#?}");
+            assert!(
+                diagnostics.iter().any(|diagnostic| {
+                    diagnostic.message.contains("no se pueden encadenar")
+                }),
+                "source={source:?}: {diagnostics:#?}"
+            );
+        }
+
+        let (expression, diagnostics) = parse_expression("a < b && c < d");
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+        assert!(matches!(
+            expression,
+            Some(Expr::Binary { ref operator, .. }) if operator == "y"
+        ));
+    }
 
     #[test]
     fn parses_power_right_associatively_and_floor_division() {

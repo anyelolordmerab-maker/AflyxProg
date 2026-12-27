@@ -59,7 +59,7 @@
 
 ## B01.4 — Parser y AST
 
-**Estado:** PARCIAL. Se corrigió la integración de terminadores LF/CRLF/CR entre lexer, cálculo de líneas e indentación del parser de programas. La gramática completa, AST de todas las producciones, recuperación por categorías y golden tests siguen pendientes.
+**Estado:** PARCIAL. Se corrigió la integración de terminadores LF/CRLF/CR entre lexer, cálculo de líneas e indentación del parser de programas. Se añadió rechazo de comparaciones encadenadas, conforme a la decisión de no-asociatividad, con aceptación de comparaciones separadas por operadores lógicos. La gramática completa, AST de todas las producciones, recuperación por categorías y golden tests siguen pendientes.
 
 ## B01.5 — Diagnósticos
 
