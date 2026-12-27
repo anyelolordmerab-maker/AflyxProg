@@ -477,7 +477,9 @@ impl<'a> Lexer<'a> {
 
     pub fn tokenize(mut self) -> (Vec<Token>, Vec<Diagnostic>) {
         while let Some(ch) = self.peek() {
-            if self.tokens.len() >= self.limits.max_tokens {
+            if self.tokens.len() >= self.limits.max_tokens
+                && !matches!(ch, ' ' | '\t' | '\r' | '#')
+            {
                 let start = self.position;
                 self.position = self.source.len();
                 self.error(
@@ -924,6 +926,23 @@ mod tests {
                 .iter()
                 .any(|diagnostic| diagnostic.message.contains("tamaño máximo"))
         );
+    }
+
+    #[test]
+    fn token_limit_does_not_reject_trailing_whitespace_or_comments() {
+        use super::LexerLimits;
+
+        let limits = LexerLimits {
+            max_tokens: 1,
+            max_token_bytes: 16,
+            max_diagnostics: 4,
+        };
+        let (tokens, diagnostics) =
+            Lexer::with_limits("alpha   # trailing comment", limits).tokenize();
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+        assert_eq!(tokens.len(), 2);
+        assert!(matches!(tokens[0].kind, TokenKind::Identifier(_)));
+        assert!(matches!(tokens[1].kind, TokenKind::Eof));
     }
 
     #[test]
