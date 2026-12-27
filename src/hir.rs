@@ -1866,8 +1866,7 @@ impl HirLowerer<'_> {
     ) -> HirExpr {
         let span = expression.span();
         let expr_id = self.alloc_expression_id(span);
-        let lowered = (|| {
-            match expression {
+        let lowered = (|| match expression {
             Expr::Number(value, _) => {
                 if let Some(decimal_type) = crate::numeric::parse_decimal_literal(value) {
                     let ty = HirType::Numeric(decimal_type);
@@ -2771,7 +2770,6 @@ impl HirLowerer<'_> {
                     span,
                 }
             }
-        }
         })();
         if let Some(builder) = self.typeck_builder.as_mut() {
             builder.complete_expression(self.current_owner, expr_id, span, lowered.ty);

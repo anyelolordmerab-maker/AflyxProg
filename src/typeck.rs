@@ -5,10 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::hir::{
-    HirBlock, HirExpr, HirExprId, HirExprKind, HirFunction, HirOwnerId, HirProgram,
-    HirStatement,
-};
+use crate::hir::{HirBlock, HirExpr, HirExprId, HirExprKind, HirFunction, HirOwnerId, HirProgram, HirStatement};
 use crate::semantic::{FunctionSignature, SemanticModel};
 use crate::symbols::SymbolId;
 use crate::types::Type;
@@ -55,9 +52,15 @@ pub struct TypeckResults {
     function_signatures: BTreeMap<SymbolId, FunctionSignature>,
 }
 
+#[derive(Debug, Clone, Copy)]
+struct ExpressionSlot {
+    span: Span,
+    expression: Option<TypedExpression>,
+}
+
 #[derive(Debug)]
 pub(crate) struct TypeckResultsBuilder {
-    bodies: BTreeMap<BodyId, Vec<Option<(Span, Option<TypedExpression>)>>>,
+    bodies: BTreeMap<BodyId, Vec<Option<ExpressionSlot>>>,
     symbol_types: BTreeMap<SymbolId, Type>,
     function_signatures: BTreeMap<SymbolId, FunctionSignature>,
     diagnostics: Vec<Diagnostic>,
@@ -100,12 +103,7 @@ impl TypeckResultsBuilder {
         self.bodies.insert(body_id, Vec::new());
     }
 
-    pub(crate) fn reserve_expression(
-        &mut self,
-        owner: HirOwnerId,
-        id: HirExprId,
-        span: Span,
-    ) {
+    pub(crate) fn reserve_expression(&mut self, owner: HirOwnerId, id: HirExprId, span: Span) {
         let body_id = Self::body_id(owner);
         if id.owner != owner {
             self.diagnostics.push(Diagnostic {
@@ -146,7 +144,10 @@ impl TypeckResultsBuilder {
             });
             return;
         }
-        body[index] = Some((span, None));
+        body[index] = Some(ExpressionSlot {
+            span,
+            expression: None,
+        });
     }
 
     pub(crate) fn complete_expression(
@@ -181,26 +182,26 @@ impl TypeckResultsBuilder {
             });
             return;
         };
-        let Some(Some((reserved_span, result))) = body.get_mut(index) else {
+        let Some(Some(slot)) = body.get_mut(index) else {
             self.diagnostics.push(Diagnostic {
                 message: format!("TypeckResultsBuilder: ExprId no reservado {:?}", id),
                 span,
             });
             return;
         };
-        if result.is_some() {
+        if slot.expression.is_some() {
             self.diagnostics.push(Diagnostic {
                 message: format!("TypeckResultsBuilder: ExprId completado dos veces {:?}", id),
                 span,
             });
             return;
         }
-        *result = Some(TypedExpression {
+        slot.expression = Some(TypedExpression {
             id: ExprId {
                 body: body_id,
                 index: id.local,
             },
-            span: *reserved_span,
+            span: slot.span,
             ty,
         });
     }
@@ -212,9 +213,16 @@ impl TypeckResultsBuilder {
             let mut expressions = Vec::with_capacity(slots.len());
             for slot in slots {
                 match slot {
-                    Some((_, Some(expression))) => expressions.push(expression),
-                    Some((span, None)) => diagnostics.push(Diagnostic {
-                        message: "TypeckResultsBuilder: expresión reservada no completada".to_owned(),
+                    Some(ExpressionSlot {
+                        expression: Some(expression),
+                        ..
+                    }) => expressions.push(expression),
+                    Some(ExpressionSlot {
+                        span,
+                        expression: None,
+                    }) => diagnostics.push(Diagnostic {
+                        message: "TypeckResultsBuilder: expresión reservada no completada"
+                            .to_owned(),
                         span,
                     }),
                     None => diagnostics.push(Diagnostic {
@@ -238,6 +246,33 @@ impl TypeckResultsBuilder {
         }
     }
 }
+struct TypeckWalk<'a> {
+    body_id: BodyId,
+    output: Option<BodyTypeckResults>,
+    next_index: usize,
+    expected_results: Option<&'a TypeckResults>,
+    semantic: &'a SemanticModel,
+    diagnostics: &'a mut Vec<Diagnostic>,
+}
+
+impl<'a> TypeckWalk<'a> {
+    fn new(
+        body_id: BodyId,
+        expected_results: Option<&'a TypeckResults>,
+        semantic: &'a SemanticModel,
+        diagnostics: &'a mut Vec<Diagnostic>,
+    ) -> Self {
+        Self {
+            body_id,
+            output: expected_results.is_none().then(BodyTypeckResults::default),
+            next_index: 0,
+            expected_results,
+            semantic,
+            diagnostics,
+        }
+    }
+}
+
 impl TypeckResults {
     /// Verify builder-produced results against HIR and the semantic model without
     /// rebuilding the result tables.
@@ -286,41 +321,26 @@ impl TypeckResults {
                 continue;
             };
             Self::verify_function_signature(function, semantic, &mut diagnostics);
-            let mut body = None;
-            let mut next_index = 0usize;
-            for contract in function
-                .preconditions
-                .iter()
-                .chain(function.postconditions.iter())
-            {
-                Self::verify_boolean_expression(contract, "contrato", &mut diagnostics);
-                Self::collect_expression(
-                    body_id,
-                    contract,
-                    &mut body,
-                    &mut next_index,
-                    Some(self),
-                    semantic,
-                    &mut diagnostics,
-                );
-            }
-            Self::collect_block(
-                body_id,
-                &function.body,
-                function.return_type,
-                &mut body,
-                &mut next_index,
-                Some(self),
-                semantic,
-                &mut diagnostics,
-            );
-            if next_index != expected_body.expression_count() {
+            let actual_count = {
+                let mut walk = TypeckWalk::new(body_id, Some(self), semantic, &mut diagnostics);
+                for contract in function
+                    .preconditions
+                    .iter()
+                    .chain(function.postconditions.iter())
+                {
+                    Self::verify_boolean_expression(contract, "contrato", walk.diagnostics);
+                    Self::collect_expression(contract, &mut walk);
+                }
+                Self::collect_block(&function.body, function.return_type, &mut walk);
+                walk.next_index
+            };
+            if actual_count != expected_body.expression_count() {
                 diagnostics.push(Diagnostic {
                     message: format!(
                         "TypeckResults: el body {:?} contiene {} expresión(es), pero HIR contiene {}",
                         body_id,
                         expected_body.expression_count(),
-                        next_index
+                        actual_count
                     ),
                     span: function.span,
                 });
@@ -330,32 +350,25 @@ impl TypeckResults {
         if let Some(principal) = &hir.principal {
             expected_body_count += 1;
             let body_id = BodyId::Principal(0);
-            let Some(expected_body) = self.body(body_id) else {
+            if let Some(expected_body) = self.body(body_id) {
+                let actual_count = {
+                    let mut walk = TypeckWalk::new(body_id, Some(self), semantic, &mut diagnostics);
+                    Self::collect_block(principal, None, &mut walk);
+                    walk.next_index
+                };
+                if actual_count != expected_body.expression_count() {
+                    diagnostics.push(Diagnostic {
+                        message: format!(
+                            "TypeckResults: el principal contiene {} expresión(es), pero HIR contiene {}",
+                            expected_body.expression_count(),
+                            actual_count
+                        ),
+                        span: principal.span,
+                    });
+                }
+            } else {
                 diagnostics.push(Diagnostic {
                     message: "TypeckResults: falta el body de resultados principal".to_owned(),
-                    span: principal.span,
-                });
-                return Err(diagnostics);
-            };
-            let mut body = None;
-            let mut next_index = 0usize;
-            Self::collect_block(
-                body_id,
-                principal,
-                None,
-                &mut body,
-                &mut next_index,
-                Some(self),
-                semantic,
-                &mut diagnostics,
-            );
-            if next_index != expected_body.expression_count() {
-                diagnostics.push(Diagnostic {
-                    message: format!(
-                        "TypeckResults: el principal contiene {} expresión(es), pero HIR contiene {}",
-                        expected_body.expression_count(),
-                        next_index
-                    ),
                     span: principal.span,
                 });
             }
@@ -406,57 +419,31 @@ impl TypeckResults {
                 });
                 continue;
             }
-            let mut body = Some(BodyTypeckResults::default());
-            let mut next_index = 0usize;
             Self::verify_function_signature(function, semantic, &mut diagnostics);
-            for contract in function
-                .preconditions
-                .iter()
-                .chain(function.postconditions.iter())
-            {
-                Self::verify_boolean_expression(contract, "contrato", &mut diagnostics);
-                Self::collect_expression(
-                    body_id,
-                    contract,
-                    &mut body,
-                    &mut next_index,
-                    None,
-                    semantic,
-                    &mut diagnostics,
-                );
-            }
-            Self::collect_block(
-                body_id,
-                &function.body,
-                function.return_type,
-                &mut body,
-                &mut next_index,
-                None,
-                semantic,
-                &mut diagnostics,
-            );
-            if let Some(body) = body {
-                results.bodies.insert(body_id, body);
-            }
+            let body = {
+                let mut walk = TypeckWalk::new(body_id, None, semantic, &mut diagnostics);
+                for contract in function
+                    .preconditions
+                    .iter()
+                    .chain(function.postconditions.iter())
+                {
+                    Self::verify_boolean_expression(contract, "contrato", walk.diagnostics);
+                    Self::collect_expression(contract, &mut walk);
+                }
+                Self::collect_block(&function.body, function.return_type, &mut walk);
+                walk.output.unwrap_or_default()
+            };
+            results.bodies.insert(body_id, body);
         }
 
         if let Some(principal) = &hir.principal {
             let body_id = BodyId::Principal(0);
-            let mut body = Some(BodyTypeckResults::default());
-            let mut next_index = 0usize;
-            Self::collect_block(
-                body_id,
-                principal,
-                None,
-                &mut body,
-                &mut next_index,
-                None,
-                semantic,
-                &mut diagnostics,
-            );
-            if let Some(body) = body {
-                results.bodies.insert(body_id, body);
-            }
+            let body = {
+                let mut walk = TypeckWalk::new(body_id, None, semantic, &mut diagnostics);
+                Self::collect_block(principal, None, &mut walk);
+                walk.output.unwrap_or_default()
+            };
+            results.bodies.insert(body_id, body);
         }
 
         if diagnostics.is_empty() {
@@ -727,100 +714,90 @@ impl TypeckResults {
         }
     }
 
-    fn collect_expression(
-        body_id: BodyId,
-        expression: &HirExpr,
-        body: &mut Option<BodyTypeckResults>,
-        next_index: &mut usize,
-        expected_results: Option<&TypeckResults>,
-        semantic: &SemanticModel,
-        diagnostics: &mut Vec<Diagnostic>,
-    ) {
-        let owner_matches = match (body_id, expression.id.owner) {
+    fn collect_expression(expression: &HirExpr, walk: &mut TypeckWalk<'_>) {
+        let owner_matches = match (walk.body_id, expression.id.owner) {
             (BodyId::Function(expected), HirOwnerId::Function(actual)) => expected == actual,
             (BodyId::Principal(0), HirOwnerId::Principal) => true,
             _ => false,
         };
         if !owner_matches {
-            diagnostics.push(Diagnostic {
+            walk.diagnostics.push(Diagnostic {
                 message: format!(
-                    "TypeckResults: ExprId {:?} pertenece a otro owner; esperado {body_id:?}",
-                    expression.id
+                    "TypeckResults: ExprId {:?} pertenece a otro owner; esperado {:?}",
+                    expression.id, walk.body_id
                 ),
                 span: expression.span,
             });
         }
         let index = expression.id.local;
-        if usize::try_from(index).ok() != Some(*next_index) {
-            diagnostics.push(Diagnostic {
+        if usize::try_from(index).ok() != Some(walk.next_index) {
+            walk.diagnostics.push(Diagnostic {
                 message: format!(
                     "TypeckResults: ExprId local {} no coincide con la posición esperada {}",
-                    index, next_index
+                    index, walk.next_index
                 ),
                 span: expression.span,
             });
         }
-        if let Some(results) = expected_results {
+        if let Some(results) = walk.expected_results {
             let id = ExprId {
-                body: body_id,
+                body: walk.body_id,
                 index,
             };
             match results.expression(id) {
                 Some(typed) if typed.span == expression.span && typed.ty == expression.ty => {}
-                Some(_) => diagnostics.push(Diagnostic {
+                Some(_) => walk.diagnostics.push(Diagnostic {
                     message: format!(
                         "TypeckResults: resultado divergente para expresión {:?}",
                         id
                     ),
                     span: expression.span,
                 }),
-                None => diagnostics.push(Diagnostic {
+                None => walk.diagnostics.push(Diagnostic {
                     message: format!("TypeckResults: falta resultado para expresión {:?}", id),
                     span: expression.span,
                 }),
             }
         }
-        if let Some(next) = next_index.checked_add(1) {
-            *next_index = next;
+        if let Some(next) = walk.next_index.checked_add(1) {
+            walk.next_index = next;
         } else {
-            diagnostics.push(Diagnostic {
+            walk.diagnostics.push(Diagnostic {
                 message: "TypeckResults: contador de expresiones desbordado".to_owned(),
                 span: expression.span,
             });
         }
 
         if expression.span.start > expression.span.end {
-            diagnostics.push(Diagnostic {
+            walk.diagnostics.push(Diagnostic {
                 message: "TypeckResults: span de expresión invertido".to_owned(),
                 span: expression.span,
             });
         }
         if expression.ty == Type::Unknown {
-            diagnostics.push(Diagnostic {
+            walk.diagnostics.push(Diagnostic {
                 message: "TypeckResults: una expresión HIR conserva el tipo Unknown".to_owned(),
                 span: expression.span,
             });
         }
-        Self::verify_operator_expression(expression, diagnostics);
+        Self::verify_operator_expression(expression, walk.diagnostics);
 
         match &expression.kind {
-            HirExprKind::Local(symbol) => {
-                Self::verify_symbol_type(
-                    semantic,
-                    *symbol,
-                    expression.ty,
-                    expression.span,
-                    "referencia local",
-                    diagnostics,
-                );
-            }
+            HirExprKind::Local(symbol) => Self::verify_symbol_type(
+                walk.semantic,
+                *symbol,
+                expression.ty,
+                expression.span,
+                "referencia local",
+                walk.diagnostics,
+            ),
             HirExprKind::Call {
                 function,
                 arguments,
-            } => match semantic.function_signature(*function) {
+            } => match walk.semantic.function_signature(*function) {
                 Some(signature) => {
                     if signature.parameters.len() != arguments.len() {
-                        diagnostics.push(Diagnostic {
+                        walk.diagnostics.push(Diagnostic {
                             message: format!(
                                 "TypeckResults: llamada a {function:?} con {} argumentos; la firma requiere {}",
                                 arguments.len(),
@@ -831,7 +808,7 @@ impl TypeckResults {
                     }
                     for (argument, expected) in arguments.iter().zip(&signature.parameters) {
                         if argument.ty != *expected && argument.ty != Type::Unknown {
-                            diagnostics.push(Diagnostic {
+                            walk.diagnostics.push(Diagnostic {
                                 message: format!(
                                     "TypeckResults: argumento de llamada tiene {}, se esperaba {}",
                                     argument.ty.name(),
@@ -844,7 +821,7 @@ impl TypeckResults {
                     if let Some(expected_return) = signature.return_type
                         && expression.ty != expected_return
                     {
-                        diagnostics.push(Diagnostic {
+                        walk.diagnostics.push(Diagnostic {
                             message: format!(
                                 "TypeckResults: llamada produce {}, pero la firma devuelve {}",
                                 expression.ty.name(),
@@ -854,7 +831,7 @@ impl TypeckResults {
                         });
                     }
                 }
-                None => diagnostics.push(Diagnostic {
+                None => walk.diagnostics.push(Diagnostic {
                     message: format!(
                         "TypeckResults: llamada a función sin firma semántica {function:?}"
                     ),
@@ -864,10 +841,10 @@ impl TypeckResults {
             _ => {}
         }
 
-        if let Some(body) = body.as_mut() {
+        if let Some(body) = walk.output.as_mut() {
             body.expressions.push(TypedExpression {
                 id: ExprId {
-                    body: body_id,
+                    body: walk.body_id,
                     index,
                 },
                 span: expression.span,
@@ -882,39 +859,19 @@ impl TypeckResults {
                 zero_point,
                 ..
             } => {
-                Self::collect_expression(
-                    body_id, raw, body, next_index, expected_results, semantic, diagnostics,
-                );
-                Self::collect_expression(
-                    body_id, scale, body, next_index, expected_results, semantic, diagnostics,
-                );
-                Self::collect_expression(
-                    body_id, zero_point, body, next_index, expected_results, semantic, diagnostics,
-                );
+                Self::collect_expression(raw, walk);
+                Self::collect_expression(scale, walk);
+                Self::collect_expression(zero_point, walk);
             }
             HirExprKind::Call { arguments, .. } => {
                 for argument in arguments {
-                    Self::collect_expression(
-                        body_id,
-                        argument,
-                        body,
-                        next_index,
-                        expected_results,
-                        semantic,
-                        diagnostics,
-                    );
+                    Self::collect_expression(argument, walk);
                 }
             }
-            HirExprKind::Unary { operand, .. } => Self::collect_expression(
-                body_id, operand, body, next_index, expected_results, semantic, diagnostics,
-            ),
+            HirExprKind::Unary { operand, .. } => Self::collect_expression(operand, walk),
             HirExprKind::Binary { left, right, .. } => {
-                Self::collect_expression(
-                    body_id, left, body, next_index, expected_results, semantic, diagnostics,
-                );
-                Self::collect_expression(
-                    body_id, right, body, next_index, expected_results, semantic, diagnostics,
-                );
+                Self::collect_expression(left, walk);
+                Self::collect_expression(right, walk);
             }
             HirExprKind::Integer(..)
             | HirExprKind::BigInteger(..)
@@ -930,14 +887,9 @@ impl TypeckResults {
     }
 
     fn collect_block(
-        body_id: BodyId,
         block: &HirBlock,
         expected_return: Option<Type>,
-        body: &mut Option<BodyTypeckResults>,
-        next_index: &mut usize,
-        expected_results: Option<&TypeckResults>,
-        semantic: &SemanticModel,
-        diagnostics: &mut Vec<Diagnostic>,
+        walk: &mut TypeckWalk<'_>,
     ) {
         for statement in &block.statements {
             match statement {
@@ -949,10 +901,15 @@ impl TypeckResults {
                     ..
                 } => {
                     Self::verify_symbol_type(
-                        semantic, *symbol, *ty, *span, "declaración local", diagnostics,
+                        walk.semantic,
+                        *symbol,
+                        *ty,
+                        *span,
+                        "declaración local",
+                        walk.diagnostics,
                     );
                     if value.ty != *ty && value.ty != Type::Unknown {
-                        diagnostics.push(Diagnostic {
+                        walk.diagnostics.push(Diagnostic {
                             message: format!(
                                 "TypeckResults: inicializador {} incompatible con {}",
                                 value.ty.name(),
@@ -961,23 +918,24 @@ impl TypeckResults {
                             span: value.span,
                         });
                     }
-                    Self::collect_expression(
-                        body_id, value, body, next_index, expected_results, semantic, diagnostics,
-                    );
+                    Self::collect_expression(value, walk);
                 }
-                HirStatement::Declare { symbol, ty, span } => {
-                    Self::verify_symbol_type(
-                        semantic, *symbol, *ty, *span, "declaración sin inicializar", diagnostics,
-                    );
-                }
+                HirStatement::Declare { symbol, ty, span } => Self::verify_symbol_type(
+                    walk.semantic,
+                    *symbol,
+                    *ty,
+                    *span,
+                    "declaración sin inicializar",
+                    walk.diagnostics,
+                ),
                 HirStatement::Assign {
                     target,
                     value,
                     span,
                 } => {
-                    match semantic.type_of_symbol(*target) {
+                    match walk.semantic.type_of_symbol(*target) {
                         Some(expected) if value.ty != expected && value.ty != Type::Unknown => {
-                            diagnostics.push(Diagnostic {
+                            walk.diagnostics.push(Diagnostic {
                                 message: format!(
                                     "TypeckResults: asignación de {} a símbolo {} de tipo {}",
                                     value.ty.name(),
@@ -988,23 +946,21 @@ impl TypeckResults {
                             });
                         }
                         Some(_) => {}
-                        None => diagnostics.push(Diagnostic {
+                        None => walk.diagnostics.push(Diagnostic {
                             message: format!(
                                 "TypeckResults: falta el tipo semántico del destino de asignación {target:?}"
                             ),
                             span: *span,
                         }),
                     }
-                    Self::collect_expression(
-                        body_id, value, body, next_index, expected_results, semantic, diagnostics,
-                    );
+                    Self::collect_expression(value, walk);
                 }
                 HirStatement::Return { value, span } => {
                     if let (Some(value), Some(expected)) = (value, expected_return)
                         && value.ty != expected
                         && value.ty != Type::Unknown
                     {
-                        diagnostics.push(Diagnostic {
+                        walk.diagnostics.push(Diagnostic {
                             message: format!(
                                 "TypeckResults: retorno {} incompatible con {}",
                                 value.ty.name(),
@@ -1014,11 +970,9 @@ impl TypeckResults {
                         });
                     }
                     if let Some(value) = value {
-                        Self::collect_expression(
-                            body_id, value, body, next_index, expected_results, semantic, diagnostics,
-                        );
+                        Self::collect_expression(value, walk);
                     } else if expected_return.is_some_and(|ty| ty != Type::Unit) {
-                        diagnostics.push(Diagnostic {
+                        walk.diagnostics.push(Diagnostic {
                             message: "TypeckResults: falta el valor de retorno requerido".to_owned(),
                             span: *span,
                         });
@@ -1031,51 +985,20 @@ impl TypeckResults {
                     else_branch,
                     ..
                 } => {
-                    Self::verify_boolean_expression(condition, "condición si", diagnostics);
-                    Self::collect_expression(
-                        body_id, condition, body, next_index, expected_results, semantic, diagnostics,
-                    );
-                    Self::collect_block(
-                        body_id,
-                        then_branch,
-                        expected_return,
-                        body,
-                        next_index,
-                        expected_results,
-                        semantic,
-                        diagnostics,
-                    );
+                    Self::verify_boolean_expression(condition, "condición si", walk.diagnostics);
+                    Self::collect_expression(condition, walk);
+                    Self::collect_block(then_branch, expected_return, walk);
                     for (condition, branch) in else_if_branches {
                         Self::verify_boolean_expression(
                             condition,
                             "condición sino si",
-                            diagnostics,
+                            walk.diagnostics,
                         );
-                        Self::collect_expression(
-                            body_id, condition, body, next_index, expected_results, semantic, diagnostics,
-                        );
-                        Self::collect_block(
-                            body_id,
-                            branch,
-                            expected_return,
-                            body,
-                            next_index,
-                            expected_results,
-                            semantic,
-                            diagnostics,
-                        );
+                        Self::collect_expression(condition, walk);
+                        Self::collect_block(branch, expected_return, walk);
                     }
                     if let Some(branch) = else_branch {
-                        Self::collect_block(
-                            body_id,
-                            branch,
-                            expected_return,
-                            body,
-                            next_index,
-                            expected_results,
-                            semantic,
-                            diagnostics,
-                        );
+                        Self::collect_block(branch, expected_return, walk);
                     }
                 }
                 HirStatement::While {
@@ -1083,20 +1006,13 @@ impl TypeckResults {
                     body: loop_body,
                     ..
                 } => {
-                    Self::verify_boolean_expression(condition, "condición mientras", diagnostics);
-                    Self::collect_expression(
-                        body_id, condition, body, next_index, expected_results, semantic, diagnostics,
+                    Self::verify_boolean_expression(
+                        condition,
+                        "condición mientras",
+                        walk.diagnostics,
                     );
-                    Self::collect_block(
-                        body_id,
-                        loop_body,
-                        expected_return,
-                        body,
-                        next_index,
-                        expected_results,
-                        semantic,
-                        diagnostics,
-                    );
+                    Self::collect_expression(condition, walk);
+                    Self::collect_block(loop_body, expected_return, walk);
                 }
                 HirStatement::Break { .. } | HirStatement::Continue { .. } => {}
             }
@@ -1176,17 +1092,19 @@ mod tests {
         let (semantic, diagnostics) = analyze_with_results(&program, &resolution);
         assert!(diagnostics.is_empty(), "{diagnostics:#?}");
 
-        let (hir, produced) =
-            lower_program_with_semantic_model_and_typeck(&program, &semantic)
-                .expect("lowering should produce TypeckResults");
+        let (hir, produced) = lower_program_with_semantic_model_and_typeck(&program, &semantic)
+            .expect("lowering should produce TypeckResults");
         produced
             .verify_hir(&hir, &semantic)
             .expect("builder results should satisfy the independent verifier");
 
-        let compatibility = TypeckResults::from_hir(&hir, &semantic)
-            .expect("legacy HIR index should agree");
+        let compatibility =
+            TypeckResults::from_hir(&hir, &semantic).expect("legacy HIR index should agree");
         assert_eq!(produced.body_count(), compatibility.body_count());
-        assert_eq!(produced.expression_count(), compatibility.expression_count());
+        assert_eq!(
+            produced.expression_count(),
+            compatibility.expression_count()
+        );
         let function = &hir.functions[0];
         assert_eq!(
             produced
@@ -1220,9 +1138,8 @@ mod tests {
         let (semantic, diagnostics) = analyze_with_results(&program, &resolution);
         assert!(diagnostics.is_empty(), "{diagnostics:#?}");
 
-        let (hir, results) =
-            lower_program_with_semantic_model_and_typeck(&program, &semantic)
-                .expect("negative literal should produce typed results");
+        let (hir, results) = lower_program_with_semantic_model_and_typeck(&program, &semantic)
+            .expect("negative literal should produce typed results");
         let function = &hir.functions[0];
         let crate::hir::HirStatement::Return {
             value: Some(expression),
