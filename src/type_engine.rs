@@ -247,6 +247,7 @@ pub struct TypeDefinition {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypeContextError {
     DuplicateDefinition(TypeDefId),
+    EmptyName,
     DuplicateName(String),
     DuplicateTypeParameter(TypeParameterId),
     UnknownDefinition(TypeDefId),
@@ -264,6 +265,7 @@ impl std::fmt::Display for TypeContextError {
             Self::DuplicateDefinition(id) => {
                 write!(formatter, "type definition {id:?} is already registered")
             }
+            Self::EmptyName => formatter.write_str("type definition name cannot be empty"),
             Self::DuplicateName(name) => {
                 write!(formatter, "type name '{name}' is already registered")
             }
@@ -311,6 +313,9 @@ impl TypeContext {
         &mut self,
         definition: TypeDefinition,
     ) -> Result<(), TypeContextError> {
+        if definition.name.trim().is_empty() {
+            return Err(TypeContextError::EmptyName);
+        }
         if self.definitions.contains_key(&definition.id) {
             return Err(TypeContextError::DuplicateDefinition(definition.id));
         }
@@ -1024,6 +1029,22 @@ mod tests {
             context.intern(wrong_arity),
             Err(TypeContextError::GenericArityMismatch { .. })
         ));
+    }
+
+    #[test]
+    fn type_context_rejects_empty_nominal_names() {
+        use super::{TypeContext, TypeContextError, TypeDefinition, TypeDefinitionKind, TypeDefId};
+        let mut context = TypeContext::new();
+        assert_eq!(
+            context.register_definition(TypeDefinition {
+                id: TypeDefId(3),
+                name: "  ".into(),
+                kind: TypeDefinitionKind::Struct,
+                parameters: vec![],
+            }),
+            Err(TypeContextError::EmptyName)
+        );
+        assert!(context.is_empty());
     }
 
     #[test]
