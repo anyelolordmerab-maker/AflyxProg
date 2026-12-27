@@ -14,7 +14,7 @@ use crate::types::Type;
 pub struct InferVar(pub u32);
 
 /// Structural type expression accepted by the unifier.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum TypeTerm {
     Concrete(Type),
     Variable(InferVar),
@@ -40,6 +40,88 @@ pub enum TypeTerm {
 impl From<Type> for TypeTerm {
     fn from(value: Type) -> Self {
         Self::Concrete(value)
+    }
+}
+
+
+/// Stable, compilation-local identity for an interned structural type.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct TypeId(pub u32);
+
+/// Errors raised while canonicalizing types for downstream compiler phases.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TypeStoreError {
+    RecoveryUnknown,
+    CapacityExceeded,
+}
+
+impl std::fmt::Display for TypeStoreError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::RecoveryUnknown => formatter.write_str(
+                "the recovery-only Unknown type cannot enter the canonical type store",
+            ),
+            Self::CapacityExceeded => formatter.write_str("canonical type store capacity exceeded"),
+        }
+    }
+}
+
+impl std::error::Error for TypeStoreError {}
+
+/// Canonical structural type interner. IDs are assigned in first-use order;
+/// callers must traverse compiler IR deterministically to obtain reproducible IDs.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TypeStore {
+    types: Vec<TypeTerm>,
+    ids: std::collections::HashMap<TypeTerm, TypeId>,
+}
+
+impl TypeStore {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn intern(&mut self, term: TypeTerm) -> Result<TypeId, TypeStoreError> {
+        if Self::contains_recovery_unknown(&term) {
+            return Err(TypeStoreError::RecoveryUnknown);
+        }
+        if let Some(id) = self.ids.get(&term) {
+            return Ok(*id);
+        }
+        let raw_id = u32::try_from(self.types.len()).map_err(|_| TypeStoreError::CapacityExceeded)?;
+        let id = TypeId(raw_id);
+        self.types.push(term.clone());
+        self.ids.insert(term, id);
+        Ok(id)
+    }
+
+    pub fn get(&self, id: TypeId) -> Option<&TypeTerm> {
+        self.types.get(usize::try_from(id.0).ok()?)
+    }
+
+    pub fn len(&self) -> usize {
+        self.types.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.types.is_empty()
+    }
+
+    fn contains_recovery_unknown(term: &TypeTerm) -> bool {
+        match term {
+            TypeTerm::Concrete(Type::Unknown) => true,
+            TypeTerm::Tuple(items) => items.iter().any(Self::contains_recovery_unknown),
+            TypeTerm::Function { parameters, result } => {
+                parameters.iter().any(Self::contains_recovery_unknown)
+                    || Self::contains_recovery_unknown(result)
+            }
+            TypeTerm::Reference { target, .. } => Self::contains_recovery_unknown(target),
+            TypeTerm::Array { element, .. } => Self::contains_recovery_unknown(element),
+            TypeTerm::Named { arguments, .. } => {
+                arguments.iter().any(Self::contains_recovery_unknown)
+            }
+            TypeTerm::Concrete(_) | TypeTerm::Variable(_) => false,
+        }
     }
 }
 
@@ -433,6 +515,29 @@ mod tests {
             table.unify(&unknown, &unknown),
             Err(UnifyError::Mismatch { .. })
         ));
+    }
+
+
+    #[test]
+    fn type_store_interns_structural_terms_and_reuses_stable_ids() {
+        use super::{TypeId, TypeStore};
+        let mut store = TypeStore::new();
+        let term = named("Lista", vec![TypeTerm::Concrete(Type::Bool)]);
+        let first = store.intern(term.clone()).unwrap();
+        let second = store.intern(term.clone()).unwrap();
+        assert_eq!(first, TypeId(0));
+        assert_eq!(first, second);
+        assert_eq!(store.get(first), Some(&term));
+        assert_eq!(store.len(), 1);
+    }
+
+    #[test]
+    fn type_store_rejects_recovery_unknown_even_when_nested() {
+        use super::{TypeStore, TypeStoreError};
+        let mut store = TypeStore::new();
+        let nested = named("Lista", vec![TypeTerm::Concrete(Type::Unknown)]);
+        assert_eq!(store.intern(nested), Err(TypeStoreError::RecoveryUnknown));
+        assert!(store.is_empty());
     }
 
     #[test]

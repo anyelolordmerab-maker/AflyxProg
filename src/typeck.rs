@@ -10,6 +10,7 @@ use crate::hir::{
 };
 use crate::semantic::{FunctionSignature, SemanticModel};
 use crate::symbols::SymbolId;
+use crate::type_engine::{TypeId, TypeStore, TypeTerm};
 use crate::types::Type;
 use crate::{Diagnostic, Span};
 
@@ -339,6 +340,10 @@ pub struct TypeckResults {
     bodies: BTreeMap<BodyId, BodyTypeckResults>,
     symbol_types: BTreeMap<SymbolId, Type>,
     function_signatures: BTreeMap<SymbolId, FunctionSignature>,
+    /// Canonical structural types used by later IR and backend phases.
+    type_store: TypeStore,
+    /// Exact expression-to-type identity index, scoped by BodyId.
+    expression_types: BTreeMap<ExprId, TypeId>,
 }
 
 #[derive(Debug, Clone)]
@@ -540,11 +545,19 @@ impl TypeckResultsBuilder {
             bodies.insert(body_id, BodyTypeckResults { expressions });
         }
         if diagnostics.is_empty() {
-            Ok(TypeckResults {
+            let mut results = TypeckResults {
                 bodies,
                 symbol_types: self.symbol_types,
                 function_signatures: self.function_signatures,
-            })
+                type_store: TypeStore::new(),
+                expression_types: BTreeMap::new(),
+            };
+            results.rebuild_type_index(&mut diagnostics);
+            if diagnostics.is_empty() {
+                Ok(results)
+            } else {
+                Err(diagnostics)
+            }
         } else {
             Err(diagnostics)
         }
@@ -587,6 +600,16 @@ impl TypeckResults {
     ) -> Result<(), Vec<Diagnostic>> {
         let mut diagnostics = Vec::new();
         let mut expected_body_count = 0usize;
+        let mut canonical_index = self.clone();
+        canonical_index.rebuild_type_index(&mut diagnostics);
+        if canonical_index.type_store != self.type_store
+            || canonical_index.expression_types != self.expression_types
+        {
+            diagnostics.push(Diagnostic {
+                message: "TypeckResults: el índice canónico de tipos fue alterado o está incompleto".to_owned(),
+                span: Span::new(0, 0),
+            });
+        }
 
         let semantic_types = semantic
             .symbol_types
@@ -711,6 +734,8 @@ impl TypeckResults {
                 .iter()
                 .map(|(symbol, signature)| (*symbol, signature.clone()))
                 .collect(),
+            type_store: TypeStore::new(),
+            expression_types: BTreeMap::new(),
         };
         let mut diagnostics = Vec::new();
 
@@ -751,9 +776,51 @@ impl TypeckResults {
         }
 
         if diagnostics.is_empty() {
+            results.rebuild_type_index(&mut diagnostics);
+        }
+        if diagnostics.is_empty() {
             Ok(results)
         } else {
             Err(diagnostics)
+        }
+    }
+
+    fn rebuild_type_index(&mut self, diagnostics: &mut Vec<Diagnostic>) {
+        self.type_store = TypeStore::new();
+        self.expression_types.clear();
+        for (body_id, body) in &self.bodies {
+            for expression in body.expressions() {
+                if expression.id.body != *body_id {
+                    diagnostics.push(Diagnostic {
+                        message: format!(
+                            "TypeckResults: expresión {:?} indexada bajo body incorrecto {:?}",
+                            expression.id, body_id
+                        ),
+                        span: expression.span,
+                    });
+                    continue;
+                }
+                let term = TypeTerm::Concrete(expression.ty);
+                match self.type_store.intern(term) {
+                    Ok(type_id) => {
+                        if self.expression_types.insert(expression.id, type_id).is_some() {
+                            diagnostics.push(Diagnostic {
+                                message: format!(
+                                    "TypeckResults: identidad de expresión duplicada {:?}",
+                                    expression.id
+                                ),
+                                span: expression.span,
+                            });
+                        }
+                    }
+                    Err(error) => diagnostics.push(Diagnostic {
+                        message: format!(
+                            "TypeckResults: no se pudo internar el tipo de la expresión: {error}"
+                        ),
+                        span: expression.span,
+                    }),
+                }
+            }
         }
     }
 
@@ -1399,6 +1466,16 @@ impl TypeckResults {
         self.expression(id).map(|expression| expression.ty)
     }
 
+    /// Return the canonical compilation-local identity for an expression type.
+    pub fn canonical_type_id(&self, id: ExprId) -> Option<TypeId> {
+        self.expression_types.get(&id).copied()
+    }
+
+    /// Number of unique structural types used by typed expressions.
+    pub fn canonical_type_count(&self) -> usize {
+        self.type_store.len()
+    }
+
     pub fn type_of_symbol(&self, symbol: SymbolId) -> Option<Type> {
         self.symbol_types.get(&symbol).copied()
     }
@@ -1477,6 +1554,22 @@ mod tests {
                 .iter()
                 .any(|diagnostic| diagnostic.message.contains("promoción implícita no exacta"))
         );
+    }
+
+    #[test]
+    fn typeck_results_intern_repeated_expression_types_and_expose_stable_ids() {
+        let (hir, semantic) = analyzed();
+        let results = super::TypeckResults::from_hir(&hir, &semantic).unwrap();
+        let mut ids = results
+            .bodies
+            .values()
+            .flat_map(|body| body.expressions())
+            .filter(|expression| expression.ty == Type::Bool)
+            .map(|expression| results.canonical_type_id(expression.id).unwrap());
+        if let Some(first) = ids.next() {
+            assert!(ids.all(|id| id == first));
+            assert_eq!(results.canonical_type_count(), 1);
+        }
     }
 
     #[test]
