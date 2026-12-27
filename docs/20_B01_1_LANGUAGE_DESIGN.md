@@ -153,7 +153,7 @@ EOF, NEWLINE, INDENT, DEDENT, IDENT, RAW_IDENT, NUMBER, STRING, RAW_STRING, BYTE
 | Acceso/propagación | . ?. ? |
 | Otros | coalescencia, pipeline y operador de flujo (lexemas reservados por edición) |
 
-Los aliases lógicos, cuando se acepten, generan el mismo opcode/AST canónico. La precedencia se aplica por operador semántico, no por spelling. Los lexemas reservados no se aceptan en expresiones hasta que su producción y semántica estén habilitadas.
+Los aliases lógicos y sus spellings son: conjunción (y, &&), disyunción (o, ||) y negación (no, !). Todos generan el mismo opcode/AST canónico por operador semántico. Los tokens reservados de coalescencia (??), pipeline (|>) y flujo (<-) quedan reservados por edición y no se aceptan en expresiones hasta que su producción y semántica estén habilitadas.
 
 ### 5.4 Palabras clave
 
@@ -171,6 +171,9 @@ bin_digit      = "0" | "1" ;
 oct_digit      = "0"…"7" ;
 hex_digit      = digit | "a"…"f" | "A"…"F" ;
 digits         = digit, { digit | "_", digit } ;
+bin_digits     = bin_digit, { bin_digit | "_", bin_digit } ;
+oct_digits     = oct_digit, { oct_digit | "_", oct_digit } ;
+hex_digits     = hex_digit, { hex_digit | "_", hex_digit } ;
 integer        = digits | "0b", bin_digits | "0o", oct_digits | "0x", hex_digits ;
 decimal_float  = digits, ".", digits, [ exponent ]
                | digits, exponent
