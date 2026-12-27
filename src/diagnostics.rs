@@ -118,7 +118,12 @@ impl StructuredDiagnostic {
 
     pub fn to_legacy(&self) -> LegacyDiagnostic {
         LegacyDiagnostic {
-            message: format!("{}[{}]: {}", self.severity.as_str(), self.code, self.message),
+            message: format!(
+                "{}[{}]: {}",
+                self.severity.as_str(),
+                self.code,
+                self.message
+            ),
             span: self.primary_span(),
         }
     }
@@ -280,17 +285,10 @@ mod tests {
 
     #[test]
     fn diagnostic_bag_deduplicates_and_sorts_deterministically() {
-        let first = StructuredDiagnostic::new(
-            "E0002",
-            Severity::Error,
-            "segundo",
-            Span::new(8, 9),
+        let first = StructuredDiagnostic::new("E0002", Severity::Error, "segundo", Span::new(8, 9));
         );
-        let second = StructuredDiagnostic::new(
-            "E0001",
-            Severity::Error,
-            "primero",
-            Span::new(1, 2),
+        let second =
+            StructuredDiagnostic::new("E0001", Severity::Error, "primero", Span::new(1, 2));
         );
         let mut bag = DiagnosticBag::new();
         bag.push(first.clone());
@@ -305,11 +303,8 @@ mod tests {
     #[test]
     fn diagnostic_clamps_invalid_utf8_spans_before_rendering() {
         let source = SourceFile::new("unicode.aflyx", "áx");
-        let diagnostic = StructuredDiagnostic::new(
-            "E0003",
-            Severity::Error,
-            "span corrupto",
-            Span::new(1, 2),
+        let diagnostic =
+            StructuredDiagnostic::new("E0003", Severity::Error, "span corrupto", Span::new(1, 2));
         );
         let rendered = diagnostic.render(&source);
         assert!(rendered.contains("unicode.aflyx:1:1"));
