@@ -1,0 +1,16 @@
+modulo native_branch_args
+
+funcion elegir(condicion: Booleano, a: Entero64, b: Entero64) -> Entero64:
+    var resultado: Entero64 = a
+    si condicion:
+        resultado = b
+    retornar resultado
+
+principal:
+    let resultado = elegir(verdadero, 11, 22)
+    mientras resultado != 22:
+        continuar
+
+    var contador: Entero64 = 0
+    mientras contador < 1:
+        contador = contador + 1
