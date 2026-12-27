@@ -59,7 +59,6 @@ pub fn confusable_skeleton(identifier: &str) -> String {
     identifier
         .nfd()
         .flat_map(char::to_lowercase)
-        .filter(|character| !matches!(*character as u32, 0x0300..=0x036F))
         .map(map_confusable)
         .collect()
 }
@@ -118,5 +117,6 @@ mod tests {
     fn normalizes_common_cross_script_confusables() {
         assert_eq!(confusable_skeleton("paypal"), confusable_skeleton("раураӏ"));
         assert_eq!(confusable_skeleton("alpha"), confusable_skeleton("αlpha"));
+        assert_ne!(confusable_skeleton("area"), confusable_skeleton("área"));
     }
 }
