@@ -1,6 +1,6 @@
 # Backend nativo Aflyx — B09
 
-**Estado verificado:** parcial/experimental, con camino nativo x86-64 de extremo a extremo para subset escalar, edge stubs para parámetros SSA y pruebas de ejecución de merge/loop. PR #16, CI #1027, SHA 36ae2eef15d566891bf84f7291bda981c66076a7 (779 tests).
+**Estado verificado:** parcial/experimental, con camino nativo x86-64 de extremo a extremo para subset escalar, edge stubs para parámetros SSA y pruebas de ejecución de merge/loop. PR #16, CI #1028, SHA da1a8647f84b008b1ef0db22b05658be134620b7 (779 tests).
 
 ## 1. Principios y límites
 
@@ -58,12 +58,12 @@ Se puede seleccionar el ejecutable Clang con AFLYX_CLANG. Para Android se requie
 
 ## 6. Pruebas y evidencia
 
-CI #1027 sobre SHA 36ae2eef15d566891bf84f7291bda981c66076a7:
+CI #1028 sobre SHA da1a8647f84b008b1ef0db22b05658be134620b7:
 - 779 tests totales, sin fallos;
 - rustfmt y Clippy estricto;
 - compilación de todos los test targets y release;
 - CLI smoke;
-- examples/native_call.aflyx: función de nueve argumentos, con dos argumentos overflow en stack; el noveno valor se compara en un loop acotado por timeout, comprobando caller, callee y retorno;
+- examples/native_call.aflyx: función de nueve argumentos, con dos argumentos overflow en stack; el noveno valor se compara en un loop acotado por timeout, comprobando caller, callee y retorno; un retorno incorrecto hace fallar el smoke por timeout;
 - examples/native_branch_args.aflyx: función con merge SSA por parámetros de bloque y loop backedge; ejecutable x86-64 ejecutado con timeout de 2 segundos como guardia contra una transferencia incorrecta/no terminante;
 - objeto AArch64 de native_branch_args inspeccionado con readelf y cross-check de compilación Android ARM64/Bionic.
 

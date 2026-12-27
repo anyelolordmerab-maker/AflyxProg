@@ -486,3 +486,11 @@ Fuentes primarias:
 - native_call.aflyx ahora usa nueve argumentos y consume el retorno del noveno (segundo slot overflow) en una condición de bucle. La ejecución está limitada a 2 segundos: un valor de retorno incorrecto no puede quedar como smoke silencioso, porque deja el proceso en el loop y hace fallar el job.
 - native_branch_args.aflyx cubre un merge SSA de asignación mutable y un loop backedge con actualización de variable; también se ejecuta con timeout de 2 segundos.
 - CI produce e inspecciona el objeto AArch64 de este ejemplo y compila el compilador para Android ARM64/Bionic. No se afirma ejecución del binario AArch64 en Android.
+
+
+## 7. Aserción de retorno en smoke ABI — 2026-12-27
+
+**Snapshot:** da1a8647f84b008b1ef0db22b05658be134620b7. **CI #1028:** SUCCESS en ambos jobs; 779 tests sin fallos.
+
+- native_call.aflyx ya no descarta el retorno de la función de nueve argumentos: comprueba que el noveno parámetro (segundo slot overflow) vuelve al caller con el valor esperado. Un loop sentinel bajo timeout convierte un resultado incorrecto en fallo observable del CI.
+- Se mantiene el límite de evidencia: ejecución nativa Linux x86-64; AArch64 sólo generación/inspección del objeto y compilación cruzada del compilador, no ejecución Bionic.
