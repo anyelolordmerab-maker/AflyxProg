@@ -1840,7 +1840,7 @@ fn emit_outgoing_stack_store(
             bytes.extend_from_slice(&(offset as i32).to_le_bytes());
         }
         Architecture::Aarch64 => {
-            if offset % 8 != 0 || offset / 8 > 4095 {
+            if !offset.is_multiple_of(8) || offset / 8 > 4095 {
                 return Err(EncodingError::FrameDisplacementOutOfRange { function: function.into(), offset: offset as i32 });
             }
             arm_word(bytes, 0xF90003E0 | ((offset / 8) << 10) | u32::from(register));
@@ -2120,10 +2120,10 @@ fn encode_function(
     let mut bytes = Vec::new();
     match architecture {
         Architecture::X86_64 => {
-            emit_x86_frame_prologue(&function.name, &mut bytes, frame, allocation, has_calls)?
+            emit_x86_frame_prologue(&function.name, &mut bytes, frame, allocation, needs_frame)?
         }
         Architecture::Aarch64 => {
-            emit_arm_frame_prologue(&function.name, &mut bytes, frame, allocation, has_calls)?
+            emit_arm_frame_prologue(&function.name, &mut bytes, frame, allocation, needs_frame)?
         }
     }
     encode_entry_parameter_moves(
@@ -3608,6 +3608,89 @@ mod tests {
                         first, 0xAA0003E8,
                         "entry parameter x0 must be moved into allocated x8"
                     );
+                }
+            }
+        }
+    }
+
+    fn stack_argument_program(architecture: Architecture, count: usize) -> SelectedProgram {
+        let mut program = call_program(architecture);
+        let ty = LirType::Integer { bits: 64, signed: true };
+        let (load, call, ret) = match architecture {
+            Architecture::X86_64 => (
+                TargetOpcode::X86_64(X86Opcode::LoadSigned),
+                TargetOpcode::X86_64(X86Opcode::Call),
+                TargetOpcode::X86_64(X86Opcode::Return),
+            ),
+            Architecture::Aarch64 => (
+                TargetOpcode::Aarch64(Aarch64Opcode::LoadSigned),
+                TargetOpcode::Aarch64(Aarch64Opcode::Call),
+                TargetOpcode::Aarch64(Aarch64Opcode::Return),
+            ),
+        };
+        let mut instructions = (0..count)
+            .map(|index| SelectedInstruction {
+                result: LirValueId(index as u32),
+                ty,
+                opcode: load,
+                operands: vec![SelectedOperand::SignedImmediate(index as i64 + 1)],
+                numeric_contract: None,
+                source: crate::Span::new(0, 1),
+            })
+            .collect::<Vec<_>>();
+        let mut operands = vec![SelectedOperand::Symbol("callee".into())];
+        operands.extend((0..count).map(|index| SelectedOperand::Value(LirValueId(index as u32))));
+        instructions.push(SelectedInstruction {
+            result: LirValueId(count as u32),
+            ty,
+            opcode: call,
+            operands,
+            numeric_contract: None,
+            source: crate::Span::new(1, 2),
+        });
+        let caller = &mut program.functions[0];
+        caller.blocks[0].instructions = instructions;
+        caller.blocks[0].terminator = SelectedTerminator::Return {
+            opcode: ret,
+            value: Some(LirValueId(count as u32)),
+        };
+        let callee = &mut program.functions[1];
+        callee.signature.parameters = vec![ty; count];
+        callee.blocks[0].parameters = (0..count)
+            .map(|index| (LirValueId(index as u32), ty))
+            .collect();
+        callee.blocks[0].terminator = SelectedTerminator::Return {
+            opcode: ret,
+            value: Some(LirValueId((count - 1) as u32)),
+        };
+        program
+    }
+
+    #[test]
+    fn stack_arguments_and_incoming_stack_parameters_lower_for_both_abis() {
+        for (architecture, argument_count) in [(Architecture::X86_64, 7), (Architecture::Aarch64, 9)] {
+            let selected = stack_argument_program(architecture, argument_count);
+            let allocated = allocate_registers(&selected).expect("register allocation");
+            let target = match architecture {
+                Architecture::X86_64 => TargetSpec::linux_x86_64(),
+                Architecture::Aarch64 => TargetSpec::android_aarch64(28).expect("Android target"),
+            };
+            let encoded = encode_leaf_program(&selected, &allocated, &target).expect("stack argument lowering");
+            let caller = &encoded.functions[0].bytes;
+            let callee = &encoded.functions[1].bytes;
+            match architecture {
+                Architecture::X86_64 => {
+                    assert!(caller.windows(7).any(|window| window == [0x48, 0x81, 0xEC, 16, 0, 0, 0]));
+                    assert!(caller.windows(7).any(|window| window == [0x48, 0x81, 0xC4, 16, 0, 0, 0]));
+                    assert!(callee.starts_with(&[0x55, 0x48, 0x89, 0xE5]), "stack parameters require an FP frame");
+                }
+                Architecture::Aarch64 => {
+                    let caller_words = caller.as_chunks::<4>().0.iter().map(|word| u32::from_le_bytes(*word)).collect::<Vec<_>>();
+                    assert!(caller_words.contains(&0xD10043FF), "SUB SP, SP, #16");
+                    assert!(caller_words.contains(&0x910043FF), "ADD SP, SP, #16");
+                    let callee_words = callee.as_chunks::<4>().0.iter().map(|word| u32::from_le_bytes(*word)).collect::<Vec<_>>();
+                    assert_eq!(callee_words[0], 0xA9BF7BFD, "stack parameters require an FP frame");
+                    assert!(callee_words.iter().any(|word| word & 0xFFFF_FC00 == 0xF841_03A0), "load incoming stack argument from FP + 16");
                 }
             }
         }
