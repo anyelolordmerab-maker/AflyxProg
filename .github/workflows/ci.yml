@@ -96,7 +96,7 @@ jobs:
           ./target/release/aflyx check examples/native_call.aflyx
           ./target/release/aflyx obj examples/native_call.aflyx linux-x86_64 target/native_call.o
           readelf -h target/native_call.o | grep -q 'REL (Relocatable file)'
-          readelf -SW target/native_call.o | grep -q '\\.text'
+          readelf -SW target/native_call.o | grep -Fq '.text'
           readelf -sW target/native_call.o | grep -q 'sumar'
           readelf -sW target/native_call.o | grep -q '__aflyx_principal'
           readelf -rW target/native_call.o | grep -q 'There are no relocations'
