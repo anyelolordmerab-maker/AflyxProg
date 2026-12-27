@@ -190,11 +190,18 @@ impl StructuredDiagnostic {
             } else {
                 "needs-review"
             };
-            let _ = writeln!(
-                output,
-                "  = suggestion ({applicability}): {} -> {:?}",
-                suggestion.message, suggestion.replacement
-            );
+            let span = source.clamp_span(suggestion.span);
+            if let Some(location) = source.location(span.start) {
+                let _ = writeln!(
+                    output,
+                    "  = suggestion ({applicability}) at {}:{}:{}: {} -> {:?}",
+                    source.name(),
+                    location.line,
+                    location.scalar_column,
+                    suggestion.message,
+                    suggestion.replacement
+                );
+            }
         }
         output
     }
