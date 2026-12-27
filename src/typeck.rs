@@ -1763,7 +1763,7 @@ mod tests {
                     for (parameter, ty) in parameters.iter().zip(&signature.parameters) {
                         assert_eq!(parameter, &TypeTerm::Concrete(*ty));
                     }
-                    assert_eq!(*result, TypeTerm::Concrete(return_type));
+                    assert_eq!(result.as_ref(), &TypeTerm::Concrete(return_type));
                 }
                 (None, None) => {}
                 _ => panic!("canonical function type disagrees with signature"),
