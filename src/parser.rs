@@ -12,6 +12,12 @@ pub enum Expr {
         arguments: Vec<Expr>,
         span: Span,
     },
+    FieldAccess {
+        receiver: Box<Expr>,
+        field: String,
+        optional: bool,
+        span: Span,
+    },
     Unary {
         operator: String,
         operand: Box<Expr>,
@@ -29,7 +35,10 @@ impl Expr {
     pub fn span(&self) -> Span {
         match self {
             Self::Number(_, s) | Self::String(_, s) | Self::Name(_, s) | Self::Bool(_, s) => *s,
-            Self::Call { span, .. } | Self::Unary { span, .. } | Self::Binary { span, .. } => *span,
+            Self::Call { span, .. }
+            | Self::FieldAccess { span, .. }
+            | Self::Unary { span, .. }
+            | Self::Binary { span, .. } => *span,
         }
     }
     pub(crate) fn shift_spans(&mut self, offset: usize) {
@@ -53,6 +62,10 @@ impl Expr {
                 for argument in arguments {
                     argument.shift_spans(offset);
                 }
+                shift(span, offset);
+            }
+            Self::FieldAccess { receiver, span, .. } => {
+                receiver.shift_spans(offset);
                 shift(span, offset);
             }
             Self::Unary { operand, span, .. } => {
@@ -286,6 +299,24 @@ impl Parser {
         let mut left = self.prefix()?;
 
         loop {
+            if matches!(self.peek().kind, TokenKind::Dot | TokenKind::OptionalDot) {
+                let access = self.advance();
+                let optional = matches!(access.kind, TokenKind::OptionalDot);
+                let field = self.advance();
+                let TokenKind::Identifier(field_name) = field.kind else {
+                    self.error("Se esperaba un identificador después del operador de acceso", field.span);
+                    return None;
+                };
+                let span = Span::new(left.span().start, field.span.end);
+                left = Expr::FieldAccess {
+                    receiver: Box::new(left),
+                    field: field_name,
+                    optional,
+                    span,
+                };
+                continue;
+            }
+
             if matches!(self.peek().kind, TokenKind::LeftParen) {
                 let opening = self.advance();
                 let mut arguments = Vec::new();
@@ -414,6 +445,28 @@ pub fn parse_expression_with_limits(
 #[cfg(test)]
 mod extended_operator_tests {
     use super::{Expr, parse_expression};
+
+    #[test]
+    fn parses_chained_member_and_optional_member_access_with_spans() {
+        let (expression, diagnostics) = parse_expression("obj.child?.value");
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+        let Some(Expr::FieldAccess { receiver, field, optional, span }) = expression else {
+            panic!("expected outer field access");
+        };
+        assert_eq!(field, "value");
+        assert!(optional);
+        assert_eq!(span, crate::Span::new(0, 16));
+        assert!(matches!(*receiver, Expr::FieldAccess { ref field, optional: false, .. } if field == "child"));
+    }
+
+    #[test]
+    fn rejects_missing_member_name_after_member_operator() {
+        for source in ["obj.", "obj?.", "obj.123"] {
+            let (expression, diagnostics) = parse_expression(source);
+            assert!(expression.is_none(), "source={source:?}: {expression:#?}");
+            assert!(!diagnostics.is_empty(), "source={source:?}");
+        }
+    }
 
     #[test]
     fn null_coalescing_is_parsed_as_a_right_associative_fallback_operator() {
