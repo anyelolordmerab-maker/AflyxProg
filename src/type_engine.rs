@@ -579,292 +579,452 @@ impl InferenceTable {
         self.bindings.get(&variable)
     }
 
-    /// Resolve all known bindings without mutating the table.
+    /// Resolve inference variables throughout a type term without using the
+    /// host call stack. Deeply nested source types must not be able to overflow
+    /// the compiler stack merely by being normalized.
     pub fn resolve(&self, term: &TypeTerm) -> TypeTerm {
-        match term {
-            TypeTerm::Variable(variable) => match self.bindings.get(variable) {
-                Some(bound) => self.resolve(bound),
-                None => term.clone(),
-            },
-            TypeTerm::Tuple(items) => {
-                TypeTerm::Tuple(items.iter().map(|item| self.resolve(item)).collect())
+        enum Task<'a> {
+            Visit(&'a TypeTerm),
+            Tuple(usize),
+            Function(usize),
+            Reference(bool),
+            Array(Option<u64>),
+            Named(String, usize),
+            Nominal(TypeDefId, usize),
+        }
+
+        let mut tasks = vec![Task::Visit(term)];
+        let mut values = Vec::new();
+
+        while let Some(task) = tasks.pop() {
+            match task {
+                Task::Visit(TypeTerm::Variable(variable)) => {
+                    let mut current = *variable;
+                    let mut seen = std::collections::BTreeSet::new();
+                    loop {
+                        if !seen.insert(current) {
+                            values.push(TypeTerm::Variable(current));
+                            break;
+                        }
+                        match self.bindings.get(&current) {
+                            Some(TypeTerm::Variable(next)) => current = *next,
+                            Some(bound) => {
+                                tasks.push(Task::Visit(bound));
+                                break;
+                            }
+                            None => {
+                                values.push(TypeTerm::Variable(current));
+                                break;
+                            }
+                        }
+                    }
+                }
+                Task::Visit(TypeTerm::Tuple(items)) => {
+                    tasks.push(Task::Tuple(items.len()));
+                    for item in items.iter().rev() {
+                        tasks.push(Task::Visit(item));
+                    }
+                }
+                Task::Visit(TypeTerm::Function { parameters, result }) => {
+                    tasks.push(Task::Function(parameters.len()));
+                    tasks.push(Task::Visit(result));
+                    for parameter in parameters.iter().rev() {
+                        tasks.push(Task::Visit(parameter));
+                    }
+                }
+                Task::Visit(TypeTerm::Reference { mutable, target }) => {
+                    tasks.push(Task::Reference(*mutable));
+                    tasks.push(Task::Visit(target));
+                }
+                Task::Visit(TypeTerm::Array { element, length }) => {
+                    tasks.push(Task::Array(*length));
+                    tasks.push(Task::Visit(element));
+                }
+                Task::Visit(TypeTerm::Named { name, arguments }) => {
+                    tasks.push(Task::Named(name.clone(), arguments.len()));
+                    for argument in arguments.iter().rev() {
+                        tasks.push(Task::Visit(argument));
+                    }
+                }
+                Task::Visit(TypeTerm::Nominal { definition, arguments }) => {
+                    tasks.push(Task::Nominal(*definition, arguments.len()));
+                    for argument in arguments.iter().rev() {
+                        tasks.push(Task::Visit(argument));
+                    }
+                }
+                Task::Visit(TypeTerm::Concrete(_) | TypeTerm::Parameter(_)) => {
+                    if let Task::Visit(value) = task {
+                        values.push(value.clone());
+                    }
+                }
+                Task::Tuple(count) => {
+                    let start = values.len().saturating_sub(count);
+                    values.push(TypeTerm::Tuple(values.split_off(start)));
+                }
+                Task::Function(count) => {
+                    let start = values.len().saturating_sub(count.saturating_add(1));
+                    let mut children = values.split_off(start);
+                    let result = children.pop().unwrap_or(TypeTerm::Concrete(Type::Unknown));
+                    values.push(TypeTerm::Function {
+                        parameters: children,
+                        result: Box::new(result),
+                    });
+                }
+                Task::Reference(mutable) => {
+                    let target = values.pop().unwrap_or(TypeTerm::Concrete(Type::Unknown));
+                    values.push(TypeTerm::Reference {
+                        mutable,
+                        target: Box::new(target),
+                    });
+                }
+                Task::Array(length) => {
+                    let element = values.pop().unwrap_or(TypeTerm::Concrete(Type::Unknown));
+                    values.push(TypeTerm::Array {
+                        element: Box::new(element),
+                        length,
+                    });
+                }
+                Task::Named(name, count) => {
+                    let start = values.len().saturating_sub(count);
+                    values.push(TypeTerm::Named {
+                        name,
+                        arguments: values.split_off(start),
+                    });
+                }
+                Task::Nominal(definition, count) => {
+                    let start = values.len().saturating_sub(count);
+                    values.push(TypeTerm::Nominal {
+                        definition,
+                        arguments: values.split_off(start),
+                    });
+                }
             }
-            TypeTerm::Function { parameters, result } => TypeTerm::Function {
-                parameters: parameters.iter().map(|item| self.resolve(item)).collect(),
-                result: Box::new(self.resolve(result)),
-            },
-            TypeTerm::Reference { mutable, target } => TypeTerm::Reference {
-                mutable: *mutable,
-                target: Box::new(self.resolve(target)),
-            },
-            TypeTerm::Array { element, length } => TypeTerm::Array {
-                element: Box::new(self.resolve(element)),
-                length: *length,
-            },
-            TypeTerm::Named { name, arguments } => TypeTerm::Named {
-                name: name.clone(),
-                arguments: arguments.iter().map(|item| self.resolve(item)).collect(),
-            },
-            TypeTerm::Nominal {
-                definition,
-                arguments,
-            } => TypeTerm::Nominal {
-                definition: *definition,
-                arguments: arguments.iter().map(|item| self.resolve(item)).collect(),
-            },
-            TypeTerm::Concrete(_) | TypeTerm::Parameter(_) => term.clone(),
+        }
+
+        values.pop().unwrap_or_else(|| term.clone())
+    }
+
+    /// Follow only the outer inference-variable chain. Composite children are
+    /// deliberately left untouched so unification can process them iteratively.
+    fn resolve_head(&self, term: TypeTerm) -> TypeTerm {
+        let mut current = term;
+        let mut seen = std::collections::BTreeSet::new();
+        loop {
+            let TypeTerm::Variable(variable) = current else {
+                return current;
+            };
+            if !seen.insert(variable) {
+                return TypeTerm::Variable(variable);
+            }
+            match self.bindings.get(&variable) {
+                Some(bound) => current = bound.clone(),
+                None => return TypeTerm::Variable(variable),
+            }
         }
     }
 
-    /// Unify two terms, committing bindings only when the entire constraint
-    /// succeeds. A failed structural unification leaves the table unchanged.
-    pub fn unify(&mut self, left: &TypeTerm, right: &TypeTerm) -> Result<TypeTerm, UnifyError> {
-        let checkpoint = self.bindings.clone();
-        match self.unify_inner(left, right) {
-            Ok(()) => Ok(Self::merge_resolved(self.resolve(left), self.resolve(right))),
-            Err(error) => {
-                self.bindings = checkpoint;
-                Err(error)
-            }
-        }
-    }
-
+    /// Merge two successfully unified terms, retaining information that is
+    /// more specific on either side (notably inferred array lengths). This is
+    /// an iterative post-order traversal to remain safe for deeply nested types.
     fn merge_resolved(left: TypeTerm, right: TypeTerm) -> TypeTerm {
-        match (left, right) {
-            (TypeTerm::Tuple(left), TypeTerm::Tuple(right)) => TypeTerm::Tuple(
-                left.into_iter()
-                    .zip(right)
-                    .map(|(left, right)| Self::merge_resolved(left, right))
-                    .collect(),
-            ),
-            (
-                TypeTerm::Function {
-                    parameters: left_parameters,
-                    result: left_result,
-                },
-                TypeTerm::Function {
-                    parameters: right_parameters,
-                    result: right_result,
-                },
-            ) => TypeTerm::Function {
-                parameters: left_parameters
-                    .into_iter()
-                    .zip(right_parameters)
-                    .map(|(left, right)| Self::merge_resolved(left, right))
-                    .collect(),
-                result: Box::new(Self::merge_resolved(*left_result, *right_result)),
-            },
-            (
-                TypeTerm::Reference {
-                    mutable,
-                    target: left_target,
-                },
-                TypeTerm::Reference {
-                    target: right_target,
-                    ..
-                },
-            ) => TypeTerm::Reference {
-                mutable,
-                target: Box::new(Self::merge_resolved(*left_target, *right_target)),
-            },
-            (
-                TypeTerm::Array {
-                    element: left_element,
-                    length: left_length,
-                },
-                TypeTerm::Array {
-                    element: right_element,
-                    length: right_length,
-                },
-            ) => TypeTerm::Array {
-                element: Box::new(Self::merge_resolved(*left_element, *right_element)),
-                length: left_length.or(right_length),
-            },
-            (
-                TypeTerm::Named {
-                    name,
-                    arguments: left_arguments,
-                },
-                TypeTerm::Named {
-                    arguments: right_arguments,
-                    ..
-                },
-            ) => TypeTerm::Named {
-                name,
-                arguments: left_arguments
-                    .into_iter()
-                    .zip(right_arguments)
-                    .map(|(left, right)| Self::merge_resolved(left, right))
-                    .collect(),
-            },
-            (
-                TypeTerm::Nominal {
-                    definition,
-                    arguments: left_arguments,
-                },
-                TypeTerm::Nominal {
-                    arguments: right_arguments,
-                    ..
-                },
-            ) => TypeTerm::Nominal {
-                definition,
-                arguments: left_arguments
-                    .into_iter()
-                    .zip(right_arguments)
-                    .map(|(left, right)| Self::merge_resolved(left, right))
-                    .collect(),
-            },
-            (left, _) => left,
+        enum Build {
+            Tuple(usize),
+            Function(usize),
+            Reference(bool),
+            Array(Option<u64>),
+            Named(String, usize),
+            Nominal(TypeDefId, usize),
         }
-    }
 
-    fn unify_inner(&mut self, left: &TypeTerm, right: &TypeTerm) -> Result<(), UnifyError> {
-        let left = self.resolve(left);
-        let right = self.resolve(right);
-        match (left, right) {
-            // Unknown is a recovery sentinel, never a successful type constraint.
-            (TypeTerm::Concrete(Type::Unknown), right) => Err(UnifyError::Mismatch {
-                left: TypeTerm::Concrete(Type::Unknown),
-                right,
-            }),
-            (left, TypeTerm::Concrete(Type::Unknown)) => Err(UnifyError::Mismatch {
-                left,
-                right: TypeTerm::Concrete(Type::Unknown),
-            }),
-            (TypeTerm::Variable(a), TypeTerm::Variable(b)) if a == b => Ok(()),
-            (TypeTerm::Parameter(a), TypeTerm::Parameter(b)) if a == b => Ok(()),
-            (TypeTerm::Variable(variable), term) | (term, TypeTerm::Variable(variable)) => {
-                self.bind_variable(variable, term)
-            }
-            (TypeTerm::Concrete(a), TypeTerm::Concrete(b)) if a == b => Ok(()),
-            (TypeTerm::Tuple(a), TypeTerm::Tuple(b)) => self.unify_lists(&a, &b, "tuple"),
-            (
-                TypeTerm::Function {
-                    parameters: ap,
-                    result: ar,
-                },
-                TypeTerm::Function {
-                    parameters: bp,
-                    result: br,
-                },
-            ) => {
-                self.unify_lists(&ap, &bp, "function parameter")?;
-                self.unify_inner(&ar, &br)
-            }
-            (
-                TypeTerm::Reference {
-                    mutable: am,
-                    target: at,
-                },
-                TypeTerm::Reference {
-                    mutable: bm,
-                    target: bt,
-                },
-            ) => {
-                if am != bm {
-                    return Err(UnifyError::MutabilityMismatch);
+        let mut pending = vec![(left, right)];
+        let mut builds: Vec<Build> = Vec::new();
+        let mut values = Vec::new();
+
+        while let Some((left, right)) = pending.pop() {
+            match (left, right) {
+                (TypeTerm::Tuple(left), TypeTerm::Tuple(right)) => {
+                    let count = left.len().min(right.len());
+                    builds.push(Build::Tuple(count));
+                    for (left, right) in left.into_iter().zip(right).take(count).rev() {
+                        pending.push((left, right));
+                    }
                 }
-                self.unify_inner(&at, &bt)
-            }
-            (
-                TypeTerm::Array {
-                    element: ae,
-                    length: al,
-                },
-                TypeTerm::Array {
-                    element: be,
-                    length: bl,
-                },
-            ) => {
-                if let (Some(a), Some(b)) = (al, bl)
-                    && a != b
-                {
-                    return Err(UnifyError::ArrayLengthMismatch { left: a, right: b });
+                (
+                    TypeTerm::Function { parameters: lp, result: lr },
+                    TypeTerm::Function { parameters: rp, result: rr },
+                ) => {
+                    let count = lp.len().min(rp.len());
+                    builds.push(Build::Function(count));
+                    pending.push((*lr, *rr));
+                    for (left, right) in lp.into_iter().zip(rp).take(count).rev() {
+                        pending.push((left, right));
+                    }
                 }
-                self.unify_inner(&ae, &be)
+                (
+                    TypeTerm::Reference { mutable, target: left },
+                    TypeTerm::Reference { target: right, .. },
+                ) => {
+                    builds.push(Build::Reference(mutable));
+                    pending.push((*left, *right));
+                }
+                (
+                    TypeTerm::Array { element: left, length: left_length },
+                    TypeTerm::Array { element: right, length: right_length },
+                ) => {
+                    builds.push(Build::Array(left_length.or(right_length)));
+                    pending.push((*left, *right));
+                }
+                (
+                    TypeTerm::Named { name, arguments: left },
+                    TypeTerm::Named { arguments: right, .. },
+                ) => {
+                    let count = left.len().min(right.len());
+                    builds.push(Build::Named(name, count));
+                    for (left, right) in left.into_iter().zip(right).take(count).rev() {
+                        pending.push((left, right));
+                    }
+                }
+                (
+                    TypeTerm::Nominal { definition, arguments: left },
+                    TypeTerm::Nominal { arguments: right, .. },
+                ) => {
+                    let count = left.len().min(right.len());
+                    builds.push(Build::Nominal(definition, count));
+                    for (left, right) in left.into_iter().zip(right).take(count).rev() {
+                        pending.push((left, right));
+                    }
+                }
+                (left, _) => values.push(left),
             }
-            (
-                TypeTerm::Named {
-                    name: an,
-                    arguments: aa,
-                },
-                TypeTerm::Named {
-                    name: bn,
-                    arguments: ba,
-                },
-            ) if an == bn => self.unify_lists(&aa, &ba, "named type"),
-            (
-                TypeTerm::Nominal {
-                    definition: ad,
-                    arguments: aa,
-                },
-                TypeTerm::Nominal {
-                    definition: bd,
-                    arguments: ba,
-                },
-            ) if ad == bd => self.unify_lists(&aa, &ba, "nominal type"),
-            (left, right) => Err(UnifyError::Mismatch { left, right }),
+
+            while let Some(build) = builds.pop() {
+                let ready = match &build {
+                    Build::Tuple(count) | Build::Named(_, count) | Build::Nominal(_, count) => {
+                        values.len() >= *count
+                    }
+                    Build::Function(count) => values.len() > *count,
+                    Build::Reference(_) | Build::Array(_) => !values.is_empty(),
+                };
+                if !ready {
+                    builds.push(build);
+                    break;
+                }
+                match build {
+                    Build::Tuple(count) => {
+                        let start = values.len() - count;
+                        values.push(TypeTerm::Tuple(values.split_off(start)));
+                    }
+                    Build::Function(count) => {
+                        let start = values.len() - count - 1;
+                        let mut children = values.split_off(start);
+                        let result = children.pop().unwrap_or(TypeTerm::Concrete(Type::Unknown));
+                        values.push(TypeTerm::Function {
+                            parameters: children,
+                            result: Box::new(result),
+                        });
+                    }
+                    Build::Reference(mutable) => {
+                        let target = values.pop().unwrap_or(TypeTerm::Concrete(Type::Unknown));
+                        values.push(TypeTerm::Reference { mutable, target: Box::new(target) });
+                    }
+                    Build::Array(length) => {
+                        let element = values.pop().unwrap_or(TypeTerm::Concrete(Type::Unknown));
+                        values.push(TypeTerm::Array { element: Box::new(element), length });
+                    }
+                    Build::Named(name, count) => {
+                        let start = values.len() - count;
+                        values.push(TypeTerm::Named { name, arguments: values.split_off(start) });
+                    }
+                    Build::Nominal(definition, count) => {
+                        let start = values.len() - count;
+                        values.push(TypeTerm::Nominal { definition, arguments: values.split_off(start) });
+                    }
+                }
+            }
         }
+
+        values.pop().unwrap_or(TypeTerm::Concrete(Type::Unknown))
     }
 
-    fn unify_lists(
-        &mut self,
-        left: &[TypeTerm],
-        right: &[TypeTerm],
-        context: &'static str,
-    ) -> Result<(), UnifyError> {
-        if left.len() != right.len() {
-            return Err(UnifyError::ArityMismatch {
-                left: left.len(),
-                right: right.len(),
-                context,
-            });
+    /// Unify two type terms with a work-list algorithm. Bindings are recorded
+    /// in a rollback trail, so a failed constraint is atomic without cloning
+    /// the entire inference environment for every equality operation.
+    pub fn unify(&mut self, left: &TypeTerm, right: &TypeTerm) -> Result<TypeTerm, UnifyError> {
+        let mut trail: Vec<(InferVar, Option<TypeTerm>)> = Vec::new();
+        let mut pending = vec![(left.clone(), right.clone())];
+
+        while let Some((left_term, right_term)) = pending.pop() {
+            let left_term = self.resolve_head(left_term);
+            let right_term = self.resolve_head(right_term);
+
+            match (left_term, right_term) {
+                (TypeTerm::Concrete(Type::Unknown), right) => {
+                    self.rollback_bindings(trail);
+                    return Err(UnifyError::Mismatch {
+                        left: TypeTerm::Concrete(Type::Unknown),
+                        right,
+                    });
+                }
+                (left, TypeTerm::Concrete(Type::Unknown)) => {
+                    self.rollback_bindings(trail);
+                    return Err(UnifyError::Mismatch {
+                        left,
+                        right: TypeTerm::Concrete(Type::Unknown),
+                    });
+                }
+                (TypeTerm::Variable(left), TypeTerm::Variable(right)) if left == right => {}
+                (TypeTerm::Parameter(left), TypeTerm::Parameter(right)) if left == right => {}
+                (TypeTerm::Variable(variable), term) | (term, TypeTerm::Variable(variable)) => {
+                    if self.occurs(variable, &term) {
+                        let within = self.resolve(&term);
+                        self.rollback_bindings(trail);
+                        return Err(UnifyError::OccursCheck { variable, within });
+                    }
+                    trail.push((variable, self.bindings.get(&variable).cloned()));
+                    self.bindings.insert(variable, term);
+                }
+                (TypeTerm::Concrete(left), TypeTerm::Concrete(right)) if left == right => {}
+                (TypeTerm::Tuple(left), TypeTerm::Tuple(right)) => {
+                    if left.len() != right.len() {
+                        let error = UnifyError::ArityMismatch {
+                            left: left.len(),
+                            right: right.len(),
+                            context: "tuple",
+                        };
+                        self.rollback_bindings(trail);
+                        return Err(error);
+                    }
+                    for (left, right) in left.into_iter().zip(right).rev() {
+                        pending.push((left, right));
+                    }
+                }
+                (
+                    TypeTerm::Function { parameters: left_parameters, result: left_result },
+                    TypeTerm::Function { parameters: right_parameters, result: right_result },
+                ) => {
+                    if left_parameters.len() != right_parameters.len() {
+                        let error = UnifyError::ArityMismatch {
+                            left: left_parameters.len(),
+                            right: right_parameters.len(),
+                            context: "function parameter",
+                        };
+                        self.rollback_bindings(trail);
+                        return Err(error);
+                    }
+                    pending.push((*left_result, *right_result));
+                    for (left, right) in left_parameters.into_iter().zip(right_parameters).rev() {
+                        pending.push((left, right));
+                    }
+                }
+                (
+                    TypeTerm::Reference { mutable: left_mutable, target: left },
+                    TypeTerm::Reference { mutable: right_mutable, target: right },
+                ) => {
+                    if left_mutable != right_mutable {
+                        self.rollback_bindings(trail);
+                        return Err(UnifyError::MutabilityMismatch);
+                    }
+                    pending.push((*left, *right));
+                }
+                (
+                    TypeTerm::Array { element: left, length: left_length },
+                    TypeTerm::Array { element: right, length: right_length },
+                ) => {
+                    if let (Some(left), Some(right)) = (left_length, right_length) {
+                        if left != right {
+                            self.rollback_bindings(trail);
+                            return Err(UnifyError::ArrayLengthMismatch { left, right });
+                        }
+                    }
+                    pending.push((*left, *right));
+                }
+                (
+                    TypeTerm::Named { name: left_name, arguments: left },
+                    TypeTerm::Named { name: right_name, arguments: right },
+                ) if left_name == right_name => {
+                    if left.len() != right.len() {
+                        let error = UnifyError::ArityMismatch {
+                            left: left.len(),
+                            right: right.len(),
+                            context: "named type",
+                        };
+                        self.rollback_bindings(trail);
+                        return Err(error);
+                    }
+                    for (left, right) in left.into_iter().zip(right).rev() {
+                        pending.push((left, right));
+                    }
+                }
+                (
+                    TypeTerm::Nominal { definition: left_definition, arguments: left },
+                    TypeTerm::Nominal { definition: right_definition, arguments: right },
+                ) if left_definition == right_definition => {
+                    if left.len() != right.len() {
+                        let error = UnifyError::ArityMismatch {
+                            left: left.len(),
+                            right: right.len(),
+                            context: "nominal type",
+                        };
+                        self.rollback_bindings(trail);
+                        return Err(error);
+                    }
+                    for (left, right) in left.into_iter().zip(right).rev() {
+                        pending.push((left, right));
+                    }
+                }
+                (left, right) => {
+                    self.rollback_bindings(trail);
+                    return Err(UnifyError::Mismatch { left, right });
+                }
+            }
         }
-        for (left, right) in left.iter().zip(right) {
-            self.unify_inner(left, right)?;
-        }
-        Ok(())
+
+        Ok(Self::merge_resolved(self.resolve(left), self.resolve(right)))
     }
 
-    fn bind_variable(&mut self, variable: InferVar, term: TypeTerm) -> Result<(), UnifyError> {
-        let term = self.resolve(&term);
-        if term == TypeTerm::Variable(variable) {
-            return Ok(());
+    fn rollback_bindings(&mut self, trail: Vec<(InferVar, Option<TypeTerm>)>) {
+        for (variable, previous) in trail.into_iter().rev() {
+            if let Some(previous) = previous {
+                self.bindings.insert(variable, previous);
+            } else {
+                self.bindings.remove(&variable);
+            }
         }
-        if self.occurs(variable, &term) {
-            return Err(UnifyError::OccursCheck {
-                variable,
-                within: term,
-            });
-        }
-        self.bindings.insert(variable, term);
-        Ok(())
     }
 
     fn occurs(&self, variable: InferVar, term: &TypeTerm) -> bool {
-        match term {
-            TypeTerm::Variable(other) => {
-                *other == variable
-                    || self
-                        .bindings
-                        .get(other)
-                        .is_some_and(|bound| self.occurs(variable, bound))
+        let mut pending = vec![term];
+        let mut visited = std::collections::BTreeSet::new();
+
+        while let Some(term) = pending.pop() {
+            match term {
+                TypeTerm::Variable(other) => {
+                    if *other == variable {
+                        return true;
+                    }
+                    if visited.insert(*other)
+                        && let Some(bound) = self.bindings.get(other)
+                    {
+                        pending.push(bound);
+                    }
+                }
+                TypeTerm::Tuple(items) => pending.extend(items),
+                TypeTerm::Function { parameters, result } => {
+                    pending.push(result);
+                    pending.extend(parameters);
+                }
+                TypeTerm::Reference { target, .. } => pending.push(target),
+                TypeTerm::Array { element, .. } => pending.push(element),
+                TypeTerm::Named { arguments, .. } | TypeTerm::Nominal { arguments, .. } => {
+                    pending.extend(arguments);
+                }
+                TypeTerm::Concrete(_) | TypeTerm::Parameter(_) => {}
             }
-            TypeTerm::Tuple(items) => items.iter().any(|item| self.occurs(variable, item)),
-            TypeTerm::Function { parameters, result } => {
-                parameters.iter().any(|item| self.occurs(variable, item))
-                    || self.occurs(variable, result)
-            }
-            TypeTerm::Reference { target, .. }
-            | TypeTerm::Array {
-                element: target, ..
-            } => self.occurs(variable, target),
-            TypeTerm::Named { arguments, .. } | TypeTerm::Nominal { arguments, .. } => {
-                arguments.iter().any(|item| self.occurs(variable, item))
-            }
-            TypeTerm::Concrete(_) | TypeTerm::Parameter(_) => false,
         }
+
+        false
     }
+
 }
 
 #[cfg(test)]
@@ -897,6 +1057,33 @@ mod tests {
             table.unify(&integer, &boolean),
             Err(UnifyError::Mismatch { .. })
         ));
+    }
+
+
+    #[test]
+    fn unifies_deep_structural_terms_without_recursive_solver_frames() {
+        let mut left = TypeTerm::Concrete(Type::Bool);
+        let mut right = TypeTerm::Concrete(Type::Bool);
+        for _ in 0..1_024 {
+            left = TypeTerm::Reference { mutable: false, target: Box::new(left) };
+            right = TypeTerm::Reference { mutable: false, target: Box::new(right) };
+        }
+        let mut inference = InferenceTable::new();
+        assert_eq!(inference.unify(&left, &right), Ok(left));
+    }
+
+    #[test]
+    fn failed_nested_unification_rolls_back_only_bindings_created_by_the_attempt() {
+        let mut inference = InferenceTable::new();
+        let first = inference.fresh_variable();
+        let second = inference.fresh_variable();
+        inference.unify(&first, &TypeTerm::Concrete(Type::Bool)).unwrap();
+        let before = inference.clone();
+        let left = TypeTerm::Tuple(vec![second.clone(), TypeTerm::Concrete(Type::Bool)]);
+        let right = TypeTerm::Tuple(vec![TypeTerm::Concrete(Type::Unit), TypeTerm::Concrete(Type::Unit)]);
+        assert!(inference.unify(&left, &right).is_err());
+        assert_eq!(inference, before);
+        assert_eq!(inference.resolve(&first), TypeTerm::Concrete(Type::Bool));
     }
 
     #[test]
