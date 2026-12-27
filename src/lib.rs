@@ -52,5 +52,6 @@ pub mod statistics;
 pub mod symbolic;
 pub mod typeck;
 pub mod type_engine;
+pub mod trait_solver;
 pub mod types;
 pub mod units;
