@@ -392,7 +392,8 @@ fn select_instruction(
                 Some(_) => {
                     return Err(SelectionError::UnsupportedOperation {
                         function: function.into(),
-                        operation: "typed unary operator is not supported by this target backend".into(),
+                        operation: "typed unary operator is not supported by this target backend"
+                            .into(),
                     });
                 }
                 None => operator.as_str(),
@@ -529,12 +530,13 @@ fn select_instruction(
                 }
                 numeric_contract = *contract;
             }
-            let selected = binary_opcode(architecture, operator_symbol, signed).ok_or_else(|| {
-                SelectionError::UnsupportedOperation {
-                    function: function.into(),
-                    operation: format!("binary {operator_symbol}"),
-                }
-            })?;
+            let selected =
+                binary_opcode(architecture, operator_symbol, signed).ok_or_else(|| {
+                    SelectionError::UnsupportedOperation {
+                        function: function.into(),
+                        operation: format!("binary {operator_symbol}"),
+                    }
+                })?;
             (
                 selected,
                 vec![
@@ -555,16 +557,15 @@ fn select_instruction(
                     operation: "call adjustments require explicit conversion lowering".into(),
                 });
             }
-            if let Some(resolution) = resolution {
-                if resolution.argument_types.len() != arguments.len()
-                    || resolution.signature.parameters != resolution.argument_types
-                {
-                    return Err(SelectionError::UnsupportedOperation {
-                        function: function.into(),
-                        operation: "CallResolution does not match the call arguments/signature"
-                            .into(),
-                    });
-                }
+            if let Some(resolution) = resolution
+                && (resolution.argument_types.len() != arguments.len()
+                    || resolution.signature.parameters != resolution.argument_types)
+            {
+                return Err(SelectionError::UnsupportedOperation {
+                    function: function.into(),
+                    operation: "CallResolution does not match the call arguments/signature"
+                        .into(),
+                });
             }
             let mut selected = Vec::with_capacity(arguments.len() + 1);
             selected.push(SelectedOperand::Symbol(callee.clone()));
@@ -787,16 +788,13 @@ mod tests {
                 }),
                 adjustments: Vec::new(),
             },
-            source: Some(Span::new(0, 1)),
+            source: Span::new(0, 1),
         };
         let types = HashMap::from([(LirValueId(0), ty), (LirValueId(1), ty)]);
         let selected = select_instruction(Architecture::X86_64, "typed", &instruction, &types)
             .expect("typed resolution should select integer addition");
 
-        assert_eq!(
-            selected.opcode,
-            TargetOpcode::X86_64(X86Opcode::Add)
-        );
+        assert_eq!(selected.opcode, TargetOpcode::X86_64(X86Opcode::Add));
     }
 
     fn add_program(bits: u16) -> MirProgram {
