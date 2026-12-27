@@ -528,10 +528,7 @@ impl InferenceTable {
                 if let (Some(a), Some(b)) = (al, bl)
                     && a != b
                 {
-                    return Err(UnifyError::ArrayLengthMismatch {
-                        left: a,
-                        right: b,
-                    });
+                    return Err(UnifyError::ArrayLengthMismatch { left: a, right: b });
                 }
                 self.unify_inner(&ae, &be)
             }
