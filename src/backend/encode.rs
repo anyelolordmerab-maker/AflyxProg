@@ -4629,6 +4629,59 @@ mod tests {
     }
 
     #[test]
+    fn maximum_supported_stack_argument_count_encodes_for_both_targets() {
+        for (architecture, argument_count) in [
+            (Architecture::X86_64, 36),
+            (Architecture::Aarch64, 38),
+        ] {
+            let selected = stack_argument_program(architecture, argument_count);
+            let allocated = allocate_registers(&selected).expect("register allocation");
+            let target = match architecture {
+                Architecture::X86_64 => TargetSpec::linux_x86_64(),
+                Architecture::Aarch64 => TargetSpec::android_aarch64(28).expect("Android target"),
+            };
+            let encoded = encode_leaf_program(&selected, &allocated, &target)
+                .expect("maximum supported stack argument count");
+            let caller = &encoded.functions[0].bytes;
+            let callee = &encoded.functions[1].bytes;
+            match architecture {
+                Architecture::X86_64 => {
+                    assert!(caller.windows(7).any(|window| window == [0x48, 0x81, 0xEC, 240, 0, 0, 0]));
+                    assert!(caller.windows(8).any(|window| {
+                        window == [0x4C, 0x89, 0x94, 0x24, 232, 0, 0, 0]
+                    }));
+                    assert!(callee.windows(7).any(|window| {
+                        window == [0x4C, 0x8B, 0x95, 248, 0, 0, 0]
+                    }));
+                }
+                Architecture::Aarch64 => {
+                    let caller_words = caller
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .map(|word| u32::from_le_bytes(*word))
+                        .collect::<Vec<_>>();
+                    let callee_words = callee
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .map(|word| u32::from_le_bytes(*word))
+                        .collect::<Vec<_>>();
+                    assert!(caller_words.contains(&0xD103C3FF), "SUB SP, SP, #240");
+                    assert!(caller_words.contains(&0x9103C3FF), "ADD SP, SP, #240");
+                    assert!(caller_words.contains(&0xF90077EF), "last outgoing stack arg at SP + 232");
+                    assert!(
+                        callee_words
+                            .iter()
+                            .any(|word| word & 0xFFFF_F000 == 0xF84F_8000),
+                        "last incoming stack arg must load from FP + 248"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn direct_call_to_missing_function_fails_closed() {
         let mut selected = call_program(Architecture::X86_64);
         let SelectedOperand::Symbol(target) =
