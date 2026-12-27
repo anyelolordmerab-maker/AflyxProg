@@ -325,8 +325,7 @@ impl TypeContext {
                 return Err(TypeContextError::DuplicateTypeParameter(*parameter));
             }
         }
-        self.names
-            .insert(definition.name.clone(), definition.id);
+        self.names.insert(definition.name.clone(), definition.id);
         self.definitions.insert(definition.id, definition);
         Ok(())
     }
@@ -1019,6 +1018,55 @@ mod tests {
             context.intern(wrong_arity),
             Err(TypeContextError::GenericArityMismatch { .. })
         ));
+    }
+
+    #[test]
+    fn type_context_rejects_repeated_generic_parameter_identities() {
+        use super::{
+            TypeContext, TypeContextError, TypeDefinition, TypeDefinitionKind, TypeDefId,
+            TypeParameterId,
+        };
+        let mut context = TypeContext::new();
+        let repeated = TypeParameterId(4);
+        assert_eq!(
+            context.register_definition(TypeDefinition {
+                id: TypeDefId(4),
+                name: "Par".into(),
+                kind: TypeDefinitionKind::Struct,
+                parameters: vec![repeated, repeated],
+            }),
+            Err(TypeContextError::DuplicateTypeParameter(repeated))
+        );
+        assert!(context.is_empty());
+    }
+
+    #[test]
+    fn type_context_validates_nested_nominal_types_recursively() {
+        use super::{
+            TypeContext, TypeContextError, TypeDefinition, TypeDefinitionKind, TypeDefId,
+            TypeParameterId,
+        };
+        let mut context = TypeContext::new();
+        context
+            .register_definition(TypeDefinition {
+                id: TypeDefId(5),
+                name: "Lista".into(),
+                kind: TypeDefinitionKind::Struct,
+                parameters: vec![TypeParameterId(0)],
+            })
+            .unwrap();
+        let nested = TypeTerm::Tuple(vec![TypeTerm::Nominal {
+            definition: TypeDefId(5),
+            arguments: vec![TypeTerm::Nominal {
+                definition: TypeDefId(999),
+                arguments: vec![],
+            }],
+        }]);
+        assert_eq!(
+            context.intern(nested),
+            Err(TypeContextError::UnknownDefinition(TypeDefId(999)))
+        );
+        assert!(context.is_empty());
     }
 
     #[test]
