@@ -196,7 +196,10 @@ impl<'a> Lexer<'a> {
         }
         if value.len().saturating_add(character.len_utf8()) > self.limits.max_token_bytes {
             *too_long = true;
-            self.error("La cadena supera el tamaño máximo de token configurado", start);
+            self.error(
+                "La cadena supera el tamaño máximo de token configurado",
+                start,
+            );
         } else {
             value.push(character);
         }
@@ -216,7 +219,10 @@ impl<'a> Lexer<'a> {
             self.advance();
         }
         if self.position - start > self.limits.max_token_bytes {
-            self.error("El identificador supera el tamaño máximo de token configurado", start);
+            self.error(
+                "El identificador supera el tamaño máximo de token configurado",
+                start,
+            );
             return;
         }
 
@@ -474,7 +480,10 @@ impl<'a> Lexer<'a> {
             if self.tokens.len() >= self.limits.max_tokens {
                 let start = self.position;
                 self.position = self.source.len();
-                self.error("El archivo supera el número máximo de tokens configurado", start);
+                self.error(
+                    "El archivo supera el número máximo de tokens configurado",
+                    start,
+                );
                 break;
             }
             let start = self.position;
@@ -886,12 +895,17 @@ mod tests {
             max_diagnostics: 2,
         };
         let (tokens, diagnostics) = Lexer::with_limits("alpha beta gamma", limits).tokenize();
-        assert_eq!(tokens.last().map(|token| &token.kind), Some(&TokenKind::Eof));
+        assert_eq!(
+            tokens.last().map(|token| &token.kind),
+            Some(&TokenKind::Eof)
+        );
         assert!(tokens.len() <= 3);
         assert!(diagnostics.len() <= 2);
-        assert!(diagnostics
-            .iter()
-            .any(|diagnostic| diagnostic.message.contains("máximo de tokens")));
+        assert!(
+            diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.message.contains("máximo de tokens"))
+        );
 
         let literal_limits = LexerLimits {
             max_tokens: 32,
@@ -900,8 +914,16 @@ mod tests {
         };
         let (tokens, diagnostics) =
             Lexer::with_limits("\"demasiado largo\"", literal_limits).tokenize();
-        assert!(tokens.iter().all(|token| !matches!(token.kind, TokenKind::String(_))));
-        assert!(diagnostics.iter().any(|diagnostic| diagnostic.message.contains("tamaño máximo")));
+        assert!(
+            tokens
+                .iter()
+                .all(|token| !matches!(token.kind, TokenKind::String(_)))
+        );
+        assert!(
+            diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.message.contains("tamaño máximo"))
+        );
     }
 
     #[test]
