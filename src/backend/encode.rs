@@ -4048,22 +4048,22 @@ mod tests {
         let (load, compare, ret, first_register, second_register, result_register) =
             match architecture {
                 Architecture::X86_64 => (
-                TargetOpcode::X86_64(X86Opcode::LoadSigned),
-                TargetOpcode::X86_64(X86Opcode::CompareEq),
-                TargetOpcode::X86_64(X86Opcode::Return),
-                "rbx",
-                "r12",
-                "rax",
-            ),
-            Architecture::Aarch64 => (
-                TargetOpcode::Aarch64(Aarch64Opcode::LoadSigned),
-                TargetOpcode::Aarch64(Aarch64Opcode::CompareEq),
-                TargetOpcode::Aarch64(Aarch64Opcode::Return),
-                "x19",
-                "x20",
-                "x0",
-            ),
-        };
+                    TargetOpcode::X86_64(X86Opcode::LoadSigned),
+                    TargetOpcode::X86_64(X86Opcode::CompareEq),
+                    TargetOpcode::X86_64(X86Opcode::Return),
+                    "rbx",
+                    "r12",
+                    "rax",
+                ),
+                Architecture::Aarch64 => (
+                    TargetOpcode::Aarch64(Aarch64Opcode::LoadSigned),
+                    TargetOpcode::Aarch64(Aarch64Opcode::CompareEq),
+                    TargetOpcode::Aarch64(Aarch64Opcode::Return),
+                    "x19",
+                    "x20",
+                    "x0",
+                ),
+            };
         let name = "block_parameter_swap".to_owned();
         let target_triple = match architecture {
             Architecture::X86_64 => "x86_64-unknown-linux-gnu",
