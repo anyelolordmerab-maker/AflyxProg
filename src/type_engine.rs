@@ -46,30 +46,55 @@ impl From<Type> for TypeTerm {
 /// Why two type terms could not be unified.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UnifyError {
-    Mismatch { left: TypeTerm, right: TypeTerm },
-    OccursCheck { variable: InferVar, within: TypeTerm },
-    ArityMismatch { left: usize, right: usize, context: &'static str },
+    Mismatch {
+        left: TypeTerm,
+        right: TypeTerm,
+    },
+    OccursCheck {
+        variable: InferVar,
+        within: TypeTerm,
+    },
+    ArityMismatch {
+        left: usize,
+        right: usize,
+        context: &'static str,
+    },
     MutabilityMismatch,
-    ArrayLengthMismatch { left: u64, right: u64 },
+    ArrayLengthMismatch {
+        left: u64,
+        right: u64,
+    },
 }
 
 impl std::fmt::Display for UnifyError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Mismatch { left, right } => {
-                write!(formatter, "incompatible types: {left:?} and {right:?}")
+                write!(
+                    formatter,
+                    "incompatible types: {left:?} and {right:?}"
+                )
             },
             Self::OccursCheck { variable, within } => {
-                write!(formatter, "infinite type: {variable:?} occurs in {within:?}")
+                write!(
+                    formatter,
+                    "infinite type: {variable:?} occurs in {within:?}"
+                )
             },
             Self::ArityMismatch {
                 left,
                 right,
                 context,
-            } => write!(formatter, "{context} arity mismatch: {left} versus {right}"),
+            } => write!(
+                formatter,
+                "{context} arity mismatch: {left} versus {right}"
+            ),
             Self::MutabilityMismatch => formatter.write_str("reference mutability does not match"),
             Self::ArrayLengthMismatch { left, right } => {
-                write!(formatter, "array lengths do not match: {left} versus {right}")
+                write!(
+                    formatter,
+                    "array lengths do not match: {left} versus {right}"
+                )
             },
         }
     }
@@ -116,7 +141,7 @@ impl InferenceTable {
             },
             TypeTerm::Tuple(items) => {
                 TypeTerm::Tuple(items.iter().map(|item| self.resolve(item)).collect())
-            },
+            }
             TypeTerm::Function { parameters, result } => TypeTerm::Function {
                 parameters: parameters.iter().map(|item| self.resolve(item)).collect(),
                 result: Box::new(self.resolve(result)),
@@ -168,9 +193,7 @@ impl InferenceTable {
                 self.bind_variable(variable, term)
             }
             (TypeTerm::Concrete(a), TypeTerm::Concrete(b)) if a == b => Ok(()),
-            (TypeTerm::Tuple(a), TypeTerm::Tuple(b)) => {
-                self.unify_lists(&a, &b, "tuple")
-            }
+            (TypeTerm::Tuple(a), TypeTerm::Tuple(b)) => self.unify_lists(&a, &b, "tuple"),
             (
                 TypeTerm::Function {
                     parameters: ap,
@@ -209,10 +232,13 @@ impl InferenceTable {
                     length: bl,
                 },
             ) => {
-                if let (Some(a), Some(b)) = (al, bl) {
-                    if a != b {
-                        return Err(UnifyError::ArrayLengthMismatch { left: a, right: b });
-                    }
+                if let (Some(a), Some(b)) = (al, bl)
+                    && a != b
+                {
+                    return Err(UnifyError::ArrayLengthMismatch {
+                        left: a,
+                        right: b,
+                    });
                 }
                 self.unify_inner(&ae, &be)
             }
@@ -257,7 +283,10 @@ impl InferenceTable {
             return Ok(());
         }
         if self.occurs(variable, &term) {
-            return Err(UnifyError::OccursCheck { variable, within: term });
+            return Err(UnifyError::OccursCheck {
+                variable,
+                within: term,
+            });
         }
         self.bindings.insert(variable, term);
         Ok(())
@@ -276,10 +305,11 @@ impl InferenceTable {
             TypeTerm::Function { parameters, result } => {
                 parameters.iter().any(|item| self.occurs(variable, item))
                     || self.occurs(variable, result)
-            },
-            TypeTerm::Reference { target, .. } | TypeTerm::Array { element: target, .. } => {
-                self.occurs(variable, target)
-            },
+            }
+            TypeTerm::Reference { target, .. }
+            | TypeTerm::Array {
+                element: target, ..
+            } => self.occurs(variable, target),
             TypeTerm::Named { arguments, .. } => arguments.iter().any(|item| self.occurs(variable, item)),
             TypeTerm::Concrete(_) => false,
         }
@@ -360,7 +390,10 @@ mod tests {
         let mut table = InferenceTable::new();
         let left = TypeTerm::Reference { mutable: true, target: Box::new(TypeTerm::Concrete(Type::Bool)) };
         let right = TypeTerm::Reference { mutable: false, target: Box::new(TypeTerm::Concrete(Type::Bool)) };
-        assert_eq!(table.unify(&left, &right), Err(UnifyError::MutabilityMismatch));
+        assert_eq!(
+            table.unify(&left, &right),
+            Err(UnifyError::MutabilityMismatch)
+        );
     }
 
     #[test]
@@ -370,7 +403,10 @@ mod tests {
         let right = TypeTerm::Array { element: Box::new(TypeTerm::Concrete(Type::Bool)), length: Some(4) };
         assert!(table.unify(&left, &right).is_ok());
         let mismatch = TypeTerm::Array { element: Box::new(TypeTerm::Concrete(Type::Bool)), length: Some(5) };
-        assert!(matches!(table.unify(&right, &mismatch), Err(UnifyError::ArrayLengthMismatch { .. })));
+        assert!(matches!(
+            table.unify(&right, &mismatch),
+            Err(UnifyError::ArrayLengthMismatch { .. })
+        ));
     }
 
     #[test]
