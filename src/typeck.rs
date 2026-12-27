@@ -58,7 +58,6 @@ pub struct TypeckResults {
 #[derive(Debug)]
 pub(crate) struct TypeckResultsBuilder {
     bodies: BTreeMap<BodyId, Vec<Option<(Span, Option<TypedExpression>)>>>,
-    reserved: BTreeMap<BodyId, std::collections::HashSet<u32>>,
     symbol_types: BTreeMap<SymbolId, Type>,
     function_signatures: BTreeMap<SymbolId, FunctionSignature>,
     diagnostics: Vec<Diagnostic>,
@@ -68,7 +67,6 @@ impl TypeckResultsBuilder {
     pub(crate) fn new(semantic: &SemanticModel) -> Self {
         Self {
             bodies: BTreeMap::new(),
-            reserved: BTreeMap::new(),
             symbol_types: semantic
                 .symbol_types
                 .iter()
@@ -100,7 +98,6 @@ impl TypeckResultsBuilder {
             return;
         }
         self.bodies.insert(body_id, Vec::new());
-        self.reserved.insert(body_id, std::collections::HashSet::new());
     }
 
     pub(crate) fn reserve_expression(
@@ -127,20 +124,6 @@ impl TypeckResultsBuilder {
             });
             return;
         };
-        let Some(reserved) = self.reserved.get_mut(&body_id) else {
-            self.diagnostics.push(Diagnostic {
-                message: format!("TypeckResultsBuilder: reserva ausente para {body_id:?}"),
-                span,
-            });
-            return;
-        };
-        if !reserved.insert(id.local) {
-            self.diagnostics.push(Diagnostic {
-                message: format!("TypeckResultsBuilder: ExprId duplicado {:?}", id),
-                span,
-            });
-            return;
-        }
         let Ok(index) = usize::try_from(id.local) else {
             self.diagnostics.push(Diagnostic {
                 message: "TypeckResultsBuilder: índice local fuera de rango".to_owned(),
