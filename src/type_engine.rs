@@ -38,6 +38,7 @@ pub enum TypeTerm {
     },
     Array {
         element: Box<TypeTerm>,
+        /// `None` is an unconstrained length wildcard, not a shared inference variable.
         length: Option<u64>,
     },
     Named {
@@ -646,6 +647,19 @@ mod tests {
             table.unify(&integer, &boolean),
             Err(UnifyError::Mismatch { .. })
         ));
+    }
+
+    #[test]
+    fn variable_aliases_share_later_constraints() {
+        let mut table = InferenceTable::new();
+        let first = table.fresh_variable();
+        let second = table.fresh_variable();
+        table.unify(&first, &second).unwrap();
+        table
+            .unify(&second, &TypeTerm::Concrete(Type::Bool))
+            .unwrap();
+        assert_eq!(table.resolve(&first), TypeTerm::Concrete(Type::Bool));
+        assert_eq!(table.resolve(&second), TypeTerm::Concrete(Type::Bool));
     }
 
     #[test]
