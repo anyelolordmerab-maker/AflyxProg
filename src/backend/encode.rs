@@ -4264,11 +4264,7 @@ mod tests {
                 signed: true,
             };
             let (load, first_register, second_register) = match architecture {
-                Architecture::X86_64 => (
-                    TargetOpcode::X86_64(X86Opcode::LoadSigned),
-                    "rbx",
-                    "r12",
-                ),
+                Architecture::X86_64 => (TargetOpcode::X86_64(X86Opcode::LoadSigned), "rbx", "r12"),
                 Architecture::Aarch64 => (
                     TargetOpcode::Aarch64(Aarch64Opcode::LoadSigned),
                     "x19",
