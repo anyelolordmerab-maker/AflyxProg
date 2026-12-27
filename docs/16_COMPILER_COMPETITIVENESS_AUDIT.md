@@ -365,7 +365,7 @@ La rama work/typeck-verifier-hardening introduce HirOwnerId y HirExprId en cada 
 
 La decisión sigue el modelo de rustc de HirId compuesto por owner y local_id, pero no afirma estabilidad entre ediciones. rustc diferencia IDs locales de HIR y DefPathHash/fingerprints usados para cachear definiciones y queries. Aflyx debe mantener la misma separación conceptual: identidad del nodo en la sesión actual versus identidad/versionado incremental.
 
-El trabajo está IMPLEMENTADO Y VALIDADO en CI #977 sobre SHA `db1f9d8e9861ef4d1ff3362fd6049a769454852c`: 751 tests aprobados; Linux completo y Android ARM64/Bionic cross-check PASS. `TypeckResultsBuilder` produce tipos por body durante lowering y `verify_hir` valida sin reconstruir la tabla; `semantic.rs` aún debe emitir resolución de llamadas/operadores y `Adjustment`, además de separar ErrorType/InferVar/DynamicType.
+El trabajo está IMPLEMENTADO Y VALIDADO en CI #980 sobre SHA `f77f33644521271d7a02dc88c5235d055adda635`: 752 tests aprobados; Linux completo y Android ARM64/Bionic cross-check PASS. `TypeckResultsBuilder` produce tipos, `CallResolution`, `OperatorResolution` y `Adjustment` por body durante lowering; `verify_hir` valida sin reconstruir la tabla. El siguiente bloque debe hacer que MIR consuma estos resultados tipados y eliminar strings de operadores en el MIR ejecutable.
 
 Fuentes primarias:
 - https://rustc-dev-guide.rust-lang.org/hir.html
