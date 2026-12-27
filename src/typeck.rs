@@ -10,7 +10,7 @@ use crate::hir::{
 };
 use crate::semantic::{FunctionSignature, SemanticModel};
 use crate::symbols::SymbolId;
-use crate::type_engine::{TypeId, TypeStore, TypeTerm};
+use crate::type_engine::{TypeContext, TypeId, TypeTerm};
 use crate::types::Type;
 use crate::{Diagnostic, Span};
 
@@ -348,7 +348,7 @@ pub struct TypeckResults {
     symbol_types: BTreeMap<SymbolId, Type>,
     function_signatures: BTreeMap<SymbolId, FunctionSignature>,
     /// Canonical structural types used by later IR and backend phases.
-    type_store: TypeStore,
+    type_context: TypeContext,
     /// Canonical identities for resolved symbols.
     symbol_type_ids: BTreeMap<SymbolId, TypeId>,
     /// Canonical parameter/return identities for each function signature.
@@ -560,7 +560,7 @@ impl TypeckResultsBuilder {
                 bodies,
                 symbol_types: self.symbol_types,
                 function_signatures: self.function_signatures,
-                type_store: TypeStore::new(),
+                type_context: TypeContext::new(),
                 symbol_type_ids: BTreeMap::new(),
                 function_type_ids: BTreeMap::new(),
                 expression_types: BTreeMap::new(),
@@ -615,7 +615,7 @@ impl TypeckResults {
         let mut expected_body_count = 0usize;
         let mut canonical_index = self.clone();
         canonical_index.rebuild_type_index(&mut diagnostics);
-        if canonical_index.type_store != self.type_store
+        if canonical_index.type_context != self.type_context
             || canonical_index.symbol_type_ids != self.symbol_type_ids
             || canonical_index.function_type_ids != self.function_type_ids
             || canonical_index.expression_types != self.expression_types

@@ -283,7 +283,7 @@ impl std::fmt::Display for TypeContextError {
                 formatter,
                 "nominal type {definition:?} expects {expected} type argument(s), received {actual}"
             ),
-            Self::Store(error) => error.fmt(formatter),
+            Self::Store(error) => std::fmt::Display::fmt(error, formatter),
         }
     }
 }
