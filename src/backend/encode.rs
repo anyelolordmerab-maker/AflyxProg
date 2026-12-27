@@ -1936,7 +1936,7 @@ fn encode_function(
     }
     let entry_block = function.blocks.iter().find(|block| block.id == function.entry)
         .ok_or(EncodingError::MissingBlock { function: function.name.clone(), block: function.entry })?;
-    if entry.parameters.len() != function.signature.parameters.len()
+    if entry_block.parameters.len() != function.signature.parameters.len()
         || function.blocks.iter().any(|block| block.id != function.entry && !block.parameters.is_empty())
     {
         return Err(EncodingError::UnsupportedFunctionShape {
@@ -1967,7 +1967,7 @@ fn encode_function(
             .blocks
             .iter()
             .enumerate()
-            .filter_map(|(index, block)| (index != entry).then_some(block)),
+            .filter_map(|(index, block)| (index != entry_index).then_some(block)),
     );
 
     let mut bytes = Vec::new();
