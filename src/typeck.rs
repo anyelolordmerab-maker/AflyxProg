@@ -339,6 +339,7 @@ impl BodyTypeckResults {
 pub struct CanonicalFunctionTypeIds {
     pub parameters: Vec<TypeId>,
     pub return_type: Option<TypeId>,
+    pub function_type: Option<TypeId>,
 }
 
 #[derive(Debug, Clone)]
@@ -851,12 +852,53 @@ impl TypeckResults {
                     }
                 }
             });
+            let function_type = return_type.and_then(|return_type_id| {
+                let parameters = parameter_ids
+                    .iter()
+                    .map(|type_id| self.type_store.get(*type_id).cloned())
+                    .collect::<Option<Vec<_>>>();
+                let Some(parameters) = parameters else {
+                    valid = false;
+                    diagnostics.push(Diagnostic {
+                        message: "TypeckResults: faltan tipos canónicos de parámetros de firma"
+                            .to_owned(),
+                        span: Span::new(0, 0),
+                    });
+                    return None;
+                };
+                let Some(result) = self.type_store.get(return_type_id).cloned() else {
+                    valid = false;
+                    diagnostics.push(Diagnostic {
+                        message: "TypeckResults: falta el tipo canónico de retorno de firma"
+                            .to_owned(),
+                        span: Span::new(0, 0),
+                    });
+                    return None;
+                };
+                match self.type_store.intern(TypeTerm::Function {
+                    parameters,
+                    result: Box::new(result),
+                }) {
+                    Ok(type_id) => Some(type_id),
+                    Err(error) => {
+                        valid = false;
+                        diagnostics.push(Diagnostic {
+                            message: format!(
+                                "TypeckResults: tipo función no canonicalizable: {error}"
+                            ),
+                            span: Span::new(0, 0),
+                        });
+                        None
+                    }
+                }
+            });
             if valid {
                 self.function_type_ids.insert(
                     *symbol,
                     CanonicalFunctionTypeIds {
                         parameters: parameter_ids,
                         return_type,
+                        function_type,
                     },
                 );
             }
@@ -1566,6 +1608,10 @@ impl TypeckResults {
         self.function_type_ids.get(&symbol)
     }
 
+    pub fn canonical_function_type_id(&self, symbol: SymbolId) -> Option<TypeId> {
+        self.function_type_ids.get(&symbol)?.function_type
+    }
+
     pub fn type_of_symbol(&self, symbol: SymbolId) -> Option<Type> {
         self.symbol_types.get(&symbol).copied()
     }
@@ -1706,6 +1752,21 @@ mod tests {
                     Some(&TypeTerm::Concrete(*ty))
                 );
             }
+            let function_type_id = ids.function_type.unwrap();
+            let Some(TypeTerm::Function { parameters, result }) =
+                results.canonical_type(function_type_id)
+            else {
+                panic!("canonical signature must be a function type");
+            };
+            assert_eq!(parameters.len(), signature.parameters.len());
+            assert_eq!(
+                results.canonical_type(function_type_id),
+                results.canonical_type(results.canonical_function_type_id(*symbol).unwrap())
+            );
+            assert_eq!(
+                *result,
+                TypeTerm::Concrete(signature.return_type.unwrap())
+            );
             match (ids.return_type, signature.return_type) {
                 (Some(type_id), Some(ty)) => assert_eq!(
                     results.canonical_type(type_id),
