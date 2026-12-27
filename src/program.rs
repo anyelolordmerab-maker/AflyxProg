@@ -208,7 +208,22 @@ fn apply_layout(source: &str, tokens: Vec<Token>) -> (Vec<Token>, Vec<Diagnostic
     (output, diagnostics)
 }
 
-const MAX_BLOCK_DEPTH: usize = 128;
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ProgramLimits {
+    pub lexer: crate::lexer::LexerLimits,
+    pub max_block_depth: usize,
+    pub max_diagnostics: usize,
+}
+
+impl Default for ProgramLimits {
+    fn default() -> Self {
+        Self {
+            lexer: crate::lexer::LexerLimits::default(),
+            max_block_depth: 128,
+            max_diagnostics: 1_000,
+        }
+    }
+}
 
 #[derive(Default)]
 struct FunctionContractState {
@@ -224,10 +239,17 @@ struct ProgramParser<'a> {
     block_depth: usize,
     diagnostics: Vec<Diagnostic>,
     function_contracts: Option<FunctionContractState>,
+    limits: ProgramLimits,
+    diagnostics_truncated: bool,
 }
 
 impl<'a> ProgramParser<'a> {
-    fn new(source: &'a str, tokens: Vec<Token>, diagnostics: Vec<Diagnostic>) -> Self {
+    fn new(
+        source: &'a str,
+        tokens: Vec<Token>,
+        diagnostics: Vec<Diagnostic>,
+        limits: ProgramLimits,
+    ) -> Self {
         Self {
             source,
             tokens,
@@ -235,6 +257,8 @@ impl<'a> ProgramParser<'a> {
             block_depth: 0,
             diagnostics,
             function_contracts: None,
+            limits,
+            diagnostics_truncated: false,
         }
     }
 
@@ -261,10 +285,22 @@ impl<'a> ProgramParser<'a> {
     }
 
     fn error(&mut self, message: impl Into<String>, span: Span) {
-        self.diagnostics.push(Diagnostic {
+        if self.limits.max_diagnostics == 0 || self.diagnostics_truncated {
+            return;
+        }
+        let diagnostic = Diagnostic {
             message: message.into(),
             span,
-        });
+        };
+        if self.diagnostics.len() < self.limits.max_diagnostics {
+            self.diagnostics.push(diagnostic);
+        } else {
+            if let Some(last) = self.diagnostics.last_mut() {
+                last.message = "Se omitieron diagnósticos adicionales por el límite configurado".into();
+                last.span = diagnostic.span;
+            }
+            self.diagnostics_truncated = true;
+        }
     }
 
     fn skip_newlines(&mut self) {
@@ -544,7 +580,7 @@ impl<'a> ProgramParser<'a> {
 
     fn parse_block(&mut self, header_span: Span) -> Block {
         self.skip_newlines();
-        if self.block_depth >= MAX_BLOCK_DEPTH {
+        if self.block_depth >= self.limits.max_block_depth {
             self.error(
                 "Se excedió la profundidad máxima de anidamiento de bloques",
                 header_span,
@@ -1313,12 +1349,23 @@ impl<'a> ProgramParser<'a> {
 }
 
 pub fn parse_program(source: &str) -> (Program, Vec<Diagnostic>) {
-    let (tokens, mut diagnostics) = Lexer::new(source).tokenize();
+    parse_program_with_limits(source, ProgramLimits::default())
+}
+
+/// Parse a complete source file with explicit resource and recovery limits.
+/// These limits protect compiler resources; they do not restrict the language's
+/// semantic type or ABI model.
+pub fn parse_program_with_limits(
+    source: &str,
+    limits: ProgramLimits,
+) -> (Program, Vec<Diagnostic>) {
+    let (tokens, mut diagnostics) = Lexer::with_limits(source, limits.lexer).tokenize();
     let (tokens, layout_diagnostics) = apply_layout(source, tokens);
 
     diagnostics.extend(layout_diagnostics);
 
-    let (program, mut diagnostics) = ProgramParser::new(source, tokens, diagnostics).parse();
+    let (program, mut diagnostics) =
+        ProgramParser::new(source, tokens, diagnostics, limits).parse();
     let mut seen = HashSet::with_capacity(diagnostics.len());
     diagnostics.retain(|diagnostic| {
         seen.insert((
@@ -1327,6 +1374,12 @@ pub fn parse_program(source: &str) -> (Program, Vec<Diagnostic>) {
             diagnostic.span.end,
         ))
     });
+    if diagnostics.len() > limits.max_diagnostics {
+        diagnostics.truncate(limits.max_diagnostics);
+        if let Some(last) = diagnostics.last_mut() {
+            last.message = "Se omitieron diagnósticos adicionales por el límite configurado".into();
+        }
+    }
     (program, diagnostics)
 }
 
@@ -1425,6 +1478,27 @@ mod token_ownership_tests {
 #[cfg(test)]
 mod parser_recovery_tests {
     use super::{Item, parse_program};
+
+    #[test]
+    fn program_limits_bound_block_depth_and_diagnostic_volume() {
+        use super::{ProgramLimits, parse_program_with_limits};
+        use crate::lexer::LexerLimits;
+
+        let source = "principal:\\n    si verdadero:\\n        mientras verdadero:\\n            si falso:\\n                retornar\\n";
+        let (program, diagnostics) = parse_program_with_limits(
+            source,
+            ProgramLimits {
+                lexer: LexerLimits::default(),
+                max_block_depth: 2,
+                max_diagnostics: 2,
+            },
+        );
+        assert!(diagnostics.len() <= 2);
+        assert!(diagnostics.iter().any(|diagnostic| {
+            diagnostic.message.contains("profundidad máxima")
+        }));
+        assert!(program.items.iter().any(|item| matches!(item, Item::Principal(_))));
+    }
 
     #[test]
     fn truncated_program_prefixes_never_panic() {
