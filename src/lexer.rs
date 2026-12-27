@@ -427,7 +427,7 @@ impl<'a> Lexer<'a> {
             return None;
         }
 
-        match u32::from_str_radix(&digits, 16)
+        match u32::from_str_radix(digits, 16)
             .ok()
             .and_then(char::from_u32)
         {

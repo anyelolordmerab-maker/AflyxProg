@@ -123,11 +123,11 @@ fn apply_layout(source: &str, tokens: Vec<Token>) -> (Vec<Token>, Vec<Diagnostic
     let mut saw_code_line = false;
     let mut source_cursor = 0usize;
     let mut current_line = 1usize;
+    let source_bytes = source.as_bytes();
 
     for token in tokens {
         // Token spans are monotonic: count each source newline once.
         let token_start = token.span.start.min(source.len());
-        let source_bytes = source.as_bytes();
         while source_cursor < token_start {
             match source_bytes[source_cursor] {
                 b'\r' if source_bytes.get(source_cursor + 1) == Some(&b'\n') => {

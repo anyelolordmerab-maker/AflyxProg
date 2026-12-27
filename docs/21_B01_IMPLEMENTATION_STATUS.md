@@ -49,7 +49,7 @@
 ## B01.7 — Corpus y hardening
 
 ### Implementado en esta iteración
-- Prueba generativa determinista con entradas Unicode adversarias que comprueba un único EOF, spans dentro de fuente y alineados a límites UTF-8, progreso observable y presupuesto de diagnósticos.
+- Prueba generativa determinista con entradas Unicode adversarias que comprueba un único EOF, spans dentro de fuente y alineados a límites UTF-8, terminación sobre el corpus generado y presupuesto de diagnósticos.
 - Escape Unicode largo de string cubierto contra el límite de token; el lexer ya no copia los dígitos del escape a un String temporal antes de validar su longitud.
 
 ### Pendiente para cerrar B01.7
