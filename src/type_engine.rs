@@ -230,6 +230,179 @@ impl GenericSubstitution {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TypeDefinitionKind {
+    Struct,
+    Enum,
+    Alias,
+    Opaque,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TypeDefinition {
+    pub id: TypeDefId,
+    pub name: String,
+    pub kind: TypeDefinitionKind,
+    pub parameters: Vec<TypeParameterId>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TypeContextError {
+    DuplicateDefinition(TypeDefId),
+    DuplicateName(String),
+    DuplicateTypeParameter(TypeParameterId),
+    UnknownDefinition(TypeDefId),
+    GenericArityMismatch {
+        definition: TypeDefId,
+        expected: usize,
+        actual: usize,
+    },
+    Store(TypeStoreError),
+}
+
+impl std::fmt::Display for TypeContextError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::DuplicateDefinition(id) => {
+                write!(formatter, "type definition {id:?} is already registered")
+            }
+            Self::DuplicateName(name) => {
+                write!(formatter, "type name '{name}' is already registered")
+            }
+            Self::DuplicateTypeParameter(parameter) => {
+                write!(formatter, "generic parameter {parameter:?} is repeated")
+            }
+            Self::UnknownDefinition(id) => {
+                write!(formatter, "nominal type definition {id:?} is not registered")
+            }
+            Self::GenericArityMismatch {
+                definition,
+                expected,
+                actual,
+            } => write!(
+                formatter,
+                "nominal type {definition:?} expects {expected} type argument(s), received {actual}"
+            ),
+            Self::Store(error) => error.fmt(formatter),
+        }
+    }
+}
+
+impl std::error::Error for TypeContextError {}
+
+impl From<TypeStoreError> for TypeContextError {
+    fn from(error: TypeStoreError) -> Self {
+        Self::Store(error)
+    }
+}
+
+/// Compilation-local nominal type registry and canonical structural type store.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TypeContext {
+    definitions: BTreeMap<TypeDefId, TypeDefinition>,
+    names: BTreeMap<String, TypeDefId>,
+    store: TypeStore,
+}
+
+impl TypeContext {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn register_definition(
+        &mut self,
+        definition: TypeDefinition,
+    ) -> Result<(), TypeContextError> {
+        if self.definitions.contains_key(&definition.id) {
+            return Err(TypeContextError::DuplicateDefinition(definition.id));
+        }
+        if self.names.contains_key(&definition.name) {
+            return Err(TypeContextError::DuplicateName(definition.name));
+        }
+        let mut parameters = std::collections::BTreeSet::new();
+        for parameter in &definition.parameters {
+            if !parameters.insert(*parameter) {
+                return Err(TypeContextError::DuplicateTypeParameter(*parameter));
+            }
+        }
+        self.names
+            .insert(definition.name.clone(), definition.id);
+        self.definitions.insert(definition.id, definition);
+        Ok(())
+    }
+
+    pub fn definition(&self, id: TypeDefId) -> Option<&TypeDefinition> {
+        self.definitions.get(&id)
+    }
+
+    pub fn definition_by_name(&self, name: &str) -> Option<&TypeDefinition> {
+        self.names
+            .get(name)
+            .and_then(|id| self.definitions.get(id))
+    }
+
+    pub fn intern(&mut self, term: TypeTerm) -> Result<TypeId, TypeContextError> {
+        self.validate_nominal_definitions(&term)?;
+        Ok(self.store.intern(term)?)
+    }
+
+    pub fn get(&self, id: TypeId) -> Option<&TypeTerm> {
+        self.store.get(id)
+    }
+
+    pub fn len(&self) -> usize {
+        self.store.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.store.is_empty()
+    }
+
+    fn validate_nominal_definitions(&self, term: &TypeTerm) -> Result<(), TypeContextError> {
+        match term {
+            TypeTerm::Tuple(items) => {
+                for item in items {
+                    self.validate_nominal_definitions(item)?;
+                }
+            }
+            TypeTerm::Function { parameters, result } => {
+                for parameter in parameters {
+                    self.validate_nominal_definitions(parameter)?;
+                }
+                self.validate_nominal_definitions(result)?;
+            }
+            TypeTerm::Reference { target, .. } => self.validate_nominal_definitions(target)?,
+            TypeTerm::Array { element, .. } => self.validate_nominal_definitions(element)?,
+            TypeTerm::Named { arguments, .. } => {
+                for argument in arguments {
+                    self.validate_nominal_definitions(argument)?;
+                }
+            }
+            TypeTerm::Nominal {
+                definition,
+                arguments,
+            } => {
+                let metadata = self
+                    .definitions
+                    .get(definition)
+                    .ok_or(TypeContextError::UnknownDefinition(*definition))?;
+                if arguments.len() != metadata.parameters.len() {
+                    return Err(TypeContextError::GenericArityMismatch {
+                        definition: *definition,
+                        expected: metadata.parameters.len(),
+                        actual: arguments.len(),
+                    });
+                }
+                for argument in arguments {
+                    self.validate_nominal_definitions(argument)?;
+                }
+            }
+            TypeTerm::Concrete(_) | TypeTerm::Variable(_) | TypeTerm::Parameter(_) => {}
+        }
+        Ok(())
+    }
+}
+
 /// Why two type terms could not be unified.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UnifyError {
@@ -812,6 +985,74 @@ mod tests {
         ));
     }
 
+
+    #[test]
+    fn type_context_registers_and_validates_nominal_generic_definitions() {
+        use super::{
+            TypeContext, TypeContextError, TypeDefinition, TypeDefinitionKind, TypeDefId,
+            TypeParameterId,
+        };
+        let definition = TypeDefId(90);
+        let parameter = TypeParameterId(3);
+        let mut context = TypeContext::new();
+        context
+            .register_definition(TypeDefinition {
+                id: definition,
+                name: "Lista".into(),
+                kind: TypeDefinitionKind::Struct,
+                parameters: vec![parameter],
+            })
+            .unwrap();
+        assert_eq!(context.definition_by_name("Lista").unwrap().id, definition);
+        let list_of_bool = TypeTerm::Nominal {
+            definition,
+            arguments: vec![TypeTerm::Concrete(Type::Bool)],
+        };
+        let type_id = context.intern(list_of_bool.clone()).unwrap();
+        assert_eq!(context.get(type_id), Some(&list_of_bool));
+
+        let wrong_arity = TypeTerm::Nominal {
+            definition,
+            arguments: vec![],
+        };
+        assert!(matches!(
+            context.intern(wrong_arity),
+            Err(TypeContextError::GenericArityMismatch { .. })
+        ));
+    }
+
+    #[test]
+    fn type_context_rejects_unknown_nominal_definitions_and_duplicate_names() {
+        use super::{
+            TypeContext, TypeContextError, TypeDefinition, TypeDefinitionKind, TypeDefId,
+        };
+        let mut context = TypeContext::new();
+        context
+            .register_definition(TypeDefinition {
+                id: TypeDefId(1),
+                name: "Punto".into(),
+                kind: TypeDefinitionKind::Struct,
+                parameters: vec![],
+            })
+            .unwrap();
+        assert_eq!(
+            context.register_definition(TypeDefinition {
+                id: TypeDefId(2),
+                name: "Punto".into(),
+                kind: TypeDefinitionKind::Enum,
+                parameters: vec![],
+            }),
+            Err(TypeContextError::DuplicateName("Punto".into()))
+        );
+        let unknown = TypeTerm::Nominal {
+            definition: TypeDefId(99),
+            arguments: vec![],
+        };
+        assert_eq!(
+            context.intern(unknown),
+            Err(TypeContextError::UnknownDefinition(TypeDefId(99)))
+        );
+    }
 
     #[test]
     fn type_store_interns_structural_terms_and_reuses_stable_ids() {
