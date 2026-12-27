@@ -175,11 +175,7 @@ fn unary_operator(operator: &str) -> Option<UnaryOperator> {
     })
 }
 
-fn binary_operator(
-    operator: &str,
-    left_type: Type,
-    right_type: Type,
-) -> Option<BinaryOperator> {
+fn binary_operator(operator: &str, left_type: Type, right_type: Type) -> Option<BinaryOperator> {
     Some(match operator {
         "complex" => BinaryOperator::ComplexConstructor,
         "interval" => BinaryOperator::IntervalConstructor,
@@ -257,13 +253,11 @@ fn resolve_expression(
                 }
             }
             (
-                Some(ExpressionResolution::Operator(
-                    OperatorResolution::Unary {
-                        operator: operator_kind,
-                        operand_type: operand.ty,
-                        result_type: expression.ty,
-                    },
-                )),
+                Some(ExpressionResolution::Operator(OperatorResolution::Unary {
+                    operator: operator_kind,
+                    operand_type: operand.ty,
+                    result_type: expression.ty,
+                })),
                 adjustments,
             )
         }
@@ -311,15 +305,13 @@ fn resolve_expression(
                 }
             }
             (
-                Some(ExpressionResolution::Operator(
-                    OperatorResolution::Binary {
-                        operator: operator_kind,
-                        left_type: left.ty,
-                        right_type: right.ty,
-                        result_type: expression.ty,
-                        common_type,
-                    },
-                )),
+                Some(ExpressionResolution::Operator(OperatorResolution::Binary {
+                    operator: operator_kind,
+                    left_type: left.ty,
+                    right_type: right.ty,
+                    result_type: expression.ty,
+                    common_type,
+                })),
                 adjustments,
             )
         }
@@ -1581,7 +1573,7 @@ mod tests {
             .body(BodyId::Function(function.symbol))
             .expect("function body results");
         assert!(!body.expressions().is_empty());
-        let first = body.expressions()[0];
+        let first = &body.expressions()[0];
         assert_eq!(first.id.index, 0);
         for (index, expression) in body.expressions().iter().enumerate() {
             assert_eq!(expression.id.body, BodyId::Function(function.symbol));
