@@ -164,9 +164,8 @@ impl StructuredDiagnostic {
                 .max(1);
             let _ = write!(
                 output,
-                "   | {}{}",
+                "   | {}^{}",
                 " ".repeat(location.scalar_column.saturating_sub(1)),
-                "^{}",
                 "~".repeat(width.saturating_sub(1))
             );
             if !label.message.is_empty() {
