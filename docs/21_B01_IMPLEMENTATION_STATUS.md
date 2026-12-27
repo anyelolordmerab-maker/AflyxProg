@@ -34,6 +34,7 @@
 - Los comentarios se recorren carácter por carácter en vez de saltarse como un bloque opaco.
 - Los controles invisibles/bidireccionales prohibidos, incluidos ZWNJ/ZWJ, generan diagnóstico localizado también dentro de comentarios.
 - Los comentarios se detienen en LF, CRLF y CR aislado; los saltos de línea crudos dentro de strings se rechazan.
+- `apply_layout` y el cálculo de indentación del parser de programas reconocen los mismos tres terminadores; se añade prueba de integración para fuentes LF, CRLF, CR y terminadores mixtos.
 - El texto Unicode ordinario de comentarios continúa permitido.
 - Se añadieron pruebas para bidi override, isolates, ZWJ/ZWNJ y comentarios Unicode normales.
 
@@ -55,6 +56,10 @@
 - Fuzzing continuo con cargo-fuzz/libFuzzer y corpus persistente minimizado.
 - Propiedades para parser/AST, límites de profundidad, recuperación y estabilidad de diagnósticos.
 - Corpus golden multiversión para Unicode, literales, comentarios, CR/LF y errores combinados.
+
+## B01.4 — Parser y AST
+
+**Estado:** PARCIAL. Se corrigió la integración de terminadores LF/CRLF/CR entre lexer, cálculo de líneas e indentación del parser de programas. La gramática completa, AST de todas las producciones, recuperación por categorías y golden tests siguen pendientes.
 
 ## B01.5 — Diagnósticos
 

@@ -94,7 +94,7 @@ pub enum Statement {
 
 fn indentation(source: &str, offset: usize) -> (usize, bool) {
     let start = source[..offset.min(source.len())]
-        .rfind('\n')
+        .rfind(['\n', '\r'])
         .map_or(0, |p| p + 1);
 
     let prefix = &source[start..offset.min(source.len())];
@@ -127,11 +127,19 @@ fn apply_layout(source: &str, tokens: Vec<Token>) -> (Vec<Token>, Vec<Diagnostic
     for token in tokens {
         // Token spans are monotonic: count each source newline once.
         let token_start = token.span.start.min(source.len());
+        let source_bytes = source.as_bytes();
         while source_cursor < token_start {
-            if source.as_bytes()[source_cursor] == b'\n' {
-                current_line += 1;
+            match source_bytes[source_cursor] {
+                b'\r' if source_bytes.get(source_cursor + 1) == Some(&b'\n') => {
+                    current_line += 1;
+                    source_cursor += 2;
+                }
+                b'\r' | b'\n' => {
+                    current_line += 1;
+                    source_cursor += 1;
+                }
+                _ => source_cursor += 1,
             }
-            source_cursor += 1;
         }
         if matches!(token.kind, TokenKind::Eof) {
             while levels.len() > 1 {
@@ -1394,6 +1402,24 @@ pub fn parse_program_with_limits(
 mod layout_tests {
     use super::apply_layout;
     use crate::lexer::{Lexer, TokenKind};
+
+    #[test]
+    fn layout_and_program_parser_support_lf_crlf_and_bare_cr() {
+        use super::super::parse_program;
+
+        let sources = [
+            "principal:\n    let valor = 1\n",
+            "principal:\r\n    let valor = 1\r\n",
+            "principal:\r    let valor = 1\r",
+            "principal:\r\n    let primero = 1\r    let segundo = 2\r\n",
+        ];
+
+        for source in sources {
+            let (program, diagnostics) = parse_program(source);
+            assert!(diagnostics.is_empty(), "source={source:?}: {diagnostics:#?}");
+            assert_eq!(program.items.len(), 1);
+        }
+    }
 
     #[test]
     fn layout_tracks_blank_lines_in_one_forward_pass() {
