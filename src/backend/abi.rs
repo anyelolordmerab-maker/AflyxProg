@@ -74,7 +74,13 @@ mod tests {
 
     fn signature(count: usize, result: LirType) -> LirSignature {
         LirSignature {
-            parameters: vec![LirType::Integer { bits: 64, signed: true }; count],
+            parameters: vec![
+                LirType::Integer {
+                    bits: 64,
+                    signed: true
+                };
+                count
+            ],
             result,
         }
     }
@@ -83,10 +89,19 @@ mod tests {
     fn classifies_system_v_integer_register_arguments_and_return() {
         let abi = classify_signature(
             Architecture::X86_64,
-            &signature(6, LirType::Integer { bits: 64, signed: true }),
+            &signature(
+                6,
+                LirType::Integer {
+                    bits: 64,
+                    signed: true,
+                },
+            ),
         )
         .expect("six System V integer arguments fit in registers");
-        assert_eq!(abi.argument_registers, ["rdi", "rsi", "rdx", "rcx", "r8", "r9"]);
+        assert_eq!(
+            abi.argument_registers,
+            ["rdi", "rsi", "rdx", "rcx", "r8", "r9"]
+        );
         assert_eq!(abi.result_register, Some("rax"));
     }
 
@@ -94,10 +109,19 @@ mod tests {
     fn classifies_aapcs64_integer_register_arguments_and_return() {
         let abi = classify_signature(
             Architecture::Aarch64,
-            &signature(8, LirType::Integer { bits: 32, signed: false }),
+            &signature(
+                8,
+                LirType::Integer {
+                    bits: 32,
+                    signed: false,
+                },
+            ),
         )
         .expect("eight AAPCS64 integer arguments fit in registers");
-        assert_eq!(abi.argument_registers, ["x0", "x1", "x2", "x3", "x4", "x5", "x6", "x7"]);
+        assert_eq!(
+            abi.argument_registers,
+            ["x0", "x1", "x2", "x3", "x4", "x5", "x6", "x7"]
+        );
         assert_eq!(abi.result_register, Some("x0"));
     }
 
@@ -105,11 +129,17 @@ mod tests {
     fn rejects_stack_arguments_and_non_scalar_abi_types_explicitly() {
         assert_eq!(
             classify_signature(Architecture::X86_64, &signature(7, LirType::Unit)),
-            Err(AbiError::TooManyArguments { count: 7, maximum: 6 })
+            Err(AbiError::TooManyArguments {
+                count: 7,
+                maximum: 6
+            })
         );
         assert_eq!(
             classify_signature(Architecture::Aarch64, &signature(9, LirType::Unit)),
-            Err(AbiError::TooManyArguments { count: 9, maximum: 8 })
+            Err(AbiError::TooManyArguments {
+                count: 9,
+                maximum: 8
+            })
         );
         let text = LirSignature {
             parameters: vec![LirType::Text],
@@ -117,7 +147,10 @@ mod tests {
         };
         assert_eq!(
             classify_signature(Architecture::X86_64, &text),
-            Err(AbiError::UnsupportedParameter { index: 0, ty: LirType::Text })
+            Err(AbiError::UnsupportedParameter {
+                index: 0,
+                ty: LirType::Text
+            })
         );
     }
 

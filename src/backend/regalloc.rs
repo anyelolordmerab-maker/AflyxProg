@@ -115,7 +115,9 @@ fn registers(architecture: Architecture) -> (&'static [&'static str], &'static [
         Architecture::X86_64 => (&["rax"], &["rbx", "r12", "r13", "r14", "r15"]),
         Architecture::Aarch64 => (
             &["x8", "x9", "x10", "x11", "x12", "x13", "x14"],
-            &["x19", "x20", "x21", "x22", "x23", "x24", "x25", "x26", "x27", "x28"],
+            &[
+                "x19", "x20", "x21", "x22", "x23", "x24", "x25", "x26", "x27", "x28",
+            ],
         ),
     }
 }
