@@ -528,3 +528,131 @@ En la rama `work/b01-b02-professional-engine` se han ampliado las fronteras inte
 **Dictamen:** son mejoras del motor interno de B02, no soporte de traits/genéricos de cara al usuario. No existe aún integración con AST/gramática, recolección de declaraciones fuente, resolución de métodos ni aplicación de coerciones. Associated types, supertraits, orphan rules, specialization, negative impls y reglas de solver de orden superior siguen fuera de la capacidad implementada. Los cambios no han recibido todavía la validación integral del HEAD actual y no alteran el estado PARCIAL de B01/B02.
 
 **Referencias de contraste:** el flujo HIR/typeck y la separación entre recolección de firmas y comprobación de cuerpos de rustc; la inferencia de tipos del Rust Compiler Development Guide; el tratamiento lógico de obligaciones y coherencia documentado por Chalk; y la detección de confusables definida por UTS #39. Fuentes: https://rustc-dev-guide.rust-lang.org/hir-typeck/summary.html, https://rustc-dev-guide.rust-lang.org/type-inference.html, https://rust-lang.github.io/chalk/book/clauses/coherence.html, https://www.unicode.org/reports/tr39/.
+
+## 7. Comparación estratégica directa: Rattle y Blood
+
+**Corte documental:** 2026-12-27. Esta sección compara capacidades descritas por los repositorios y guías oficiales; no es una auditoría independiente de sus benchmarks ni una certificación de seguridad. Rattle y Blood son competidores/referencias directas para Aflyx en el espacio de lenguajes de sistemas modernos, aunque sus objetivos diferenciales no son idénticos.
+
+### 7.1 Rattle (Anthropic): verificación de corrección y cadena de confianza
+
+**Propuesta diferencial documentada**
+- Dialecto de Rust con ownership/borrowing, structs, enums, pattern matching, generics, traits, closures y async.
+- Contratos requires/ensures expresados en AnTT; el compilador los transforma en obligaciones de prueba sobre MIR.
+- El borrow checker descarga automáticamente obligaciones rutinarias; las restantes requieren tácticas o pruebas explícitas.
+- AnTT comprueba los términos de prueba. El backend declara teoremas de preservación desde MIR hasta ejecutables para el modelo de x86-64/Linux.
+- El proyecto estudia bootstrap, un kernel de confianza explícito y verificación de optimizaciones; sus demos incluyen compilador de expresiones, zlib y ray tracer.
+
+**Ventajas competitivas que Aflyx debe tomar en serio**
+1. La corrección no se reduce a tipos o ausencia de errores de memoria: los contratos pueden expresar propiedades funcionales.
+2. MIR es una frontera semántica para formular y comprobar obligaciones, no solo una representación conveniente para optimizar.
+3. La cadena de confianza se hace explícita: frontend, IR, proof checker, backend, modelo de máquina y entorno tienen responsabilidades diferenciadas.
+4. Las optimizaciones y el código de bajo nivel pueden quedar sujetas a pruebas, en lugar de confiar únicamente en tests.
+5. El enfoque conecta matemática formal, compilación de sistemas y rendimiento nativo.
+
+**Límites y riesgos reconocidos por el propio proyecto**
+- Rattle se presenta como research preview, no mantenido/no abierto a contribuciones y no auditado para despliegue o verificación de código no confiable.
+- El soporte publicado se limita a x86-64 Linux; el lenguaje y la biblioteca estándar son incompletos.
+- La semántica formal cubre MIR, pero la traducción del frontend desde source a MIR sigue siendo parte confiada; la correspondencia del modelo de hardware/OS con el mundo real también exige hipótesis.
+- La documentación enumera límites de generación de pruebas, escalabilidad, FFI verificado, información de depuración y comprobaciones de tipos genéricos en compilación.
+
+**Decisiones obligatorias para Aflyx inspiradas por Rattle**
+- Definir semántica operacional normativa de MIR y un intérprete de referencia antes de afirmar corrección de optimizaciones.
+- Generar VCs desde contratos y control de flujo, con estados inequívocos PROVEN, REFUTED, UNKNOWN y ERROR; UNKNOWN nunca equivale a éxito.
+- Separar generación de pruebas y kernel pequeño de comprobación; los certificados deben poder verificarse sin confiar en el generador.
+- Establecer una matriz de confianza que identifique qué partes del frontend, runtime, FFI, linker, ABI y modelo de target están probadas, asumidas o fuera del alcance.
+- Exigir preservación semántica por etapa y por backend. Differential testing aporta evidencia, pero no se presentará como teorema formal.
+- Priorizar un camino incremental: soundness de MIR/VC y subconjuntos verificables antes de prometer verificación end-to-end.
+
+### 7.2 Blood (Anomaly): productividad de sistemas, efectos y compilador integrado
+
+**Propuesta diferencial documentada**
+- Lenguaje de sistemas que compila a código nativo y WebAssembly, con compilador self-hosted.
+- Ownership y value semantics sin garbage collector ni parámetros de lifetime explícitos; el proyecto reconoce que su checker tiene huecos conocidos.
+- Efectos tipados y declaraciones de servicios/errores (needs/fails), con resolución de servicios en compilación para sustituir dependencias en tests.
+- Concurrencia estructurada: tareas acotadas por scope, race/parallel, timeouts, cancelación y espera de tareas hijas antes de salir del ámbito.
+- Derives/codegen en compilación, bibliotecas integradas (UI nativa, SQL, HTTP, entre otras), property-based testing y model checking.
+- Compilación y tests incrementales mediante store/query engine e invalidación por dependencias.
+- Pipeline amplio y visible: frontend/resolución; tipos/derives/comptime; ownership/CFG/BIR verification; codegen/LLVM/asm/link; store/query/codec; driver, diagnósticos, lint, LSP y runner.
+
+**Ventajas competitivas que Aflyx debe tomar en serio**
+1. Los efectos y servicios forman parte del contrato de una función y hacen posible sustituir capacidades externas en tests.
+2. La concurrencia estructurada da reglas de ciclo de vida y cancelación que reducen tareas huérfanas y recursos no controlados.
+3. El diseño de ownership busca seguridad sin obligar al usuario a escribir anotaciones de lifetime en cada referencia.
+4. Incrementalidad del compilador y selección incremental de tests reducen el ciclo de feedback en repositorios grandes.
+5. La estrategia de self-hosting fuerza al lenguaje a ser suficientemente expresivo para construir y mantener su propio compilador.
+6. La integración de UI, SQL, HTTP, LSP, runner y generación de código muestra una visión de lenguaje más ecosistema, no solo parser + codegen.
+
+**Límites y riesgos reconocidos por el propio proyecto**
+- Blood se declara early pre-alpha, sin compatibilidad estable antes de 1.0; la documentación advierte que el checker de ownership tiene gaps.
+- Criptografía y TLS no auditadas; no deben considerarse bibliotecas de producción por el mero hecho de estar incluidas.
+- Sus resultados de velocidad/tamaño son cifras publicadas por el proyecto y dependen de workloads, hardware, flags y metodología; Aflyx debe reproducir comparativas equivalentes antes de usarlas como objetivos.
+- Los requisitos de plataforma y el estado de targets cambian entre releases; el soporte Linux glibc no demuestra compatibilidad Android Bionic.
+- Un pipeline amplio y un compilador self-hosted no demuestran por sí mismos corrección formal ni completitud semántica.
+
+**Decisiones obligatorias para Aflyx inspiradas por Blood**
+- Convertir necesita/falla en un sistema de efectos tipado y composicional, conectado a llamadas, propagación, handlers, capabilities y fronteras del host; no dejarlo como metadatos decorativos.
+- Definir ownership/value semantics, loans, vistas, moves, destrucción y aliasing operacionalmente antes de habilitar sintaxis avanzada.
+- Diseñar concurrencia estructurada con scope, cancelación, join, errores y reglas de memoria; no prometer seguridad de datos por el mero uso de async.
+- Diseñar test providers y model checking finito como capacidades del lenguaje/toolchain, manteniendo claro qué propiedades son exhaustivas y cuáles estadísticas.
+- Implementar incrementalidad con query keys versionadas, dependencias explícitas, invalidación transitiva correcta y tests de no-recomputación; no confundir caché con compilación incremental correcta.
+- Mantener codegen y semántica independientes del proveedor (LLVM/asm/Cranelift); la interfaz Aflyx debe permitir backends distintos sin cambiar el significado del programa.
+- Tratar self-hosting como gate de madurez tardío, con bootstrap por etapas y comparación del compilador donante.
+
+### 7.3 Matriz competitiva y consecuencias de producto
+
+| Eje | Rattle | Blood | Respuesta exigida a Aflyx |
+|---|---|---|---|
+| Seguridad de memoria | Ownership/borrowing y prueba de unsafe dentro de su modelo | Ownership/value semantics; checker con gaps declarados | Modelo propio de moves/loans/aliasing/drop, soundness y corpus negativo; core Rust safe |
+| Corrección funcional | Contratos y VCs comprobadas con AnTT | Contratos/verification library y model checking finito | Contratos composicionales, solver/certificados y estados de prueba explícitos |
+| Semántica de IR | MIR formal como base de obligaciones y backend probado | CFG/BIR y verificación de ownership | HIR/MIR/BIR con semántica normativa, verifier independiente y preservación por lowering |
+| Efectos/capacidades | Contratos de función y pruebas | needs/fails, servicios reemplazables | Efectos tipados que gobiernen autoridad, errores, handlers y test doubles |
+| Concurrencia | Soporte async; prueba de propiedades según el modelo | Structured concurrency, cancelación, scopes, channels/atomics | Tareas estructuradas y modelo de memoria formalmente definido |
+| Rendimiento | Backend verificado O3 y demos de alto rendimiento (claims del proyecto) | Incrementalidad y benchmarks de workloads (claims del proyecto) | Benchmarks reproducibles por fase/target, optimizaciones preservadoras y compilación incremental correcta |
+| Backend/targets | x86-64 Linux publicado | Nativo y WASM; targets documentados por release | Rust core, backend desacoplado, Android ARM64/Bionic nativo obligatorio, más targets por gates |
+| Ecosistema | Lenguaje/stdlib incompletos | UI, SQL, HTTP, tooling y self-hosting en evolución | Core ligero + bibliotecas/runtime especializados, CLI/TUI/UI, paquetes y tooling integrados |
+| Madurez | Research preview; no mantenido/no auditado según README | Early pre-alpha; ownership gaps y crypto/TLS no auditadas | No competir con claims: demostrar madurez con gates, releases, auditorías y soporte real |
+
+### 7.4 Posicionamiento de Aflyx: no copiar, integrar y demostrar
+
+La oportunidad estratégica de Aflyx es combinar la profundidad de verificación de Rattle con la experiencia de desarrollo, efectos, concurrencia e incrementalidad que Blood persigue, sin sacrificar la amplitud de un lenguaje generalista ni los requisitos de ciencia/IA/UI del proyecto. Esto no significa que Aflyx ya tenga esas capacidades ni que deba implementarlas todas en el core.
+
+La arquitectura objetivo debe separar:
+- **Core semántico ligero:** lexer/parser, resolución, tipos, efectos, ownership y contratos con semántica estable.
+- **Motor de análisis/verificación:** MIR formal, CFG/dataflow, abstract interpretation, VCs, solver y certificados, invocado según necesidad.
+- **Runtime y bibliotecas por dominio:** concurrencia, UI, red, SQL, matemática, física, tensores e IA cargados solo cuando se usan.
+- **Backends desacoplados:** interfaces propias, preservación de semántica y validación por target, sin acoplar el lenguaje a LLVM, C o una ISA.
+- **Toolchain incremental:** store/query, formatter, linter, test runner, LSP/DAP, debugger y profiler.
+
+**Prioridad de implementación (orden de dependencias):**
+1. B01/B02: especificación del lenguaje, frontend, resolución, tipos canónicos, genéricos/ADTs y diagnósticos; cerrar primero la semántica básica.
+2. Ownership/borrowing/value semantics y efectos operacionales, con MIR capaz de representar memoria, moves, loans, drops y errores.
+3. Contratos y verificación: intérprete MIR, VCs, estados UNKNOWN seguros, solver/certificados y verificación de pases.
+4. Concurrencia estructurada, cancelación y modelo de memoria.
+5. Incrementalidad del compilador y selección incremental de tests.
+6. Backend/ABI/runtime y targets, validando Android ARM64/Bionic de forma nativa.
+7. Bibliotecas científicas/IA/UI y self-hosting, cada uno con gates propios.
+
+### 7.5 Gates de comparación competitiva
+
+Una ventaja no se considera conseguida porque exista una sintaxis o una demo. Para cada eje se requiere:
+- especificación semántica versionada;
+- implementación integrada desde fuente hasta IR/runtime/backend;
+- verifier o comprobación apropiada que falle cerrado;
+- pruebas positivas, negativas, property/fuzz y diferenciales pertinentes;
+- benchmark con baseline, hardware, flags, corpus y metodología publicados;
+- matriz de targets con ejecución real, no inferida de un cross-check;
+- documentación de límites y estado de madurez;
+- evidencia vinculada al SHA exacto.
+
+### 7.6 Fuentes primarias y cautelas de evidencia
+
+- Rattle README y estado del proyecto: https://github.com/anthropics/rattle/blob/main/README.md
+- Rattle lenguaje/compiler: https://github.com/anthropics/rattle/blob/main/rattle/README.md
+- Rattle guide: https://github.com/anthropics/rattle/blob/main/rattle/docs/GUIDE.md
+- Rattle reference frontend: https://github.com/anthropics/rattle/blob/main/rattle/reference/README.md
+- Blood repository/README: https://github.com/anomalyco/blood
+- Blood compiler pipeline: https://github.com/anomalyco/blood/blob/dev/compiler/README.md
+- Blood language guide: https://github.com/anomalyco/blood/blob/dev/docs/guide/language.md
+- Blood ownership guide: https://github.com/anomalyco/blood/blob/dev/docs/guide/ownership.md
+
+Los estados, limitaciones y capacidades deben revisarse al actualizar una release o tomar una decisión de arquitectura. Las cifras de benchmark, declaraciones de rendimiento y claims de seguridad publicados por los proyectos se registran como afirmaciones de sus autores hasta reproducirse o auditarse independientemente.
