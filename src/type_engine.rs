@@ -1049,7 +1049,7 @@ mod tests {
         assert_eq!(
             context.register_definition(TypeDefinition {
                 id: TypeDefId(2),
-                name: "Cafe\\u{301}".into(),
+                name: "Cafe\u{301}".into(),
                 kind: TypeDefinitionKind::Enum,
                 parameters: vec![],
             }),
