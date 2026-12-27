@@ -201,7 +201,7 @@ impl StructuredDiagnostic {
                     "  = suggestion ({applicability}) at {}:{}:{}: {} -> {:?}",
                     source.name(),
                     location.line,
-                    location.scalar_column,
+                    location.display_column,
                     suggestion.message,
                     suggestion.replacement
                 );

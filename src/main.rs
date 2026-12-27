@@ -61,7 +61,12 @@ fn print_diagnostics(source: &str, diagnostics: &[Diagnostic]) {
             .split(['\n', '\r'])
             .next()
             .unwrap_or("");
-        let underline_width = display_width(marked).max(1);
+        let underline_width = aflyx::source::SourceFile::display_width(
+            marked,
+            column.saturating_sub(1),
+            4,
+        )
+        .max(1);
         let line_number_width = line.to_string().len();
         let underline = format!("^{}", "~".repeat(underline_width.saturating_sub(1)));
 

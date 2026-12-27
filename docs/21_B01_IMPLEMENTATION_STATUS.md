@@ -8,19 +8,17 @@
 
 ### Implementado en esta iteración
 - El índice de líneas reconoce LF, CRLF y CR aislado.
-- El lexer emite un único token Newline para LF, CRLF y CR aislado; los comentarios terminan en cualquiera de ellos y las cadenas rechazan terminadores crudos.
 - CRLF cuenta como un único terminador lógico.
-- El contenido fuente y los spans UTF-8 permanecen sin normalización ni reescritura.
 - Se añadió cobertura de regresión para archivos con terminadores mixtos y línea final vacía.
+- Se añadieron columnas de grafema extendido (UAX #29) y anchura visual de terminal.
+- La anchura visual se calcula con tablas Unicode sobre grafemas; el tab stop es configurable y por defecto usa cuatro columnas.
+- La expansión de tabs, la medición de anchura y el posicionamiento del caret comparten una única implementación en SourceFile.
+- La CLI y el renderer de diagnósticos estructurados comparten esa política; la anchura ambigua sigue la tabla predeterminada de unicode-width y no pretende modelar preferencias particulares de cada emulador.
 
 ### Ya existente en la base PR #17
 - `FileId`, `FileSpan`, `SourceFile` y `SourceMap`.
 - Spans por bytes UTF-8 y rechazo de offsets que no caen en límites de escalar.
-- Conversión centralizada a columnas byte, escalar, UTF-16, grafema extendido y columna visual de terminal.
-- Anchura visual basada en grafemas y tablas Unicode, con tab stop configurable; el valor por defecto es cuatro columnas.
-- La expansión de tabs, la medición de anchura y el posicionamiento del caret comparten una única implementación en SourceFile.
-- La CLI y el renderer de diagnósticos estructurados utilizan esa misma política; el ancho ambiguo Unicode sigue la tabla predeterminada de unicode-width y no pretende modelar las preferencias particulares de cada emulador de terminal.
-- El renderer de diagnósticos estructurados y la CLI comparten el cálculo de anchura visual.
+- Conversión centralizada a columnas byte, escalar y UTF-16.
 - Acceso seguro a líneas, slices y clamp de spans.
 
 ### Pendiente para cerrar B01.2
@@ -28,13 +26,14 @@
 - Pruebas golden multilingües adicionales y validación del comportamiento de secuencias emoji complejas y terminales con distintas políticas de anchura.
 - Versión Unicode explícita y coherente entre propiedades XID, normalización, segmentación y anchura.
 - Pruebas golden multilingües para combining marks, emoji ZWJ, flags, CJK, tabs y CR/LF.
-- Integración de la coordenada visual en todos los renderers de diagnósticos; no basta con el renderer CLI.
+- Integración de la coordenada visual en todos los renderers de diagnósticos de IDE/LSP/JSON; CLI y renderer estructurado ya comparten la política.
 
 ## B01.3 — Lexer
 
 ### Implementado en esta iteración
 - Los comentarios se recorren carácter por carácter en vez de saltarse como un bloque opaco.
 - Los controles invisibles/bidireccionales prohibidos, incluidos ZWNJ/ZWJ, generan diagnóstico localizado también dentro de comentarios.
+- Los comentarios se detienen en LF, CRLF y CR aislado; los saltos de línea crudos dentro de strings se rechazan.
 - El texto Unicode ordinario de comentarios continúa permitido.
 - Se añadieron pruebas para bidi override, isolates, ZWJ/ZWNJ y comentarios Unicode normales.
 
@@ -48,7 +47,7 @@
 
 ## B01.5 — Diagnósticos
 
-**Estado:** PARCIAL. La base PR #17 aporta códigos, severidad, labels, notes, help, sugerencias y orden determinista. Falta integrar SourceMap y coordenadas visuales/grapheme-aware en todos los caminos de CLI/IDE/JSON, migrar diagnósticos legacy y añadir snapshots golden multilingües.
+**Estado:** PARCIAL. La base PR #17 aporta códigos, severidad, labels, notes, help, sugerencias y orden determinista. CLI y renderer estructurado ya usan coordenadas visuales/grapheme-aware; falta integrar SourceMap en IDE/LSP/JSON, migrar diagnósticos legacy y añadir snapshots golden multilingües.
 
 ## Política de validación durante B01
 
