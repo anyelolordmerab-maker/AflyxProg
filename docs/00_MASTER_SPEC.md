@@ -1,6 +1,6 @@
 # Aflyx v6 — Especificación maestra
 
-> **Decisión de dirección (2026-12-27):** las dos referencias históricas que antes aparecían como inspiración de contratos y efectos quedan excluidas permanentemente del diseño, la implementación, la comparación y los criterios de aceptación de Aflyx. Las menciones antiguas que permanezcan en el historial de este documento son archivo histórico, no recomendaciones vigentes. Las decisiones futuras se fundamentarán en especificaciones públicas y proyectos maduros, especialmente Rust, Swift, Go, Zig, LLVM/MLIR, SPARK y CompCert, según el subsistema y sin atribuirles equivalencia automática.
+> **Decisión de dirección (2026-12-27):** Rattle (Anthropic) y Blood (Anomaly) son referencias estratégicas permanentes y competidores directos de diseño para Aflyx en programación de sistemas, seguridad, verificación y productividad del compilador. No se excluyen: deben analizarse explícitamente junto con Rust, Swift, Go, Zig, LLVM/MLIR, SPARK y CompCert. Aflyx estudiará sus ventajas, arquitectura, semántica, límites, madurez y targets con fuentes primarias actualizadas. Adoptar una idea exige especificar su semántica propia, integrarla en el pipeline y demostrarla con pruebas; nunca atribuir a Aflyx las garantías ni los benchmarks de esos proyectos.
 
 > Gobierno documental: el alcance, el orden de dependencias y los estados reales viven únicamente en [ROADMAP_MASTER.md](ROADMAP_MASTER.md). Esta especificación define semántica y requisitos técnicos; no mantiene un estado paralelo del lenguaje ni del compilador.
 
