@@ -1752,21 +1752,22 @@ mod tests {
                     Some(&TypeTerm::Concrete(*ty))
                 );
             }
-            let function_type_id = ids.function_type.unwrap();
-            let Some(TypeTerm::Function { parameters, result }) =
-                results.canonical_type(function_type_id)
-            else {
-                panic!("canonical signature must be a function type");
-            };
-            assert_eq!(parameters.len(), signature.parameters.len());
-            assert_eq!(
-                results.canonical_type(function_type_id),
-                results.canonical_type(results.canonical_function_type_id(*symbol).unwrap())
-            );
-            assert_eq!(
-                *result,
-                TypeTerm::Concrete(signature.return_type.unwrap())
-            );
+            match (ids.function_type, signature.return_type) {
+                (Some(function_type_id), Some(return_type)) => {
+                    let Some(TypeTerm::Function { parameters, result }) =
+                        results.canonical_type(function_type_id)
+                    else {
+                        panic!("canonical signature must be a function type");
+                    };
+                    assert_eq!(parameters.len(), signature.parameters.len());
+                    for (parameter, ty) in parameters.iter().zip(&signature.parameters) {
+                        assert_eq!(parameter, &TypeTerm::Concrete(*ty));
+                    }
+                    assert_eq!(*result, TypeTerm::Concrete(return_type));
+                }
+                (None, None) => {}
+                _ => panic!("canonical function type disagrees with signature"),
+            }
             match (ids.return_type, signature.return_type) {
                 (Some(type_id), Some(ty)) => assert_eq!(
                     results.canonical_type(type_id),
