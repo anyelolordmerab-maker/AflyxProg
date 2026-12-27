@@ -107,6 +107,8 @@ impl From<InferenceCapacityError> for TraitSolverError {
     }
 }
 
+type ImplMatch = Option<(InferenceTable, GenericSubstitution)>;
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TraitSolver {
     trait_arities: BTreeMap<TraitId, usize>,
@@ -212,7 +214,7 @@ impl TraitSolver {
         implementation: &ImplDefinition,
         obligation: &TraitObligation,
         base_inference: &InferenceTable,
-    ) -> Result<Option<(InferenceTable, GenericSubstitution)>, TraitSolverError> {
+    ) -> Result<ImplMatch, TraitSolverError> {
         if implementation.arguments.len() != obligation.arguments.len() {
             return Ok(None);
         }
