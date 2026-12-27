@@ -1506,10 +1506,17 @@ mod parser_recovery_tests {
             },
         );
         assert!(diagnostics.len() <= 2);
-        assert!(diagnostics.iter().any(|diagnostic| {
-            diagnostic.message.contains("profundidad máxima")
-        }));
-        assert!(program.items.iter().any(|item| matches!(item, Item::Principal(_))));
+        assert!(
+            diagnostics
+                .iter()
+                .any(|diagnostic| { diagnostic.message.contains("profundidad máxima") })
+        );
+        assert!(
+            program
+                .items
+                .iter()
+                .any(|item| matches!(item, Item::Principal(_)))
+        );
     }
 
     #[test]

@@ -353,10 +353,10 @@ impl<'a> Lexer<'a> {
             self.error("Separadores numéricos mal colocados", start);
         }
         if self.position - start > self.limits.max_token_bytes {
-                self.error(
-                    "El literal numérico supera el tamaño máximo de token configurado",
-                    start,
-                );
+            self.error(
+                "El literal numérico supera el tamaño máximo de token configurado",
+                start,
+            );
             return;
         }
         self.emit(TokenKind::Number(literal.to_owned()), start);
@@ -430,7 +430,10 @@ impl<'a> Lexer<'a> {
         loop {
             if !too_long && self.position - start >= self.limits.max_token_bytes {
                 too_long = true;
-                self.error("La cadena supera el tamaño máximo de token configurado", start);
+                self.error(
+                    "La cadena supera el tamaño máximo de token configurado",
+                    start,
+                );
             }
             match self.advance() {
                 None => {
@@ -481,8 +484,7 @@ impl<'a> Lexer<'a> {
 
     pub fn tokenize(mut self) -> (Vec<Token>, Vec<Diagnostic>) {
         while let Some(ch) = self.peek() {
-            if self.tokens.len() >= self.limits.max_tokens
-                && !matches!(ch, ' ' | '\t' | '\r' | '#')
+            if self.tokens.len() >= self.limits.max_tokens && !matches!(ch, ' ' | '\t' | '\r' | '#')
             {
                 let start = self.position;
                 self.position = self.source.len();
@@ -932,12 +934,17 @@ mod tests {
         );
 
         let escaped_source = r#""\0\0\0\0""#;
-        let (tokens, diagnostics) =
-            Lexer::with_limits(escaped_source, literal_limits).tokenize();
-        assert!(tokens.iter().all(|token| !matches!(token.kind, TokenKind::String(_))));
-        assert!(diagnostics
-            .iter()
-            .any(|diagnostic| diagnostic.message.contains("tamaño máximo")));
+        let (tokens, diagnostics) = Lexer::with_limits(escaped_source, literal_limits).tokenize();
+        assert!(
+            tokens
+                .iter()
+                .all(|token| !matches!(token.kind, TokenKind::String(_)))
+        );
+        assert!(
+            diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.message.contains("tamaño máximo"))
+        );
     }
 
     #[test]
