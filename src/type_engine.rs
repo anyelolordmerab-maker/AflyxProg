@@ -13,11 +13,20 @@ use crate::types::Type;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct InferVar(pub u32);
 
+/// Identity of a generic parameter in a declared type or function signature.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct TypeParameterId(pub u32);
+
+/// Identity of a nominal type declaration; unlike a name, this survives shadowing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct TypeDefId(pub u32);
+
 /// Structural type expression accepted by the unifier.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum TypeTerm {
     Concrete(Type),
     Variable(InferVar),
+    Parameter(TypeParameterId),
     Tuple(Vec<TypeTerm>),
     Function {
         parameters: Vec<TypeTerm>,
@@ -33,6 +42,10 @@ pub enum TypeTerm {
     },
     Named {
         name: String,
+        arguments: Vec<TypeTerm>,
+    },
+    Nominal {
+        definition: TypeDefId,
         arguments: Vec<TypeTerm>,
     },
 }
@@ -117,11 +130,102 @@ impl TypeStore {
             }
             TypeTerm::Reference { target, .. } => Self::contains_recovery_unknown(target),
             TypeTerm::Array { element, .. } => Self::contains_recovery_unknown(element),
-            TypeTerm::Named { arguments, .. } => {
+            TypeTerm::Named { arguments, .. }
+            | TypeTerm::Nominal { arguments, .. } => {
                 arguments.iter().any(Self::contains_recovery_unknown)
             }
-            TypeTerm::Concrete(_) | TypeTerm::Variable(_) => false,
+            TypeTerm::Concrete(_) | TypeTerm::Variable(_) | TypeTerm::Parameter(_) => false,
         }
+    }
+}
+
+/// A per-instantiation mapping from declared generic parameters to fresh types.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct GenericSubstitution {
+    parameters: BTreeMap<TypeParameterId, TypeTerm>,
+}
+
+impl GenericSubstitution {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn get(&self, parameter: TypeParameterId) -> Option<&TypeTerm> {
+        self.parameters.get(&parameter)
+    }
+
+    /// Instantiate all declared parameters consistently. The substitution and
+    /// inference table are committed together, so exhaustion cannot leave a
+    /// half-instantiated signature behind.
+    pub fn instantiate(
+        &mut self,
+        term: &TypeTerm,
+        inference: &mut InferenceTable,
+    ) -> Result<TypeTerm, InferenceCapacityError> {
+        let mut staged_substitution = self.clone();
+        let mut staged_inference = inference.clone();
+        let instantiated =
+            staged_substitution.instantiate_inner(term, &mut staged_inference)?;
+        *self = staged_substitution;
+        *inference = staged_inference;
+        Ok(instantiated)
+    }
+
+    fn instantiate_inner(
+        &mut self,
+        term: &TypeTerm,
+        inference: &mut InferenceTable,
+    ) -> Result<TypeTerm, InferenceCapacityError> {
+        Ok(match term {
+            TypeTerm::Parameter(parameter) => {
+                if let Some(existing) = self.parameters.get(parameter) {
+                    existing.clone()
+                } else {
+                    let fresh = inference.try_fresh_variable()?;
+                    self.parameters.insert(*parameter, fresh.clone());
+                    fresh
+                }
+            }
+            TypeTerm::Tuple(items) => TypeTerm::Tuple(
+                items
+                    .iter()
+                    .map(|item| self.instantiate_inner(item, inference))
+                    .collect::<Result<_, _>>()?,
+            ),
+            TypeTerm::Function { parameters, result } => TypeTerm::Function {
+                parameters: parameters
+                    .iter()
+                    .map(|item| self.instantiate_inner(item, inference))
+                    .collect::<Result<_, _>>()?,
+                result: Box::new(self.instantiate_inner(result, inference)?),
+            },
+            TypeTerm::Reference { mutable, target } => TypeTerm::Reference {
+                mutable: *mutable,
+                target: Box::new(self.instantiate_inner(target, inference)?),
+            },
+            TypeTerm::Array { element, length } => TypeTerm::Array {
+                element: Box::new(self.instantiate_inner(element, inference)?),
+                length: *length,
+            },
+            TypeTerm::Named { name, arguments } => TypeTerm::Named {
+                name: name.clone(),
+                arguments: arguments
+                    .iter()
+                    .map(|item| self.instantiate_inner(item, inference))
+                    .collect::<Result<_, _>>()?,
+            },
+            TypeTerm::Nominal {
+                definition,
+                arguments,
+            } => TypeTerm::Nominal {
+                definition: *definition,
+                arguments: arguments
+                    .iter()
+                    .map(|item| self.instantiate_inner(item, inference))
+                    .collect::<Result<_, _>>()?,
+            },
+            TypeTerm::Concrete(_) | TypeTerm::Variable(_) => term.clone(),
+        })
     }
 }
 
@@ -250,7 +354,14 @@ impl InferenceTable {
                 name: name.clone(),
                 arguments: arguments.iter().map(|item| self.resolve(item)).collect(),
             },
-            TypeTerm::Concrete(_) => term.clone(),
+            TypeTerm::Nominal {
+                definition,
+                arguments,
+            } => TypeTerm::Nominal {
+                definition: *definition,
+                arguments: arguments.iter().map(|item| self.resolve(item)).collect(),
+            },
+            TypeTerm::Concrete(_) | TypeTerm::Parameter(_) => term.clone(),
         }
     }
 
@@ -300,6 +411,7 @@ impl InferenceTable {
                 right: TypeTerm::Concrete(Type::Unknown),
             }),
             (TypeTerm::Variable(a), TypeTerm::Variable(b)) if a == b => Ok(()),
+            (TypeTerm::Parameter(a), TypeTerm::Parameter(b)) if a == b => Ok(()),
             (TypeTerm::Variable(variable), term) | (term, TypeTerm::Variable(variable)) => {
                 self.bind_variable(variable, term)
             }
@@ -362,9 +474,17 @@ impl InferenceTable {
                     name: bn,
                     arguments: ba,
                 },
-            ) if an == bn => {
-                self.unify_lists(&aa, &ba, "named type")
-            }
+            ) if an == bn => self.unify_lists(&aa, &ba, "named type"),
+            (
+                TypeTerm::Nominal {
+                    definition: ad,
+                    arguments: aa,
+                },
+                TypeTerm::Nominal {
+                    definition: bd,
+                    arguments: ba,
+                },
+            ) if ad == bd => self.unify_lists(&aa, &ba, "nominal type"),
             (left, right) => Err(UnifyError::Mismatch { left, right }),
         }
     }
@@ -421,10 +541,11 @@ impl InferenceTable {
             | TypeTerm::Array {
                 element: target, ..
             } => self.occurs(variable, target),
-            TypeTerm::Named { arguments, .. } => {
+            TypeTerm::Named { arguments, .. }
+            | TypeTerm::Nominal { arguments, .. } => {
                 arguments.iter().any(|item| self.occurs(variable, item))
             }
-            TypeTerm::Concrete(_) => false,
+            TypeTerm::Concrete(_) | TypeTerm::Parameter(_) => false,
         }
     }
 }
@@ -621,6 +742,63 @@ mod tests {
             Err(TypeStoreError::RecoveryUnknown)
         );
         assert!(store.is_empty());
+    }
+
+    #[test]
+    fn generic_instantiation_reuses_one_fresh_variable_for_repeated_parameters() {
+        use super::{GenericSubstitution, TypeParameterId};
+        let parameter = TypeTerm::Parameter(TypeParameterId(0));
+        let signature = TypeTerm::Function {
+            parameters: vec![parameter.clone(), parameter.clone()],
+            result: Box::new(parameter),
+        };
+        let mut substitution = GenericSubstitution::new();
+        let mut inference = InferenceTable::new();
+        let TypeTerm::Function {
+            parameters,
+            result,
+        } = substitution.instantiate(&signature, &mut inference).unwrap()
+        else {
+            panic!("expected function type");
+        };
+        assert_eq!(parameters[0], parameters[1]);
+        assert_eq!(parameters[0], *result);
+        inference
+            .unify(&parameters[0], &TypeTerm::Concrete(Type::Bool))
+            .unwrap();
+        assert_eq!(inference.resolve(&result), TypeTerm::Concrete(Type::Bool));
+    }
+
+    #[test]
+    fn separate_generic_instantiations_receive_fresh_variables() {
+        use super::{GenericSubstitution, TypeParameterId};
+        let parameter = TypeTerm::Parameter(TypeParameterId(7));
+        let mut inference = InferenceTable::new();
+        let first = GenericSubstitution::new()
+            .instantiate(&parameter, &mut inference)
+            .unwrap();
+        let second = GenericSubstitution::new()
+            .instantiate(&parameter, &mut inference)
+            .unwrap();
+        assert_ne!(first, second);
+    }
+
+    #[test]
+    fn nominal_type_identity_uses_definition_ids_not_spelling() {
+        use super::TypeDefId;
+        let mut inference = InferenceTable::new();
+        let first = TypeTerm::Nominal {
+            definition: TypeDefId(1),
+            arguments: vec![TypeTerm::Concrete(Type::Bool)],
+        };
+        let second = TypeTerm::Nominal {
+            definition: TypeDefId(2),
+            arguments: vec![TypeTerm::Concrete(Type::Bool)],
+        };
+        assert!(matches!(
+            inference.unify(&first, &second),
+            Err(UnifyError::Mismatch { .. })
+        ));
     }
 
     #[test]
