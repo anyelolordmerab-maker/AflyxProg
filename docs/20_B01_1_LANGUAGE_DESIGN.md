@@ -147,8 +147,8 @@ EOF, NEWLINE, INDENT, DEDENT, IDENT, RAW_IDENT, NUMBER, STRING, RAW_STRING, BYTE
 | Aritmética | + - * / // % ** |
 | Asignación | = += -= *= /= //= %= **= |
 | Comparación | == != < <= > >= |
-| Lógica | y/&& o/|| no/! |
-| Bits | AND (&), OR (|), XOR (^), NOT (~), shifts (<< >>) |
+| Lógica | conjunción, disyunción y negación (aliases léxicos definidos arriba) |
+| Bits | AND, OR, XOR, NOT y desplazamientos |
 | Rangos | .. ..= |
 | Acceso/propagación | . ?. ? |
 | Otros | ?? |> <- |
@@ -384,10 +384,10 @@ De mayor a menor precedencia:
 | 10 | << >> | izquierda |
 | 9 | & | izquierda |
 | 8 | ^ | izquierda |
-| 7 | bitwise OR (|) | izquierda |
+| 7 | bitwise OR | izquierda |
 | 6 | == != < <= > >= | no encadenable |
 | 5 | y && | izquierda, cortocircuito |
-| 4 | o || | izquierda, cortocircuito |
+| 4 | o (disyunción) | izquierda, cortocircuito |
 | 3 | .. ..= | no encadenable; contexto de rango |
 | 2 | = y asignaciones compuestas | derecha, solo sentencia |
 | 1 | => | separador de brazo de patrón, no operador de expresión |
