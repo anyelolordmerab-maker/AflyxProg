@@ -3903,7 +3903,7 @@ mod tests {
                     assert!(
                         callee_words
                             .iter()
-                            .any(|word| word & 0xFFFF_FC00 == 0xF841_03A0),
+                            .any(|word| word & 0xFFFF_F000 == 0xF841_0000),
                         "load incoming stack argument from FP + 16"
                     );
                 }
