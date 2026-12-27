@@ -750,7 +750,7 @@ impl TypeckResults {
                 .iter()
                 .map(|(symbol, signature)| (*symbol, signature.clone()))
                 .collect(),
-            type_store: TypeStore::new(),
+            type_context: TypeContext::new(),
             symbol_type_ids: BTreeMap::new(),
             function_type_ids: BTreeMap::new(),
             expression_types: BTreeMap::new(),
@@ -804,12 +804,12 @@ impl TypeckResults {
     }
 
     fn rebuild_type_index(&mut self, diagnostics: &mut Vec<Diagnostic>) {
-        self.type_store = TypeStore::new();
+        self.type_context = TypeContext::new();
         self.expression_types.clear();
 
         self.symbol_type_ids.clear();
         for (symbol, ty) in &self.symbol_types {
-            match self.type_store.intern(TypeTerm::Concrete(*ty)) {
+            match self.type_context.intern(TypeTerm::Concrete(*ty)) {
                 Ok(type_id) => {
                     self.symbol_type_ids.insert(*symbol, type_id);
                 }
@@ -824,7 +824,7 @@ impl TypeckResults {
             let mut parameter_ids = Vec::with_capacity(signature.parameters.len());
             let mut valid = true;
             for ty in &signature.parameters {
-                match self.type_store.intern(TypeTerm::Concrete(*ty)) {
+                match self.type_context.intern(TypeTerm::Concrete(*ty)) {
                     Ok(type_id) => parameter_ids.push(type_id),
                     Err(error) => {
                         valid = false;
@@ -838,7 +838,7 @@ impl TypeckResults {
                 }
             }
             let return_type = signature.return_type.and_then(|ty| {
-                match self.type_store.intern(TypeTerm::Concrete(ty)) {
+                match self.type_context.intern(TypeTerm::Concrete(ty)) {
                     Ok(type_id) => Some(type_id),
                     Err(error) => {
                         valid = false;
@@ -855,7 +855,7 @@ impl TypeckResults {
             let function_type = return_type.and_then(|return_type_id| {
                 let parameters = parameter_ids
                     .iter()
-                    .map(|type_id| self.type_store.get(*type_id).cloned())
+                    .map(|type_id| self.type_context.get(*type_id).cloned())
                     .collect::<Option<Vec<_>>>();
                 let Some(parameters) = parameters else {
                     valid = false;
@@ -866,7 +866,7 @@ impl TypeckResults {
                     });
                     return None;
                 };
-                let Some(result) = self.type_store.get(return_type_id).cloned() else {
+                let Some(result) = self.type_context.get(return_type_id).cloned() else {
                     valid = false;
                     diagnostics.push(Diagnostic {
                         message: "TypeckResults: falta el tipo canónico de retorno de firma"
@@ -875,7 +875,7 @@ impl TypeckResults {
                     });
                     return None;
                 };
-                match self.type_store.intern(TypeTerm::Function {
+                match self.type_context.intern(TypeTerm::Function {
                     parameters,
                     result: Box::new(result),
                 }) {
@@ -917,7 +917,7 @@ impl TypeckResults {
                     continue;
                 }
                 let term = TypeTerm::Concrete(expression.ty);
-                match self.type_store.intern(term) {
+                match self.type_context.intern(term) {
                     Ok(type_id) => {
                         if self.expression_types.insert(expression.id, type_id).is_some() {
                             diagnostics.push(Diagnostic {
@@ -1589,12 +1589,12 @@ impl TypeckResults {
 
     /// Resolve a canonical type identity to its structural representation.
     pub fn canonical_type(&self, id: TypeId) -> Option<&TypeTerm> {
-        self.type_store.get(id)
+        self.type_context.get(id)
     }
 
     /// Number of unique structural types used by the typed semantic model.
     pub fn canonical_type_count(&self) -> usize {
-        self.type_store.len()
+        self.type_context.len()
     }
 
     pub fn canonical_symbol_type_id(&self, symbol: SymbolId) -> Option<TypeId> {
