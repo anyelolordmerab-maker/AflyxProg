@@ -156,7 +156,7 @@ impl StructuredDiagnostic {
             let width = source
                 .slice(span)
                 .unwrap_or("")
-                .split(['\\n', '\\r'])
+                .split(['\n', '\r'])
                 .next()
                 .unwrap_or("")
                 .chars()
@@ -171,7 +171,7 @@ impl StructuredDiagnostic {
             if !label.message.is_empty() {
                 let _ = write!(output, " {}", label.message);
             }
-            output.push('\\n');
+            output.push('\n');
         }
         for note in &self.notes {
             let _ = writeln!(output, "  = note: {note}");
