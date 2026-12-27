@@ -96,6 +96,14 @@ pub struct Token {
     pub span: Span,
 }
 
+impl Token {
+    /// Recover the exact source spelling represented by this token.
+    /// The span remains byte-based and is checked against the supplied source.
+    pub fn raw_text<'a>(&self, source: &'a str) -> Option<&'a str> {
+        source.get(self.span.start..self.span.end)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LexerLimits {
     /// Maximum number of non-EOF tokens accepted from one source file.
@@ -923,6 +931,17 @@ mod tests {
         let (tokens, diagnostics) = Lexer::new(source).tokenize();
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
         tokens.into_iter().map(|token| token.kind).collect()
+    }
+
+    #[test]
+    fn normalized_identifiers_and_cooked_strings_keep_exact_raw_spelling() {
+        let source = "e\u{301} \"hola\\n\"";
+        let (tokens, diagnostics) = Lexer::new(source).tokenize();
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+        assert_eq!(tokens[0].kind, TokenKind::Identifier("é".into()));
+        assert_eq!(tokens[0].raw_text(source), Some("e\u{301}"));
+        assert_eq!(tokens[1].kind, TokenKind::String("hola\n".into()));
+        assert_eq!(tokens[1].raw_text(source), Some("\"hola\\n\""));
     }
 
     #[test]

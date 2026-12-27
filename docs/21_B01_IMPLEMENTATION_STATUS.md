@@ -41,7 +41,8 @@
 ### Pendiente para cerrar B01.3
 - Aplicar un perfil UTS #39 versionado: skeletons de confusables, detección de mixed-script y restricción contextual.
 - Fijar y exponer la versión Unicode exacta de las tablas XID/NFC/seguridad.
-- Preservar spelling raw, valor cocinado y subspans de escapes en la estructura de tokens.
+- Cada token expone su spelling raw a través del span original; identificadores NFC y strings cocinados conservan acceso al texto exacto de entrada.
+- Siguen pendientes los subspans de escapes y el mapa de origen detallado para cada transformación.
 - Auditar todas las clases de formato/default-ignorable y comentarios multilínea cuando se definan.
 - Se rechazan separadores `_` adyacentes a punto decimal, exponente y sufijos; los separadores entre dígitos siguen permitidos.
 - Corpus léxico completo, pruebas property/fuzz y verificación de progreso/span/EOF bajo entradas adversarias.
