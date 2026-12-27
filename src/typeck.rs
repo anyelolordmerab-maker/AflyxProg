@@ -1560,16 +1560,26 @@ mod tests {
     fn typeck_results_intern_repeated_expression_types_and_expose_stable_ids() {
         let (hir, semantic) = analyzed();
         let results = super::TypeckResults::from_hir(&hir, &semantic).unwrap();
-        let mut ids = results
+        let typed = results
             .bodies
             .values()
             .flat_map(|body| body.expressions())
-            .filter(|expression| expression.ty == Type::Bool)
-            .map(|expression| results.canonical_type_id(expression.id).unwrap());
-        if let Some(first) = ids.next() {
-            assert!(ids.all(|id| id == first));
-            assert!(results.canonical_type_count() >= 1);
+            .collect::<Vec<_>>();
+        assert!(!typed.is_empty());
+        assert!(results.canonical_type_count() > 0);
+        let mut repeated_type_found = false;
+        for (index, left) in typed.iter().enumerate() {
+            for right in typed.iter().skip(index + 1) {
+                if left.ty == right.ty {
+                    repeated_type_found = true;
+                    assert_eq!(
+                        results.canonical_type_id(left.id),
+                        results.canonical_type_id(right.id)
+                    );
+                }
+            }
         }
+        assert!(repeated_type_found, "fixture should contain repeated expression types");
     }
 
     #[test]
