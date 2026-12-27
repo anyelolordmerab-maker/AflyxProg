@@ -1,6 +1,6 @@
 # Aflyx v6 — fuentes, posiciones, diagnósticos y límites del frontend
 
-**Estado:** implementación publicada en `work/core-professional-foundation`; pendiente de validación integral de CI sobre el SHA final. Este documento describe sólo las garantías añadidas en este bloque; no declara cerrado B01 ni el frontend completo.
+**Estado:** especificación del bloque implementado en `work/core-professional-foundation`. La validez de cada revisión depende del CI asociado a su SHA exacto. Este documento describe sólo las garantías añadidas; no declara cerrado B01 ni el frontend completo.
 
 ## 1. Contrato de posiciones y spans
 
