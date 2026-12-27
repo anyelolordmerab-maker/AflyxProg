@@ -304,6 +304,16 @@ mod tests {
     }
 
     #[test]
+    fn recovery_unknown_cannot_become_a_successful_inference_constraint() {
+        let mut table = InferenceTable::new();
+        let variable = table.fresh_variable();
+        let unknown = TypeTerm::Concrete(Type::Unknown);
+        assert!(matches!(table.unify(&variable, &unknown), Err(UnifyError::Mismatch { .. })));
+        assert_eq!(table.resolve(&variable), variable);
+        assert!(matches!(table.unify(&unknown, &unknown), Err(UnifyError::Mismatch { .. })));
+    }
+
+    #[test]
     fn named_type_identity_includes_its_name_and_arity() {
         let mut table = InferenceTable::new();
         let left = named("Resultado", vec![TypeTerm::Concrete(Type::Bool)]);
