@@ -156,22 +156,25 @@ impl Parser {
 
     fn precedence(kind: &TokenKind) -> Option<u8> {
         match kind {
-            TokenKind::Or => Some(1),
-            TokenKind::And => Some(2),
-            TokenKind::Pipe => Some(3),
-            TokenKind::Caret => Some(4),
-            TokenKind::Ampersand => Some(5),
-            TokenKind::EqualEqual | TokenKind::BangEqual => Some(6),
+            // Null coalescing is right-associative and binds more weakly than
+            // boolean disjunction, matching its fallback semantics.
+            TokenKind::NullCoalesce => Some(1),
+            TokenKind::Or => Some(2),
+            TokenKind::And => Some(3),
+            TokenKind::Pipe => Some(4),
+            TokenKind::Caret => Some(5),
+            TokenKind::Ampersand => Some(6),
+            TokenKind::EqualEqual | TokenKind::BangEqual => Some(7),
             TokenKind::Less
             | TokenKind::LessEqual
             | TokenKind::Greater
-            | TokenKind::GreaterEqual => Some(7),
-            TokenKind::ShiftLeft | TokenKind::ShiftRight => Some(8),
-            TokenKind::Plus | TokenKind::Minus => Some(9),
+            | TokenKind::GreaterEqual => Some(8),
+            TokenKind::ShiftLeft | TokenKind::ShiftRight => Some(9),
+            TokenKind::Plus | TokenKind::Minus => Some(10),
             TokenKind::Star | TokenKind::Slash | TokenKind::FloorDivide | TokenKind::Percent => {
-                Some(10)
+                Some(11)
             }
-            TokenKind::Power => Some(11),
+            TokenKind::Power => Some(12),
             _ => None,
         }
     }
@@ -198,6 +201,7 @@ impl Parser {
 
     fn operator(kind: &TokenKind) -> Option<&'static str> {
         Some(match kind {
+            TokenKind::NullCoalesce => "??",
             TokenKind::Or => "o",
             TokenKind::And => "y",
             TokenKind::Pipe => "|",
@@ -407,6 +411,24 @@ pub fn parse_expression_with_limits(
 #[cfg(test)]
 mod extended_operator_tests {
     use super::{Expr, parse_expression};
+
+    #[test]
+    fn null_coalescing_is_parsed_as_a_right_associative_fallback_operator() {
+        let (expression, diagnostics) = parse_expression("a ?? b ?? c");
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+        let Some(Expr::Binary { operator, right, .. }) = expression else {
+            panic!("expected null-coalescing binary expression");
+        };
+        assert_eq!(operator, "??");
+        assert!(matches!(*right, Expr::Binary { ref operator, .. } if operator == "??"));
+    }
+
+    #[test]
+    fn null_coalescing_binds_more_weakly_than_boolean_disjunction() {
+        let (expression, diagnostics) = parse_expression("a o b ?? c");
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+        assert!(matches!(expression, Some(Expr::Binary { ref operator, .. }) if operator == "??"));
+    }
 
     #[test]
     fn rejects_chained_comparisons_and_accepts_logically_separated_comparisons() {
