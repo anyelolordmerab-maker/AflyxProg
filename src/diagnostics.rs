@@ -1,0 +1,318 @@
+//! Structured diagnostics layered over the legacy compiler diagnostic API.
+//!
+//! The legacy `Diagnostic { message, span }` remains source-compatible while
+//! frontend stages migrate to stable codes, severities, secondary labels,
+//! notes, and machine-applicable suggestions.
+
+use crate::{Diagnostic as LegacyDiagnostic, Span, source::SourceFile};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Severity {
+    Error,
+    Warning,
+    Note,
+    Help,
+}
+
+impl Severity {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Error => "error",
+            Self::Warning => "warning",
+            Self::Note => "note",
+            Self::Help => "help",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Label {
+    pub span: Span,
+    pub message: String,
+    pub primary: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Suggestion {
+    pub span: Span,
+    pub replacement: String,
+    pub message: String,
+    /// True only when the edit is safe to apply without user interpretation.
+    pub machine_applicable: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StructuredDiagnostic {
+    pub code: String,
+    pub severity: Severity,
+    pub message: String,
+    pub labels: Vec<Label>,
+    pub notes: Vec<String>,
+    pub helps: Vec<String>,
+    pub suggestions: Vec<Suggestion>,
+}
+
+impl StructuredDiagnostic {
+    pub fn new(
+        code: impl Into<String>,
+        severity: Severity,
+        message: impl Into<String>,
+        primary_span: Span,
+    ) -> Self {
+        Self {
+            code: code.into(),
+            severity,
+            message: message.into(),
+            labels: vec![Label {
+                span: primary_span,
+                message: String::new(),
+                primary: true,
+            }],
+            notes: Vec::new(),
+            helps: Vec::new(),
+            suggestions: Vec::new(),
+        }
+    }
+
+    pub fn label(mut self, span: Span, message: impl Into<String>) -> Self {
+        self.labels.push(Label {
+            span,
+            message: message.into(),
+            primary: false,
+        });
+        self
+    }
+
+    pub fn note(mut self, message: impl Into<String>) -> Self {
+        self.notes.push(message.into());
+        self
+    }
+
+    pub fn help(mut self, message: impl Into<String>) -> Self {
+        self.helps.push(message.into());
+        self
+    }
+
+    pub fn suggestion(
+        mut self,
+        span: Span,
+        replacement: impl Into<String>,
+        message: impl Into<String>,
+        machine_applicable: bool,
+    ) -> Self {
+        self.suggestions.push(Suggestion {
+            span,
+            replacement: replacement.into(),
+            message: message.into(),
+            machine_applicable,
+        });
+        self
+    }
+
+    pub fn primary_span(&self) -> Span {
+        self.labels
+            .iter()
+            .find(|label| label.primary)
+            .map_or(Span::new(0, 0), |label| label.span)
+    }
+
+    pub fn to_legacy(&self) -> LegacyDiagnostic {
+        LegacyDiagnostic {
+            message: format!("{}[{}]: {}", self.severity.as_str(), self.code, self.message),
+            span: self.primary_span(),
+        }
+    }
+
+    /// Render a stable, plain-text diagnostic. Coordinates are computed from
+    /// the canonical source map; malformed spans are clamped at UTF-8 boundaries.
+    pub fn render(&self, source: &SourceFile) -> String {
+        use std::fmt::Write as _;
+
+        let mut output = String::new();
+        let _ = writeln!(
+            output,
+            "{}[{}]: {}",
+            self.severity.as_str(),
+            self.code,
+            self.message
+        );
+        let mut labels = self.labels.clone();
+        labels.sort_by_key(|label| (!label.primary, label.span.start, label.span.end));
+        for label in labels {
+            let span = source.clamp_span(label.span);
+            let Some(location) = source.location(span.start) else {
+                continue;
+            };
+            let line_text = source.line_text(location.line).unwrap_or("");
+            let _ = writeln!(
+                output,
+                "  --> {}:{}:{}",
+                source.name(),
+                location.line,
+                location.scalar_column
+            );
+            let _ = writeln!(output, "   |");
+            let _ = writeln!(output, "{:>3} | {}", location.line, line_text);
+            let width = source
+                .slice(span)
+                .unwrap_or("")
+                .split(['\\n', '\\r'])
+                .next()
+                .unwrap_or("")
+                .chars()
+                .count()
+                .max(1);
+            let _ = write!(
+                output,
+                "   | {}{}",
+                " ".repeat(location.scalar_column.saturating_sub(1)),
+                "^{}",
+                "~".repeat(width.saturating_sub(1))
+            );
+            if !label.message.is_empty() {
+                let _ = write!(output, " {}", label.message);
+            }
+            output.push('\\n');
+        }
+        for note in &self.notes {
+            let _ = writeln!(output, "  = note: {note}");
+        }
+        for help in &self.helps {
+            let _ = writeln!(output, "  = help: {help}");
+        }
+        for suggestion in &self.suggestions {
+            let applicability = if suggestion.machine_applicable {
+                "machine-applicable"
+            } else {
+                "needs-review"
+            };
+            let _ = writeln!(
+                output,
+                "  = suggestion ({applicability}): {} -> {:?}",
+                suggestion.message, suggestion.replacement
+            );
+        }
+        output
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct DiagnosticBag {
+    diagnostics: Vec<StructuredDiagnostic>,
+}
+
+impl DiagnosticBag {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn push(&mut self, diagnostic: StructuredDiagnostic) {
+        if !self.diagnostics.contains(&diagnostic) {
+            self.diagnostics.push(diagnostic);
+        }
+    }
+
+    pub fn extend(&mut self, diagnostics: impl IntoIterator<Item = StructuredDiagnostic>) {
+        for diagnostic in diagnostics {
+            self.push(diagnostic);
+        }
+    }
+
+    pub fn as_slice(&self) -> &[StructuredDiagnostic] {
+        &self.diagnostics
+    }
+
+    pub fn into_sorted(self) -> Vec<StructuredDiagnostic> {
+        let mut diagnostics = self.diagnostics;
+        diagnostics.sort_by(|left, right| {
+            let left_span = left.primary_span();
+            let right_span = right.primary_span();
+            left_span
+                .start
+                .cmp(&right_span.start)
+                .then(left_span.end.cmp(&right_span.end))
+                .then(left.severity.cmp(&right.severity))
+                .then(left.code.cmp(&right.code))
+                .then(left.message.cmp(&right.message))
+        });
+        diagnostics
+    }
+
+    pub fn into_legacy(self) -> Vec<LegacyDiagnostic> {
+        self.into_sorted()
+            .iter()
+            .map(StructuredDiagnostic::to_legacy)
+            .collect()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.diagnostics.is_empty()
+    }
+
+    pub fn len(&self) -> usize {
+        self.diagnostics.len()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{DiagnosticBag, Severity, StructuredDiagnostic};
+    use crate::{Span, source::SourceFile};
+
+    #[test]
+    fn diagnostic_keeps_stable_code_severity_labels_and_fixits() {
+        let diagnostic = StructuredDiagnostic::new(
+            "E1001",
+            Severity::Error,
+            "tipo incompatible",
+            Span::new(0, 2),
+        )
+        .label(Span::new(3, 5), "tipo esperado")
+        .note("la conversión no es implícita")
+        .help("convierte el valor explícitamente")
+        .suggestion(Span::new(0, 2), "42", "reemplazar literal", true);
+        let source = SourceFile::new("types.aflyx", "ab cd");
+        let rendered = diagnostic.render(&source);
+        assert!(rendered.contains("error[E1001]"));
+        assert!(rendered.contains("tipo esperado"));
+        assert!(rendered.contains("machine-applicable"));
+        assert_eq!(diagnostic.to_legacy().span, Span::new(0, 2));
+    }
+
+    #[test]
+    fn diagnostic_bag_deduplicates_and_sorts_deterministically() {
+        let first = StructuredDiagnostic::new(
+            "E0002",
+            Severity::Error,
+            "segundo",
+            Span::new(8, 9),
+        );
+        let second = StructuredDiagnostic::new(
+            "E0001",
+            Severity::Error,
+            "primero",
+            Span::new(1, 2),
+        );
+        let mut bag = DiagnosticBag::new();
+        bag.push(first.clone());
+        bag.push(second.clone());
+        bag.push(first);
+        assert_eq!(bag.len(), 2);
+        let sorted = bag.into_sorted();
+        assert_eq!(sorted[0].code, "E0001");
+        assert_eq!(sorted[1].code, "E0002");
+    }
+
+    #[test]
+    fn diagnostic_clamps_invalid_utf8_spans_before_rendering() {
+        let source = SourceFile::new("unicode.aflyx", "áx");
+        let diagnostic = StructuredDiagnostic::new(
+            "E0003",
+            Severity::Error,
+            "span corrupto",
+            Span::new(1, 2),
+        );
+        let rendered = diagnostic.render(&source);
+        assert!(rendered.contains("unicode.aflyx:1:1"));
+    }
+}
