@@ -6,6 +6,9 @@
 
 use std::sync::Arc;
 
+use unicode_segmentation::UnicodeSegmentation;
+use unicode_width::UnicodeWidthStr;
+
 use crate::Span;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -33,6 +36,10 @@ pub struct SourceLocation {
     pub scalar_column: usize,
     /// One-based UTF-16 code-unit column (LSP convention).
     pub utf16_column: usize,
+    /// One-based extended grapheme-cluster column (UAX #29).
+    pub grapheme_column: usize,
+    /// One-based terminal display column using the requested tab stop.
+    pub display_column: usize,
 }
 
 #[derive(Debug, Clone)]
@@ -90,7 +97,17 @@ impl SourceFile {
 
     /// Convert a UTF-8 byte offset into one-based source coordinates.
     /// Returns None for out-of-range offsets and offsets inside a UTF-8 scalar.
+    /// The default terminal tab stop is four display columns.
     pub fn location(&self, offset: usize) -> Option<SourceLocation> {
+        self.location_with_tab_width(offset, 4)
+    }
+
+    /// Convert an offset using an explicit terminal tab stop.
+    pub fn location_with_tab_width(
+        &self,
+        offset: usize,
+        tab_width: usize,
+    ) -> Option<SourceLocation> {
         if offset > self.text.len() || !self.text.is_char_boundary(offset) {
             return None;
         }
@@ -102,7 +119,24 @@ impl SourceFile {
             byte_column: offset - line_start + 1,
             scalar_column: prefix.chars().count() + 1,
             utf16_column: prefix.encode_utf16().count() + 1,
+            grapheme_column: prefix.graphemes(true).count() + 1,
+            display_column: Self::display_width(prefix, 0, tab_width) + 1,
         })
+    }
+
+    /// Return terminal display width in columns, expanding tabs to the next tab stop.
+    /// Grapheme clusters are measured with Unicode width tables rather than scalar count.
+    pub fn display_width(text: &str, initial_column: usize, tab_width: usize) -> usize {
+        let tab_width = tab_width.max(1);
+        let mut column = initial_column;
+        for grapheme in text.graphemes(true) {
+            if grapheme == "\t" {
+                column += tab_width - column % tab_width;
+            } else {
+                column += UnicodeWidthStr::width(grapheme);
+            }
+        }
+        column - initial_column
     }
 
     /// Return a line without its line terminator. CRLF is treated as one
@@ -231,6 +265,27 @@ mod tests {
         assert_eq!(file.clamp_span(Span::new(1, 2)), Span::new(0, 2));
         assert_eq!(file.clamp_span(Span::new(90, 100)), Span::new(3, 3));
         assert_eq!(file.clamp_span(Span::new(2, 1)), Span::new(2, 2));
+    }
+
+    #[test]
+    fn distinguishes_scalar_grapheme_and_terminal_display_columns() {
+        let source = SourceFile::new("columns.aflyx", "a\u{301}界🦀z");
+        let offset = "a\u{301}界🦀".len();
+        let location = source.location(offset).expect("valid UTF-8 boundary");
+        assert_eq!(location.scalar_column, 4);
+        assert_eq!(location.grapheme_column, 3);
+        assert_eq!(location.display_column, 6);
+    }
+
+    #[test]
+    fn expands_tabs_from_the_current_display_column() {
+        let source = SourceFile::new("tabs.aflyx", "a\tb");
+        let location = source.location(2).expect("after tab");
+        assert_eq!(location.scalar_column, 3);
+        assert_eq!(location.grapheme_column, 3);
+        assert_eq!(location.display_column, 5);
+        assert_eq!(SourceFile::display_width("\tX", 1, 4), 4);
+        assert_eq!(SourceFile::display_width("\tX", 0, 4), 5);
     }
 
     #[test]

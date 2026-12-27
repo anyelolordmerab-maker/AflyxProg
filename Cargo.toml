@@ -21,6 +21,8 @@ num-integer = "=0.1.46"
 num-traits = "=0.2.19"
 unicode-ident = "=1.0.27"
 unicode-normalization = "=0.1.26"
+unicode-segmentation = "=1.13.3"
+unicode-width = "=0.2.2"
 
 [[bench]]
 name = "numeric_runtime"

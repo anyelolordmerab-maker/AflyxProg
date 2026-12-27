@@ -154,23 +154,26 @@ impl StructuredDiagnostic {
                 "  --> {}:{}:{}",
                 source.name(),
                 location.line,
-                location.scalar_column
+                location.display_column
             );
             let _ = writeln!(output, "   |");
             let _ = writeln!(output, "{:>3} | {}", location.line, line_text);
-            let width = source
+            let marked = source
                 .slice(span)
                 .unwrap_or("")
                 .split(['\n', '\r'])
                 .next()
-                .unwrap_or("")
-                .chars()
-                .count()
-                .max(1);
+                .unwrap_or("");
+            let width = SourceFile::display_width(
+                marked,
+                location.display_column.saturating_sub(1),
+                4,
+            )
+            .max(1);
             let _ = write!(
                 output,
                 "   | {}^{}",
-                " ".repeat(location.scalar_column.saturating_sub(1)),
+                " ".repeat(location.display_column.saturating_sub(1)),
                 "~".repeat(width.saturating_sub(1))
             );
             if !label.message.is_empty() {

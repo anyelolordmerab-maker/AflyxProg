@@ -2,6 +2,9 @@
 
 use std::{collections::HashSet, env, fs, path::Path, process};
 
+use unicode_segmentation::UnicodeSegmentation;
+use unicode_width::UnicodeWidthStr;
+
 use aflyx::{
     Diagnostic,
     cfg::build_program,
@@ -36,26 +39,20 @@ Comandos:
 Los archivos fuente deben utilizar la extensión .aflyx.";
 
 fn display_width(text: &str) -> usize {
-    text.chars().fold(0, |column, character| {
-        if character == '\t' {
-            column + (4 - column % 4)
-        } else {
-            column + 1
-        }
-    })
+    aflyx::source::SourceFile::display_width(text, 0, 4)
 }
 
 fn expand_tabs(text: &str) -> String {
     let mut expanded = String::new();
     let mut column = 0;
-    for character in text.chars() {
-        if character == '\t' {
+    for grapheme in text.graphemes(true) {
+        if grapheme == "\t" {
             let spaces = 4 - column % 4;
             expanded.push_str(&" ".repeat(spaces));
             column += spaces;
         } else {
-            expanded.push(character);
-            column += 1;
+            expanded.push_str(grapheme);
+            column += UnicodeWidthStr::width(grapheme);
         }
     }
     expanded

@@ -16,12 +16,14 @@
 ### Ya existente en la base PR #17
 - `FileId`, `FileSpan`, `SourceFile` y `SourceMap`.
 - Spans por bytes UTF-8 y rechazo de offsets que no caen en límites de escalar.
-- Conversión centralizada a columnas byte, escalar y UTF-16.
+- Conversión centralizada a columnas byte, escalar, UTF-16, grafema extendido y columna visual de terminal.
+- Anchura visual basada en grafemas y tablas Unicode, con tab stop configurable; el valor por defecto es cuatro columnas.
+- El renderer de diagnósticos estructurados y la CLI comparten el cálculo de anchura visual.
 - Acceso seguro a líneas, slices y clamp de spans.
 
 ### Pendiente para cerrar B01.2
-- Columna visual real con reglas de tabulación configurables y anchura Unicode.
-- Segmentación de grafemas extendidos (UAX #29) para cursores/selección.
+- Exponer la política de tabulación/anchura como configuración de proyecto y de cliente LSP, no sólo como parámetro de API.
+- Pruebas golden multilingües adicionales y validación del comportamiento de secuencias emoji complejas y terminales con distintas políticas de anchura.
 - Versión Unicode explícita y coherente entre propiedades XID, normalización, segmentación y anchura.
 - Pruebas golden multilingües para combining marks, emoji ZWJ, flags, CJK, tabs y CR/LF.
 - Integración de la coordenada visual en todos los renderers de diagnósticos; no basta con el renderer CLI.
