@@ -995,7 +995,12 @@ mod block_comment_tests {
 
     #[test]
     fn block_comments_are_nested_and_preserve_logical_newlines() {
-        let source = "principal:\\n    let uno = 1 /* outer\\n       /* nested */\\n    */\\n    retornar uno\\n";
+        let source = r#"principal:
+    let uno = 1 /* outer
+       /* nested */
+    */
+    retornar uno
+"#;
         let (tokens, diagnostics) = Lexer::new(source).tokenize();
         assert!(diagnostics.is_empty(), "{diagnostics:#?}");
         assert_eq!(
@@ -1024,7 +1029,7 @@ mod block_comment_tests {
 
     #[test]
     fn forbidden_format_controls_are_reported_inside_block_comments() {
-        let (_, diagnostics) = Lexer::new("/* texto \\u{202e} oculto */").tokenize();
+        let (_, diagnostics) = Lexer::new("/* texto \u{202e} oculto */").tokenize();
         assert!(diagnostics.iter().any(|diagnostic| {
             diagnostic.message.contains("bidireccional")
         }));
