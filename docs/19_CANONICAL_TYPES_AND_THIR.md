@@ -311,3 +311,15 @@ El selector valida de forma independiente que el operando tenga el tipo fuente d
 El encoder implementa estas operaciones para x86-64 y AArch64. Para x86-64 usa MOVSX/MOVSXD/MOVZX y MOV r32 para zero-extension de 32 bits; para AArch64 usa SBFM/UBFM equivalentes. Loads de enteros pequeños verifican límites signed/unsigned y cargan la representación extendida a 64 bits; los movimientos conservan esa representación. Las pruebas verifican 8/16/32 bits, signed/unsigned, y una función MIR leaf I32/U32→I64 en ambas arquitecturas. NumericContract permanece unido a la instrucción seleccionada.
 
 Límite: esto no implementa conversiones checked/narrowing ni casts de punto flotante. Tampoco demuestra por sí solo ejecución correcta de un programa Aflyx completo ni soporte Android nativo. La suite CI debe validar el SHA final de la rama; el cross-check Android sigue siendo compilación cruzada.
+
+
+## Addendum de implementación — 2026-12-27 (pendiente de validación integral)
+
+La evolución de B02 en la rama `work/b01-b02-professional-engine` incorpora dos correcciones de frontera en el motor interno:
+
+1. **Canonicalización nominal antes del interning.** `TypeContext::intern` resuelve recursivamente `TypeTerm::Named` mediante el registro de definiciones, normaliza el nombre a NFC, verifica que la definición exista y exige la aridad genérica exacta. Los tipos anidados se convierten a `TypeTerm::Nominal` identificado por `TypeDefId`. Así, el nombre escrito deja de ser una identidad alternativa al tipo nominal.
+2. **Identidad de parámetros genéricos.** `TypeContext` registra el propietario de cada `TypeParameterId` y rechaza que una misma identidad se reutilice en definiciones distintas dentro del mismo contexto. La comprobación ocurre antes de mutar el registro.
+
+El solver de traits también amplía su API interna con obligaciones `where` por implementación, resolución recursiva de esas obligaciones, rechazo de parámetros genéricos que sólo aparezcan en las obligaciones y límites explícitos de profundidad/candidatos. El estado de inferencia se confirma únicamente si la búsqueda completa encuentra una solución única. Las obligaciones se normalizan mediante la inferencia activa antes de la detección de ciclos; los ciclos sin regla coinductiva se rechazan.
+
+**Límite y estado:** estos cambios son código fuente añadido, no una declaración de soporte de genéricos/traits en la sintaxis Aflyx. El solver sigue sin integrarse con declaraciones fuente de `trait`/`impl`, resolución de métodos, associated types, supertraits, orphan rules, specialization o negative impls. La integración con el checker de expresiones y la semántica fuente continúa pendiente. Este addendum no declara B02 cerrado ni validado; el nuevo HEAD requiere la validación consolidada final.
