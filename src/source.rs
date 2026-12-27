@@ -35,7 +35,7 @@ impl SourceFile {
         let text = text.into();
         let mut line_starts = vec![0];
         for (index, byte) in text.bytes().enumerate() {
-            if byte == b'\\n' {
+            if byte == b'\n' {
                 line_starts.push(index + 1);
             }
         }
@@ -93,10 +93,10 @@ impl SourceFile {
             .get(index + 1)
             .copied()
             .unwrap_or(self.text.len());
-        if end > start && self.text.as_bytes().get(end - 1) == Some(&b'\\n') {
+        if end > start && self.text.as_bytes().get(end - 1) == Some(&b'\n') {
             end -= 1;
         }
-        if end > start && self.text.as_bytes().get(end - 1) == Some(&b'\\r') {
+        if end > start && self.text.as_bytes().get(end - 1) == Some(&b'\r') {
             end -= 1;
         }
         self.text.get(start..end)
@@ -166,7 +166,7 @@ mod tests {
 
     #[test]
     fn maps_utf8_scalar_and_utf16_columns_without_changing_byte_spans() {
-        let file = SourceFile::new("unicode.aflyx", "aé🦀z\\n");
+        let file = SourceFile::new("unicode.aflyx", "aé🦀z\n");
         let location = file.location("aé🦀".len()).expect("valid boundary");
         assert_eq!(location.line, 1);
         assert_eq!(location.byte_column, 8);
@@ -177,7 +177,7 @@ mod tests {
 
     #[test]
     fn maps_crlf_and_preserves_final_empty_line() {
-        let file = SourceFile::new("lines.aflyx", "uno\\r\\ndos\\n");
+        let file = SourceFile::new("lines.aflyx", "uno\r\ndos\n");
         assert_eq!(file.line_count(), 3);
         assert_eq!(file.line_text(1), Some("uno"));
         assert_eq!(file.line_text(2), Some("dos"));
