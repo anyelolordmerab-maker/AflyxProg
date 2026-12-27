@@ -34,6 +34,10 @@
 - Los comentarios se recorren carácter por carácter en vez de saltarse como un bloque opaco.
 - Los controles invisibles/bidireccionales prohibidos, incluidos ZWNJ/ZWJ, generan diagnóstico localizado también dentro de comentarios.
 - Los comentarios se detienen en LF, CRLF y CR aislado; los saltos de línea crudos dentro de strings se rechazan.
+- Se implementaron comentarios de bloque `/* ... */` anidables, con límite de profundidad de 256 y diagnóstico localizado cuando se excede.
+- Los saltos LF/CRLF/CR dentro de comentarios de bloque emiten tokens NEWLINE para conservar la separación de sentencias y el layout, sin exponer el contenido del comentario como tokens.
+- Los controles invisibles/bidireccionales prohibidos se inspeccionan también dentro de comentarios de bloque; los comentarios sin cerrar producen diagnóstico en el delimitador inicial.
+- Se añadieron pruebas de anidamiento, conservación de saltos, comentario sin cerrar y controles bidi dentro de comentarios de bloque (pendientes de la validación consolidada final).
 - `apply_layout` y el cálculo de indentación del parser de programas reconocen los mismos tres terminadores; se añade prueba de integración para fuentes LF, CRLF, CR y terminadores mixtos.
 - El texto Unicode ordinario de comentarios continúa permitido.
 - Se añadieron pruebas para bidi override, isolates, ZWJ/ZWNJ y comentarios Unicode normales.
