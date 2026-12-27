@@ -326,8 +326,10 @@ impl<'a> Lexer<'a> {
         while self.peek().is_some_and(|c| c.is_ascii_digit() || c == '_') {
             self.advance();
         }
-        let decimal_literal =
-            self.peek() == Some('.') && self.peek_next().is_some_and(|c| c.is_ascii_digit());
+        let decimal_literal = self.peek() == Some('.')
+            && self
+                .peek_next()
+                .is_some_and(|character| character.is_ascii_digit() || character == '_');
         if decimal_literal {
             self.advance();
             while self.peek().is_some_and(|c| c.is_ascii_digit() || c == '_') {
@@ -365,10 +367,15 @@ impl<'a> Lexer<'a> {
             }
         }
         let literal = &self.source[start..self.position];
-        if literal
-            .split(['e', 'E'])
-            .any(|part| part.starts_with('_') || part.ends_with('_') || part.contains("__"))
-        {
+        let literal_bytes = literal.as_bytes();
+        let misplaced_separator = literal_bytes.iter().enumerate().any(|(index, byte)| {
+            *byte == b'_'
+                && (index == 0
+                    || index + 1 == literal_bytes.len()
+                    || !literal_bytes[index - 1].is_ascii_digit()
+                    || !literal_bytes[index + 1].is_ascii_digit())
+        });
+        if misplaced_separator {
             self.error("Separadores numéricos mal colocados", start);
         }
         if self.position - start > self.limits.max_token_bytes {
@@ -1388,6 +1395,17 @@ mod tests {
                 TokenKind::Angle,
                 TokenKind::Eof,
             ]
+        );
+    }
+
+    #[test]
+    fn rejects_numeric_separators_adjacent_to_decimal_and_exponent_markers() {
+        let (_, diagnostics) = Lexer::new("1._2 1_.2 1e_2 1_2.3").tokenize();
+        assert_eq!(diagnostics.len(), 3, "{diagnostics:#?}");
+        assert!(
+            diagnostics
+                .iter()
+                .all(|diagnostic| diagnostic.message.contains("Separadores numéricos"))
         );
     }
 

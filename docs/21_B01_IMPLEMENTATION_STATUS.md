@@ -43,6 +43,7 @@
 - Fijar y exponer la versión Unicode exacta de las tablas XID/NFC/seguridad.
 - Preservar spelling raw, valor cocinado y subspans de escapes en la estructura de tokens.
 - Auditar todas las clases de formato/default-ignorable y comentarios multilínea cuando se definan.
+- Se rechazan separadores `_` adyacentes a punto decimal, exponente y sufijos; los separadores entre dígitos siguen permitidos.
 - Corpus léxico completo, pruebas property/fuzz y verificación de progreso/span/EOF bajo entradas adversarias.
 - Alinear tokens con gramática y parser: reconocer un token no implica que la sintaxis esté soportada.
 
