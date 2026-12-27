@@ -1706,13 +1706,14 @@ mod tests {
                     Some(&TypeTerm::Concrete(*ty))
                 );
             }
-            assert_eq!(
-                ids.return_type.and_then(|id| results.canonical_type(id)),
-                signature
-                    .return_type
-                    .map(|ty| &TypeTerm::Concrete(ty))
-                    .as_ref()
-            );
+            match (ids.return_type, signature.return_type) {
+                (Some(type_id), Some(ty)) => assert_eq!(
+                    results.canonical_type(type_id),
+                    Some(&TypeTerm::Concrete(ty))
+                ),
+                (None, None) => {}
+                _ => panic!("canonical return type identity disagrees with signature"),
+            }
         }
     }
 
