@@ -12,6 +12,7 @@ use super::target::{Architecture, TargetError, TargetSpec};
 use crate::Span;
 use crate::mir::MirProgram;
 use crate::numeric::NumericContract;
+use crate::typeck::{BinaryOperator, OperatorResolution, UnaryOperator};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum X86Opcode {
@@ -266,6 +267,38 @@ fn binary_opcode(architecture: Architecture, operator: &str, signed: bool) -> Op
     Some(opcode(architecture, x86, arm))
 }
 
+fn resolved_binary_symbol(operator: BinaryOperator) -> Option<&'static str> {
+    Some(match operator {
+        BinaryOperator::Add => "+",
+        BinaryOperator::Subtract => "-",
+        BinaryOperator::Multiply => "*",
+        BinaryOperator::Divide => "/",
+        BinaryOperator::Remainder => "%",
+        BinaryOperator::BitAnd => "&",
+        BinaryOperator::BitOr => "|",
+        BinaryOperator::BitXor => "^",
+        BinaryOperator::ShiftLeft => "<<",
+        BinaryOperator::ShiftRight => ">>",
+        BinaryOperator::LessThan => "<",
+        BinaryOperator::LessEqual => "<=",
+        BinaryOperator::GreaterThan => ">",
+        BinaryOperator::GreaterEqual => ">=",
+        BinaryOperator::Equal => "==",
+        BinaryOperator::NotEqual => "!=",
+        BinaryOperator::ComplexConstructor
+        | BinaryOperator::IntervalConstructor
+        | BinaryOperator::OpenIntervalConstructor
+        | BinaryOperator::OpenLowerIntervalConstructor
+        | BinaryOperator::OpenUpperIntervalConstructor
+        | BinaryOperator::RationalConstructor
+        | BinaryOperator::TextConcat
+        | BinaryOperator::IntegerDivide
+        | BinaryOperator::Power
+        | BinaryOperator::LogicalAnd
+        | BinaryOperator::LogicalOr => return None,
+    })
+}
+
 fn select_instruction(
     architecture: Architecture,
     function: &str,
@@ -334,10 +367,38 @@ fn select_instruction(
             operator,
             operand,
             contract,
-            ..
+            resolution,
+            adjustments,
         } => {
+            if !adjustments.is_empty() {
+                return Err(SelectionError::UnsupportedOperation {
+                    function: function.into(),
+                    operation: "unary adjustments require explicit conversion lowering".into(),
+                });
+            }
+            let resolved_operator = match resolution {
+                Some(OperatorResolution::Unary { operator, .. }) => Some(*operator),
+                Some(OperatorResolution::Binary { .. }) => {
+                    return Err(SelectionError::UnsupportedOperation {
+                        function: function.into(),
+                        operation: "unary MIR operation carries binary resolution".into(),
+                    });
+                }
+                None => None,
+            };
+            let operator_symbol = match resolved_operator {
+                Some(UnaryOperator::Negate) => "-",
+                Some(UnaryOperator::LogicalNot) => "!",
+                Some(_) => {
+                    return Err(SelectionError::UnsupportedOperation {
+                        function: function.into(),
+                        operation: "typed unary operator is not supported by this target backend".into(),
+                    });
+                }
+                None => operator.as_str(),
+            };
             let operand_ty = value_type(function, types, *operand)?;
-            match (operator.as_str(), operand_ty) {
+            match (operator_symbol, operand_ty) {
                 ("-", ty)
                     if integer_info(ty).is_some_and(|(_, signed)| signed)
                         && instruction.ty == ty =>
@@ -378,8 +439,52 @@ fn select_instruction(
             left,
             right,
             contract,
-            ..
+            resolution,
+            adjustments,
         } => {
+            if !adjustments.is_empty() {
+                return Err(SelectionError::UnsupportedOperation {
+                    function: function.into(),
+                    operation: "binary adjustments require explicit conversion lowering".into(),
+                });
+            }
+            let (resolved_operator, common_type) = match resolution {
+                Some(OperatorResolution::Binary {
+                    operator,
+                    left_type,
+                    right_type,
+                    common_type,
+                    ..
+                }) => {
+                    if left_type != right_type
+                        || common_type.is_some_and(|common_type| common_type != *left_type)
+                    {
+                        return Err(SelectionError::UnsupportedOperation {
+                            function: function.into(),
+                            operation: "binary type adjustments have not been materialized".into(),
+                        });
+                    }
+                    (Some(*operator), *common_type)
+                }
+                Some(OperatorResolution::Unary { .. }) => {
+                    return Err(SelectionError::UnsupportedOperation {
+                        function: function.into(),
+                        operation: "binary MIR operation carries unary resolution".into(),
+                    });
+                }
+                None => (None, None),
+            };
+            let operator_symbol = match resolved_operator {
+                Some(operator) => resolved_binary_symbol(operator).ok_or_else(|| {
+                    SelectionError::UnsupportedOperation {
+                        function: function.into(),
+                        operation: "typed binary operator is not supported by this target backend"
+                            .into(),
+                    }
+                })?,
+                None => operator.as_str(),
+            };
+            let _resolved_common_type = common_type;
             let left_ty = value_type(function, types, *left)?;
             let right_ty = value_type(function, types, *right)?;
             if left_ty != right_ty {
@@ -388,7 +493,7 @@ fn select_instruction(
                     operation: format!("binary {operator} has mismatched operand types"),
                 });
             }
-            let comparison = matches!(operator.as_str(), "==" | "!=" | "<" | "<=" | ">" | ">=");
+            let comparison = matches!(operator_symbol, "==" | "!=" | "<" | "<=" | ">" | ">=");
             let signed = match integer_info(left_ty) {
                 Some((_, signed)) => signed,
                 None if left_ty == LirType::Bool && matches!(operator.as_str(), "==" | "!=") => {
@@ -424,10 +529,10 @@ fn select_instruction(
                 }
                 numeric_contract = *contract;
             }
-            let selected = binary_opcode(architecture, operator, signed).ok_or_else(|| {
+            let selected = binary_opcode(architecture, operator_symbol, signed).ok_or_else(|| {
                 SelectionError::UnsupportedOperation {
                     function: function.into(),
-                    operation: format!("binary {operator}"),
+                    operation: format!("binary {operator_symbol}"),
                 }
             })?;
             (
@@ -441,8 +546,26 @@ fn select_instruction(
         LirOperation::Call {
             function: callee,
             arguments,
-            ..
+            resolution,
+            adjustments,
         } => {
+            if !adjustments.is_empty() {
+                return Err(SelectionError::UnsupportedOperation {
+                    function: function.into(),
+                    operation: "call adjustments require explicit conversion lowering".into(),
+                });
+            }
+            if let Some(resolution) = resolution {
+                if resolution.argument_types.len() != arguments.len()
+                    || resolution.signature.parameters != resolution.argument_types
+                {
+                    return Err(SelectionError::UnsupportedOperation {
+                        function: function.into(),
+                        operation: "CallResolution does not match the call arguments/signature"
+                            .into(),
+                    });
+                }
+            }
             let mut selected = Vec::with_capacity(arguments.len() + 1);
             selected.push(SelectedOperand::Symbol(callee.clone()));
             for argument in arguments {
@@ -628,6 +751,53 @@ mod tests {
         MirType, ValueId,
     };
     use crate::numeric::NumericType;
+
+    #[test]
+    fn typed_operator_resolution_drives_instruction_selection() {
+        let ty = LirType::Integer {
+            bits: 64,
+            signed: true,
+        };
+        let instruction = LirInstruction {
+            result: LirValueId(2),
+            ty,
+            operation: LirOperation::Binary {
+                operator: "deliberately-wrong-source-string".into(),
+                left: LirValueId(0),
+                right: LirValueId(1),
+                contract: Some(NumericContract::checked(NumericType::I64)),
+                resolution: Some(OperatorResolution::Binary {
+                    operator: BinaryOperator::Add,
+                    left_type: crate::types::Type::Integer {
+                        bits: 64,
+                        signed: true,
+                    },
+                    right_type: crate::types::Type::Integer {
+                        bits: 64,
+                        signed: true,
+                    },
+                    result_type: crate::types::Type::Integer {
+                        bits: 64,
+                        signed: true,
+                    },
+                    common_type: Some(crate::types::Type::Integer {
+                        bits: 64,
+                        signed: true,
+                    }),
+                }),
+                adjustments: Vec::new(),
+            },
+            source: Some(Span::new(0, 1)),
+        };
+        let types = HashMap::from([(LirValueId(0), ty), (LirValueId(1), ty)]);
+        let selected = select_instruction(Architecture::X86_64, "typed", &instruction, &types)
+            .expect("typed resolution should select integer addition");
+
+        assert_eq!(
+            selected.opcode,
+            TargetOpcode::X86_64(X86Opcode::Add)
+        );
+    }
 
     fn add_program(bits: u16) -> MirProgram {
         let ty = MirType::Integer { bits, signed: true };
