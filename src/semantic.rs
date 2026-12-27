@@ -291,6 +291,7 @@ fn infer_unannotated_return_types(
         })
         .collect::<Vec<_>>();
 
+    let mut diagnostics = Vec::new();
     for _ in 0..=unannotated.len() {
         let mut changed = false;
         for (symbol, function) in &unannotated {
@@ -315,7 +316,17 @@ fn infer_unannotated_return_types(
                 .collect::<Vec<_>>();
             if !known.is_empty() {
                 let mut inference = InferenceTable::new();
-                let result_type = inference.fresh_variable();
+                let result_type = match inference.try_fresh_variable() {
+                    Ok(variable) => variable,
+                    Err(error) => {
+                        diagnostic(
+                            &mut diagnostics,
+                            format!("No se pudo reservar una variable de inferencia: {error}"),
+                            function.span,
+                        );
+                        continue;
+                    }
+                };
                 let compatible = known.iter().all(|ty| {
                     inference
                         .unify(&result_type, &TypeTerm::Concrete(*ty))
@@ -336,7 +347,6 @@ fn infer_unannotated_return_types(
         }
     }
 
-    let mut diagnostics = Vec::new();
     for (symbol, function) in unannotated {
         let candidates = function_return_candidates(function, symbol, functions, resolution);
         let inferred = functions.get(&symbol).and_then(|info| info.return_type);

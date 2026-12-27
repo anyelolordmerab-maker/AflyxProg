@@ -260,8 +260,9 @@ impl TraitSolver {
         match matches.len() {
             0 => Err(TraitSolverError::Unsatisfied(obligation.clone())),
             1 => {
-                let (implementation, solved_inference, substitution) =
-                    matches.pop().expect("one trait implementation match");
+                let (implementation, solved_inference, substitution) = matches
+                    .pop()
+                    .ok_or_else(|| TraitSolverError::Unsatisfied(obligation.clone()))?;
                 *inference = solved_inference;
                 Ok(TraitSolution {
                     implementation,
