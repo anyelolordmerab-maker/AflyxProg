@@ -310,6 +310,21 @@ mod tests {
     }
 
     #[test]
+    fn diagnostic_caret_uses_terminal_columns_for_tabs_and_wide_graphemes() {
+        let source = SourceFile::new("visual.aflyx", "a\t界x");
+        let diagnostic = StructuredDiagnostic::new(
+            "E0099",
+            Severity::Error,
+            "carácter inválido",
+            Span::new(5, 6),
+        );
+        let rendered = diagnostic.render(&source);
+        assert!(rendered.contains("a   界x"));
+        assert!(rendered.contains("   |       ^"));
+        assert!(rendered.contains("visual.aflyx:1:7"));
+    }
+
+    #[test]
     fn diagnostic_clamps_invalid_utf8_spans_before_rendering() {
         let source = SourceFile::new("unicode.aflyx", "áx");
         let diagnostic =

@@ -19,6 +19,7 @@
 - Conversión centralizada a columnas byte, escalar, UTF-16, grafema extendido y columna visual de terminal.
 - Anchura visual basada en grafemas y tablas Unicode, con tab stop configurable; el valor por defecto es cuatro columnas.
 - La expansión de tabs, la medición de anchura y el posicionamiento del caret comparten una única implementación en SourceFile.
+- La CLI y el renderer de diagnósticos estructurados utilizan esa misma política; el ancho ambiguo Unicode sigue la tabla predeterminada de unicode-width y no pretende modelar las preferencias particulares de cada emulador de terminal.
 - El renderer de diagnósticos estructurados y la CLI comparten el cálculo de anchura visual.
 - Acceso seguro a líneas, slices y clamp de spans.
 

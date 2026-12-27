@@ -2,7 +2,7 @@
 //!
 //! All compiler spans are UTF-8 byte ranges. This module is the single
 //! conversion boundary for user-facing line/column positions, including LSP's
-//! UTF-16 columns. Offsets that are not UTF-8 boundaries are rejected.
+//! UTF-16 and terminal display columns. Offsets that are not UTF-8 boundaries are rejected.
 
 use std::sync::Arc;
 
@@ -157,8 +157,8 @@ impl SourceFile {
         column - initial_column
     }
 
-    /// Return a line without its line terminator. CRLF is treated as one
-    /// terminator; the source itself is never normalized or rewritten.
+    /// Return a line without its line terminator. LF, CRLF and bare CR are
+    /// treated as logical terminators; the source is never rewritten.
     pub fn line_text(&self, one_based_line: usize) -> Option<&str> {
         let index = one_based_line.checked_sub(1)?;
         let start = *self.line_starts.get(index)?;
