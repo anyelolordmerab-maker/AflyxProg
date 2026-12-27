@@ -56,11 +56,21 @@ pub enum UnifyError {
 impl std::fmt::Display for UnifyError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Mismatch { left, right } => write!(formatter, "incompatible types: {left:?} and {right:?}"),
-            Self::OccursCheck { variable, within } => write!(formatter, "infinite type: {variable:?} occurs in {within:?}"),
-            Self::ArityMismatch { left, right, context } => write!(formatter, "{context} arity mismatch: {left} versus {right}"),
+            Self::Mismatch { left, right } => {
+                write!(formatter, "incompatible types: {left:?} and {right:?}")
+            },
+            Self::OccursCheck { variable, within } => {
+                write!(formatter, "infinite type: {variable:?} occurs in {within:?}")
+            },
+            Self::ArityMismatch {
+                left,
+                right,
+                context,
+            } => write!(formatter, "{context} arity mismatch: {left} versus {right}"),
             Self::MutabilityMismatch => formatter.write_str("reference mutability does not match"),
-            Self::ArrayLengthMismatch { left, right } => write!(formatter, "array lengths do not match: {left} versus {right}"),
+            Self::ArrayLengthMismatch { left, right } => {
+                write!(formatter, "array lengths do not match: {left} versus {right}")
+            },
         }
     }
 }
@@ -82,7 +92,9 @@ impl InferenceTable {
 
     pub fn fresh_variable(&mut self) -> TypeTerm {
         let variable = InferVar(self.next_variable);
-        self.next_variable = self.next_variable.checked_add(1)
+        self.next_variable = self
+            .next_variable
+            .checked_add(1)
             .expect("inference variable space exhausted");
         TypeTerm::Variable(variable)
     }
@@ -102,7 +114,9 @@ impl InferenceTable {
                 Some(bound) => self.resolve(bound),
                 None => term.clone(),
             },
-            TypeTerm::Tuple(items) => TypeTerm::Tuple(items.iter().map(|item| self.resolve(item)).collect()),
+            TypeTerm::Tuple(items) => {
+                TypeTerm::Tuple(items.iter().map(|item| self.resolve(item)).collect())
+            },
             TypeTerm::Function { parameters, result } => TypeTerm::Function {
                 parameters: parameters.iter().map(|item| self.resolve(item)).collect(),
                 result: Box::new(self.resolve(result)),
@@ -140,10 +154,6 @@ impl InferenceTable {
         let left = self.resolve(left);
         let right = self.resolve(right);
         match (left, right) {
-            (TypeTerm::Variable(a), TypeTerm::Variable(b)) if a == b => Ok(()),
-            (TypeTerm::Variable(variable), term) | (term, TypeTerm::Variable(variable)) => {
-                self.bind_variable(variable, term)
-            }
             // Unknown is a recovery sentinel, never a successful type constraint.
             (TypeTerm::Concrete(Type::Unknown), right) => Err(UnifyError::Mismatch {
                 left: TypeTerm::Concrete(Type::Unknown),
@@ -153,34 +163,87 @@ impl InferenceTable {
                 left,
                 right: TypeTerm::Concrete(Type::Unknown),
             }),
+            (TypeTerm::Variable(a), TypeTerm::Variable(b)) if a == b => Ok(()),
+            (TypeTerm::Variable(variable), term) | (term, TypeTerm::Variable(variable)) => {
+                self.bind_variable(variable, term)
+            }
             (TypeTerm::Concrete(a), TypeTerm::Concrete(b)) if a == b => Ok(()),
             (TypeTerm::Tuple(a), TypeTerm::Tuple(b)) => {
                 self.unify_lists(&a, &b, "tuple")
             }
-            (TypeTerm::Function { parameters: ap, result: ar }, TypeTerm::Function { parameters: bp, result: br }) => {
+            (
+                TypeTerm::Function {
+                    parameters: ap,
+                    result: ar,
+                },
+                TypeTerm::Function {
+                    parameters: bp,
+                    result: br,
+                },
+            ) => {
                 self.unify_lists(&ap, &bp, "function parameter")?;
                 self.unify_inner(&ar, &br)
             }
-            (TypeTerm::Reference { mutable: am, target: at }, TypeTerm::Reference { mutable: bm, target: bt }) => {
-                if am != bm { return Err(UnifyError::MutabilityMismatch); }
+            (
+                TypeTerm::Reference {
+                    mutable: am,
+                    target: at,
+                },
+                TypeTerm::Reference {
+                    mutable: bm,
+                    target: bt,
+                },
+            ) => {
+                if am != bm {
+                    return Err(UnifyError::MutabilityMismatch);
+                }
                 self.unify_inner(&at, &bt)
             }
-            (TypeTerm::Array { element: ae, length: al }, TypeTerm::Array { element: be, length: bl }) => {
+            (
+                TypeTerm::Array {
+                    element: ae,
+                    length: al,
+                },
+                TypeTerm::Array {
+                    element: be,
+                    length: bl,
+                },
+            ) => {
                 if let (Some(a), Some(b)) = (al, bl) {
-                    if a != b { return Err(UnifyError::ArrayLengthMismatch { left: a, right: b }); }
+                    if a != b {
+                        return Err(UnifyError::ArrayLengthMismatch { left: a, right: b });
+                    }
                 }
                 self.unify_inner(&ae, &be)
             }
-            (TypeTerm::Named { name: an, arguments: aa }, TypeTerm::Named { name: bn, arguments: ba }) if an == bn => {
+            (
+                TypeTerm::Named {
+                    name: an,
+                    arguments: aa,
+                },
+                TypeTerm::Named {
+                    name: bn,
+                    arguments: ba,
+                },
+            ) if an == bn => {
                 self.unify_lists(&aa, &ba, "named type")
             }
             (left, right) => Err(UnifyError::Mismatch { left, right }),
         }
     }
 
-    fn unify_lists(&mut self, left: &[TypeTerm], right: &[TypeTerm], context: &'static str) -> Result<(), UnifyError> {
+    fn unify_lists(
+        &mut self,
+        left: &[TypeTerm],
+        right: &[TypeTerm],
+        context: &'static str,
+    ) -> Result<(), UnifyError> {
         if left.len() != right.len() {
-            return Err(UnifyError::ArityMismatch { left: left.len(), right: right.len(), context });
+            return Err(UnifyError::ArityMismatch {
+                left: left.len(),
+                right: right.len(),
+                context,
+            });
         }
         for (left, right) in left.iter().zip(right) {
             self.unify_inner(left, right)?;
@@ -190,7 +253,9 @@ impl InferenceTable {
 
     fn bind_variable(&mut self, variable: InferVar, term: TypeTerm) -> Result<(), UnifyError> {
         let term = self.resolve(&term);
-        if term == TypeTerm::Variable(variable) { return Ok(()); }
+        if term == TypeTerm::Variable(variable) {
+            return Ok(());
+        }
         if self.occurs(variable, &term) {
             return Err(UnifyError::OccursCheck { variable, within: term });
         }
@@ -201,11 +266,20 @@ impl InferenceTable {
     fn occurs(&self, variable: InferVar, term: &TypeTerm) -> bool {
         match term {
             TypeTerm::Variable(other) => {
-                *other == variable || self.bindings.get(other).is_some_and(|bound| self.occurs(variable, bound))
+                *other == variable
+                    || self
+                        .bindings
+                        .get(other)
+                        .is_some_and(|bound| self.occurs(variable, bound))
             }
             TypeTerm::Tuple(items) => items.iter().any(|item| self.occurs(variable, item)),
-            TypeTerm::Function { parameters, result } => parameters.iter().any(|item| self.occurs(variable, item)) || self.occurs(variable, result),
-            TypeTerm::Reference { target, .. } | TypeTerm::Array { element: target, .. } => self.occurs(variable, target),
+            TypeTerm::Function { parameters, result } => {
+                parameters.iter().any(|item| self.occurs(variable, item))
+                    || self.occurs(variable, result)
+            },
+            TypeTerm::Reference { target, .. } | TypeTerm::Array { element: target, .. } => {
+                self.occurs(variable, target)
+            },
             TypeTerm::Named { arguments, .. } => arguments.iter().any(|item| self.occurs(variable, item)),
             TypeTerm::Concrete(_) => false,
         }
@@ -235,7 +309,10 @@ mod tests {
         let integer = TypeTerm::Concrete(Type::from_name("Entero64").unwrap());
         let boolean = TypeTerm::Concrete(Type::Bool);
         assert_eq!(table.unify(&integer, &integer), Ok(integer.clone()));
-        assert!(matches!(table.unify(&integer, &boolean), Err(UnifyError::Mismatch { .. })));
+        assert!(matches!(
+            table.unify(&integer, &boolean),
+            Err(UnifyError::Mismatch { .. })
+        ));
     }
 
     #[test]
@@ -253,7 +330,10 @@ mod tests {
         let mut table = InferenceTable::new();
         let variable = table.fresh_variable();
         let recursive = TypeTerm::Tuple(vec![variable.clone()]);
-        assert!(matches!(table.unify(&variable, &recursive), Err(UnifyError::OccursCheck { .. })));
+        assert!(matches!(
+            table.unify(&variable, &recursive),
+            Err(UnifyError::OccursCheck { .. })
+        ));
         assert_eq!(table.resolve(&variable), variable);
     }
 
@@ -308,9 +388,15 @@ mod tests {
         let mut table = InferenceTable::new();
         let variable = table.fresh_variable();
         let unknown = TypeTerm::Concrete(Type::Unknown);
-        assert!(matches!(table.unify(&variable, &unknown), Err(UnifyError::Mismatch { .. })));
+        assert!(matches!(
+            table.unify(&variable, &unknown),
+            Err(UnifyError::Mismatch { .. })
+        ));
         assert_eq!(table.resolve(&variable), variable);
-        assert!(matches!(table.unify(&unknown, &unknown), Err(UnifyError::Mismatch { .. })));
+        assert!(matches!(
+            table.unify(&unknown, &unknown),
+            Err(UnifyError::Mismatch { .. })
+        ));
     }
 
     #[test]
@@ -318,8 +404,14 @@ mod tests {
         let mut table = InferenceTable::new();
         let left = named("Resultado", vec![TypeTerm::Concrete(Type::Bool)]);
         let right = named("Opcion", vec![TypeTerm::Concrete(Type::Bool)]);
-        assert!(matches!(table.unify(&left, &right), Err(UnifyError::Mismatch { .. })));
+        assert!(matches!(
+            table.unify(&left, &right),
+            Err(UnifyError::Mismatch { .. })
+        ));
         let wrong_arity = named("Resultado", vec![]);
-        assert!(matches!(table.unify(&left, &wrong_arity), Err(UnifyError::ArityMismatch { .. })));
+        assert!(matches!(
+            table.unify(&left, &wrong_arity),
+            Err(UnifyError::ArityMismatch { .. })
+        ));
     }
 }
