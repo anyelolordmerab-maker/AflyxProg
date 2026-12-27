@@ -4077,7 +4077,7 @@ mod tests {
                 name: name.clone(),
                 signature: LirSignature {
                     parameters: Vec::new(),
-                    result: ty,
+                    result: LirType::Bool,
                 },
                 entry: LirBlockId(0),
                 blocks: vec![
@@ -4116,8 +4116,8 @@ mod tests {
                         parameters: vec![(LirValueId(2), ty), (LirValueId(3), ty)],
                         instructions: vec![SelectedInstruction {
                             result: LirValueId(4),
-                            ty,
-                            opcode: add,
+                            ty: LirType::Bool,
+                            opcode: compare,
                             operands: vec![
                                 SelectedOperand::Value(LirValueId(2)),
                                 SelectedOperand::Value(LirValueId(3)),
