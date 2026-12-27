@@ -125,6 +125,73 @@ mod tests {
     }
 
     #[test]
+    fn resolves_cycles_that_cross_register_and_spill_locations() {
+        let ty = LirType::Integer {
+            bits: 64,
+            signed: true,
+        };
+        let spill_zero = Location::Spill { slot: 0 };
+        let spill_one = Location::Spill { slot: 1 };
+        let resolved = resolve_parallel_copies(
+            vec![
+                ParallelCopy {
+                    source: spill_zero.clone(),
+                    destination: spill_one.clone(),
+                    ty,
+                },
+                ParallelCopy {
+                    source: spill_one.clone(),
+                    destination: spill_zero.clone(),
+                    ty,
+                },
+            ],
+            "r10",
+        )
+        .expect("spilled cycle");
+        assert_eq!(
+            resolved,
+            vec![
+                ParallelCopy {
+                    source: spill_zero,
+                    destination: register("r10"),
+                    ty,
+                },
+                ParallelCopy {
+                    source: spill_one.clone(),
+                    destination: Location::Spill { slot: 0 },
+                    ty,
+                },
+                ParallelCopy {
+                    source: register("r10"),
+                    destination: spill_one,
+                    ty,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn rejects_one_source_used_with_conflicting_types_in_a_cycle() {
+        let mut narrow = copy("rbx", "r13");
+        narrow.ty = LirType::Integer {
+            bits: 32,
+            signed: false,
+        };
+        assert_eq!(
+            resolve_parallel_copies(
+                vec![
+                    copy("rbx", "r12"),
+                    copy("r12", "rbx"),
+                    narrow,
+                    copy("r13", "rbx"),
+                ],
+                "r10",
+            ),
+            Err(ParallelCopyError::ConflictingSourceTypes)
+        );
+    }
+
+    #[test]
     fn rejects_a_scratch_register_that_is_already_in_the_copy_set() {
         assert_eq!(
             resolve_parallel_copies(vec![copy("r10", "rax")], "r10"),

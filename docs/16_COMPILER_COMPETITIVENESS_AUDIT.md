@@ -445,3 +445,24 @@ Fuentes primarias:
 - System V AMD64 ABI reference: https://refspecs.linuxfoundation.org/elf/x86_64-SysV-psABI.pdf
 - Arm AAPCS64 oficial: https://github.com/ARM-software/abi-aa/blob/main/aapcs64/aapcs64.rst
 - LLVM Code Generator design and target lowering: https://llvm.org/docs/CodeGenerator.html
+
+
+## 4. Addendum de implementación — 2026-12-27
+
+**HEAD auditado en esta iteración:** rama work/typeck-verifier-hardening, commit 7329194b28fbc67323eace4a77b39e3fc2c29c0a. La evidencia de CI corresponde exactamente a ese SHA y debe actualizarse cuando cambie el HEAD.
+
+### Avances demostrados en B09
+
+- ABI escalar entero/booleano: clasificación de registros GPR y argumentos overflow en stack para System V AMD64 y AAPCS64. El test de encoder verifica dos slots de stack en caller y loads de los offsets entrantes correspondientes; esto no equivale a soporte de aggregates, floats, varargs o ABI externo completo.
+- CFG/SSA: parámetros de bloques no-entry ahora se trasladan mediante edge stubs independientes por arista. La resolución de parallel copies elimina identidades, ordena movimientos acíclicos y rompe ciclos de 2/3 registros usando scratch reservado.
+- Los edge stubs pueden transferir entre registros y spills, incluyendo ciclos mixtos; la codificación tiene cobertura para x86-64 y AArch64. Se mantienen los fallos cerrados ante scratch ocupado y tipos incompatibles.
+- La rama se valida con cargo fmt, Clippy estricto, compilación de todos los test targets, suite completa, release build, CLI smoke, ELF checks y cargo check --target aarch64-linux-android. La prueba de AArch64 es de compilación/bytes, no ejecución en Android/Bionic.
+- El smoke nativo x86-64 usa una función de nueve argumentos para atravesar dos slots de stack; el resultado aún no se contrasta con un oracle de salida, por lo que es una prueba de ejecución básica, no una prueba diferencial completa.
+
+### Límites que siguen abiertos
+
+- El encoder sigue siendo un subset: no implementar por ello el ABI general de aggregates, vectores, float/SIMD, variadics, callbacks, tail calls o interoperabilidad C general.
+- Las llamadas locales se parchean dentro del módulo; el ELF writer todavía no emite relocations para símbolos externos, GOT/PLT, TLS, unwind ni debug info.
+- El linking sigue dependiendo del toolchain del host; no existe todavía un linker Aflyx ni una matriz de ejecución nativa x86-64/AArch64 Android Bionic.
+- Los edge stubs resuelven copias SSA; esto no constituye aún una prueba de preservación semántica de CFG, ownership/lifetimes, efectos o contratos hasta el código nativo.
+- Deben añadirse pruebas diferenciales de ejecución con múltiples predecesores, loops/backedges, critical edges, spill cycles y valores observables; la suite de bytes no sustituye esas pruebas.

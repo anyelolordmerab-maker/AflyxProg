@@ -1,6 +1,6 @@
 //! Minimal ELF64 relocatable object writer for Aflyx-owned machine bytes.
-//! This writer handles local, relocation-free leaf functions; relocations, unwind,
-//! debug sections and external symbols are deliberately rejected/not emitted.
+//! Local calls are resolved before emission; external symbols/relocations, unwind and
+//! debug sections are deliberately rejected or not emitted.
 
 use std::{
     collections::{HashMap, HashSet},
@@ -207,8 +207,8 @@ fn with_process_entry(program: &EncodedProgram) -> Result<EncodedProgram, Object
 }
 
 /// Writes one ELF64 ET_REL object containing all functions in the encoded module.
-/// Every function is a global STT_FUNC symbol aligned to 16 bytes; no relocations
-/// are needed or permitted by this first leaf-only object format.
+/// Every function is a global STT_FUNC symbol aligned to 16 bytes. Local call sites
+/// have already been patched; external relocations are not emitted by this format.
 pub fn write_elf64_relocatable(
     program: &EncodedProgram,
 ) -> Result<RelocatableObject, ObjectWriteError> {

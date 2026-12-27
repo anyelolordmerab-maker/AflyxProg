@@ -4209,6 +4209,154 @@ mod tests {
         }
     }
 
+    #[test]
+    fn block_parameter_parallel_copy_cycles_support_spilled_locations() {
+        for architecture in [Architecture::X86_64, Architecture::Aarch64] {
+            let (selected, mut allocated) = block_parameter_swap_program(architecture);
+            let allocation = &mut allocated.functions[0];
+            allocation
+                .locations
+                .insert(LirValueId(0), Location::Spill { slot: 0 });
+            allocation
+                .locations
+                .insert(LirValueId(1), Location::Spill { slot: 1 });
+            allocation
+                .locations
+                .insert(LirValueId(2), Location::Spill { slot: 0 });
+            allocation
+                .locations
+                .insert(LirValueId(3), Location::Spill { slot: 1 });
+            allocation.callee_saved_used.clear();
+            allocation.spill_slots = 2;
+
+            let target = match architecture {
+                Architecture::X86_64 => TargetSpec::linux_x86_64(),
+                Architecture::Aarch64 => TargetSpec::android_aarch64(28).expect("Android target"),
+            };
+            let encoded = encode_leaf_program(&selected, &allocated, &target)
+                .expect("spilled block parameters must lower through a parallel-copy cycle");
+            let bytes = &encoded.functions[0].bytes;
+            match architecture {
+                Architecture::X86_64 => {
+                    assert!(bytes.windows(2).any(|window| window == [0x4C, 0x8B]));
+                    assert!(bytes.windows(2).any(|window| window == [0x4C, 0x89]));
+                }
+                Architecture::Aarch64 => {
+                    let words = bytes
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .map(|word| u32::from_le_bytes(*word))
+                        .collect::<Vec<_>>();
+                    assert!(words.iter().any(|word| word & 0xFFC0_0000 == 0xF840_0000));
+                    assert!(words.iter().any(|word| word & 0xFFC0_0000 == 0xF800_0000));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn branch_edges_with_block_parameters_use_distinct_parallel_copy_stubs() {
+        for architecture in [Architecture::X86_64, Architecture::Aarch64] {
+            let (mut selected, mut allocated) = branch_program(architecture);
+            let integer = LirType::Integer {
+                bits: 64,
+                signed: true,
+            };
+            let (load, first_register, second_register) = match architecture {
+                Architecture::X86_64 => (
+                    TargetOpcode::X86_64(X86Opcode::LoadSigned),
+                    "rbx",
+                    "r12",
+                ),
+                Architecture::Aarch64 => (
+                    TargetOpcode::Aarch64(Aarch64Opcode::LoadSigned),
+                    "x19",
+                    "x20",
+                ),
+            };
+            let function = &mut selected.functions[0];
+            function.blocks[0].instructions.extend([
+                SelectedInstruction {
+                    result: LirValueId(1),
+                    ty: integer,
+                    opcode: load,
+                    operands: vec![SelectedOperand::SignedImmediate(11)],
+                    numeric_contract: None,
+                    source: crate::Span::new(5, 6),
+                },
+                SelectedInstruction {
+                    result: LirValueId(2),
+                    ty: integer,
+                    opcode: load,
+                    operands: vec![SelectedOperand::SignedImmediate(22)],
+                    numeric_contract: None,
+                    source: crate::Span::new(7, 8),
+                },
+            ]);
+            if let SelectedTerminator::Branch {
+                then_arguments,
+                else_arguments,
+                ..
+            } = &mut function.blocks[0].terminator
+            {
+                *then_arguments = vec![LirValueId(2), LirValueId(1)];
+                *else_arguments = vec![LirValueId(1), LirValueId(2)];
+            } else {
+                panic!("branch_program must contain a branch terminator");
+            }
+            function.blocks[1].parameters =
+                vec![(LirValueId(3), integer), (LirValueId(4), integer)];
+            function.blocks[2].parameters =
+                vec![(LirValueId(5), integer), (LirValueId(6), integer)];
+
+            let allocation = &mut allocated.functions[0];
+            allocation.locations.extend([
+                (LirValueId(1), Location::Register(first_register)),
+                (LirValueId(2), Location::Register(second_register)),
+                (LirValueId(3), Location::Register(first_register)),
+                (LirValueId(4), Location::Register(second_register)),
+                (LirValueId(5), Location::Register(first_register)),
+                (LirValueId(6), Location::Register(second_register)),
+            ]);
+            allocation.callee_saved_used = vec![first_register, second_register];
+
+            let target = match architecture {
+                Architecture::X86_64 => TargetSpec::linux_x86_64(),
+                Architecture::Aarch64 => TargetSpec::android_aarch64(28).expect("Android target"),
+            };
+            let encoded = encode_leaf_program(&selected, &allocated, &target)
+                .expect("both branch edges must receive independent parallel-copy stubs");
+            let bytes = &encoded.functions[0].bytes;
+            match architecture {
+                Architecture::X86_64 => {
+                    assert!(bytes.windows(2).any(|window| window == [0x0F, 0x85]));
+                    assert!(
+                        bytes.iter().filter(|byte| **byte == 0xE9).count() >= 3,
+                        "branch and both edge stubs must have patched jumps"
+                    );
+                }
+                Architecture::Aarch64 => {
+                    let words = bytes
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .map(|word| u32::from_le_bytes(*word))
+                        .collect::<Vec<_>>();
+                    assert!(words.iter().any(|word| word & 0xFC00_0000 == 0xB400_0000));
+                    assert!(
+                        words
+                            .iter()
+                            .filter(|word| **word & 0xFC00_0000 == 0x1400_0000)
+                            .count()
+                            >= 3,
+                        "branch and both edge stubs must have patched B instructions"
+                    );
+                }
+            }
+        }
+    }
+
     fn stack_argument_program(architecture: Architecture, count: usize) -> SelectedProgram {
         let mut program = call_program(architecture);
         let ty = LirType::Integer {
