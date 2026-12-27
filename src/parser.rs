@@ -346,7 +346,10 @@ impl Parser {
 
             let operator_token = self.advance();
             let operator = Self::operator(&operator_token.kind)?.to_owned();
-            let right_minimum = if matches!(operator_token.kind, TokenKind::Power) {
+            let right_minimum = if matches!(
+                operator_token.kind,
+                TokenKind::Power | TokenKind::NullCoalesce
+            ) {
                 precedence
             } else {
                 precedence + 1
