@@ -1,7 +1,9 @@
 #![forbid(unsafe_code)]
 
+pub mod diagnostics;
 pub mod lexer;
 pub mod parser;
+pub mod source;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Span {
