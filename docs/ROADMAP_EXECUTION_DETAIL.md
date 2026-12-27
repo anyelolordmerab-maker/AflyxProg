@@ -367,3 +367,19 @@ Cada PR de bloque debe enlazar:
 - limitaciones conocidas y trabajo que permanece abierto.
 
 El roadmap maestro mantiene el estado vigente; este plan aporta el desglose de trabajo y sus criterios técnicos.
+
+
+## B01.1 — cierre de diseño normativo (2026-12-27)
+
+**Estado:** CERRADO como especificación y decisiones de lenguaje. Documento normativo: [docs/20_B01_1_LANGUAGE_DESIGN.md](20_B01_1_LANGUAGE_DESIGN.md).
+
+El subbloque fija:
+- vocabulario español y bloques híbridos de llaves/indentación con AST común;
+- perfil Unicode XID, NFC y seguridad UTS #39 versionada;
+- codificación, spans, comentarios, whitespace y catálogo de tokens;
+- literales numéricos, texto y bytes;
+- gramática de referencia, precedencia y asociatividad;
+- contrato de AST, recuperación, límites y diagnósticos;
+- evolución por edición y matriz de trazabilidad.
+
+B01.1 no entrega lexer/parser/AST completos. B01.2–B01.8 deben implementar y validar los requisitos; el bloque B01 sigue PARCIAL.
