@@ -1746,6 +1746,12 @@ mod tests {
                 second.canonical_symbol_type_id(*symbol)
             );
         }
+        for symbol in semantic.function_signatures.keys() {
+            assert_eq!(
+                first.canonical_function_type_id(*symbol),
+                second.canonical_function_type_id(*symbol)
+            );
+        }
     }
 
     #[test]
