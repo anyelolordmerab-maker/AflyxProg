@@ -3,6 +3,30 @@
 **Propiedad:** Aflyx.
 **Estado (2026-12-27, rama de integración B01+B02 `work/b01-b02-professional-engine`, HEAD `bd9a061ee65aeb984ea421e2481a330e2abaec99`; todavía sin CI final):** cada `HirExpr` contiene `HirExprId { owner, local }`; `TypeckResultsBuilder` produce tipos, `CallResolution`, `OperatorResolution` y `Adjustment` durante HIR lowering. `lower_with_typeck` verifica los resultados antes de MIR; MIR materializa ajustes como `NumericCast` explícitos con tipo fuente/destino, clase de conversión y `NumericContract`; LIR/round-trip e intérprete preservan y ejecutan el cast. La selección/codificación x86-64 y AArch64 cubre ampliaciones enteras exactas de 8/16/32 bits **a 64 bits**. Los loads inmediatos validan el rango declarado y canonicalizan signed/unsigned en registros de 64 bits; el opcode de extensión conserva el signo del tipo fuente. El selector rechaza destinos distintos de 64 bits. Narrowing, conversiones checked/rounded con pérdida, float, decimal y otros dominios siguen rechazados. El backend aún es leaf-only y no baja parámetros ABI. El checker AST y HIR todavía no comparten un solver completo; `InferVar` existe en el motor interno, pero `ErrorType`/`DynamicType` no están integrados como estados semánticos generales. Los tipos compuestos y genéricos fuente siguen pendientes. THIR permanece diferida hasta que una feature requiera typed desugaring.
 
+## 0.1 Trabajo B02 incorporado en la rama profesional
+
+El motor de inferencia estructural ahora procesa igualdades mediante una lista de trabajo, un occurs-check iterativo y un trail transaccional de bindings. Si una restricción falla, sólo se revierten los enlaces creados por esa operación; no se clona la tabla completa para cada unificación. La normalización y la composición de términos también usan recorridos iterativos para evitar consumir un frame recursivo por cada nivel de anidamiento.
+
+El entorno nominal conserva layouts declarados:
+- estructuras con campos tipados;
+- enumeraciones con variantes y payloads tipados;
+- validación atómica de nombres NFC, duplicados, clase de declaración y parámetros genéricos permitidos;
+- rechazo de variables de inferencia y del sentinel Unknown en layouts declarados;
+- sustitución de parámetros genéricos al consultar campos y payloads;
+- acceso desde TypeckResults, preservando el entorno nominal al reconstruir índices canónicos.
+
+Este trabajo mejora el motor interno y la representación nominal, pero no cierra B02. La sintaxis fuente de struct/enum, resolución de constructores y patrones, exhaustividad, bounds y associated types, solver completo de traits, coerciones generales y ownership/lifetimes todavía deben integrarse en el pipeline fuente→HIR→MIR. Una API interna de layout no significa que la construcción esté disponible en el lenguaje.
+
+### Contraste con referencias primarias
+
+- Rust Compiler Development Guide — type inference: https://rustc-dev-guide.rust-lang.org/type-inference.html
+- Rust Compiler Development Guide — trait solver y canonicalization: https://rustc-dev-guide.rust-lang.org/solve/significant-changes.html
+- Rust Reference — trait bounds: https://doc.rust-lang.org/reference/trait-bounds.html
+- Rust Reference — traits y associated items: https://doc.rust-lang.org/reference/items/traits.html
+- Rust Reference — associated types: https://doc.rust-lang.org/reference/items/associated-items.html
+
+El contraste confirma que el motor actual todavía no implementa regiones/lifetimes, const inference, subtyping, higher-ranked types, associated-type normalization, coherence/orphan rules completas ni un solver de traits equivalente al de referencia. Esos puntos permanecen gates abiertos, no se rebajan para declarar el bloque terminado.
+
 ## 1. Investigación y decisiones de arquitectura
 
 ### rustc: separar AST, HIR, resultados de type checking y THIR
