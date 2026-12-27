@@ -652,10 +652,8 @@ impl InferenceTable {
                         tasks.push(Task::Visit(argument));
                     }
                 }
-                Task::Visit(TypeTerm::Concrete(_) | TypeTerm::Parameter(_)) => {
-                    if let Task::Visit(value) = task {
-                        values.push(value.clone());
-                    }
+                Task::Visit(value @ (TypeTerm::Concrete(_) | TypeTerm::Parameter(_))) => {
+                    values.push(value.clone());
                 }
                 Task::Tuple(count) => {
                     let start = values.len().saturating_sub(count);
