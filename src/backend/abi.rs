@@ -141,7 +141,10 @@ mod tests {
         assert_eq!(arm.stack_argument_count, 1);
         assert_eq!(
             classify_signature(Architecture::X86_64, &signature(37, LirType::Unit)),
-            Err(AbiError::TooManyArguments { count: 37, maximum: 36 })
+            Err(AbiError::TooManyArguments {
+                count: 37,
+                maximum: 36
+            })
         );
         let text = LirSignature {
             parameters: vec![LirType::Text],
@@ -149,7 +152,10 @@ mod tests {
         };
         assert_eq!(
             classify_signature(Architecture::X86_64, &text),
-            Err(AbiError::UnsupportedParameter { index: 0, ty: LirType::Text })
+            Err(AbiError::UnsupportedParameter {
+                index: 0,
+                ty: LirType::Text
+            })
         );
     }
 

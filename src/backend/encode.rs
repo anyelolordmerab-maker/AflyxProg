@@ -1793,7 +1793,6 @@ fn emit_register_to_spill(
     Ok(())
 }
 
-
 fn emit_stack_pointer_adjust(
     function: &str,
     bytes: &mut Vec<u8>,
@@ -1801,18 +1800,30 @@ fn emit_stack_pointer_adjust(
     amount: u32,
     subtract: bool,
 ) -> Result<(), EncodingError> {
-    if amount == 0 { return Ok(()); }
+    if amount == 0 {
+        return Ok(());
+    }
     match architecture {
         Architecture::X86_64 => {
             if amount > i32::MAX as u32 {
-                return Err(EncodingError::FrameImmediateOutOfRange { function: function.into(), bytes: amount });
+                return Err(EncodingError::FrameImmediateOutOfRange {
+                    function: function.into(),
+                    bytes: amount,
+                });
             }
-            bytes.extend_from_slice(if subtract { &[0x48, 0x81, 0xEC] } else { &[0x48, 0x81, 0xC4] });
+            bytes.extend_from_slice(if subtract {
+                &[0x48, 0x81, 0xEC]
+            } else {
+                &[0x48, 0x81, 0xC4]
+            });
             bytes.extend_from_slice(&amount.to_le_bytes());
         }
         Architecture::Aarch64 => {
             if amount > 4095 {
-                return Err(EncodingError::FrameImmediateOutOfRange { function: function.into(), bytes: amount });
+                return Err(EncodingError::FrameImmediateOutOfRange {
+                    function: function.into(),
+                    bytes: amount,
+                });
             }
             let base = if subtract { 0xD10003FF } else { 0x910003FF };
             arm_word(bytes, base | (amount << 10));
@@ -1829,7 +1840,8 @@ fn emit_outgoing_stack_store(
     offset: u32,
 ) -> Result<(), EncodingError> {
     let register = register_index(architecture, source).ok_or(EncodingError::InvalidRegister {
-        function: function.into(), register: source,
+        function: function.into(),
+        register: source,
     })?;
     match architecture {
         Architecture::X86_64 => {
@@ -1841,9 +1853,15 @@ fn emit_outgoing_stack_store(
         }
         Architecture::Aarch64 => {
             if !offset.is_multiple_of(8) || offset / 8 > 4095 {
-                return Err(EncodingError::FrameDisplacementOutOfRange { function: function.into(), offset: offset as i32 });
+                return Err(EncodingError::FrameDisplacementOutOfRange {
+                    function: function.into(),
+                    offset: offset as i32,
+                });
             }
-            arm_word(bytes, 0xF90003E0 | ((offset / 8) << 10) | u32::from(register));
+            arm_word(
+                bytes,
+                0xF90003E0 | ((offset / 8) << 10) | u32::from(register),
+            );
         }
     }
     Ok(())
@@ -1856,15 +1874,20 @@ fn emit_incoming_stack_load(
     destination: &'static str,
     offset: i32,
 ) -> Result<(), EncodingError> {
-    let register = register_index(architecture, destination).ok_or(EncodingError::InvalidRegister {
-        function: function.into(), register: destination,
-    })?;
+    let register =
+        register_index(architecture, destination).ok_or(EncodingError::InvalidRegister {
+            function: function.into(),
+            register: destination,
+        })?;
     match architecture {
         Architecture::X86_64 => emit_x86_frame_load(bytes, register, offset),
         Architecture::Aarch64 => {
-            let word = arm_frame_memory_word(true, register, offset).ok_or(EncodingError::FrameDisplacementOutOfRange {
-                function: function.into(), offset,
-            })?;
+            let word = arm_frame_memory_word(true, register, offset).ok_or(
+                EncodingError::FrameDisplacementOutOfRange {
+                    function: function.into(),
+                    offset,
+                },
+            )?;
             arm_word(bytes, word);
         }
     }
@@ -1897,32 +1920,82 @@ fn encode_entry_parameter_moves(
             });
         }
         let stack_index = index.saturating_sub(abi.argument_registers.len());
-        let incoming_offset = i32::try_from(16_usize + stack_index * 8).map_err(|_| EncodingError::FrameDisplacementOutOfRange {
-            function: function.name.clone(), offset: i32::MAX,
+        let incoming_offset = i32::try_from(16_usize + stack_index * 8).map_err(|_| {
+            EncodingError::FrameDisplacementOutOfRange {
+                function: function.name.clone(),
+                offset: i32::MAX,
+            }
         })?;
         let stack_passed = index >= abi.argument_registers.len();
-        let source = if stack_passed { scratch } else { abi.argument_registers[index] };
+        let source = if stack_passed {
+            scratch
+        } else {
+            abi.argument_registers[index]
+        };
         match allocation.locations.get(value) {
             Some(Location::Register(destination)) => {
                 if stack_passed {
-                    emit_incoming_stack_load(&function.name, bytes, architecture, destination, incoming_offset)?;
-                    emit_register_transfer(&function.name, bytes, architecture, destination, destination, expected_ty)?;
+                    emit_incoming_stack_load(
+                        &function.name,
+                        bytes,
+                        architecture,
+                        destination,
+                        incoming_offset,
+                    )?;
+                    emit_register_transfer(
+                        &function.name,
+                        bytes,
+                        architecture,
+                        destination,
+                        destination,
+                        expected_ty,
+                    )?;
                 } else {
-                    emit_register_transfer(&function.name, bytes, architecture, source, destination, expected_ty)?;
+                    emit_register_transfer(
+                        &function.name,
+                        bytes,
+                        architecture,
+                        source,
+                        destination,
+                        expected_ty,
+                    )?;
                 }
             }
             Some(Location::Spill { slot }) => {
                 if stack_passed {
-                    emit_incoming_stack_load(&function.name, bytes, architecture, scratch, incoming_offset)?;
-                    emit_register_transfer(&function.name, bytes, architecture, scratch, scratch, expected_ty)?;
+                    emit_incoming_stack_load(
+                        &function.name,
+                        bytes,
+                        architecture,
+                        scratch,
+                        incoming_offset,
+                    )?;
+                    emit_register_transfer(
+                        &function.name,
+                        bytes,
+                        architecture,
+                        scratch,
+                        scratch,
+                        expected_ty,
+                    )?;
                 } else {
-                    emit_register_transfer(&function.name, bytes, architecture, source, scratch, expected_ty)?;
+                    emit_register_transfer(
+                        &function.name,
+                        bytes,
+                        architecture,
+                        source,
+                        scratch,
+                        expected_ty,
+                    )?;
                 }
                 emit_register_to_spill(&function.name, bytes, frame, architecture, scratch, *slot)?;
             }
-            None => return Err(EncodingError::MissingRegister {
-                function: function.name.clone(), value: *value,
-            }),
+            None => {
+                return Err(EncodingError::MissingRegister {
+                    function: function.name.clone(),
+                    value: *value,
+                });
+            }
         }
     }
     Ok(())
@@ -1938,26 +2011,44 @@ fn encode_call_instruction(
     value_types: &HashMap<LirValueId, LirType>,
 ) -> Result<(Vec<u8>, CallPatch), EncodingError> {
     let Some(SelectedOperand::Symbol(callee)) = instruction.operands.first() else {
-        return Err(EncodingError::MissingOperand { function: function.name.clone() });
+        return Err(EncodingError::MissingOperand {
+            function: function.name.clone(),
+        });
     };
-    let signature = signatures.get(callee).ok_or_else(|| EncodingError::UnsupportedFunctionShape {
-        function: function.name.clone(),
-        reason: format!("call target '{callee}' is not a function in this compilation unit"),
+    let signature =
+        signatures
+            .get(callee)
+            .ok_or_else(|| EncodingError::UnsupportedFunctionShape {
+                function: function.name.clone(),
+                reason: format!(
+                    "call target '{callee}' is not a function in this compilation unit"
+                ),
+            })?;
+    let abi = classify_signature(architecture, signature).map_err(|error| {
+        EncodingError::UnsupportedFunctionShape {
+            function: function.name.clone(),
+            reason: format!("callee ABI signature is unsupported: {error:?}"),
+        }
     })?;
-    let abi = classify_signature(architecture, signature).map_err(|error| EncodingError::UnsupportedFunctionShape {
-        function: function.name.clone(),
-        reason: format!("callee ABI signature is unsupported: {error:?}"),
-    })?;
-    if instruction.ty != signature.result || instruction.operands.len() != signature.parameters.len() + 1 {
+    if instruction.ty != signature.result
+        || instruction.operands.len() != signature.parameters.len() + 1
+    {
         return Err(EncodingError::UnsupportedFunctionShape {
             function: function.name.clone(),
             reason: format!("call to '{callee}' does not match its verified signature"),
         });
     }
-    let stack_bytes = u32::try_from(abi.stack_argument_count.checked_mul(8).ok_or_else(|| EncodingError::UnsupportedFunctionShape {
-        function: function.name.clone(), reason: "outgoing argument area overflow".into(),
-    })?).ok().and_then(|bytes| bytes.checked_add(15).map(|aligned| aligned & !15)).ok_or_else(|| EncodingError::UnsupportedFunctionShape {
-        function: function.name.clone(), reason: "outgoing argument area overflow".into(),
+    let stack_bytes = u32::try_from(abi.stack_argument_count.checked_mul(8).ok_or_else(|| {
+        EncodingError::UnsupportedFunctionShape {
+            function: function.name.clone(),
+            reason: "outgoing argument area overflow".into(),
+        }
+    })?)
+    .ok()
+    .and_then(|bytes| bytes.checked_add(15).map(|aligned| aligned & !15))
+    .ok_or_else(|| EncodingError::UnsupportedFunctionShape {
+        function: function.name.clone(),
+        reason: "outgoing argument area overflow".into(),
     })?;
     let mut bytes = Vec::new();
     emit_stack_pointer_adjust(&function.name, &mut bytes, architecture, stack_bytes, true)?;
@@ -1971,38 +2062,100 @@ fn encode_call_instruction(
         .enumerate()
     {
         let SelectedOperand::Value(value) = operand else {
-            return Err(EncodingError::MissingOperand { function: function.name.clone() });
+            return Err(EncodingError::MissingOperand {
+                function: function.name.clone(),
+            });
         };
         if value_types.get(value).copied() != Some(expected_ty) {
             return Err(EncodingError::UnsupportedFunctionShape {
                 function: function.name.clone(),
-                reason: format!("argument {} of call to '{callee}' has a mismatched type", index + 1),
+                reason: format!(
+                    "argument {} of call to '{callee}' has a mismatched type",
+                    index + 1
+                ),
             });
         }
         if index < abi.argument_registers.len() {
             let destination = abi.argument_registers[index];
             match allocation.locations.get(value) {
-                Some(Location::Register(source)) => emit_register_transfer(&function.name, &mut bytes, architecture, source, destination, expected_ty)?,
+                Some(Location::Register(source)) => emit_register_transfer(
+                    &function.name,
+                    &mut bytes,
+                    architecture,
+                    source,
+                    destination,
+                    expected_ty,
+                )?,
                 Some(Location::Spill { slot }) => {
-                    emit_spill_load_to_register(&function.name, &mut bytes, frame, architecture, *slot, destination)?;
-                    emit_register_transfer(&function.name, &mut bytes, architecture, destination, destination, expected_ty)?;
+                    emit_spill_load_to_register(
+                        &function.name,
+                        &mut bytes,
+                        frame,
+                        architecture,
+                        *slot,
+                        destination,
+                    )?;
+                    emit_register_transfer(
+                        &function.name,
+                        &mut bytes,
+                        architecture,
+                        destination,
+                        destination,
+                        expected_ty,
+                    )?;
                 }
-                None => return Err(EncodingError::MissingRegister { function: function.name.clone(), value: *value }),
+                None => {
+                    return Err(EncodingError::MissingRegister {
+                        function: function.name.clone(),
+                        value: *value,
+                    });
+                }
             }
         } else {
             match allocation.locations.get(value) {
-                Some(Location::Register(source)) => emit_register_transfer(&function.name, &mut bytes, architecture, source, scratch, expected_ty)?,
+                Some(Location::Register(source)) => emit_register_transfer(
+                    &function.name,
+                    &mut bytes,
+                    architecture,
+                    source,
+                    scratch,
+                    expected_ty,
+                )?,
                 Some(Location::Spill { slot }) => {
-                    emit_spill_load_to_register(&function.name, &mut bytes, frame, architecture, *slot, scratch)?;
-                    emit_register_transfer(&function.name, &mut bytes, architecture, scratch, scratch, expected_ty)?;
+                    emit_spill_load_to_register(
+                        &function.name,
+                        &mut bytes,
+                        frame,
+                        architecture,
+                        *slot,
+                        scratch,
+                    )?;
+                    emit_register_transfer(
+                        &function.name,
+                        &mut bytes,
+                        architecture,
+                        scratch,
+                        scratch,
+                        expected_ty,
+                    )?;
                 }
-                None => return Err(EncodingError::MissingRegister { function: function.name.clone(), value: *value }),
+                None => {
+                    return Err(EncodingError::MissingRegister {
+                        function: function.name.clone(),
+                        value: *value,
+                    });
+                }
             }
             let stack_index = index - abi.argument_registers.len();
-            let offset = u32::try_from(stack_index.checked_mul(8).ok_or_else(|| EncodingError::UnsupportedFunctionShape {
-                function: function.name.clone(), reason: "outgoing argument offset overflow".into(),
-            })?).map_err(|_| EncodingError::UnsupportedFunctionShape {
-                function: function.name.clone(), reason: "outgoing argument offset overflow".into(),
+            let offset = u32::try_from(stack_index.checked_mul(8).ok_or_else(|| {
+                EncodingError::UnsupportedFunctionShape {
+                    function: function.name.clone(),
+                    reason: "outgoing argument offset overflow".into(),
+                }
+            })?)
+            .map_err(|_| EncodingError::UnsupportedFunctionShape {
+                function: function.name.clone(),
+                reason: "outgoing argument offset overflow".into(),
             })?;
             emit_outgoing_stack_store(&function.name, &mut bytes, architecture, scratch, offset)?;
         }
@@ -2012,20 +2165,47 @@ fn encode_call_instruction(
             bytes.push(0xE8);
             let offset = bytes.len();
             bytes.extend_from_slice(&[0; 4]);
-            CallPatch { offset, target: callee.clone(), kind: CallPatchKind::X86Rel32 }
+            CallPatch {
+                offset,
+                target: callee.clone(),
+                kind: CallPatchKind::X86Rel32,
+            }
         }
         Architecture::Aarch64 => {
             let offset = bytes.len();
             arm_word(&mut bytes, 0x94000000);
-            CallPatch { offset, target: callee.clone(), kind: CallPatchKind::Aarch64Imm26 }
+            CallPatch {
+                offset,
+                target: callee.clone(),
+                kind: CallPatchKind::Aarch64Imm26,
+            }
         }
     };
     emit_stack_pointer_adjust(&function.name, &mut bytes, architecture, stack_bytes, false)?;
     if let Some(result_register) = abi.result_register {
         match allocation.locations.get(&instruction.result) {
-            Some(Location::Register(destination)) => emit_register_transfer(&function.name, &mut bytes, architecture, result_register, destination, signature.result)?,
-            Some(Location::Spill { slot }) => emit_register_to_spill(&function.name, &mut bytes, frame, architecture, result_register, *slot)?,
-            None => return Err(EncodingError::MissingRegister { function: function.name.clone(), value: instruction.result }),
+            Some(Location::Register(destination)) => emit_register_transfer(
+                &function.name,
+                &mut bytes,
+                architecture,
+                result_register,
+                destination,
+                signature.result,
+            )?,
+            Some(Location::Spill { slot }) => emit_register_to_spill(
+                &function.name,
+                &mut bytes,
+                frame,
+                architecture,
+                result_register,
+                *slot,
+            )?,
+            None => {
+                return Err(EncodingError::MissingRegister {
+                    function: function.name.clone(),
+                    value: instruction.result,
+                });
+            }
         }
     }
     Ok((bytes, patch))
@@ -3615,7 +3795,10 @@ mod tests {
 
     fn stack_argument_program(architecture: Architecture, count: usize) -> SelectedProgram {
         let mut program = call_program(architecture);
-        let ty = LirType::Integer { bits: 64, signed: true };
+        let ty = LirType::Integer {
+            bits: 64,
+            signed: true,
+        };
         let (load, call, ret) = match architecture {
             Architecture::X86_64 => (
                 TargetOpcode::X86_64(X86Opcode::LoadSigned),
@@ -3633,7 +3816,7 @@ mod tests {
                 result: LirValueId(index as u32),
                 ty,
                 opcode: load,
-                operands: vec![SelectedOperand::SignedImmediate(index as i64 + 1)],
+                operands: vec![SelectedOperand::SignedImmediate(index as i128 + 1)],
                 numeric_contract: None,
                 source: crate::Span::new(0, 1),
             })
@@ -3668,29 +3851,61 @@ mod tests {
 
     #[test]
     fn stack_arguments_and_incoming_stack_parameters_lower_for_both_abis() {
-        for (architecture, argument_count) in [(Architecture::X86_64, 7), (Architecture::Aarch64, 9)] {
+        for (architecture, argument_count) in
+            [(Architecture::X86_64, 7), (Architecture::Aarch64, 9)]
+        {
             let selected = stack_argument_program(architecture, argument_count);
             let allocated = allocate_registers(&selected).expect("register allocation");
             let target = match architecture {
                 Architecture::X86_64 => TargetSpec::linux_x86_64(),
                 Architecture::Aarch64 => TargetSpec::android_aarch64(28).expect("Android target"),
             };
-            let encoded = encode_leaf_program(&selected, &allocated, &target).expect("stack argument lowering");
+            let encoded = encode_leaf_program(&selected, &allocated, &target)
+                .expect("stack argument lowering");
             let caller = &encoded.functions[0].bytes;
             let callee = &encoded.functions[1].bytes;
             match architecture {
                 Architecture::X86_64 => {
-                    assert!(caller.windows(7).any(|window| window == [0x48, 0x81, 0xEC, 16, 0, 0, 0]));
-                    assert!(caller.windows(7).any(|window| window == [0x48, 0x81, 0xC4, 16, 0, 0, 0]));
-                    assert!(callee.starts_with(&[0x55, 0x48, 0x89, 0xE5]), "stack parameters require an FP frame");
+                    assert!(
+                        caller
+                            .windows(7)
+                            .any(|window| window == [0x48, 0x81, 0xEC, 16, 0, 0, 0])
+                    );
+                    assert!(
+                        caller
+                            .windows(7)
+                            .any(|window| window == [0x48, 0x81, 0xC4, 16, 0, 0, 0])
+                    );
+                    assert!(
+                        callee.starts_with(&[0x55, 0x48, 0x89, 0xE5]),
+                        "stack parameters require an FP frame"
+                    );
                 }
                 Architecture::Aarch64 => {
-                    let caller_words = caller.as_chunks::<4>().0.iter().map(|word| u32::from_le_bytes(*word)).collect::<Vec<_>>();
+                    let caller_words = caller
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .map(|word| u32::from_le_bytes(*word))
+                        .collect::<Vec<_>>();
                     assert!(caller_words.contains(&0xD10043FF), "SUB SP, SP, #16");
                     assert!(caller_words.contains(&0x910043FF), "ADD SP, SP, #16");
-                    let callee_words = callee.as_chunks::<4>().0.iter().map(|word| u32::from_le_bytes(*word)).collect::<Vec<_>>();
-                    assert_eq!(callee_words[0], 0xA9BF7BFD, "stack parameters require an FP frame");
-                    assert!(callee_words.iter().any(|word| word & 0xFFFF_FC00 == 0xF841_03A0), "load incoming stack argument from FP + 16");
+                    let callee_words = callee
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .map(|word| u32::from_le_bytes(*word))
+                        .collect::<Vec<_>>();
+                    assert_eq!(
+                        callee_words[0], 0xA9BF7BFD,
+                        "stack parameters require an FP frame"
+                    );
+                    assert!(
+                        callee_words
+                            .iter()
+                            .any(|word| word & 0xFFFF_FC00 == 0xF841_03A0),
+                        "load incoming stack argument from FP + 16"
+                    );
                 }
             }
         }
