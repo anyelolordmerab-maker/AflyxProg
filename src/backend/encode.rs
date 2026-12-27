@@ -135,6 +135,23 @@ fn value_register(
     }
 }
 
+fn is_supported_integer_lir_type(ty: LirType) -> bool {
+    matches!(ty, LirType::Integer { bits: 8 | 16 | 32 | 64, .. })
+        || matches!(
+            ty,
+            LirType::Numeric(
+                crate::numeric::NumericType::I8
+                    | crate::numeric::NumericType::I16
+                    | crate::numeric::NumericType::I32
+                    | crate::numeric::NumericType::I64
+                    | crate::numeric::NumericType::U8
+                    | crate::numeric::NumericType::U16
+                    | crate::numeric::NumericType::U32
+                    | crate::numeric::NumericType::U64
+            )
+        )
+}
+
 fn is_i64_type(ty: LirType) -> bool {
     matches!(ty, LirType::Integer { bits: 64, .. })
         || matches!(
@@ -172,6 +189,42 @@ fn x86_load_immediate(bytes: &mut Vec<u8>, destination: u8, value: u64) {
 
 fn x86_overflow_guard(bytes: &mut Vec<u8>, condition: u8) {
     bytes.extend_from_slice(&[condition, 0x02, 0x0F, 0x0B]);
+}
+
+fn x86_integer_extension(
+    bytes: &mut Vec<u8>,
+    destination: u8,
+    source: u8,
+    bits: u16,
+    signed: bool,
+) {
+    match (bits, signed) {
+        (8, true) => {
+            x86_rex(bytes, true, destination, source);
+            bytes.extend_from_slice(&[0x0F, 0xBE, x86_modrm(destination, source)]);
+        }
+        (16, true) => {
+            x86_rex(bytes, true, destination, source);
+            bytes.extend_from_slice(&[0x0F, 0xBF, x86_modrm(destination, source)]);
+        }
+        (32, true) => {
+            x86_rex(bytes, true, destination, source);
+            bytes.extend_from_slice(&[0x63, x86_modrm(destination, source)]);
+        }
+        (8, false) => {
+            x86_rex(bytes, true, destination, source);
+            bytes.extend_from_slice(&[0x0F, 0xB6, x86_modrm(destination, source)]);
+        }
+        (16, false) => {
+            x86_rex(bytes, true, destination, source);
+            bytes.extend_from_slice(&[0x0F, 0xB7, x86_modrm(destination, source)]);
+        }
+        (32, false) => {
+            x86_rex(bytes, false, destination, source);
+            bytes.extend_from_slice(&[0x89, x86_modrm(destination, source)]);
+        }
+        _ => unreachable!("selector admits only 8/16/32-bit integer extensions"),
+    }
 }
 
 fn encode_x86_instruction(
@@ -238,6 +291,49 @@ fn encode_x86_instruction(
                 }
             };
             x86_load_immediate(&mut bytes, destination, value);
+        }
+        TargetOpcode::X86_64(
+            X86Opcode::SignExtend8
+            | X86Opcode::SignExtend16
+            | X86Opcode::SignExtend32
+            | X86Opcode::ZeroExtend8
+            | X86Opcode::ZeroExtend16
+            | X86Opcode::ZeroExtend32,
+        ) => {
+            if !is_supported_integer_lir_type(instruction.ty)
+                || instruction.numeric_contract.is_none()
+            {
+                return Err(EncodingError::UnsupportedType {
+                    function: function.into(),
+                    ty: instruction.ty,
+                });
+            }
+            let source_name = match instruction.operands.first() {
+                Some(SelectedOperand::Value(value)) => {
+                    value_register(function, allocation, *value)?
+                },
+                _ => {
+                    return Err(EncodingError::MissingOperand {
+                        function: function.into(),
+                    });
+                }
+            };
+            let source = register_index(Architecture::X86_64, source_name).ok_or(
+                EncodingError::InvalidRegister {
+                    function: function.into(),
+                    register: source_name,
+                },
+            )?;
+            let (bits, signed) = match instruction.opcode {
+                TargetOpcode::X86_64(X86Opcode::SignExtend8) => (8, true),
+                TargetOpcode::X86_64(X86Opcode::SignExtend16) => (16, true),
+                TargetOpcode::X86_64(X86Opcode::SignExtend32) => (32, true),
+                TargetOpcode::X86_64(X86Opcode::ZeroExtend8) => (8, false),
+                TargetOpcode::X86_64(X86Opcode::ZeroExtend16) => (16, false),
+                TargetOpcode::X86_64(X86Opcode::ZeroExtend32) => (32, false),
+                _ => unreachable!(),
+            };
+            x86_integer_extension(&mut bytes, destination, source, bits, signed);
         }
         TargetOpcode::X86_64(X86Opcode::Move) => {
             if !is_i64_type(instruction.ty) && instruction.ty != LirType::Bool {
@@ -559,6 +655,25 @@ fn arm_overflow_guard(bytes: &mut Vec<u8>, condition: u32) {
     arm_word(bytes, 0xD4200000);
 }
 
+fn arm_integer_extension(
+    bytes: &mut Vec<u8>,
+    destination: u8,
+    source: u8,
+    bits: u16,
+    signed: bool,
+) {
+    let base = match (bits, signed) {
+        (8, true) => 0x93401C00,
+        (16, true) => 0x93403C00,
+        (32, true) => 0x93407C00,
+        (8, false) => 0xD3401C00,
+        (16, false) => 0xD3403C00,
+        (32, false) => 0xD3407C00,
+        _ => unreachable!("selector admits only 8/16/32-bit integer extensions"),
+    };
+    arm_word(bytes, base | (u32::from(source) << 5) | u32::from(destination));
+}
+
 fn encode_arm_instruction(
     function: &str,
     instruction: &SelectedInstruction,
@@ -612,6 +727,45 @@ fn encode_arm_instruction(
                 }
             };
             arm_load_immediate(&mut bytes, destination, value);
+        }
+        TargetOpcode::Aarch64(
+            Aarch64Opcode::SignExtend8
+            | Aarch64Opcode::SignExtend16
+            | Aarch64Opcode::SignExtend32
+            | Aarch64Opcode::ZeroExtend8
+            | Aarch64Opcode::ZeroExtend16
+            | Aarch64Opcode::ZeroExtend32,
+        ) => {
+            if !is_supported_integer_lir_type(instruction.ty)
+                || instruction.numeric_contract.is_none()
+            {
+                return Err(EncodingError::UnsupportedType {
+                    function: function.into(),
+                    ty: instruction.ty,
+                });
+            }
+            let source_name = match instruction.operands.first() {
+                Some(SelectedOperand::Value(value)) => {
+                    value_register(function, allocation, *value)?
+                },
+                _ => return Err(EncodingError::MissingOperand { function: function.into() }),
+            };
+            let source = register_index(Architecture::Aarch64, source_name).ok_or(
+                EncodingError::InvalidRegister {
+                    function: function.into(),
+                    register: source_name,
+                },
+            )?;
+            let (bits, signed) = match instruction.opcode {
+                TargetOpcode::Aarch64(Aarch64Opcode::SignExtend8) => (8, true),
+                TargetOpcode::Aarch64(Aarch64Opcode::SignExtend16) => (16, true),
+                TargetOpcode::Aarch64(Aarch64Opcode::SignExtend32) => (32, true),
+                TargetOpcode::Aarch64(Aarch64Opcode::ZeroExtend8) => (8, false),
+                TargetOpcode::Aarch64(Aarch64Opcode::ZeroExtend16) => (16, false),
+                TargetOpcode::Aarch64(Aarch64Opcode::ZeroExtend32) => (32, false),
+                _ => unreachable!(),
+            };
+            arm_integer_extension(&mut bytes, destination, source, bits, signed);
         }
         TargetOpcode::Aarch64(Aarch64Opcode::Move) => {
             if !is_i64_type(instruction.ty) && instruction.ty != LirType::Bool {
@@ -1863,6 +2017,65 @@ mod tests {
             }],
         };
         (selected, allocated)
+    }
+
+    #[test]
+    fn integer_extension_encodes_correct_signedness_on_both_targets() {
+        let x86_alloc = FunctionAllocation {
+            function: "cast".into(),
+            locations: HashMap::from([
+                (LirValueId(0), Location::Register("rax")),
+                (LirValueId(1), Location::Register("rcx")),
+            ]),
+            callee_saved_used: Vec::new(),
+            spill_slots: 0,
+            live_in: HashMap::new(),
+            live_out: HashMap::new(),
+        };
+        let signed = SelectedInstruction {
+            result: LirValueId(1),
+            ty: LirType::Numeric(NumericType::I64),
+            opcode: TargetOpcode::X86_64(X86Opcode::SignExtend32),
+            operands: vec![SelectedOperand::Value(LirValueId(0))],
+            numeric_contract: Some(NumericContract::checked(NumericType::I64)),
+            source: crate::Span::new(0, 1),
+        };
+        let x86_signed_bytes = encode_x86_instruction("cast", &signed, &x86_alloc)
+            .expect("x86 sign extension");
+        assert_eq!(x86_signed_bytes.as_slice(), &[0x48, 0x63, 0xC8]);
+
+        let arm_alloc = FunctionAllocation {
+            function: "cast".into(),
+            locations: HashMap::from([
+                (LirValueId(0), Location::Register("x1")),
+                (LirValueId(1), Location::Register("x3")),
+            ]),
+            callee_saved_used: Vec::new(),
+            spill_slots: 0,
+            live_in: HashMap::new(),
+            live_out: HashMap::new(),
+        };
+        let arm_signed = SelectedInstruction {
+            opcode: TargetOpcode::Aarch64(Aarch64Opcode::SignExtend32),
+            ..signed.clone()
+        };
+        let arm_signed_bytes = encode_arm_instruction("cast", &arm_signed, &arm_alloc)
+            .expect("arm sign extension");
+        assert_eq!(arm_signed_bytes.as_slice(), &[0x23, 0x7C, 0x40, 0x93]);
+        let unsigned = SelectedInstruction {
+            opcode: TargetOpcode::X86_64(X86Opcode::ZeroExtend32),
+            ..signed.clone()
+        };
+        let x86_unsigned_bytes = encode_x86_instruction("cast", &unsigned, &x86_alloc)
+            .expect("x86 zero extension");
+        assert_eq!(x86_unsigned_bytes.as_slice(), &[0x89, 0xC8]);
+        let arm_unsigned = SelectedInstruction {
+            opcode: TargetOpcode::Aarch64(Aarch64Opcode::ZeroExtend32),
+            ..signed
+        };
+        let arm_unsigned_bytes = encode_arm_instruction("cast", &arm_unsigned, &arm_alloc)
+            .expect("arm zero extension");
+        assert_eq!(arm_unsigned_bytes.as_slice(), &[0xE3, 0x03, 0x01, 0x2A]);
     }
 
     #[test]

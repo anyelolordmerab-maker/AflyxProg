@@ -1,13 +1,13 @@
 # Aflyx — Roadmap maestro único
-**Versión:** 2.1
-**Fecha de auditoría:** 2026-12-26 (PR #14/#15 integradas; Typeck en endurecimiento)
+**Versión:** 2.2
+**Fecha de auditoría:** 2026-12-27 (PR #16: Typeck/MIR/LIR y primera legalización de casts enteros)
 **Rama base:** `main`
 **SHA de main:** `20c2652b30e810e2b7f692aad1cce797ca53539d`
 **Merge S1:** PR #11 fusionada en `970697ebeb88bdfa9623f194c593f28a6afbc483`.
 **Evidencia S1:** CI #880 SUCCESS en PR head `2ea6f739a1fe7d356e61d33afe1387291d9598b6`; tree del PR head y del merge idéntico (`c78cca97221ba698ed2d692739c2df059d65a534`). CI post-merge #881 SUCCESS en main. https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/51835409238
 **S1:** CERRADA e integrada. 680 tests; Rustfmt, Clippy estricto, compilación de test targets, release, CLI smoke, diff y Android ARM64/Bionic cross-check SUCCESS. El cross-check Android valida el compilador, no ejecución nativa de programas Aflyx.
 **Rama base B09:** `work/b09-professional`.
-**Rama activa de trabajo:** `work/typeck-verifier-hardening` (derivada del main actualizado; PR de esta etapa pendiente de abrir tras completar preflight).
+**Rama activa de trabajo:** `work/typeck-verifier-hardening` (PR #16 abierta; continuar en esta PR hasta completar el bloque).
 **Estado global:** EN DESARROLLO. Aflyx todavía no es un lenguaje de uso general funcional de extremo a extremo.
 **Autoridad:** este documento es la única fuente de verdad para alcance, orden, criterios de cierre y estado de bloques.
 
@@ -1803,7 +1803,7 @@ Rama `work/typeck-verifier-hardening`, creada desde el SHA de `main` indicado ar
 ## 18. IDs owner-local de expresión HIR — implementación en PR #16
 
 **Rama:** work/typeck-verifier-hardening.
-**Estado:** identidad owner-local implementada y validada en CI #984; esta extensión añade materialización de conversiones Typeck en MIR/LIR y requiere validar el nuevo HEAD de PR #16.
+**Estado:** identidad owner-local, TypeckResultsBuilder y materialización de casts en MIR/LIR implementados; PR #16 CI #992 SUCCESS sobre SHA `04d79b9a0250b648c207b68679a88bb80d8c04bc` (757 tests). La nueva legalización/codificación de ampliaciones enteras exactas se añade después de ese SHA y requiere CI propio.
 
 - Cada HirExpr contiene HirExprId { owner, local }; el owner distingue funciones mediante SymbolId y el bloque principal.
 - HirLowerer::lower_expr asigna el ID al entrar en cada expresión, antes de bajar operandos/argumentos. El contador se reinicia por función y por principal; cubre contratos, cuerpos, ramas, bucles y operandos anidados, sin recorrido mutador post-lowering.
@@ -1824,7 +1824,7 @@ Rama `work/typeck-verifier-hardening`, creada desde el SHA de `main` indicado ar
 3. **COMPLETADO EN TYPECK:** registrar `CallResolution` y `OperatorResolution` mediante IDs, firmas y enums tipados, no strings ni búsquedas tardías.
 4. **COMPLETADO:** MIR consume `OperatorResolution`/`CallResolution` y `Adjustment`; LIR preserva estos datos y el round-trip los conserva.
 5. **COMPLETADO EN MIR/LIR:** consumir `Adjustment` y materializar conversiones en `NumericCast` SSA, con verificación de origen/destino/clase/contrato; conservar y ejecutar el cast en LIR/intérprete.
-6. **SIGUIENTE:** implementar selección/codificación target para casts seguros (extensión con signo/sin signo, float widening y casts explícitos checked/rounded) en x86-64 y AArch64; no emitir código cuando una conversión no tenga semántica implementada.
+6. **PARCIALMENTE COMPLETADO:** selección/codificación x86-64 y AArch64 para ampliaciones enteras exactas con extensión signed/unsigned (8/16/32 bits); falta integrar y validar end-to-end con el compilador/encoder. Siguiente: añadir tests de ejecución diferencial y después ampliar por separado float widening y casts checked/rounded, con traps y redondeo definidos.
 7. Retirar strings de operadores del MIR/LIR ejecutable y mantener sólo enums/resoluciones tipadas.
 8. Separar ErrorType, InferVar y DynamicType y hacer que HIR/MIR validadas rechacen estados no resueltos.
 9. Añadir benchmarks por body para coste de asignación de IDs, lookups y producción de resultados antes de introducir interning global o un query engine.
@@ -1839,3 +1839,21 @@ Rama `work/typeck-verifier-hardening`, creada desde el SHA de `main` indicado ar
 - Swift compiler/SIL pipeline: https://www.swift.org/documentation/swift-compiler/ y https://github.com/swiftlang/swift/blob/main/docs/SIL/SIL.md
 - Swift Type Checker: https://github.com/swiftlang/swift/blob/main/docs/TypeChecker.md
 - MLIR Dialect Conversion: https://mlir.llvm.org/docs/DialectConversion/
+
+
+## 19. Criterio de completitud y competitividad del lenguaje
+
+El objetivo de Aflyx es un lenguaje general, seguro, eficiente, verificable, científico y multiplataforma. El estado actual no permite declararlo completo ni competitivo frente a lenguajes maduros. La auditoría comparativa identifica como gates pendientes:
+
+- gramática normativa versionada, semántica de evaluación y compatibilidad por edición;
+- sistema de tipos completo (ErrorType/InferVar, ADTs, genéricos, traits, bounds, closures, const generics);
+- ownership/moves/borrows/lifetimes/drop y FFI seguro;
+- efectos/capacidades, errores tipados, async y concurrencia estructurada;
+- MIR ownership-aware, borrow checker, query engine incremental y verificación de contratos con resultados PROVEN/REFUTED/UNKNOWN;
+- backend con ABI completa, codegen por ISA, object/link, unwind/debug info, optimización, SIMD y legalización de tipos amplios;
+- stdlib estable, package manager, build system, formatter, LSP, debugger, profiler y documentación;
+- biblioteca científica de unidades, precisión, intervalos, complejos, tensores, cálculo/AD, estadística y GPU;
+- ejecución nativa verificada en cada plataforma declarada, especialmente Android ARM64/Bionic/Termux;
+- benchmarks reproducibles frente a Rust, Go, Zig, C/C++, Swift, Kotlin y Python, por dominio y no con afirmaciones absolutas.
+
+Las ideas de Rattle (contratos y backend verificado) y Blood (needs/fails, concurrencia estructurada e incrementalidad) son referencias, no equivalencia de madurez: Rattle declara research preview/no mantenido y soporte x86-64 Linux; Blood declara early pre-alpha y gaps en ownership, con Linux glibc como requisito. La investigación y las fuentes primarias se registran en docs/16_COMPILER_COMPETITIVENESS_AUDIT.md.

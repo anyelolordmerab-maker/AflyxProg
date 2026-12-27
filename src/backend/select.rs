@@ -20,6 +20,12 @@ pub enum X86Opcode {
     LoadUnsigned,
     LoadBool,
     Move,
+    SignExtend8,
+    SignExtend16,
+    SignExtend32,
+    ZeroExtend8,
+    ZeroExtend16,
+    ZeroExtend32,
     Neg,
     LogicalNot,
     Add,
@@ -58,6 +64,12 @@ pub enum Aarch64Opcode {
     LoadUnsigned,
     LoadBool,
     Move,
+    SignExtend8,
+    SignExtend16,
+    SignExtend32,
+    ZeroExtend8,
+    ZeroExtend16,
+    ZeroExtend32,
     Neg,
     LogicalNot,
     Add,
@@ -202,6 +214,38 @@ fn typeck_type_to_lir(ty: crate::types::Type) -> Option<LirType> {
         crate::types::Type::Text => LirType::Text,
         crate::types::Type::Unknown => return None,
     })
+}
+
+fn numeric_integer_type(ty: LirType) -> Option<crate::numeric::NumericType> {
+    let (bits, signed) = integer_info(ty)?;
+    Some(match (bits, signed) {
+        (8, true) => crate::numeric::NumericType::I8,
+        (16, true) => crate::numeric::NumericType::I16,
+        (32, true) => crate::numeric::NumericType::I32,
+        (64, true) => crate::numeric::NumericType::I64,
+        (8, false) => crate::numeric::NumericType::U8,
+        (16, false) => crate::numeric::NumericType::U16,
+        (32, false) => crate::numeric::NumericType::U32,
+        (64, false) => crate::numeric::NumericType::U64,
+        _ => return None,
+    })
+}
+
+fn integer_extension_opcode(
+    architecture: Architecture,
+    bits: u16,
+    signed: bool,
+) -> Option<TargetOpcode> {
+    let (x86, arm) = match (bits, signed) {
+        (8, true) => (X86Opcode::SignExtend8, Aarch64Opcode::SignExtend8),
+        (16, true) => (X86Opcode::SignExtend16, Aarch64Opcode::SignExtend16),
+        (32, true) => (X86Opcode::SignExtend32, Aarch64Opcode::SignExtend32),
+        (8, false) => (X86Opcode::ZeroExtend8, Aarch64Opcode::ZeroExtend8),
+        (16, false) => (X86Opcode::ZeroExtend16, Aarch64Opcode::ZeroExtend16),
+        (32, false) => (X86Opcode::ZeroExtend32, Aarch64Opcode::ZeroExtend32),
+        _ => return None,
+    };
+    Some(opcode(architecture, x86, arm))
 }
 
 fn supported_type(ty: LirType) -> bool {
@@ -363,11 +407,54 @@ fn select_instruction(
             opcode(architecture, X86Opcode::LoadBool, Aarch64Opcode::LoadBool),
             vec![SelectedOperand::Boolean(*value)],
         ),
-        LirOperation::NumericCast { from, to, kind, .. } => {
-            return Err(SelectionError::UnsupportedOperation {
-                function: function.into(),
-                operation: format!("numeric cast {from:?} -> {to:?} ({kind:?}) is unsupported"),
-            });
+        LirOperation::NumericCast {
+            operand,
+            from,
+            to,
+            kind,
+            contract,
+            ..
+        } => {
+            let actual_source = value_type(function, types, *operand)?;
+            let Some((source_bits, source_signed)) = integer_info(*from) else {
+                return Err(SelectionError::UnsupportedType {
+                    function: function.into(),
+                    ty: *from,
+                });
+            };
+            let Some((target_bits, _)) = integer_info(*to) else {
+                return Err(SelectionError::UnsupportedType {
+                    function: function.into(),
+                    ty: *to,
+                });
+            };
+            let exact_integer_widening = numeric_integer_type(*from)
+                .zip(numeric_integer_type(*to))
+                .is_some_and(|(source, target)| {
+                    source.conversion_to(target) == crate::numeric::ConversionKind::Exact
+                });
+            if actual_source != *from
+                || instruction.ty != *to
+                || *kind != crate::numeric::ConversionKind::Exact
+                || source_bits >= target_bits
+                || !exact_integer_widening
+            {
+                return Err(SelectionError::UnsupportedOperation {
+                    function: function.into(),
+                    operation: format!(
+                        "numeric cast {from:?} -> {to:?} ({kind:?}) is not a supported exact integer widening"
+                    ),
+                });
+            }
+            let selected = integer_extension_opcode(architecture, source_bits, source_signed)
+                .ok_or_else(|| SelectionError::UnsupportedOperation {
+                    function: function.into(),
+                    operation: format!(
+                        "integer extension from {source_bits} bits is unsupported"
+                    ),
+                })?;
+            numeric_contract = Some(*contract);
+            (selected, vec![SelectedOperand::Value(*operand)])
         }
         LirOperation::Copy(value) => {
             let source_ty = value_type(function, types, *value)?;
@@ -839,15 +926,9 @@ mod tests {
     }
 
     #[test]
-    fn rejects_numeric_cast_until_target_lowering_is_available() {
-        let from = LirType::Integer {
-            bits: 32,
-            signed: true,
-        };
-        let to = LirType::Integer {
-            bits: 64,
-            signed: true,
-        };
+    fn selects_only_exact_integer_widening_casts_for_both_targets() {
+        let from = LirType::Numeric(NumericType::U32);
+        let to = LirType::Numeric(NumericType::I64);
         let instruction = LirInstruction {
             result: LirValueId(1),
             ty: to,
@@ -862,9 +943,34 @@ mod tests {
             source: Span::new(0, 1),
         };
         let types = HashMap::from([(LirValueId(0), from)]);
-        let error = select_instruction(Architecture::X86_64, "cast", &instruction, &types)
-            .expect_err("unsupported casts must fail closed");
-        assert!(matches!(error, SelectionError::UnsupportedOperation { .. }));
+        let x86 = select_instruction(Architecture::X86_64, "cast", &instruction, &types)
+            .expect("exact U32 -> I64");
+        let arm = select_instruction(Architecture::Aarch64, "cast", &instruction, &types)
+            .expect("exact U32 -> I64");
+        assert_eq!(x86.opcode, TargetOpcode::X86_64(X86Opcode::ZeroExtend32));
+        assert_eq!(arm.opcode, TargetOpcode::Aarch64(Aarch64Opcode::ZeroExtend32));
+        assert_eq!(
+            x86.numeric_contract,
+            Some(NumericContract::checked(NumericType::I64))
+        );
+
+        let lossy = LirInstruction {
+            ty: LirType::Numeric(NumericType::I8),
+            operation: LirOperation::NumericCast {
+                operand: LirValueId(0),
+                from: LirType::Numeric(NumericType::I64),
+                to: LirType::Numeric(NumericType::I8),
+                kind: crate::numeric::ConversionKind::Checked,
+                contract: NumericContract::checked(NumericType::I8),
+                resolution: None,
+            },
+            ..instruction
+        };
+        let types = HashMap::from([(LirValueId(0), LirType::Numeric(NumericType::I64))]);
+        assert!(matches!(
+            select_instruction(Architecture::X86_64, "cast", &lossy, &types),
+            Err(SelectionError::UnsupportedOperation { .. })
+        ));
     }
 
     fn add_program(bits: u16) -> MirProgram {

@@ -374,3 +374,41 @@ Fuentes primarias:
 - https://mlir.llvm.org/docs/DialectConversion/
 - Rust MIR and explicit cast rvalues: https://rustc-dev-guide.rust-lang.org/mir/index.html and https://doc.rust-lang.org/stable/nightly-rustc/rustc_middle/mir/enum.Rvalue.html
 - Swift typed AST to raw/canonical SIL pipeline: https://www.swift.org/documentation/swift-compiler/ and https://github.com/swiftlang/swift/blob/main/docs/SIL/SIL.md
+
+
+## Implementación de casts enteros exactos en selección/codificación — 2026-12-27
+
+La siguiente iteración de PR #16 implementa una primera legalización nativa de conversiones enteras exactas para x86-64 y AArch64:
+
+- La selección acepta únicamente conversiones enteras de ampliación con ConversionKind::Exact, anchura origen menor que destino y compatibilidad real según NumericType::conversion_to. Verifica además que el tipo real del operando coincida con el tipo fuente declarado y que el resultado LIR coincida con el destino.
+- Para origen con signo selecciona extensión con signo; para origen sin signo selecciona extensión con ceros. Se preserva NumericContract en la instrucción seleccionada.
+- x86-64 emite MOVSX/MOVSXD o MOVZX; AArch64 emite las formas equivalentes SBFM/UBFM. Las extensiones de 32 bits sin signo escriben el registro de 32 bits, limpiando la mitad alta en x86-64.
+- Tests verifican la selección de U32→I64 en ambas arquitecturas, el rechazo de narrowing checked y los bytes/palabras de extensión signed/unsigned.
+- Todavía no se habilitan casts narrowing, checked, saturating, float, decimal, racional, complejo, intervalos ni I128. Deben permanecer rechazados hasta implementar y probar su semántica exacta, incluidos traps/rangos/redondeo.
+
+### Lectura comparativa actualizada
+
+- Rust/rustc: MIR es CFG sin expresiones anidadas y con tipos explícitos; sus casts son operaciones MIR, no conversiones implícitas que el backend invente. Aflyx sigue esta dirección, pero aún no tiene borrow checker ni ownership MIR completos. Fuente: https://rustc-dev-guide.rust-lang.org/mir/.
+- Swift/SIL: distingue AST tipada, SIL raw, transformaciones obligatorias que establecen SIL canonical y optimización posterior. Aflyx necesita formalizar estados equivalentes cuando tenga moves, drops, closures y borrowing; no debe crear THIR/SIL-like stages sin una necesidad semántica demostrable. Fuente: https://www.swift.org/documentation/swift-compiler/.
+- MLIR: conversiones guiadas por target legal, patrones de reescritura y TypeConverter; Aflyx adopta legalización explícita y fail-closed, aunque todavía no posee un framework general de conversion patterns. Fuente: https://mlir.llvm.org/docs/DialectConversion/.
+- LLVM: diferencia trunc, zext y sext; la extensión con ceros rellena bits altos con cero y la extensión con signo replica el bit de signo. Aflyx implementa sólo el caso widening entero exacto de esta familia, no toda la tabla de conversiones LLVM. Fuente: https://llvm.org/docs/LangRef.html.
+- Rattle: su repositorio se declara research preview/no mantenido, no auditado, sólo x86-64 Linux y con lenguaje/stdlib incompletos; su backend verificado y AnTT son una referencia de arquitectura, no una feature que Aflyx pueda atribuirse. Fuente: https://github.com/anthropics/rattle.
+- Blood: el README vigente advierte early pre-alpha y gaps conocidos en ownership; sus targets Linux exigen glibc 2.27+, por lo que no demuestra compatibilidad Android/Bionic/Termux. Sus ideas de effects/needs-fails, structured concurrency e incrementalidad son referencias a validar, no evidencia de madurez equivalente. Fuente: https://github.com/anomalyco/blood.
+- Go: mantiene una especificación pública en EBNF y compatibilidad de lenguaje Go 1; Aflyx necesita congelar y versionar una gramática normativa, además de reglas de compatibilidad por edición. Fuente: https://go.dev/ref/spec.
+
+### Qué falta para competir como lenguaje general
+
+La brecha no se cierra acumulando sintaxis. Aflyx necesita completar, especificar y medir al menos estos frentes:
+
+1. Lenguaje normativo: gramática EBNF versionada, reglas de evaluación/overflow/conversiones, módulos multiarchivo, imports/ciclos, visibilidad, package manager, edición y política de compatibilidad.
+2. Sistema de tipos: ErrorType/InferVar/DynamicType separados, unificación, ADTs/enum/struct, genéricos, traits/interfaces, bounds, associated types, const generics, closures/capturas, inferencia controlada y diagnóstico de tipos.
+3. Memoria y recursos: ownership/moves/borrows/lifetimes, drop elaboration, alias analysis, FFI seguro y frontera unsafe auditada. Hoy no debe anunciarse seguridad de memoria completa.
+4. Control y efectos: Resultado/Opcion, propagación, efectos/capacidades, handlers, async/await, structured concurrency, cancelación, atomics y memory model formalizado.
+5. IR y verificación: MIR ownership-aware, borrow checker, dataflow CFG, contracts/VC con PROVEN/REFUTED/UNKNOWN, loop invariants, solver escalable y explicación de pruebas; THIR sólo si el desazucarado tipado lo exige.
+6. Backend real: completar selección y codificación por target, ABI/argumentos/retornos, stack maps/unwind/debug info, linker/object formats, register allocation robusta, legalización I128/float/SIMD, optimizaciones y preservación de contratos.
+7. Plataformas: Linux glibc, Android ARM64/Bionic nativo, Windows y macOS con estados de soporte independientes. Cross-compilation no sustituye pruebas de ejecución nativa en dispositivo.
+8. Biblioteca estándar científica: unidades dimensionales, precisión/tolerancias, racionales/decimales, complejos, intervalos con redondeo dirigido, álgebra lineal/tensores, diferenciación automática, ODE/PDE, estadística, GPU/CUDA y formatos científicos. El núcleo debe seguir ligero y cargar bibliotecas especializadas sólo cuando se usan.
+9. Herramientas y ecosistema: formatter, LSP, debugger, test runner, docs, package manager, build system, profiler, sanitizers/fuzzing, reproducible builds, supply-chain security y migraciones.
+10. Competitividad demostrable: benchmarks públicos y reproducibles de compile-time, incrementalidad, runtime, memoria, tamaño de binario, latencia, seguridad y productividad; comparar mismos algoritmos, flags, hardware y dependencias frente a Rust/Go/Zig/C++/Swift/Kotlin/Python según dominio.
+
+Criterio honesto: Aflyx no será mejor que todos por diseño ni por cantidad de features. Sólo podrá afirmarlo en dominios medidos, con suites comparables y garantías verificables. El objetivo debe ser superioridad por dominio y una experiencia general consistente, no una promesa absoluta imposible de demostrar.

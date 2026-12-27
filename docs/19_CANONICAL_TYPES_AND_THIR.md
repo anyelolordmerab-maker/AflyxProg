@@ -1,7 +1,7 @@
 # Aflyx v6 — tipos canónicos, semántica resuelta y preparación de THIR
 
 **Propiedad:** Aflyx.
-**Estado (2026-12-27):** cada `HirExpr` contiene `HirExprId { owner, local }`. `TypeckResultsBuilder` produce tipos, `CallResolution`, `OperatorResolution` y `Adjustment` tipados. `lower_with_typeck` verifica la tabla antes de MIR; MIR consume los ajustes y genera `MirOperation::NumericCast` explícitos con tipo fuente/destino, clase de conversión y `NumericContract`. Los operadores binarios reciben operandos ya convertidos al tipo común; LIR y su round-trip preservan los casts, y el intérprete los ejecuta mediante el runtime numérico. `TypeckResults::from_hir` permanece como compatibilidad/prueba. La selección de instrucciones falla de forma explícita para casts sin opcode de destino implementado. Siguen pendientes el lowering de casts en x86-64/AArch64, la unificación del checker AST de `semantic.rs`, ErrorType/InferVar/DynamicType y tipos compuestos. THIR continúa diferida hasta que una feature requiera typed desugaring.
+**Estado (2026-12-27, rama PR #16):** cada `HirExpr` contiene `HirExprId { owner, local }`; `TypeckResultsBuilder` produce tipos, `CallResolution`, `OperatorResolution` y `Adjustment` durante HIR lowering. `lower_with_typeck` verifica los resultados antes de MIR; MIR materializa ajustes como `NumericCast` explícitos con tipo fuente/destino, clase de conversión y `NumericContract`; LIR/round-trip e intérprete preservan y ejecutan el cast. La selección/codificación x86-64 y AArch64 cubre ampliaciones enteras exactas de 8/16/32 bits a un tipo entero más ancho, usando extensión signed/unsigned. Los casts narrowing/checked, float, decimal y otros dominios siguen rechazados. La unificación del checker AST de `semantic.rs`, `ErrorType`/`InferVar`/`DynamicType` y tipos compuestos siguen pendientes. THIR permanece diferida hasta que una feature requiera typed desugaring.
 
 ## 1. Investigación y decisiones de arquitectura
 
@@ -276,3 +276,12 @@ Fuentes primarias que motivan la separación:
 - Swift constraint generation / solving / solution application: https://github.com/swiftlang/swift/blob/main/docs/TypeChecker.md
 - Rust MIR como CFG tipada, sin expresiones anidadas, y casts explícitos: https://rustc-dev-guide.rust-lang.org/mir/index.html y https://doc.rust-lang.org/stable/nightly-rustc/rustc_middle/mir/enum.Rvalue.html
 - Swift pipeline AST type-checked → raw SIL → canonical SIL → LLVM IR: https://www.swift.org/documentation/swift-compiler/ y https://github.com/swiftlang/swift/blob/main/docs/SIL/SIL.md
+
+
+## 10. Primera legalización de conversiones enteras nativas — PR #16
+
+El selector valida de forma independiente que el operando tenga el tipo fuente declarado, que el resultado coincida con el destino, que el destino sea más ancho y que NumericType::conversion_to clasifique la conversión como Exact. Sólo entonces elige SignExtend8/16/32 o ZeroExtend8/16/32.
+
+El encoder implementa estas operaciones para x86-64 y AArch64. Para x86-64 usa MOVSX/MOVSXD o MOVZX; para AArch64 usa SBFM/UBFM equivalentes. Las pruebas verifican la selección U32→I64 y los códigos de máquina de extensión con y sin signo en ambas arquitecturas. NumericContract permanece unido a la instrucción seleccionada.
+
+Límite: esto no implementa conversiones checked/narrowing ni casts de punto flotante. Tampoco demuestra por sí solo ejecución correcta de un programa Aflyx completo ni soporte Android nativo. La suite CI debe validar el SHA final de la rama; el cross-check Android sigue siendo compilación cruzada.
