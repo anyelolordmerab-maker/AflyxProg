@@ -563,8 +563,7 @@ fn select_instruction(
             {
                 return Err(SelectionError::UnsupportedOperation {
                     function: function.into(),
-                    operation: "CallResolution does not match the call arguments/signature"
-                        .into(),
+                    operation: "CallResolution does not match the call arguments/signature".into(),
                 });
             }
             let mut selected = Vec::with_capacity(arguments.len() + 1);
