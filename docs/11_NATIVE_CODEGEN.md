@@ -1,97 +1,104 @@
-# Aflyx v6 — Backend AOT, codegen y linker
+# Backend nativo Aflyx — B09
 
-**Autoridad de alcance/estado:** [ROADMAP_MASTER.md](ROADMAP_MASTER.md).
-**Propiedad:** la arquitectura, LIR, selección y emisión de Aflyx son propiedad del proyecto Aflyx.
-**Estado:** especificación técnica; no afirma que exista ya un ejecutable Aflyx nativo.
+**Estado verificado:** experimental, con un primer camino nativo de extremo a extremo para un subset escalar. PR #16, CI #1013, SHA 6c62f5d25b943a18b6f89f06c2c5c5fe1b9ad584.
 
-## 1. Objetivo y distinciones
+## 1. Principios y límites
 
-B09 convierte MIR Aflyx verificada en objetos nativos y ejecutables enlazados.
+- La semántica y las IR pertenecen a Aflyx. El backend está escrito en Rust y no genera C como representación intermedia.
+- El pipeline aceptado es MIR verificada → LIR → selección target → asignación → frames → bytes → ELF64 ET_REL → Clang/linker del target.
+- Clang se usa como driver de ensamblado/enlace del objeto ELF, no como frontend ni como sustituto del selector/encoder Aflyx.
+- Todo opcode, tipo, ABI o relocation no implementado debe fallar cerrado. No se emiten bytes aproximados.
+- El soporte de un target solo se declara completo cuando hay ejecución nativa real. Cross-compilar el compilador a Android no prueba que Aflyx genere y ejecute programas en Termux/Bionic.
 
-- **AOT funcional temporal:** puede delegar emisión en Cranelift detrás de una interfaz Aflyx.
-- **Backend de máquina propio:** Aflyx implementa selección, legalización, asignación, frames, ABI, relocations, codificación y escritura de objetos.
-- LLD o el linker oficial del target puede seguir siendo externo.
-- Emitir C/assembly y delegar toda la selección/emisión a GCC/Clang no cierra el backend propio.
-- Intérprete MIR, bytecode o MIR serializada no son ejecutables AOT nativos.
+## 2. Targets y convenciones
 
-## 2. Pipeline normativo
+| Target | Formato | Convención escalar implementada | Validación actual |
+|---|---|---|---|
+| x86_64-unknown-linux-gnu | ELF64 | System V AMD64: RDI, RSI, RDX, RCX, R8, R9; retorno RAX; stack args alineados a 16 | Programa Aflyx compilado, enlazado y ejecutado en CI Linux |
+| aarch64-linux-android | ELF64 | AAPCS64: X0–X7; retorno X0; stack args con SP alineado a 16; LR preservado en funciones no-leaf | Tests de bytes y cross-check del compilador; falta ejecutar un binario Aflyx real en Termux |
 
-`.aflyx → lexer/parser → AST → resolución/semántica → CFG/HIR → MIR tipada/SSA → verificador → VCs/análisis → optimizador Aflyx → MIR re-verificada → LIR propia → backend por ISA → objeto relocatable → linker + runtime Aflyx → ejecutable`
+La clasificación actual acepta parámetros y retornos Booleano y enteros Aflyx de 8/16/32/64 bits. Se normalizan los enteros estrechos con extensión signed/unsigned. Los argumentos se pasan primero por los registros enteros de la convención y luego por slots de 8 bytes en la pila. Se permiten hasta 30 argumentos en pila además de los registros (36 parámetros en x86-64 y 38 en AArch64). Los límites reflejan la capacidad actual del encoder/frame addressing, no un límite del lenguaje.
 
-MIR verificada es la frontera semántica. LIR no puede descartar tipos, NumericContract, contratos, efectos, spans, CFG ni políticas de overflow/redondeo/traps.
+No están implementados ABI de floats, vectores, structs/tuplas, retornos agregados indirectos, variádicos, FFI ni reglas completas de interoperabilidad C.
 
-## 3. Ocho subbloques canónicos
+## 3. Selección y codificación (B09.3)
 
-### B09.1 — Target description, data layout y ABI
+src/backend/select.rs consume MIR verificada y conserva NumericContract. La selección inicial distingue signed/unsigned, tipos enteros y booleanos. El encoder x86-64/AArch64 incluye constantes, movimientos, operaciones enteras soportadas, comparaciones, branches/jumps, retornos, traps, extensiones enteras exactas y llamadas directas locales.
 
-Cada TargetSpec fija arquitectura, OS, triple, formato, endianness, anchuras/alineaciones, ABI, calling convention, CPU features y requisitos de plataforma. Android añade API level, NDK, sysroot y Bionic. Validar un descriptor no significa que exista codegen.
+Las llamadas se codifican como CALL rel32 en x86-64 y BL imm26 en AArch64. Los destinos locales se resuelven después de calcular el layout del módulo, respetando la alineación de 16 bytes que usa el ELF writer. Se rechazan destinos externos/ausentes y offsets fuera de rango; todavía no se emiten secciones de relocations ELF.
 
-Targets iniciales:
-- `x86_64-unknown-linux-gnu` — System V AMD64 — ELF64.
-- `aarch64-linux-android` — AAPCS64 — ELF64 — API level explícito.
+Los casts nativos siguen limitados a extensiones enteras exactas soportadas. Narrowing checked, saturating general, float conversions, Decimal, BigInt, Complejo, Intervalo, cuantizados y texto no están cerrados end-to-end.
 
-### B09.2 — LIR neutral
+## 4. Asignación y preservación (B09.4–B09.5)
 
-LIR pertenece a Aflyx, es independiente de ISA/proveedor, y deriva exclusivamente de MIR verificada. Conserva tipos, valores SSA, bloques/aristas, operaciones numéricas, contratos, NumericContract y spans. LirProgram::verify adapta exhaustivamente la LIR a MIR y reutiliza el verificador semántico para volver a comprobar SSA, tipos, usos, dominancia, aristas y contratos incluso después de mutaciones. Esta protección evita que una LIR modificada omita invariantes, aunque no resuelve todavía que la LIR actual sea demasiado isomórfica a MIR.
+- Linear scan determinista con liveness CFG.
+- Los registros ABI de argumentos quedan reservados para la transferencia de entrada/salida.
+- x86-64 usa un conjunto de asignación deliberadamente conservador; AArch64 reserva X0–X7 y X15/X16/X17 para ABI/scratch y evita X18 por Android.
+- Los valores vivos a través de calls deben quedar en registros preservados o spills.
+- Se emiten transfers spill/reload para el subset escalar y slots de frame alineados.
+- Las funciones con llamadas alinean RSP a 16 antes del CALL; AArch64 conserva X29/X30 y restaura LR en epílogo.
+- Las funciones que reciben stack args establecen frame pointer para cargar desde FP+16.
+- Los argumentos de pila se reservan en un área alineada de 16 bytes y se restauran después de la llamada.
 
-### B09.3 — Selección de instrucciones
+Esto no es aún un allocator de producción: faltan interval splitting/eviction, slot reuse, parallel copies, liveness avanzada para block params, unwind y análisis de presión más preciso.
 
-`src/backend/select.rs` incorpora el selector Aflyx inicial. Acepta únicamente MIR verificada, baja a LIR y elige pseudo-opcodes específicos x86_64/AArch64 para constantes, copias, aritmética/comparaciones enteras de 8–64 bits, booleanos, llamadas directas y terminadores. Conserva `NumericContract` íntegro, incluidos overflow, división y redondeo, y distingue operaciones signed/unsigned. Rechaza explícitamente i128, BigInt, Decimal, floats, cuantizados y texto hasta implementar legalización correcta. `src/backend/encode.rs` ya emite un subconjunto de bytes de máquina para funciones leaf con CFG sin block params: constantes i64/u64, move, add/sub, mul wrapping, bitwise, comparaciones signed/unsigned, logical-not, neg, branches/jumps con patching, return y trap en ambos targets; x86_64 también implementa checked signed multiply. Checked add/sub producen guardas de overflow específicas signed/unsigned. Rechaza anchos menores, saturating, división/remainder, calls, contratos de función no demostrados/eliminados o bajados a checks, spills y block params hasta completar su lowering. Los frames leaf con registros callee-saved ya tienen prólogo/epílogo; no deben confundirse con soporte de llamadas ABI generales. Cada patrón definitivo deberá declarar precondiciones, resultados y efectos; lo no soportado se rechaza o usa helpers con ABI estable.
+## 5. ELF, entrypoint y linker driver (B09.6–B09.7)
 
-### B09.4 — Asignación de registros
+aflyx obj escribe ELF64 ET_REL para el subset aceptado. Las llamadas directas del mismo módulo se parchean por offsets de texto antes de serializar el objeto. No hay todavía relocations externas, PLT/GOT, símbolos externos, objetos de datos/rodata generales, DWARF ni unwind.
 
-`src/backend/regalloc.rs` calcula liveness CFG con worklist de predecesores, construye intervalos conservadores y asigna de forma determinista con linear scan. Detecta valores vivos a través de calls, caller-clobbers y restricciones RAX/RDX de división x86. x86_64 usa caller-saved `rax/rcx/rdx/rsi/rdi/r8–r11` y callee-saved `rbx/r12–r15`; AArch64 usa caller-saved `x0–x15` y callee-saved `x19–x28`, evitando `x18` por la plataforma Android. La presión alta genera spills lógicos, todavía sin inserción de spill/reload. La asignación actual no hace eviction/splitting de intervalos y usa intervalos conservadores que pueden sobreestimar liveness en CFG complejos; es una base determinista, no un allocator de producción terminado. Tests cubren call-crossing, clobbers, ambos targets y presión alta; falta validación CI.
+aflyx build usa una ruta distinta de obj:
+1. verifica y compila el MIR al objeto Aflyx;
+2. requiere una función __aflyx_principal que retorne Unidad;
+3. genera un wrapper main nativo que llama al principal y devuelve exit code 0;
+4. escribe un ELF64 temporal;
+5. invoca clang --target=... con argumentos separados (sin shell), -pie, noexecstack, relro y now;
+6. elimina el objeto temporal y devuelve el error real del linker si falla.
 
-### B09.5 — Stack frames, prólogo y epílogo
+Se puede seleccionar el ejecutable Clang con AFLYX_CLANG. Para Android se requiere Clang configurado con sysroot/NDK o entorno Termux apropiado y API level explícito. El wrapper main no sustituye un runtime Aflyx: no implementa argv/env/stdout/stderr, panic, init/fini, TLS, threading ni helpers estándar.
 
-`src/backend/frame.rs` calcula offsets negativos desde FP, slots lógicos de spill, offsets de registros callee-saved y tamaño alineado. `src/backend/encode.rs` ya emite prólogos/epílogos reales para funciones leaf que necesitan preservar registros: x86-64 guarda/restaura `rbp` y registros preservados con slots relativos a FP; AArch64 guarda/restaura el frame record `x29/x30`, usa SP alineado y emite `STUR/LDUR` para `x19–x28`. Los retornos normales restauran el frame; traps no retornan. El encoder sigue rechazando spill slots porque aún no inserta reload/store por valor, y no incluye parámetros, locals addressables, outgoing argument area, calls ni unwind. Los tests de bytes recién añadidos no sustituyen desensamblado/CI; B09.5 permanece PARCIAL.
+## 6. Pruebas y evidencia
 
-### B09.6 — Calls, returns, relocations y object writer
+CI #1013 sobre SHA 6c62f5d25b943a18b6f89f06c2c5c5fe1b9ad584:
+- 770 tests totales, sin fallos;
+- rustfmt y Clippy estricto;
+- compilación de todos los test targets y release;
+- CLI smoke;
+- examples/native_call.aflyx: función de siete argumentos, con el séptimo argumento pasado por pila, compilada, enlazada con Clang, inspeccionada como ELF x86-64 y ejecutada;
+- cross-check de compilación Android ARM64/Bionic.
 
-`src/backend/object_writer.rs` ya escribe ELF64 `ET_REL` para el subconjunto leaf emitido: `.text` alineada, símbolo local `STT_SECTION`, símbolos globales `STT_FUNC`, `.symtab`, `.strtab`, `.shstrtab` y `.note.GNU-stack`, con `EM_X86_64` o `EM_AARCH64`. No genera relocations ni símbolos externos; el pipeline todavía no maneja llamadas ni ABI general. Falta validación independiente con `readelf`/`objdump`, relocations, objetos multi-sección y enlaces ejecutables. `compile_mir_object` conecta MIR verificada → selección → allocator → bytes → ELF para el subconjunto aceptado. La CLI lo expone como `aflyx obj archivo.aflyx linux-x86_64 salida.o` o `aflyx obj archivo.aflyx android-aarch64:API salida.o`; el ejemplo `examples/native_leaf.aflyx` cubre el camino leaf sin parámetros.
+La ejecución nativa de AArch64/Termux todavía no está demostrada. Los tests AArch64 verifican selección y bytes de máquina, no la ejecución en un dispositivo Android.
 
-### B09.7 — Runtime linking, sysroot y linker driver
+## 7. Funcionalidad que sigue fuera del subset
 
-Definir runtime ABI versionada, entrypoint, helpers, startup, bibliotecas y sysroot por target. Invocar linker externo con argumentos directos (sin concatenar shell), entorno controlado y diagnóstico reproducible. Android usa NDK/LLD, API level y Bionic reales; proot/glibc no cuenta.
+- parámetros de bloques no-entry y lowering de phi/parallel copies;
+- llamadas indirectas, símbolos externos, PLT/GOT y relocations ELF;
+- exports/visibility ABI, FFI y compatibilidad C completa;
+- ABI de float/SIMD, agregados, retornos grandes y variádicos;
+- layout general de datos, globals, TLS, inicializadores y linker scripts;
+- runtime Aflyx, biblioteca estándar, argv/env/I/O, errores/panic, threads/async;
+- DWARF, unwind, debugger y stack traces;
+- ejecución real en Termux ARM64/Bionic y pruebas de otros targets.
 
-### B09.8 — Debug info y stack traces
+## 8. Gate de cierre B09
 
-Emitir información de líneas/fuentes, símbolos, DWARF cuando corresponda, unwind y mapeo PC→función/fuente. Validar con debugger y fallos reales, no solo inspección de bytes.
+B09 no se etiqueta terminado hasta que:
+- MIR inválida no pueda llegar a codegen;
+- LIR/target legalization y ABI estén especificadas y verificadas;
+- llamadas locales/externas, relocations y ELF pasen herramientas independientes;
+- ABI de funciones, stack, aggregates, floats y FFI tengan tests diferenciales;
+- linker driver y runtime ABI sean reproducibles y seguros;
+- debug info/unwind permitan stack traces;
+- corpus MIR interpreter ↔ ejecutable no tenga discrepancias no resueltas;
+- programas reales se compilen, enlacen y ejecuten en Linux y Termux Android ARM64/Bionic;
+- fuzz/property/adversarial tests y CI pasen en el SHA exacto.
 
-## 4. Proveedor temporal y transición
+## 9. Referencias comparativas consultadas
 
-Cranelift puede acelerar el primer AOT y servir de referencia diferencial, sujeto a auditoría previa de licencia, MSRV, tamaño, dependencias y compatibilidad Android. Debe quedar detrás de traits/API de Aflyx: no filtrar tipos de Cranelift a HIR/MIR/LIR ni permitir que determine la semántica del lenguaje.
+- Rattle — language guide: https://github.com/anthropics/rattle/blob/main/rattle/docs/GUIDE.md. Proof obligations para overflow, bounds y casts; sus obligaciones deben traducirse a contratos Aflyx sin asumir que una anotación equivale a una prueba.
+- Blood — language guide: https://github.com/anomalyco/blood/blob/dev/docs/guide/language.md. Sintaxis, visibilidad, tipos, ownership y reglas de lenguaje; su modelo se compara con Aflyx, no se copia automáticamente.
+- Rust compiler guide — MIR: https://rustc-dev-guide.rust-lang.org/mir/index.html. CFG y separación entre frontend, MIR y lowering.
+- System V AMD64 psABI: https://gitlab.com/x86-psABIs/x86-64-ABI. Registro/stack argument passing, alineación y preservación.
+- Arm ABI — AAPCS64: https://github.com/ARM-software/abi-aa/blob/main/aapcs64/aapcs64.rst. Parámetros X0–X7, stack y link register.
+- Android NDK — other build systems: https://developer.android.com/ndk/guides/other_build_systems. Integración de Clang/sysroot/target Android.
 
-Orden: TargetSpec/LIR → AOT temporal opcional → backend AArch64 propio → backend x86_64 propio → paridad diferencial/ABI → retirar Cranelift del camino de producción. Mantenerlo opcional en pruebas solo si aporta valor. No escribir un linker propio prematuramente.
-
-## 5. Seguridad y preservación semántica
-
-- Core Rust con `#![forbid(unsafe_code)]`; no introducir unsafe para simplificar codegen.
-- El backend consume únicamente MIR verificada y LIR producida por lowering controlado.
-- Ningún optimizador/codegen puede eliminar un NumericContract ni cambiar overflow checked/wrapping/saturating, precisión, rounding, traps IEEE, efectos o garantías de unidades.
-- UNKNOWN nunca se trata como PROVEN.
-- Helpers numéricos/runtime tienen firmas, errores y reglas de memoria documentadas.
-- Fuzzing de MIR/LIR/encoder y pruebas de objetos malformados forman parte del gate.
-- No se marca soporte de target por compilar el compilador cruzado: debe enlazar y ejecutar un programa Aflyx real.
-
-## 6. Criterios de cierre
-
-B09 solo cierra cuando los ocho subbloques están implementados y validados; AArch64 y x86_64 seleccionan y codifican instrucciones sin Cranelift/LLVM; registros, frames, ABI, relocations y ELF pasan verificadores independientes; linker driver y runtime ABI son reproducibles/seguros; debug info y stack traces funcionan; corpus diferencial MIR interpreter↔backend propio no presenta discrepancias no resueltas en el subconjunto declarado; programas reales compilan, enlazan y ejecutan en Linux x86_64 y Termux Android ARM64/Bionic; fuzz/regresiones y CI pasan sobre el SHA exacto. Los targets no soportados deben fallar explícitamente.
-
-## 7. Implementación inicial
-
-El incremento inicial ya incluye:
-- `src/backend/target.rs`: TargetSpec y perfiles Linux x86_64 / Android AArch64.
-- `src/backend/lir.rs`: lowering desde MIR verificada y preservación de NumericContract, contratos, spans y CFG.
-- `src/backend/select.rs`: selector x86-64/AArch64.
-- `src/backend/regalloc.rs`: liveness y linear scan determinista.
-- `src/backend/frame.rs` y `src/backend/encode.rs`: plan de frame y emisión leaf con branches y preservación de registros callee-saved.
-- `src/backend/object_writer.rs`: ELF64 ET_REL para el subconjunto aceptado.
-
-Todo lo anterior sigue experimental y sin validación del SHA de trabajo. No hay aún spill/reload real, ABI de llamadas, relocations, linker driver, runtime ABI ni ejecutable nativo general.
-
-
-## Documentos relacionados
-
-- Arquitectura y aceptación de HIR/THIR/MIR/LIR: [docs/15_IR_DESIGN_AND_ACCEPTANCE.md](15_IR_DESIGN_AND_ACCEPTANCE.md).
-- Auditoría del frontend: [docs/14_FRONTEND_ARCHITECTURE.md](14_FRONTEND_ARCHITECTURE.md).
+Rattle y Blood permanecen como referencias obligatorias y permanentes, junto con Rust, Go, Zig, Swift, LLVM/MLIR, SPARK y CompCert. Cada decisión se valida contra la semántica y la madurez real de la fuente y contra los requisitos de Aflyx.

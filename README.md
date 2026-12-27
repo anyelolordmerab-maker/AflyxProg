@@ -10,12 +10,12 @@ Aflyx sigue en desarrollo y **todavía no es un lenguaje generalista funcional d
 
 - Frontend, resolución semántica y análisis de flujo: parciales.
 - HIR: implementada en su base tipada; módulos y semántica avanzada incompletos.
-- MIR/SSA y verificador: implementados en el alcance S1 validado. B09.1/B09.2 tienen cimientos parciales; B09.3 selector y encoder leaf experimentales; B09.4 allocator parcial; B09.5 emite prólogos/epílogos para preservar registros callee-saved en funciones leaf. Spill/reload, ABI general, calls, relocations y ejecutables siguen pendientes. LIR incorpora verify para volver a comprobar invariantes SSA/tipos/dominancia/contratos. CI #994 valida el HEAD de PR #16 (758 tests, fmt, Clippy estricto, release, CLI smoke y cross-check Android ARM64/Bionic); este último solo demuestra compilación cruzada, no ejecución nativa de programas Aflyx en Termux.
+- MIR/SSA y verificador: implementados en el alcance S1 validado. B09 sigue parcial, pero ya incluye ABI escalar System V/AAPCS64, parámetros de entrada, llamadas directas locales, argumentos por registros y pila, spill/reload para el subset, frames y un driver build que enlaza mediante Clang. CI #1013 validó el SHA 6c62f5d25b943a18b6f89f06c2c5c5fe1b9ad584: 770 tests, rustfmt, Clippy estricto, compilación de test targets, release, CLI smoke, build/link/run nativo Linux y cross-check Android ARM64/Bionic. El cross-check Android no demuestra ejecución nativa en Termux.
 - Checker: análisis de intervalos, DBM, congruencias, SAT proposicional y VCs parciales; no es SMT aritmético completo ni prueba formal end-to-end.
 - S1 numérica: CERRADA e integrada en main mediante PR #11; 680 tests pasan en CI #880 y CI post-merge #881.
 - Intérprete MIR: experimental. No equivale a compilación nativa.
-- Backend AOT: experimental; encoder y writer ELF64 cubren funciones leaf sin parámetros ni calls, con branches/jumps y frames para registros callee-saved; block params, spills/reloads y relocations siguen sin soporte.
-- Backend de máquina propio: objetivo obligatorio; TargetSpec, LIR neutral y selección inicial x86_64/AArch64 ya están en desarrollo, pero encoder general, ELF writer general, relocations, spill/reload real, ABI de llamadas, control de flujo nativo y ejecutables siguen pendientes.
+- Backend AOT: experimental y limitado a enteros/booleanos escalares de 8/16/32/64 bits. Soporta llamadas directas dentro del módulo, argumentos por registros y pila (hasta 30 argumentos en pila), frames y spills/reloads del subset; todavía rechaza block params no-entry, llamadas externas/indirectas, agregados, floats y relocations ELF externas.
+- Backend de máquina propio: TargetSpec, LIR neutral, selector y encoder x86_64/AArch64 propios. aflyx build genera ELF y enlaza con Clang; examples/native_call.aflyx se compila, enlaza y ejecuta en Linux x86_64 en CI. Faltan relocations externas, parallel copies para block params, ABI de agregados/float/variadics, unwind/debug y ejecución nativa validada en Termux.
 - Runtime general, ownership/borrowing/lifetimes, biblioteca estándar, módulos/paquetes, optimizador, concurrencia, UI-IR, IDE y auto-hospedaje: pendientes o especificados parcialmente.
 - Android ARM64/Bionic: el cross-check de CI demuestra compilación cruzada, no ejecución nativa en Termux.
 
@@ -25,9 +25,12 @@ S1 quedó integrada en `970697ebeb88bdfa9623f194c593f28a6afbc483`; CI #880 valid
 
 Aflyx optimiza por separado el tiempo de compilación y la velocidad de los programas nativos. La semántica, contratos, efectos y garantías numéricas no se sacrifican por rendimiento. El plan está en [docs/12_COMPILER_PERFORMANCE.md](docs/12_COMPILER_PERFORMANCE.md); no se publican cifras hasta tener mediciones reproducibles.
 
-## Emisión experimental de objetos
+## Emisión experimental de objetos y ejecutables
 
-El comando `aflyx obj archivo.aflyx linux-x86_64 salida.o` o `aflyx obj archivo.aflyx android-aarch64:28 salida.o` genera ELF64 ET_REL para el subconjunto leaf experimental. No enlaza ejecutables ni implica soporte general de ABI.
+- `aflyx obj archivo.aflyx linux-x86_64 salida.o` genera ELF64 ET_REL para el subset nativo admitido.
+- `aflyx build archivo.aflyx linux-x86_64 salida` compila y enlaza un ejecutable con `clang` (o la ruta indicada por `AFLYX_CLANG`). Para Android: `aflyx build archivo.aflyx android-aarch64:28 salida`, usando un Clang/sysroot Android compatible.
+
+El subset actual admite funciones `principal` que retornan `Unidad`, llamadas directas del mismo módulo y argumentos enteros/booleanos escalares por registros o pila. No hay todavía llamadas externas, relocations externas, agregados, float ABI, unwind ni soporte general de runtime. La prueba CI ejecuta Linux x86_64; Android ARM64/Bionic solo pasa compilación cruzada del compilador, no ejecución del programa Aflyx.
 
 ## Arquitectura
 
