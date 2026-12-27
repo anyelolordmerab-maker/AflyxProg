@@ -23,7 +23,7 @@ Uso:
   aflyx run <archivo.aflyx>
   aflyx verify <archivo.aflyx>
   aflyx vc <archivo.aflyx>
-  aflyx obj <archivo.aflyx> <linux-x86_64|android-aarch64:API> <salida.o>
+  aflyx obj <archivo.aflyx> <linux-x86_64|android-aarch64:API> <salida.o>\n  aflyx build <archivo.aflyx> <linux-x86_64|android-aarch64:API> <salida>
 
 Comandos:
   expr   Analiza una expresión e imprime su AST.
@@ -31,7 +31,7 @@ Comandos:
   run    Ejecuta principal mediante el intérprete MIR seguro.
   verify Verifica contratos; UNKNOWN no se considera éxito.
   vc     Genera obligaciones MIR por ruta; no las demuestra.
-  obj    Emite un ELF64 relocatable del subconjunto nativo leaf soportado.
+  obj    Emite un objeto ELF64 del subconjunto nativo soportado.\n  build  Compila y enlaza un ejecutable con el Clang del target.
 
 Los archivos fuente deben utilizar la extensión .aflyx.";
 
@@ -238,14 +238,14 @@ fn main() {
         "run" => Command::Run,
         "verify" => Command::Verify,
         "vc" => Command::Vc,
-        "obj" => Command::Obj,
+        "obj" => Command::Obj,\n        "build" => Command::Build,
         unknown => {
             usage();
             fail(format!("Comando desconocido: '{unknown}'"), 2);
         }
     };
 
-    let expected_args = if matches!(command, Command::Obj) {
+    let expected_args = if matches!(command, Command::Obj | Command::Build) {
         5
     } else {
         3
@@ -406,6 +406,39 @@ fn main() {
                 output.display(),
                 target.triple
             );
+        }
+        Command::Build => {
+            let analyzed = match analyze_source(&source) {
+                Ok(analyzed) => analyzed,
+                Err(diagnostics) => {
+                    print_diagnostics(&source, &diagnostics);
+                    process::exit(1);
+                }
+            };
+            let target = if args[3] == "linux-x86_64" {
+                aflyx::backend::target::TargetSpec::linux_x86_64()
+            } else if let Some(api) = args[3].strip_prefix("android-aarch64:") {
+                let api_level = api
+                    .parse::<u32>()
+                    .unwrap_or_else(|_| fail("API Android inválida; usa android-aarch64:28", 2));
+                aflyx::backend::target::TargetSpec::android_aarch64(api_level)
+                    .unwrap_or_else(|error| fail(error, 2))
+            } else {
+                fail("Target no soportado; usa linux-x86_64 o android-aarch64:API", 2);
+            };
+            let output = Path::new(&args[4]);
+            if output == path {
+                fail("La salida no puede sobrescribir el archivo fuente.", 2);
+            }
+            aflyx::backend::object_writer::compile_mir_executable(
+                &analyzed.mir,
+                &target,
+                output,
+            )
+            .unwrap_or_else(|error| {
+                fail(format!("No se pudo compilar/enlazar el ejecutable: {error:?}"), 1)
+            });
+            println!("Ejecutable ELF generado: {} ({})", output.display(), target.triple);
         }
         Command::Verify => {
             let analyzed = match analyze_source(&source) {
