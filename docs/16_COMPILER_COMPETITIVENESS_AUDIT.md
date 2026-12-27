@@ -358,3 +358,17 @@ La base integrada en `main` incluye la migración de las rutas semánticas princ
 No confundir este resultado con Typeck terminado: `TypeckResults::from_hir` sigue construyéndose después de HIR y sus IDs ordinales no están embebidos en los nodos HIR. La rama `work/typeck-verifier-hardening` añade un chequeo independiente de compatibilidad para operadores unarios y binarios y regresiones que mutan HIR para comprobar el rechazo de tipos incoherentes. Este incremento requiere su propio CI sobre el SHA exacto antes de declararse validado.
 
 La investigación primaria vigente respalda separar identidad de nodo owner-local y claves de query incremental (rustc HIR); producir resultados del checker en una fase explícita de solución/aplicación, incluyendo conversiones (Swift); y declarar legalidad/conversiones mediante targets y TypeConverters en vez de conversiones implícitas dispersas (MLIR). Fuentes: https://rustc-dev-guide.rust-lang.org/hir.html, https://github.com/swiftlang/swift/blob/main/docs/TypeChecker.md y https://mlir.llvm.org/docs/DialectConversion/.
+
+## Implementación posterior: identidad de expresión HIR — PR #16
+
+La rama work/typeck-verifier-hardening introduce HirOwnerId y HirExprId en cada HirExpr. El lowering asigna una secuencia preorder local al owner (función identificada por SymbolId o principal), incluyendo contratos y expresiones anidadas. TypeckResults consume la identidad que HIR ya transporta y verifica owner/ordinal en vez de reconstruirla independientemente. El análisis de contratos conserva la identidad de origen al crear sustituciones temporales.
+
+La decisión sigue el modelo de rustc de HirId compuesto por owner y local_id, pero no afirma estabilidad entre ediciones. rustc diferencia IDs locales de HIR y DefPathHash/fingerprints usados para cachear definiciones y queries. Aflyx debe mantener la misma separación conceptual: identidad del nodo en la sesión actual versus identidad/versionado incremental.
+
+El trabajo está IMPLEMENTADO EN LA RAMA, pero el nuevo HEAD requiere CI completo antes de declararse validado. La producción directa de TypeckResults por el checker, ajustes/coerciones explícitos y separación ErrorType/InferVar/DynamicType siguen pendientes.
+
+Fuentes primarias:
+- https://rustc-dev-guide.rust-lang.org/hir.html
+- https://rustc-dev-guide.rust-lang.org/queries/incremental-compilation-in-detail.html
+- https://github.com/swiftlang/swift/blob/main/docs/TypeChecker.md
+- https://mlir.llvm.org/docs/DialectConversion/
