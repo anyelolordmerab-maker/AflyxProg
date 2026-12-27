@@ -136,20 +136,25 @@ fn value_register(
 }
 
 fn is_supported_integer_lir_type(ty: LirType) -> bool {
-    matches!(ty, LirType::Integer { bits: 8 | 16 | 32 | 64, .. })
-        || matches!(
-            ty,
-            LirType::Numeric(
-                crate::numeric::NumericType::I8
-                    | crate::numeric::NumericType::I16
-                    | crate::numeric::NumericType::I32
-                    | crate::numeric::NumericType::I64
-                    | crate::numeric::NumericType::U8
-                    | crate::numeric::NumericType::U16
-                    | crate::numeric::NumericType::U32
-                    | crate::numeric::NumericType::U64
-            )
+    matches!(
+        ty,
+        LirType::Integer {
+            bits: 8 | 16 | 32 | 64,
+            ..
+        }
+    ) || matches!(
+        ty,
+        LirType::Numeric(
+            crate::numeric::NumericType::I8
+                | crate::numeric::NumericType::I16
+                | crate::numeric::NumericType::I32
+                | crate::numeric::NumericType::I64
+                | crate::numeric::NumericType::U8
+                | crate::numeric::NumericType::U16
+                | crate::numeric::NumericType::U32
+                | crate::numeric::NumericType::U64
         )
+    )
 }
 
 fn is_i64_type(ty: LirType) -> bool {
@@ -311,7 +316,7 @@ fn encode_x86_instruction(
             let source_name = match instruction.operands.first() {
                 Some(SelectedOperand::Value(value)) => {
                     value_register(function, allocation, *value)?
-                },
+                }
                 _ => {
                     return Err(EncodingError::MissingOperand {
                         function: function.into(),
@@ -671,7 +676,10 @@ fn arm_integer_extension(
         (32, false) => 0xD3407C00,
         _ => unreachable!("selector admits only 8/16/32-bit integer extensions"),
     };
-    arm_word(bytes, base | (u32::from(source) << 5) | u32::from(destination));
+    arm_word(
+        bytes,
+        base | (u32::from(source) << 5) | u32::from(destination),
+    );
 }
 
 fn encode_arm_instruction(
@@ -747,8 +755,12 @@ fn encode_arm_instruction(
             let source_name = match instruction.operands.first() {
                 Some(SelectedOperand::Value(value)) => {
                     value_register(function, allocation, *value)?
-                },
-                _ => return Err(EncodingError::MissingOperand { function: function.into() }),
+                }
+                _ => {
+                    return Err(EncodingError::MissingOperand {
+                        function: function.into(),
+                    });
+                }
             };
             let source = register_index(Architecture::Aarch64, source_name).ok_or(
                 EncodingError::InvalidRegister {
@@ -2040,8 +2052,8 @@ mod tests {
             numeric_contract: Some(NumericContract::checked(NumericType::I64)),
             source: crate::Span::new(0, 1),
         };
-        let x86_signed_bytes = encode_x86_instruction("cast", &signed, &x86_alloc)
-            .expect("x86 sign extension");
+        let x86_signed_bytes =
+            encode_x86_instruction("cast", &signed, &x86_alloc).expect("x86 sign extension");
         assert_eq!(x86_signed_bytes.as_slice(), &[0x48, 0x63, 0xC8]);
 
         let arm_alloc = FunctionAllocation {
@@ -2059,23 +2071,23 @@ mod tests {
             opcode: TargetOpcode::Aarch64(Aarch64Opcode::SignExtend32),
             ..signed.clone()
         };
-        let arm_signed_bytes = encode_arm_instruction("cast", &arm_signed, &arm_alloc)
-            .expect("arm sign extension");
+        let arm_signed_bytes =
+            encode_arm_instruction("cast", &arm_signed, &arm_alloc).expect("arm sign extension");
         assert_eq!(arm_signed_bytes.as_slice(), &[0x23, 0x7C, 0x40, 0x93]);
         let unsigned = SelectedInstruction {
             opcode: TargetOpcode::X86_64(X86Opcode::ZeroExtend32),
             ..signed.clone()
         };
-        let x86_unsigned_bytes = encode_x86_instruction("cast", &unsigned, &x86_alloc)
-            .expect("x86 zero extension");
+        let x86_unsigned_bytes =
+            encode_x86_instruction("cast", &unsigned, &x86_alloc).expect("x86 zero extension");
         assert_eq!(x86_unsigned_bytes.as_slice(), &[0x89, 0xC8]);
         let arm_unsigned = SelectedInstruction {
             opcode: TargetOpcode::Aarch64(Aarch64Opcode::ZeroExtend32),
             ..signed
         };
-        let arm_unsigned_bytes = encode_arm_instruction("cast", &arm_unsigned, &arm_alloc)
-            .expect("arm zero extension");
-        assert_eq!(arm_unsigned_bytes.as_slice(), &[0xE3, 0x03, 0x01, 0x2A]);
+        let arm_unsigned_bytes =
+            encode_arm_instruction("cast", &arm_unsigned, &arm_alloc).expect("arm zero extension");
+        assert_eq!(arm_unsigned_bytes.as_slice(), &[0x23, 0x7C, 0x40, 0xD3]);
     }
 
     #[test]

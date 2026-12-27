@@ -449,9 +449,7 @@ fn select_instruction(
             let selected = integer_extension_opcode(architecture, source_bits, source_signed)
                 .ok_or_else(|| SelectionError::UnsupportedOperation {
                     function: function.into(),
-                    operation: format!(
-                        "integer extension from {source_bits} bits is unsupported"
-                    ),
+                    operation: format!("integer extension from {source_bits} bits is unsupported"),
                 })?;
             numeric_contract = Some(*contract);
             (selected, vec![SelectedOperand::Value(*operand)])
@@ -948,7 +946,10 @@ mod tests {
         let arm = select_instruction(Architecture::Aarch64, "cast", &instruction, &types)
             .expect("exact U32 -> I64");
         assert_eq!(x86.opcode, TargetOpcode::X86_64(X86Opcode::ZeroExtend32));
-        assert_eq!(arm.opcode, TargetOpcode::Aarch64(Aarch64Opcode::ZeroExtend32));
+        assert_eq!(
+            arm.opcode,
+            TargetOpcode::Aarch64(Aarch64Opcode::ZeroExtend32)
+        );
         assert_eq!(
             x86.numeric_contract,
             Some(NumericContract::checked(NumericType::I64))
