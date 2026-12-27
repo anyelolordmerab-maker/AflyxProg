@@ -1822,10 +1822,11 @@ impl HirLowerer<'_> {
 
     fn synthetic_expr(&mut self, kind: HirExprKind, ty: HirType, span: Span) -> HirExpr {
         let id = self.alloc_expression_id(span);
+        let expression = HirExpr { id, kind, ty, span };
         if let Some(builder) = self.typeck_builder.as_mut() {
-            builder.complete_expression(self.current_owner, id, span, ty);
+            builder.complete_expression(self.current_owner, id, &expression);
         }
-        HirExpr { id, kind, ty, span }
+        expression
     }
 
     fn named_type(&mut self, name: &str, span: Span) -> HirType {
@@ -2772,7 +2773,7 @@ impl HirLowerer<'_> {
             }
         })();
         if let Some(builder) = self.typeck_builder.as_mut() {
-            builder.complete_expression(self.current_owner, expr_id, span, lowered.ty);
+            builder.complete_expression(self.current_owner, expr_id, &lowered);
         }
         lowered
     }

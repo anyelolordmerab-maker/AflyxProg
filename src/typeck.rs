@@ -26,10 +26,305 @@ pub struct ExprId {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UnaryOperator {
+    Negate,
+    IsFinite,
+    AbsoluteValue,
+    SquareRoot,
+    Exponential,
+    NaturalLog,
+    Sine,
+    Cosine,
+    Tangent,
+    HyperbolicSine,
+    HyperbolicCosine,
+    HyperbolicTangent,
+    Conjugate,
+    NumericCast,
+    LogicalNot,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BinaryOperator {
+    ComplexConstructor,
+    IntervalConstructor,
+    OpenIntervalConstructor,
+    OpenLowerIntervalConstructor,
+    OpenUpperIntervalConstructor,
+    RationalConstructor,
+    Add,
+    TextConcat,
+    Subtract,
+    Multiply,
+    Divide,
+    IntegerDivide,
+    Remainder,
+    Power,
+    BitAnd,
+    BitOr,
+    BitXor,
+    ShiftLeft,
+    ShiftRight,
+    LessThan,
+    LessEqual,
+    GreaterThan,
+    GreaterEqual,
+    Equal,
+    NotEqual,
+    LogicalAnd,
+    LogicalOr,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OperandSide {
+    Left,
+    Right,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Adjustment {
+    NumericPromotion {
+        operand: OperandSide,
+        from: Type,
+        to: Type,
+        span: Span,
+    },
+    ExplicitNumericCast {
+        from: Type,
+        to: Type,
+        kind: crate::numeric::ConversionKind,
+        span: Span,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CallResolution {
+    pub callee: SymbolId,
+    pub signature: FunctionSignature,
+    pub argument_types: Vec<Type>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OperatorResolution {
+    Unary {
+        operator: UnaryOperator,
+        operand_type: Type,
+        result_type: Type,
+    },
+    Binary {
+        operator: BinaryOperator,
+        left_type: Type,
+        right_type: Type,
+        result_type: Type,
+        common_type: Option<Type>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ExpressionResolution {
+    Call(CallResolution),
+    Operator(OperatorResolution),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TypedExpression {
     pub id: ExprId,
     pub span: Span,
     pub ty: Type,
+    pub resolution: Option<ExpressionResolution>,
+    pub adjustments: Vec<Adjustment>,
+}
+
+impl TypedExpression {
+    fn from_hir(expression: &HirExpr, signature: Option<&FunctionSignature>) -> Self {
+        let (resolution, adjustments) = resolve_expression(expression, signature);
+        Self {
+            id: ExprId {
+                body: match expression.id.owner {
+                    HirOwnerId::Function(symbol) => BodyId::Function(symbol),
+                    HirOwnerId::Principal => BodyId::Principal(0),
+                },
+                index: expression.id.local,
+            },
+            span: expression.span,
+            ty: expression.ty,
+            resolution,
+            adjustments,
+        }
+    }
+}
+
+fn unary_operator(operator: &str) -> Option<UnaryOperator> {
+    Some(match operator {
+        "-" => UnaryOperator::Negate,
+        "finito" => UnaryOperator::IsFinite,
+        "abs" | "valor_absoluto" => UnaryOperator::AbsoluteValue,
+        "sqrt" => UnaryOperator::SquareRoot,
+        "exp" => UnaryOperator::Exponential,
+        "ln" => UnaryOperator::NaturalLog,
+        "sin" => UnaryOperator::Sine,
+        "cos" => UnaryOperator::Cosine,
+        "tan" => UnaryOperator::Tangent,
+        "sinh" => UnaryOperator::HyperbolicSine,
+        "cosh" => UnaryOperator::HyperbolicCosine,
+        "tanh" => UnaryOperator::HyperbolicTangent,
+        "conjugado" | "conj" => UnaryOperator::Conjugate,
+        "cast" => UnaryOperator::NumericCast,
+        "!" => UnaryOperator::LogicalNot,
+        _ => return None,
+    })
+}
+
+fn binary_operator(
+    operator: &str,
+    left_type: Type,
+    right_type: Type,
+) -> Option<BinaryOperator> {
+    Some(match operator {
+        "complex" => BinaryOperator::ComplexConstructor,
+        "interval" => BinaryOperator::IntervalConstructor,
+        "interval_open" => BinaryOperator::OpenIntervalConstructor,
+        "interval_open_lower" => BinaryOperator::OpenLowerIntervalConstructor,
+        "interval_open_upper" => BinaryOperator::OpenUpperIntervalConstructor,
+        "rational" => BinaryOperator::RationalConstructor,
+        "+" if left_type == Type::Text && right_type == Type::Text => BinaryOperator::TextConcat,
+        "+" => BinaryOperator::Add,
+        "-" => BinaryOperator::Subtract,
+        "*" => BinaryOperator::Multiply,
+        "/" => BinaryOperator::Divide,
+        "//" => BinaryOperator::IntegerDivide,
+        "%" => BinaryOperator::Remainder,
+        "**" => BinaryOperator::Power,
+        "&" => BinaryOperator::BitAnd,
+        "|" => BinaryOperator::BitOr,
+        "^" => BinaryOperator::BitXor,
+        "<<" => BinaryOperator::ShiftLeft,
+        ">>" => BinaryOperator::ShiftRight,
+        "<" => BinaryOperator::LessThan,
+        "<=" => BinaryOperator::LessEqual,
+        ">" => BinaryOperator::GreaterThan,
+        ">=" => BinaryOperator::GreaterEqual,
+        "==" => BinaryOperator::Equal,
+        "!=" => BinaryOperator::NotEqual,
+        "y" => BinaryOperator::LogicalAnd,
+        "o" => BinaryOperator::LogicalOr,
+        _ => return None,
+    })
+}
+
+fn common_numeric_type(left: Type, right: Type) -> Option<Type> {
+    left.numeric_type()
+        .zip(right.numeric_type())
+        .and_then(|(left, right)| left.promote(right).ok())
+        .map(Type::from_numeric_type)
+}
+
+fn resolve_expression(
+    expression: &HirExpr,
+    signature: Option<&FunctionSignature>,
+) -> (Option<ExpressionResolution>, Vec<Adjustment>) {
+    match &expression.kind {
+        HirExprKind::Call {
+            function,
+            arguments,
+        } => {
+            let resolution = signature.map(|signature| {
+                ExpressionResolution::Call(CallResolution {
+                    callee: *function,
+                    signature: signature.clone(),
+                    argument_types: arguments.iter().map(|argument| argument.ty).collect(),
+                })
+            });
+            (resolution, Vec::new())
+        }
+        HirExprKind::Unary { operator, operand } => {
+            let Some(operator_kind) = unary_operator(operator) else {
+                return (None, Vec::new());
+            };
+            let mut adjustments = Vec::new();
+            if operator_kind == UnaryOperator::NumericCast
+                && let (Some(source), Some(target)) =
+                    (operand.ty.numeric_type(), expression.ty.numeric_type())
+            {
+                let kind = source.conversion_to(target);
+                if kind != crate::numeric::ConversionKind::Unsupported {
+                    adjustments.push(Adjustment::ExplicitNumericCast {
+                        from: operand.ty,
+                        to: expression.ty,
+                        kind,
+                        span: operand.span,
+                    });
+                }
+            }
+            (
+                Some(ExpressionResolution::Operator(
+                    OperatorResolution::Unary {
+                        operator: operator_kind,
+                        operand_type: operand.ty,
+                        result_type: expression.ty,
+                    },
+                )),
+                adjustments,
+            )
+        }
+        HirExprKind::Binary {
+            left,
+            operator,
+            right,
+        } => {
+            let Some(operator_kind) = binary_operator(operator, left.ty, right.ty) else {
+                return (None, Vec::new());
+            };
+            let common_type = match operator_kind {
+                BinaryOperator::TextConcat => Some(Type::Text),
+                BinaryOperator::LogicalAnd | BinaryOperator::LogicalOr => Some(Type::Bool),
+                BinaryOperator::BitAnd
+                | BinaryOperator::BitOr
+                | BinaryOperator::BitXor
+                | BinaryOperator::ShiftLeft
+                | BinaryOperator::ShiftRight => (left.ty == right.ty).then_some(left.ty),
+                BinaryOperator::Equal | BinaryOperator::NotEqual if left.ty == right.ty => {
+                    Some(left.ty)
+                }
+                BinaryOperator::RationalConstructor => None,
+                _ => common_numeric_type(left.ty, right.ty),
+            };
+            let mut adjustments = Vec::new();
+            if let Some(common_type) = common_type
+                && common_type.numeric_type().is_some()
+            {
+                if left.ty != common_type {
+                    adjustments.push(Adjustment::NumericPromotion {
+                        operand: OperandSide::Left,
+                        from: left.ty,
+                        to: common_type,
+                        span: left.span,
+                    });
+                }
+                if right.ty != common_type {
+                    adjustments.push(Adjustment::NumericPromotion {
+                        operand: OperandSide::Right,
+                        from: right.ty,
+                        to: common_type,
+                        span: right.span,
+                    });
+                }
+            }
+            (
+                Some(ExpressionResolution::Operator(
+                    OperatorResolution::Binary {
+                        operator: operator_kind,
+                        left_type: left.ty,
+                        right_type: right.ty,
+                        result_type: expression.ty,
+                        common_type,
+                    },
+                )),
+                adjustments,
+            )
+        }
+        _ => (None, Vec::new()),
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -54,7 +349,7 @@ pub struct TypeckResults {
     function_signatures: BTreeMap<SymbolId, FunctionSignature>,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 struct ExpressionSlot {
     span: Span,
     expression: Option<TypedExpression>,
@@ -156,10 +451,20 @@ impl TypeckResultsBuilder {
         &mut self,
         owner: HirOwnerId,
         id: HirExprId,
-        span: Span,
-        ty: Type,
+        expression: &HirExpr,
     ) {
+        let span = expression.span;
         let body_id = Self::body_id(owner);
+        if expression.id != id {
+            self.diagnostics.push(Diagnostic {
+                message: format!(
+                    "TypeckResultsBuilder: HirExprId {:?} no coincide con {:?}",
+                    expression.id, id
+                ),
+                span,
+            });
+            return;
+        }
         if id.owner != owner {
             self.diagnostics.push(Diagnostic {
                 message: format!(
@@ -198,14 +503,19 @@ impl TypeckResultsBuilder {
             });
             return;
         }
-        slot.expression = Some(TypedExpression {
-            id: ExprId {
-                body: body_id,
-                index: id.local,
-            },
-            span: slot.span,
-            ty,
-        });
+        if slot.span != span {
+            self.diagnostics.push(Diagnostic {
+                message: "TypeckResultsBuilder: el span cambió entre reserva y finalización"
+                    .to_owned(),
+                span,
+            });
+            return;
+        }
+        let signature = match &expression.kind {
+            HirExprKind::Call { function, .. } => self.function_signatures.get(function),
+            _ => None,
+        };
+        slot.expression = Some(TypedExpression::from_hir(expression, signature));
     }
 
     pub(crate) fn finish(self) -> Result<TypeckResults, Vec<Diagnostic>> {
@@ -747,7 +1057,17 @@ impl TypeckResults {
                 index,
             };
             match results.expression(id) {
-                Some(typed) if typed.span == expression.span && typed.ty == expression.ty => {}
+                Some(typed)
+                    if typed
+                        == &TypedExpression::from_hir(
+                            expression,
+                            match &expression.kind {
+                                HirExprKind::Call { function, .. } => {
+                                    walk.semantic.function_signature(*function)
+                                }
+                                _ => None,
+                            },
+                        ) => {}
                 Some(_) => walk.diagnostics.push(Diagnostic {
                     message: format!(
                         "TypeckResults: resultado divergente para expresión {:?}",
@@ -844,14 +1164,15 @@ impl TypeckResults {
         }
 
         if let Some(body) = walk.output.as_mut() {
-            body.expressions.push(TypedExpression {
-                id: ExprId {
-                    body: walk.body_id,
-                    index,
+            body.expressions.push(TypedExpression::from_hir(
+                expression,
+                match &expression.kind {
+                    HirExprKind::Call { function, .. } => {
+                        walk.semantic.function_signature(*function)
+                    }
+                    _ => None,
                 },
-                span: expression.span,
-                ty: expression.ty,
-            });
+            ));
         }
 
         match &expression.kind {
@@ -1056,7 +1377,10 @@ impl TypeckResults {
 
 #[cfg(test)]
 mod tests {
-    use super::{BodyId, TypeckResults};
+    use super::{
+        Adjustment, BinaryOperator, BodyId, ExprId, ExpressionResolution, OperandSide,
+        OperatorResolution, TypeckResults,
+    };
     use crate::hir::{
         lower_program_with_semantic_model, lower_program_with_semantic_model_and_typeck,
     };
@@ -1097,6 +1421,39 @@ mod tests {
             .verify_hir(&hir, &semantic)
             .expect("builder results should satisfy the independent verifier");
 
+        let function = &hir.functions[0];
+        let multiplication = produced
+            .expression(ExprId {
+                body: BodyId::Function(function.symbol),
+                index: 0,
+            })
+            .expect("typed multiplication expression");
+        assert!(matches!(
+            multiplication.resolution.as_ref(),
+            Some(ExpressionResolution::Operator(OperatorResolution::Binary {
+                operator: BinaryOperator::Multiply,
+                ..
+            }))
+        ));
+
+        let call = produced
+            .expression(ExprId {
+                body: BodyId::Principal(0),
+                index: 0,
+            })
+            .expect("typed direct call expression");
+        let Some(ExpressionResolution::Call(call_resolution)) = call.resolution.as_ref() else {
+            panic!("expected direct call resolution");
+        };
+        assert_eq!(call_resolution.callee, function.symbol);
+        assert_eq!(
+            call_resolution.argument_types.as_slice(),
+            &[Type::Integer {
+                bits: 64,
+                signed: true,
+            }]
+        );
+
         let compatibility =
             TypeckResults::from_hir(&hir, &semantic).expect("legacy HIR index should agree");
         assert_eq!(produced.body_count(), compatibility.body_count());
@@ -1124,6 +1481,54 @@ mod tests {
                 .body(BodyId::Principal(0))
                 .expect("compatibility principal results")
                 .expressions()
+        );
+    }
+
+    #[test]
+    fn numeric_promotions_are_recorded_as_explicit_adjustments() {
+        let source = "funcion suma(a: Real32, b: Real64) -> Real64:\n    retornar a + b\n";
+        let (program, parse_errors) = parse_program(source);
+        assert!(parse_errors.is_empty(), "{parse_errors:#?}");
+        let resolution = resolve(&program);
+        assert!(resolution.is_valid(), "{:#?}", resolution.diagnostics);
+        let (semantic, diagnostics) = analyze_with_results(&program, &resolution);
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+
+        let (hir, results) = lower_program_with_semantic_model_and_typeck(&program, &semantic)
+            .expect("mixed-width numeric addition should type-check");
+        let function = &hir.functions[0];
+        let crate::hir::HirStatement::Return {
+            value: Some(expression),
+            ..
+        } = &function.body.statements[0]
+        else {
+            panic!("expected return expression");
+        };
+        let crate::hir::HirExprKind::Binary { left, .. } = &expression.kind else {
+            panic!("expected binary addition");
+        };
+        let typed = results
+            .expression(ExprId {
+                body: BodyId::Function(function.symbol),
+                index: 0,
+            })
+            .expect("typed addition expression");
+        assert!(matches!(
+            typed.resolution.as_ref(),
+            Some(ExpressionResolution::Operator(OperatorResolution::Binary {
+                operator: BinaryOperator::Add,
+                common_type: Some(Type::Numeric(crate::numeric::NumericType::F64)),
+                ..
+            }))
+        ));
+        assert_eq!(
+            typed.adjustments,
+            vec![Adjustment::NumericPromotion {
+                operand: OperandSide::Left,
+                from: left.ty,
+                to: expression.ty,
+                span: left.span,
+            }]
         );
     }
 
