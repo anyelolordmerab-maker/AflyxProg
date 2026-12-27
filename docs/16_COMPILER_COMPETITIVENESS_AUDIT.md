@@ -494,3 +494,12 @@ Fuentes primarias:
 
 - native_call.aflyx ya no descarta el retorno de la función de nueve argumentos: comprueba que el noveno parámetro (segundo slot overflow) vuelve al caller con el valor esperado. Un loop sentinel bajo timeout convierte un resultado incorrecto en fallo observable del CI.
 - Se mantiene el límite de evidencia: ejecución nativa Linux x86-64; AArch64 sólo generación/inspección del objeto y compilación cruzada del compilador, no ejecución Bionic.
+
+
+## 8. Critical edges y auditoría ELF independiente — 2026-12-27
+
+**Snapshot:** 5793b8c682117f8986f16b813300b6ac256d01eb. **CI #1031:** SUCCESS; 780 tests sin fallos, ambos jobs completados.
+
+- Se añade un caso CFG donde un branch tiene dos sucesores y uno de sus destinos también recibe una arista desde otro bloque; el critical edge se divide mediante un edge stub con parallel copies. El test valida el parcheo x86-64/AArch64.
+- El smoke produce un ET_REL x86-64 de native_call y lo inspecciona independientemente: readelf verifica tipo, .text, símbolos y ausencia de relocations; objdump verifica una instrucción call; size reporta 516 bytes de texto para ese objeto.
+- La ausencia de relocations es válida sólo porque las calls de esta unidad se resuelven localmente antes de escribir el objeto. No es soporte de relocations externas ni linker general.
