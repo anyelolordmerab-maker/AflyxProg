@@ -863,12 +863,11 @@ impl TypeckResults {
         for adjustment in &expression.adjustments {
             let (valid, span, message) = match *adjustment {
                 Adjustment::NumericPromotion { from, to, span, .. } => {
-                    let exact = from
-                        .numeric_type()
-                        .zip(to.numeric_type())
-                        .is_some_and(|(source, target)| {
+                    let exact = from.numeric_type().zip(to.numeric_type()).is_some_and(
+                        |(source, target)| {
                             source.conversion_to(target) == crate::numeric::ConversionKind::Exact
-                        });
+                        },
+                    );
                     (
                         exact,
                         span,
@@ -881,13 +880,12 @@ impl TypeckResults {
                     kind,
                     span,
                 } => {
-                    let matches = from
-                        .numeric_type()
-                        .zip(to.numeric_type())
-                        .is_some_and(|(source, target)| {
+                    let matches = from.numeric_type().zip(to.numeric_type()).is_some_and(
+                        |(source, target)| {
                             source.conversion_to(target) == kind
                                 && kind != crate::numeric::ConversionKind::Unsupported
-                        });
+                        },
+                    );
                     (
                         matches,
                         span,
@@ -1091,9 +1089,7 @@ impl TypeckResults {
         let expected = TypedExpression::from_hir(
             expression,
             match &expression.kind {
-                HirExprKind::Call { function, .. } => {
-                    walk.semantic.function_signature(*function)
-                }
+                HirExprKind::Call { function, .. } => walk.semantic.function_signature(*function),
                 _ => None,
             },
         );
@@ -1468,11 +1464,11 @@ mod tests {
 
         let diagnostics = lower_program_with_semantic_model_and_typeck(&program, &semantic)
             .expect_err("lossy implicit conversion must not enter verified HIR/Typeck");
-        assert!(diagnostics.iter().any(|diagnostic| {
-            diagnostic
-                .message
-                .contains("promoción implícita no exacta")
-        }));
+        assert!(
+            diagnostics.iter().any(|diagnostic| {
+                diagnostic.message.contains("promoción implícita no exacta")
+            })
+        );
     }
 
     #[test]

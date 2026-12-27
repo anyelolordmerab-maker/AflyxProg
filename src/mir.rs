@@ -1113,9 +1113,9 @@ fn verify_operation(
         } => {
             let source = from.numeric_type();
             let target = to.numeric_type();
-            let conversion = source.zip(target).map(|(source, target)| {
-                source.conversion_to(target)
-            });
+            let conversion = source
+                .zip(target)
+                .map(|(source, target)| source.conversion_to(target));
             let resolution_valid = match *resolution {
                 None => *kind == crate::numeric::ConversionKind::Exact,
                 Some(resolution) => matches!(
@@ -1137,7 +1137,10 @@ fn verify_operation(
                 || target != Some(contract.value_type)
                 || !resolution_valid
             {
-                fail("conversión numérica MIR incompatible o sin contrato", errors);
+                fail(
+                    "conversión numérica MIR incompatible o sin contrato",
+                    errors,
+                );
             }
         }
         MirOperation::Unary {

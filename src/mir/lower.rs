@@ -261,9 +261,9 @@ impl Builder<'_> {
         resolution: Option<OperatorResolution>,
     ) -> Option<ValueId> {
         let (source, target, kind, span) = match adjustment {
-            Adjustment::NumericPromotion {
-                from, to, span, ..
-            } => (*from, *to, crate::numeric::ConversionKind::Exact, *span),
+            Adjustment::NumericPromotion { from, to, span, .. } => {
+                (*from, *to, crate::numeric::ConversionKind::Exact, *span)
+            }
             Adjustment::ExplicitNumericCast {
                 from,
                 to,
@@ -287,9 +287,7 @@ impl Builder<'_> {
                 span,
                 format!(
                     "conversión Typeck inconsistente: {:?} -> {:?} ({:?})",
-                    source_numeric,
-                    target_numeric,
-                    kind
+                    source_numeric, target_numeric, kind
                 ),
             );
             return None;
@@ -1189,10 +1187,10 @@ fn lower_internal(
 mod tests {
     use super::*;
     use crate::hir::lower_program;
+    use crate::mir::execute::{ExecutionLimits, RuntimeValue, execute};
+    use crate::numeric_runtime::{NumericValue, float::BinaryFloat};
     use crate::program::parse_program;
     use crate::symbols::resolve;
-    use crate::mir::execute::{execute, ExecutionLimits, RuntimeValue};
-    use crate::numeric_runtime::{NumericValue, float::BinaryFloat};
 
     #[test]
     fn carries_typeck_call_resolution_and_numeric_adjustments_into_mir() {

@@ -363,6 +363,19 @@ fn select_instruction(
             opcode(architecture, X86Opcode::LoadBool, Aarch64Opcode::LoadBool),
             vec![SelectedOperand::Boolean(*value)],
         ),
+        LirOperation::NumericCast {
+            from,
+            to,
+            kind,
+            ..
+        } => {
+            return Err(SelectionError::UnsupportedOperation {
+                function: function.into(),
+                operation: format!(
+                    "numeric cast {from:?} -> {to:?} ({kind:?}) is unsupported"
+                ),
+            });
+        }
         LirOperation::Copy(value) => {
             let source_ty = value_type(function, types, *value)?;
             if source_ty != instruction.ty || !supported_type(source_ty) {
@@ -469,7 +482,11 @@ fn select_instruction(
                     right_type,
                     common_type,
                     ..
-                }) => (Some(*operator), *common_type, Some((*left_type, *right_type))),
+                }) => (
+                    Some(*operator),
+                    *common_type,
+                    Some((*left_type, *right_type)),
+                ),
                 Some(OperatorResolution::Unary { .. }) => {
                     return Err(SelectionError::UnsupportedOperation {
                         function: function.into(),
