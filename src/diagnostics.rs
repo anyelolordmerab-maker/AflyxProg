@@ -286,10 +286,8 @@ mod tests {
     #[test]
     fn diagnostic_bag_deduplicates_and_sorts_deterministically() {
         let first = StructuredDiagnostic::new("E0002", Severity::Error, "segundo", Span::new(8, 9));
-        );
         let second =
             StructuredDiagnostic::new("E0001", Severity::Error, "primero", Span::new(1, 2));
-        );
         let mut bag = DiagnosticBag::new();
         bag.push(first.clone());
         bag.push(second.clone());
@@ -305,7 +303,6 @@ mod tests {
         let source = SourceFile::new("unicode.aflyx", "áx");
         let diagnostic =
             StructuredDiagnostic::new("E0003", Severity::Error, "span corrupto", Span::new(1, 2));
-        );
         let rendered = diagnostic.render(&source);
         assert!(rendered.contains("unicode.aflyx:1:1"));
     }
