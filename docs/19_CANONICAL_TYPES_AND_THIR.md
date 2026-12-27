@@ -1,7 +1,7 @@
 # Aflyx v6 — tipos canónicos, semántica resuelta y preparación de THIR
 
 **Propiedad:** Aflyx.
-**Estado (2026-12-26):** tipos canónicos compartidos, migración semántica principal a `SymbolId` integrada y validada en `main` (PR #15, CI #950/#951), HIR tipada y primer `TypeckResults` por body con verifier antes de MIR. `TypeckResults` todavía se construye después del lowering HIR; los IDs ordinales se generan por body y recorrido, pero no están almacenados en los nodos HIR ni son persistentes entre revisiones. El checker productor, los ajustes/coerciones explícitos y los tipos compuestos siguen pendientes. THIR continúa diferida hasta que una feature requiera typed desugaring.
+**Estado (2026-12-27):** tipos canónicos compartidos y migración principal a `SymbolId` integradas; cada `HirExpr` contiene `HirExprId { owner, local }`, asignado directamente durante lowering. `TypeckResultsBuilder` reserva el slot al asignar el ID y registra el tipo al completar la expresión; `verify_hir` comprueba la salida sin reconstruir la tabla. El CLI usa esta ruta antes de MIR. `TypeckResults::from_hir` permanece como compatibilidad/prueba, no como productor del pipeline. Siguen pendientes los resultados de resolución de llamadas/operadores, ajustes/coerciones explícitos y tipos compuestos. THIR continúa diferida hasta que una feature requiera typed desugaring.
 
 ## 1. Investigación y decisiones de arquitectura
 
@@ -44,22 +44,22 @@ Ahora `src/types.rs` es la única definición fuente-level:
 
 ### TypeckResults inicial implementado
 
-`src/typeck.rs` añade una primera salida reutilizable de type checking construida desde HIR ya tipada:
+`src/typeck.rs` define `TypeckResultsBuilder`, integrado en `HirLowerer`: reserva una posición al asignar cada `HirExprId` y completa el resultado con el tipo calculado al terminar el lowering de esa expresión. La salida por body se produce durante el lowering, no mediante una pasada posterior que reconstruye la tabla:
 
 - `BodyId::Function(SymbolId)` y `BodyId::Principal(0)` separan los resultados por body.
-- `ExprId { body, index }` asigna IDs deterministas por recorrido preorder dentro de cada body; no son IDs persistentes entre ediciones.
+- `HirExprId { owner, local }` es la identidad almacenada en el nodo; `ExprId { body, index }` es la clave de consulta equivalente en `TypeckResults`. Ambos son locales a una compilación y no persistentes entre ediciones.
 - Cada `TypedExpression` conserva ID, span fuente y `Type` canónico.
 - Se exponen consultas de tipo por expresión/símbolo y firmas de función.
 - Un verifier independiente contrasta firmas/parámetros, referencias locales, llamadas/argumentos/retornos, declaraciones, asignaciones, retornos, condiciones booleanas y compatibilidad de operadores unarios/binarios contra `SemanticModel` y las reglas canónicas de tipos.
 - El CLI ejecuta esta frontera obligatoriamente después de HIR y antes de MIR; un desacuerdo impide continuar.
 
-Esta primera versión indexa tipos ya calculados por el lowering HIR; **no** reemplaza todavía el checker ni pretende ofrecer IDs almacenados en los nodos HIR o persistentes entre revisiones. La siguiente mejora debe hacer que el checker produzca `TypeckResults` directamente y que HIR exponga una identidad de expresión owner-local explícita. La identidad local de un nodo y la identidad/fingerprint de una query incremental son conceptos distintos.
+Esta primera versión registra durante lowering los tipos que calcula `HirLowerer`; **no** unifica todavía el checker AST de `semantic.rs` con la resolución tipada de cada expresión. `verify_hir` recorre HIR como verifier independiente y compara owner, ID, span, tipo y reglas semánticas sin reconstruir la tabla. La siguiente mejora debe hacer que el checker semántico emita `CallResolution`, `OperatorResolution` y `Adjustment` junto con los tipos. La identidad local de un nodo y la identidad/fingerprint de una query incremental son conceptos distintos.
 ### Límites actuales
 
 - Es un enum canónico por valor, todavía no un interner/TypeId global.
 - No hay TypeContext/arena por crate ni identidad para tipos nominales/compuestos/genéricos.
 - `semantic.rs` publica `SemanticModel` con firmas y tipos por `SymbolId`. La PR #15 migró tablas de funciones, bindings/scopes, parámetros, declaraciones, lecturas, asignaciones e inferencia de retornos a `SymbolId`; los efectos y la propiedad de parámetros CFG también usan IDs en el pipeline. Los nombres restantes sirven para diagnóstico/etiquetas o para estructuras históricas de compatibilidad, no como identidad del checker semántico principal. `dataflow::analyze` conserva una API name-keyed heredada; el pipeline usa las variantes conscientes de símbolos.
-- `TypeckResults` ya publica tipos de expresión por body desde HIR y verifica la coherencia semántica; todavía no captura directamente cada decisión del checker ni registra ajustes/coerciones.
+- `TypeckResultsBuilder` publica tipos por body durante lowering y `verify_hir` verifica la coherencia con HIR y `SemanticModel`; todavía faltan resultados explícitos de llamadas/operadores y ajustes/coerciones.
 - `Unknown` aún sirve para recuperación; debe separarse formalmente en ErrorType, InferVar y DynamicType antes de ampliar el lenguaje.
 
 ## 3. Modelo de semántica y type-checking objetivo
@@ -265,9 +265,9 @@ La rama work/typeck-verifier-hardening añade identidad explícita a cada nodo H
 
 **Límite importante:** estos IDs son únicos dentro de cada body de una compilación y deterministas mientras se conserve el recorrido. No son estables entre revisiones del código. No deben utilizarse como claves de caché incremental ni confundirse con IDs persistentes de definiciones. Para incrementalidad se requiere una identidad de definición/query, fingerprints de entradas y dependencias explícitas, siguiendo el modelo de consultas de rustc.
 
-**Estado que sigue pendiente:** TypeckResults::from_hir continúa siendo un índice/verifier posterior a la construcción de HIR. El siguiente paso es hacer que el checker produzca tipos, resolución de llamadas/operadores y ajustes durante el análisis, y que el verifier contraste esa salida sin recalcularla. También siguen pendientes Adjustment, ErrorType/InferVar/DynamicType y tipos compuestos.
+**Estado que sigue pendiente:** `TypeckResultsBuilder` ya produce tipos durante el lowering y `verify_hir` contrasta la tabla sin reconstruirla; `TypeckResults::from_hir` queda para compatibilidad/pruebas. Falta integrar la fase semántica AST con resultados tipados explícitos de llamadas/operadores y `Adjustment`, separar ErrorType/InferVar/DynamicType y añadir tipos compuestos.
 
-**Pruebas y evidencia:** los tests de Typeck comprueban que las expresiones de cada body conservan su owner y una secuencia local continua, y que los IDs consultados en TypeckResults coinciden con los almacenados en HIR. CI #970 terminó SUCCESS sobre `00b530db8766e18290e1d3e462d132a866515185`: 749 tests aprobados; rustfmt, Clippy estricto, compilación de todos los test targets, suite, release, CLI smoke, diff whitespace y cross-check Android ARM64/Bionic PASS. El cross-check Android es compilación cruzada, no ejecución nativa de programas Aflyx en Termux.
+**Pruebas y evidencia:** los tests de Typeck comprueban que las expresiones de cada body conservan su owner y una secuencia local continua, y que los IDs consultados en TypeckResults coinciden con los almacenados en HIR. CI #977 terminó SUCCESS sobre `db1f9d8e9861ef4d1ff3362fd6049a769454852c`: 751 tests aprobados; rustfmt, Clippy estricto, compilación de todos los test targets, suite, release, CLI smoke, diff whitespace y cross-check Android ARM64/Bionic PASS. El cross-check Android es compilación cruzada, no ejecución nativa de programas Aflyx en Termux.
 
 Fuentes primarias que motivan la separación:
 - Rust AST→HIR lowering y contextos por owner: https://rustc-dev-guide.rust-lang.org/hir/lowering.html
