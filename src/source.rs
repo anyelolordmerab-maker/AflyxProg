@@ -115,7 +115,9 @@ impl SourceFile {
     }
 
     pub fn line_start(&self, one_based_line: usize) -> Option<usize> {
-        self.line_starts.get(one_based_line.checked_sub(1)?).copied()
+        self.line_starts
+            .get(one_based_line.checked_sub(1)?)
+            .copied()
     }
 
     pub fn slice(&self, span: Span) -> Option<&str> {
