@@ -1,4 +1,4 @@
-use crate::{Diagnostic, Span};
+use crate::{Diagnostic, Span, identifier_security};
 use unicode_normalization::UnicodeNormalization;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -123,6 +123,7 @@ pub struct Lexer<'a> {
     diagnostics: Vec<Diagnostic>,
     limits: LexerLimits,
     diagnostics_truncated: bool,
+    identifier_skeletons: HashMap<String, String>,
 }
 
 impl<'a> Lexer<'a> {
@@ -138,6 +139,7 @@ impl<'a> Lexer<'a> {
             diagnostics: Vec::new(),
             limits,
             diagnostics_truncated: false,
+            identifier_skeletons: HashMap::new(),
         }
     }
 
@@ -229,6 +231,26 @@ impl<'a> Lexer<'a> {
         // Aflyx compares identifiers by their NFC form while spans continue to
         // point at the exact original UTF-8 spelling in the source file.
         let normalized: String = self.source[start..self.position].nfc().collect();
+        if identifier_security::contains_mixed_latin_greek_cyrillic(&normalized) {
+            self.error(
+                "El identificador mezcla escrituras latinas, griegas o cirílicas",
+                start,
+            );
+        }
+        let skeleton = identifier_security::confusable_skeleton(&normalized);
+        if let Some(previous) = self.identifier_skeletons.get(&skeleton) {
+            if previous != &normalized {
+                self.error(
+                    format!(
+                        "Identificador visualmente confundible con '{previous}'"
+                    ),
+                    start,
+                );
+            }
+        } else {
+            self.identifier_skeletons
+                .insert(skeleton, normalized.clone());
+        }
         let kind = match normalized.as_str() {
             "verdadero" => TokenKind::True,
             "falso" => TokenKind::False,
@@ -1242,6 +1264,22 @@ mod tests {
                 TokenKind::Eof,
             ]
         );
+    }
+
+    #[test]
+    fn rejects_mixed_latin_greek_cyrillic_identifiers() {
+        let (_, diagnostics) = Lexer::new("let aа = 1").tokenize();
+        assert!(diagnostics.iter().any(|diagnostic| {
+            diagnostic.message.contains("mezcla escrituras")
+        }));
+    }
+
+    #[test]
+    fn rejects_common_cross_script_confusable_identifier_collisions() {
+        let (_, diagnostics) = Lexer::new("let paypal = 1\nlet раураӏ = 2").tokenize();
+        assert!(diagnostics.iter().any(|diagnostic| {
+            diagnostic.message.contains("visualmente confundible")
+        }));
     }
 
     #[test]

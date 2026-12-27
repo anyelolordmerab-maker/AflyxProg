@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 pub mod diagnostics;
+pub mod identifier_security;
 pub mod lexer;
 pub mod parser;
 pub mod source;
