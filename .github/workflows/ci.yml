@@ -96,7 +96,7 @@ jobs:
           ./target/release/aflyx check examples/native_call.aflyx
           ./target/release/aflyx build examples/native_call.aflyx linux-x86_64 target/native_call
           readelf -h target/native_call | grep -q 'Advanced Micro Devices X86-64'
-          target/native_call
+          timeout 2s target/native_call
           ./target/release/aflyx check examples/native_branch_args.aflyx
           ./target/release/aflyx build examples/native_branch_args.aflyx linux-x86_64 target/native_branch_args
           readelf -h target/native_branch_args | grep -q 'Advanced Micro Devices X86-64'
