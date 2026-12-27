@@ -241,6 +241,69 @@ impl<'a> Lexer<'a> {
         }
     }
 
+    /// Scan a nestable block comment without losing logical newlines.
+    ///
+    /// Newline tokens are emitted while comment contents remain trivia. This
+    /// keeps layout-sensitive parsing independent from whether a comment
+    /// appears between two statements.
+    fn scan_block_comment(&mut self, start: usize) {
+        const MAX_NESTING: usize = 256;
+
+        let mut depth = 1usize;
+        let mut nesting_limit_reported = false;
+
+        while let Some(character) = self.peek() {
+            if character == '/' && self.peek_next() == Some('*') {
+                let nested_start = self.position;
+                self.advance();
+                self.advance();
+                depth = depth.saturating_add(1);
+                if depth > MAX_NESTING && !nesting_limit_reported {
+                    self.error(
+                        "El anidamiento de comentarios de bloque supera el límite máximo",
+                        nested_start,
+                    );
+                    nesting_limit_reported = true;
+                }
+                continue;
+            }
+
+            if character == '*' && self.peek_next() == Some('/') {
+                self.advance();
+                self.advance();
+                depth -= 1;
+                if depth == 0 {
+                    return;
+                }
+                continue;
+            }
+
+            if matches!(character, '\r' | '\n') {
+                let newline_start = self.position;
+                self.advance();
+                if character == '\r' && self.peek() == Some('\n') {
+                    self.advance();
+                }
+                self.emit(TokenKind::Newline, newline_start);
+                continue;
+            }
+
+            let character_start = self.position;
+            self.advance();
+            if Self::is_forbidden_format_control(character) {
+                self.error(
+                    format!(
+                        "Carácter de control invisible o bidireccional no permitido en comentario: U+{:04X}",
+                        character as u32
+                    ),
+                    character_start,
+                );
+            }
+        }
+
+        self.error("Comentario de bloque sin cerrar", start);
+    }
+
     fn scan_identifier(&mut self, start: usize) {
         while self.peek().is_some_and(Self::identifier_continue) {
             self.advance();
@@ -585,7 +648,10 @@ impl<'a> Lexer<'a> {
                 }
                 '/' => {
                     self.advance();
-                    if self.peek() == Some('/') {
+                    if self.peek() == Some('*') {
+                        self.advance();
+                        self.scan_block_comment(start);
+                    } else if self.peek() == Some('/') {
                         self.advance();
                         self.emit(TokenKind::FloorDivide, start);
                     } else {
@@ -920,6 +986,48 @@ impl<'a> Lexer<'a> {
         });
 
         (self.tokens, self.diagnostics)
+    }
+}
+
+#[cfg(test)]
+mod block_comment_tests {
+    use super::{Lexer, TokenKind};
+
+    #[test]
+    fn block_comments_are_nested_and_preserve_logical_newlines() {
+        let source = "principal:\\n    let uno = 1 /* outer\\n       /* nested */\\n    */\\n    retornar uno\\n";
+        let (tokens, diagnostics) = Lexer::new(source).tokenize();
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+        assert_eq!(
+            tokens.iter().filter(|token| matches!(token.kind, TokenKind::Newline)).count(),
+            4
+        );
+        assert!(tokens.iter().any(|token| matches!(
+            &token.kind,
+            TokenKind::Identifier(name) if name == "retornar"
+        )));
+        assert_eq!(
+            tokens.iter().filter(|token| matches!(token.kind, TokenKind::Eof)).count(),
+            1
+        );
+    }
+
+    #[test]
+    fn unterminated_block_comment_reports_its_opening_delimiter() {
+        let source = "let valor = 1 /* sin cerrar";
+        let (_, diagnostics) = Lexer::new(source).tokenize();
+        assert!(diagnostics.iter().any(|diagnostic| {
+            diagnostic.message.contains("Comentario de bloque sin cerrar")
+                && diagnostic.span.start == source.find("/*").unwrap()
+        }));
+    }
+
+    #[test]
+    fn forbidden_format_controls_are_reported_inside_block_comments() {
+        let (_, diagnostics) = Lexer::new("/* texto \\u{202e} oculto */").tokenize();
+        assert!(diagnostics.iter().any(|diagnostic| {
+            diagnostic.message.contains("bidireccional")
+        }));
     }
 }
 
