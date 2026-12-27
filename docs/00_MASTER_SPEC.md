@@ -545,3 +545,10 @@ Aflyx debe ser muy rápido al compilar y al ejecutar, con presupuestos y benchma
 - Cada optimización tiene pruebas diferenciales, benchmarks reproducibles y fallback correcto por target.
 - El compilador registra tiempos y memoria por etapa; el código generado se evalúa por target, tamaño, latencia y throughput.
 - No se prometen cifras hasta publicar baseline, hardware, corpus, flags, repeticiones y distribución.
+
+
+## Diseño normativo del frontend
+
+Las decisiones aprobadas para sintaxis, léxico, Unicode, bloques híbridos, precedencia, gramática de referencia, AST, recuperación y evolución están en [B01.1 — Especificación normativa de sintaxis y modelo léxico](20_B01_1_LANGUAGE_DESIGN.md).
+
+La especificación separa el diseño objetivo del subconjunto actualmente implementado. El cierre de B01.1 es documental; no implica que B01, lexer, parser, AST, Unicode security ni formatter estén completos.
