@@ -252,7 +252,13 @@ pub enum TypeContextError {
     EmptyName,
     DuplicateName(String),
     DuplicateTypeParameter(TypeParameterId),
+    DuplicateTypeParameterIdentity {
+        parameter: TypeParameterId,
+        existing: TypeDefId,
+        candidate: TypeDefId,
+    },
     UnknownDefinition(TypeDefId),
+    UnknownName(String),
     GenericArityMismatch {
         definition: TypeDefId,
         expected: usize,
@@ -277,6 +283,17 @@ impl std::fmt::Display for TypeContextError {
             Self::UnknownDefinition(id) => {
                 write!(formatter, "nominal type definition {id:?} is not registered")
             }
+            Self::UnknownName(name) => {
+                write!(formatter, "nominal type '{name}' is not registered")
+            }
+            Self::DuplicateTypeParameterIdentity {
+                parameter,
+                existing,
+                candidate,
+            } => write!(
+                formatter,
+                "generic parameter identity {parameter:?} is shared by definitions {existing:?} and {candidate:?}"
+            ),
             Self::GenericArityMismatch {
                 definition,
                 expected,
@@ -303,6 +320,7 @@ impl From<TypeStoreError> for TypeContextError {
 pub struct TypeContext {
     definitions: BTreeMap<TypeDefId, TypeDefinition>,
     names: BTreeMap<String, TypeDefId>,
+    parameter_owners: BTreeMap<TypeParameterId, TypeDefId>,
     store: TypeStore,
 }
 
@@ -330,6 +348,16 @@ impl TypeContext {
             if !parameters.insert(*parameter) {
                 return Err(TypeContextError::DuplicateTypeParameter(*parameter));
             }
+            if let Some(existing) = self.parameter_owners.get(parameter) {
+                return Err(TypeContextError::DuplicateTypeParameterIdentity {
+                    parameter: *parameter,
+                    existing: *existing,
+                    candidate: definition.id,
+                });
+            }
+        }
+        for parameter in &definition.parameters {
+            self.parameter_owners.insert(*parameter, definition.id);
         }
         self.names.insert(definition.name.clone(), definition.id);
         self.definitions.insert(definition.id, definition);
@@ -347,9 +375,12 @@ impl TypeContext {
             .and_then(|id| self.definitions.get(id))
     }
 
+    /// Resolve every source-spelled nominal application to its registered
+    /// definition identity before interning. Unresolved names and wrong generic
+    /// arities are rejected at this boundary, including in nested types.
     pub fn intern(&mut self, term: TypeTerm) -> Result<TypeId, TypeContextError> {
-        self.validate_nominal_definitions(&term)?;
-        Ok(self.store.intern(term)?)
+        let canonical = self.resolve_named_types(&term)?;
+        Ok(self.store.intern(canonical)?)
     }
 
     pub fn get(&self, id: TypeId) -> Option<&TypeTerm> {
@@ -372,24 +403,53 @@ impl TypeContext {
         self.definitions.is_empty() && self.store.is_empty()
     }
 
-    fn validate_nominal_definitions(&self, term: &TypeTerm) -> Result<(), TypeContextError> {
-        match term {
-            TypeTerm::Tuple(items) => {
-                for item in items {
-                    self.validate_nominal_definitions(item)?;
+    fn resolve_named_types(&self, term: &TypeTerm) -> Result<TypeTerm, TypeContextError> {
+        Ok(match term {
+            TypeTerm::Tuple(items) => TypeTerm::Tuple(
+                items
+                    .iter()
+                    .map(|item| self.resolve_named_types(item))
+                    .collect::<Result<_, _>>()?,
+            ),
+            TypeTerm::Function { parameters, result } => TypeTerm::Function {
+                parameters: parameters
+                    .iter()
+                    .map(|parameter| self.resolve_named_types(parameter))
+                    .collect::<Result<_, _>>()?,
+                result: Box::new(self.resolve_named_types(result)?),
+            },
+            TypeTerm::Reference { mutable, target } => TypeTerm::Reference {
+                mutable: *mutable,
+                target: Box::new(self.resolve_named_types(target)?),
+            },
+            TypeTerm::Array { element, length } => TypeTerm::Array {
+                element: Box::new(self.resolve_named_types(element)?),
+                length: *length,
+            },
+            TypeTerm::Named { name, arguments } => {
+                let normalized: String = name.nfc().collect();
+                let definition = self
+                    .names
+                    .get(&normalized)
+                    .copied()
+                    .ok_or_else(|| TypeContextError::UnknownName(normalized.clone()))?;
+                let metadata = self
+                    .definitions
+                    .get(&definition)
+                    .ok_or(TypeContextError::UnknownDefinition(definition))?;
+                if arguments.len() != metadata.parameters.len() {
+                    return Err(TypeContextError::GenericArityMismatch {
+                        definition,
+                        expected: metadata.parameters.len(),
+                        actual: arguments.len(),
+                    });
                 }
-            }
-            TypeTerm::Function { parameters, result } => {
-                for parameter in parameters {
-                    self.validate_nominal_definitions(parameter)?;
-                }
-                self.validate_nominal_definitions(result)?;
-            }
-            TypeTerm::Reference { target, .. } => self.validate_nominal_definitions(target)?,
-            TypeTerm::Array { element, .. } => self.validate_nominal_definitions(element)?,
-            TypeTerm::Named { arguments, .. } => {
-                for argument in arguments {
-                    self.validate_nominal_definitions(argument)?;
+                TypeTerm::Nominal {
+                    definition,
+                    arguments: arguments
+                        .iter()
+                        .map(|argument| self.resolve_named_types(argument))
+                        .collect::<Result<_, _>>()?,
                 }
             }
             TypeTerm::Nominal {
@@ -407,13 +467,16 @@ impl TypeContext {
                         actual: arguments.len(),
                     });
                 }
-                for argument in arguments {
-                    self.validate_nominal_definitions(argument)?;
+                TypeTerm::Nominal {
+                    definition: *definition,
+                    arguments: arguments
+                        .iter()
+                        .map(|argument| self.resolve_named_types(argument))
+                        .collect::<Result<_, _>>()?,
                 }
             }
-            TypeTerm::Concrete(_) | TypeTerm::Variable(_) | TypeTerm::Parameter(_) => {}
-        }
-        Ok(())
+            TypeTerm::Concrete(_) | TypeTerm::Variable(_) | TypeTerm::Parameter(_) => term.clone(),
+        })
     }
 }
 
@@ -1033,6 +1096,102 @@ mod tests {
             context.intern(wrong_arity),
             Err(TypeContextError::GenericArityMismatch { .. })
         ));
+    }
+
+    #[test]
+    fn type_context_canonicalizes_named_generic_applications_to_definition_ids() {
+        use super::{TypeContext, TypeDefinition, TypeDefinitionKind, TypeDefId, TypeParameterId};
+        let mut context = TypeContext::new();
+        context.register_definition(TypeDefinition {
+            id: TypeDefId(40),
+            name: "Lista".into(),
+            kind: TypeDefinitionKind::Struct,
+            parameters: vec![TypeParameterId(40)],
+        }).unwrap();
+        let spelled = TypeTerm::Named {
+            name: "Lista".into(),
+            arguments: vec![TypeTerm::Concrete(Type::Bool)],
+        };
+        let canonical = TypeTerm::Nominal {
+            definition: TypeDefId(40),
+            arguments: vec![TypeTerm::Concrete(Type::Bool)],
+        };
+        let named_id = context.intern(spelled).unwrap();
+        let nominal_id = context.intern(canonical.clone()).unwrap();
+        assert_eq!(named_id, nominal_id);
+        assert_eq!(context.get(named_id), Some(&canonical));
+    }
+
+    #[test]
+    fn type_context_rejects_unresolved_or_misapplied_named_types() {
+        use super::{TypeContext, TypeContextError, TypeDefinition, TypeDefinitionKind, TypeDefId, TypeParameterId};
+        let mut context = TypeContext::new();
+        context.register_definition(TypeDefinition {
+            id: TypeDefId(41),
+            name: "Resultado".into(),
+            kind: TypeDefinitionKind::Enum,
+            parameters: vec![TypeParameterId(41)],
+        }).unwrap();
+        assert_eq!(
+            context.intern(named("NoExiste", vec![])),
+            Err(TypeContextError::UnknownName("NoExiste".into()))
+        );
+        assert!(matches!(
+            context.intern(named("Resultado", vec![])),
+            Err(TypeContextError::GenericArityMismatch { definition: TypeDefId(41), expected: 1, actual: 0 })
+        ));
+        assert_eq!(context.type_count(), 0);
+    }
+
+    #[test]
+    fn type_context_canonicalizes_named_types_recursively() {
+        use super::{TypeContext, TypeDefinition, TypeDefinitionKind, TypeDefId, TypeParameterId};
+        let mut context = TypeContext::new();
+        context.register_definition(TypeDefinition {
+            id: TypeDefId(42), name: "Contenedor".into(), kind: TypeDefinitionKind::Struct,
+            parameters: vec![TypeParameterId(42)],
+        }).unwrap();
+        context.register_definition(TypeDefinition {
+            id: TypeDefId(43), name: "Punto".into(), kind: TypeDefinitionKind::Struct,
+            parameters: vec![],
+        }).unwrap();
+        let source = TypeTerm::Function {
+            parameters: vec![TypeTerm::Named {
+                name: "Contenedor".into(),
+                arguments: vec![TypeTerm::Named { name: "Punto".into(), arguments: vec![] }],
+            }],
+            result: Box::new(TypeTerm::Concrete(Type::Bool)),
+        };
+        let expected = TypeTerm::Function {
+            parameters: vec![TypeTerm::Nominal {
+                definition: TypeDefId(42),
+                arguments: vec![TypeTerm::Nominal { definition: TypeDefId(43), arguments: vec![] }],
+            }],
+            result: Box::new(TypeTerm::Concrete(Type::Bool)),
+        };
+        let id = context.intern(source).unwrap();
+        assert_eq!(context.get(id), Some(&expected));
+    }
+
+    #[test]
+    fn type_context_rejects_generic_parameter_ids_shared_between_definitions() {
+        use super::{TypeContext, TypeContextError, TypeDefinition, TypeDefinitionKind, TypeDefId, TypeParameterId};
+        let mut context = TypeContext::new();
+        let parameter = TypeParameterId(44);
+        context.register_definition(TypeDefinition {
+            id: TypeDefId(44), name: "Primero".into(), kind: TypeDefinitionKind::Struct,
+            parameters: vec![parameter],
+        }).unwrap();
+        assert_eq!(
+            context.register_definition(TypeDefinition {
+                id: TypeDefId(45), name: "Segundo".into(), kind: TypeDefinitionKind::Struct,
+                parameters: vec![parameter],
+            }),
+            Err(TypeContextError::DuplicateTypeParameterIdentity {
+                parameter, existing: TypeDefId(44), candidate: TypeDefId(45)
+            })
+        );
+        assert_eq!(context.definition_count(), 1);
     }
 
     #[test]
