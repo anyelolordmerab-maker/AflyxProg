@@ -341,8 +341,9 @@ impl TypeContext {
     }
 
     pub fn definition_by_name(&self, name: &str) -> Option<&TypeDefinition> {
+        let normalized: String = name.nfc().collect();
         self.names
-            .get(name)
+            .get(&normalized)
             .and_then(|id| self.definitions.get(id))
     }
 
@@ -1054,6 +1055,10 @@ mod tests {
                 parameters: vec![],
             }),
             Err(TypeContextError::DuplicateName("Café".into()))
+        );
+        assert_eq!(
+            context.definition_by_name("Cafe\\u{301}").map(|definition| definition.id),
+            Some(TypeDefId(1))
         );
     }
 
