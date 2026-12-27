@@ -62,6 +62,14 @@ El productor integrado ya registra tipos, llamadas, operadores y ajustes durante
 
 **Límite:** el motor y el interner todavía no equivalen a genéricos de Aflyx en sintaxis fuente. `FunctionSignature` y el AST aún no expresan parámetros genéricos ni restricciones de traits; `TypeTerm::Nominal` no está conectado a declaraciones `struct`/`enum`; no hay trait solver, coherencia, overload resolution ni solver de coerciones general. La inferencia del checker sigue usando el modelo fuente primitivo existente.
 
+
+
+### Solver first-order de traits (nuevo, interno y parcial)
+
+`src/trait_solver.rs` incorpora identidades `TraitId`/`ImplId`, registro de aridad de traits, patrones de implementación, matching de obligaciones sobre `TypeTerm`, sustitución genérica compartida entre el tipo receptor y los argumentos del trait, selección determinista de una implementación y rechazo de implementaciones solapadas durante el registro. Las pruebas cubren selección concreta, instanciación genérica, coherencia de impls concretos/genéricos, tipos nominales distintos, obligaciones no satisfechas y aridad.
+
+El solver no está conectado todavía a declaraciones de traits/impls en AST ni a la resolución de llamadas del checker. No implementa reglas orphan, associated types, specialization, negative impls, supertraits, auto traits ni resolución recursiva de obligaciones. Por tanto, es un motor interno de primera orden, no soporte de traits disponible en el lenguaje fuente.
+
 ### Límites actuales
 
 - `TypeStore` es por `TypeckResults`/compilación y sólo canonicaliza los tipos actualmente presentes en símbolos, firmas y expresiones; no es todavía un `TypeContext` global por crate ni una arena incremental.
