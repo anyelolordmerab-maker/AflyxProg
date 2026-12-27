@@ -388,8 +388,20 @@ impl TraitSolver {
                 limit: limits.max_recursion_depth,
             });
         }
-        if stack.iter().any(|active| active == obligation) {
-            return Err(TraitSolverError::RecursiveObligation(obligation.clone()));
+        // Normalize through the current inference state before cycle detection.
+        // Otherwise Foo<?T> and Foo<Bool> could evade the recursion guard even
+        // when ?T is already bound to Bool.
+        let obligation = TraitObligation {
+            trait_id: obligation.trait_id,
+            self_type: inference.resolve(&obligation.self_type),
+            arguments: obligation
+                .arguments
+                .iter()
+                .map(|argument| inference.resolve(argument))
+                .collect(),
+        };
+        if stack.iter().any(|active| active == &obligation) {
+            return Err(TraitSolverError::RecursiveObligation(obligation));
         }
         let expected_arity = self
             .trait_arities
@@ -406,7 +418,7 @@ impl TraitSolver {
 
         stack.push(obligation.clone());
         let result = self.solve_candidates(
-            obligation,
+            &obligation,
             inference,
             stack,
             depth,
