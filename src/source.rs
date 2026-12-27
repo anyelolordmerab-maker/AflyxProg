@@ -46,9 +46,19 @@ impl SourceFile {
     pub fn new(name: impl Into<Arc<str>>, text: impl Into<Arc<str>>) -> Self {
         let text = text.into();
         let mut line_starts = vec![0];
-        for (index, byte) in text.bytes().enumerate() {
-            if byte == b'\n' {
-                line_starts.push(index + 1);
+        let bytes = text.as_bytes();
+        let mut index = 0;
+        while index < bytes.len() {
+            match bytes[index] {
+                b'\r' if bytes.get(index + 1) == Some(&b'\n') => {
+                    index += 2;
+                    line_starts.push(index);
+                }
+                b'\r' | b'\n' => {
+                    index += 1;
+                    line_starts.push(index);
+                }
+                _ => index += 1,
             }
         }
         Self {
@@ -221,6 +231,18 @@ mod tests {
         assert_eq!(file.clamp_span(Span::new(1, 2)), Span::new(0, 2));
         assert_eq!(file.clamp_span(Span::new(90, 100)), Span::new(3, 3));
         assert_eq!(file.clamp_span(Span::new(2, 1)), Span::new(2, 2));
+    }
+
+    #[test]
+    fn maps_lf_crlf_and_bare_cr_as_logical_line_endings() {
+        let file = SourceFile::new("mixed-lines.aflyx", "uno\rdos\r\ntres\n");
+        assert_eq!(file.line_count(), 4);
+        assert_eq!(file.line_text(1), Some("uno"));
+        assert_eq!(file.line_text(2), Some("dos"));
+        assert_eq!(file.line_text(3), Some("tres"));
+        assert_eq!(file.line_text(4), Some(""));
+        assert_eq!(file.location(4).expect("after bare CR").line, 2);
+        assert_eq!(file.location(9).expect("after CRLF").line, 3);
     }
 
     #[test]

@@ -214,6 +214,25 @@ impl<'a> Lexer<'a> {
         !Self::is_forbidden_format_control(ch) && unicode_ident::is_xid_continue(ch)
     }
 
+    fn scan_comment(&mut self) {
+        while let Some(character) = self.peek() {
+            if character == '\n' {
+                break;
+            }
+            let character_start = self.position;
+            self.advance();
+            if Self::is_forbidden_format_control(character) {
+                self.error(
+                    format!(
+                        "Carácter de control invisible o bidireccional no permitido en comentario: U+{:04X}",
+                        character as u32
+                    ),
+                    character_start,
+                );
+            }
+        }
+    }
+
     fn scan_identifier(&mut self, start: usize) {
         while self.peek().is_some_and(Self::identifier_continue) {
             self.advance();
@@ -505,9 +524,8 @@ impl<'a> Lexer<'a> {
                     self.emit(TokenKind::Newline, start);
                 }
                 '#' => {
-                    while self.peek().is_some_and(|c| c != '\n') {
-                        self.advance();
-                    }
+                    self.advance();
+                    self.scan_comment();
                 }
                 '"' => {
                     self.advance();
@@ -983,6 +1001,31 @@ mod tests {
             TokenKind::Number(number) if number == "123456789"
         )));
         assert!(diagnostics.len() >= 2);
+    }
+
+    #[test]
+    fn rejects_bidi_and_zero_width_controls_inside_comments() {
+        for control in ['\u{202E}', '\u{2066}', '\u{200D}', '\u{200C}'] {
+            let source = format!("# comentario{control}oculto\nprincipal");
+            let (tokens, diagnostics) = Lexer::new(&source).tokenize();
+            assert!(
+                diagnostics.iter().any(|diagnostic| {
+                    diagnostic.message.contains("control invisible")
+                        && diagnostic.span.start == "# comentario".len()
+                }),
+                "control U+{:04X} was not diagnosed: {diagnostics:#?}",
+                control as u32
+            );
+            assert!(matches!(tokens.last().map(|token| &token.kind), Some(TokenKind::Eof)));
+        }
+    }
+
+    #[test]
+    fn ordinary_unicode_comment_text_remains_valid() {
+        let (tokens, diagnostics) = Lexer::new("# comentario científico: física, cálculo y álgebras\nprincipal").tokenize();
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+        assert_eq!(tokens.len(), 2);
+        assert!(matches!(tokens[0].kind, TokenKind::Identifier(_)));
     }
 
     #[test]
