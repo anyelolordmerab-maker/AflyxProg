@@ -1100,14 +1100,18 @@ mod tests {
 
     #[test]
     fn type_context_canonicalizes_named_generic_applications_to_definition_ids() {
-        use super::{TypeContext, TypeDefinition, TypeDefinitionKind, TypeDefId, TypeParameterId};
+        use super::{
+            TypeContext, TypeDefinition, TypeDefinitionKind, TypeDefId, TypeParameterId,
+        };
         let mut context = TypeContext::new();
-        context.register_definition(TypeDefinition {
-            id: TypeDefId(40),
-            name: "Lista".into(),
-            kind: TypeDefinitionKind::Struct,
-            parameters: vec![TypeParameterId(40)],
-        }).unwrap();
+        context
+            .register_definition(TypeDefinition {
+                id: TypeDefId(40),
+                name: "Lista".into(),
+                kind: TypeDefinitionKind::Struct,
+                parameters: vec![TypeParameterId(40)],
+            })
+            .unwrap();
         let spelled = TypeTerm::Named {
             name: "Lista".into(),
             arguments: vec![TypeTerm::Concrete(Type::Bool)],
@@ -1124,48 +1128,73 @@ mod tests {
 
     #[test]
     fn type_context_rejects_unresolved_or_misapplied_named_types() {
-        use super::{TypeContext, TypeContextError, TypeDefinition, TypeDefinitionKind, TypeDefId, TypeParameterId};
+        use super::{
+            TypeContext, TypeContextError, TypeDefinition, TypeDefinitionKind, TypeDefId,
+            TypeParameterId,
+        };
         let mut context = TypeContext::new();
-        context.register_definition(TypeDefinition {
-            id: TypeDefId(41),
-            name: "Resultado".into(),
-            kind: TypeDefinitionKind::Enum,
-            parameters: vec![TypeParameterId(41)],
-        }).unwrap();
+        context
+            .register_definition(TypeDefinition {
+                id: TypeDefId(41),
+                name: "Resultado".into(),
+                kind: TypeDefinitionKind::Enum,
+                parameters: vec![TypeParameterId(41)],
+            })
+            .unwrap();
         assert_eq!(
             context.intern(named("NoExiste", vec![])),
             Err(TypeContextError::UnknownName("NoExiste".into()))
         );
         assert!(matches!(
             context.intern(named("Resultado", vec![])),
-            Err(TypeContextError::GenericArityMismatch { definition: TypeDefId(41), expected: 1, actual: 0 })
+            Err(TypeContextError::GenericArityMismatch {
+                definition: TypeDefId(41),
+                expected: 1,
+                actual: 0,
+            })
         ));
         assert_eq!(context.type_count(), 0);
     }
 
     #[test]
     fn type_context_canonicalizes_named_types_recursively() {
-        use super::{TypeContext, TypeDefinition, TypeDefinitionKind, TypeDefId, TypeParameterId};
+        use super::{
+            TypeContext, TypeDefinition, TypeDefinitionKind, TypeDefId, TypeParameterId,
+        };
         let mut context = TypeContext::new();
-        context.register_definition(TypeDefinition {
-            id: TypeDefId(42), name: "Contenedor".into(), kind: TypeDefinitionKind::Struct,
-            parameters: vec![TypeParameterId(42)],
-        }).unwrap();
-        context.register_definition(TypeDefinition {
-            id: TypeDefId(43), name: "Punto".into(), kind: TypeDefinitionKind::Struct,
-            parameters: vec![],
-        }).unwrap();
+        context
+            .register_definition(TypeDefinition {
+                id: TypeDefId(42),
+                name: "Contenedor".into(),
+                kind: TypeDefinitionKind::Struct,
+                parameters: vec![TypeParameterId(42)],
+            })
+            .unwrap();
+        context
+            .register_definition(TypeDefinition {
+                id: TypeDefId(43),
+                name: "Punto".into(),
+                kind: TypeDefinitionKind::Struct,
+                parameters: vec![],
+            })
+            .unwrap();
         let source = TypeTerm::Function {
             parameters: vec![TypeTerm::Named {
                 name: "Contenedor".into(),
-                arguments: vec![TypeTerm::Named { name: "Punto".into(), arguments: vec![] }],
+                arguments: vec![TypeTerm::Named {
+                    name: "Punto".into(),
+                    arguments: vec![],
+                }],
             }],
             result: Box::new(TypeTerm::Concrete(Type::Bool)),
         };
         let expected = TypeTerm::Function {
             parameters: vec![TypeTerm::Nominal {
                 definition: TypeDefId(42),
-                arguments: vec![TypeTerm::Nominal { definition: TypeDefId(43), arguments: vec![] }],
+                arguments: vec![TypeTerm::Nominal {
+                    definition: TypeDefId(43),
+                    arguments: vec![],
+                }],
             }],
             result: Box::new(TypeTerm::Concrete(Type::Bool)),
         };
@@ -1175,20 +1204,29 @@ mod tests {
 
     #[test]
     fn type_context_rejects_generic_parameter_ids_shared_between_definitions() {
-        use super::{TypeContext, TypeContextError, TypeDefinition, TypeDefinitionKind, TypeDefId, TypeParameterId};
+        use super::{
+            TypeContext, TypeContextError, TypeDefinition, TypeDefinitionKind, TypeDefId,
+            TypeParameterId,
+        };
         let mut context = TypeContext::new();
         let parameter = TypeParameterId(44);
-        context.register_definition(TypeDefinition {
-            id: TypeDefId(44), name: "Primero".into(), kind: TypeDefinitionKind::Struct,
-            parameters: vec![parameter],
-        }).unwrap();
+        context
+            .register_definition(TypeDefinition {
+                id: TypeDefId(44),
+                name: "Primero".into(),
+                kind: TypeDefinitionKind::Struct,
+                parameters: vec![parameter],
+            })
+            .unwrap();
         assert_eq!(
             context.register_definition(TypeDefinition {
                 id: TypeDefId(45), name: "Segundo".into(), kind: TypeDefinitionKind::Struct,
                 parameters: vec![parameter],
             }),
             Err(TypeContextError::DuplicateTypeParameterIdentity {
-                parameter, existing: TypeDefId(44), candidate: TypeDefId(45)
+                parameter,
+                existing: TypeDefId(44),
+                candidate: TypeDefId(45),
             })
         );
         assert_eq!(context.definition_count(), 1);
