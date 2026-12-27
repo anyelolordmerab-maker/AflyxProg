@@ -1,7 +1,7 @@
 # Aflyx v6 — tipos canónicos, semántica resuelta y preparación de THIR
 
 **Propiedad:** Aflyx.
-**Estado (2026-12-27, rama de integración B01+B02 `work/b01-b02-professional-engine`, HEAD `2f353fafcc4a80f9ae8519f82683512de89adccb`; todavía sin CI final):** cada `HirExpr` contiene `HirExprId { owner, local }`; `TypeckResultsBuilder` produce tipos, `CallResolution`, `OperatorResolution` y `Adjustment` durante HIR lowering. `lower_with_typeck` verifica los resultados antes de MIR; MIR materializa ajustes como `NumericCast` explícitos con tipo fuente/destino, clase de conversión y `NumericContract`; LIR/round-trip e intérprete preservan y ejecutan el cast. La selección/codificación x86-64 y AArch64 cubre ampliaciones enteras exactas de 8/16/32 bits **a 64 bits**. Los loads inmediatos validan el rango declarado y canonicalizan signed/unsigned en registros de 64 bits; el opcode de extensión conserva el signo del tipo fuente. El selector rechaza destinos distintos de 64 bits. Narrowing, conversiones checked/rounded con pérdida, float, decimal y otros dominios siguen rechazados. El backend aún es leaf-only y no baja parámetros ABI. El checker AST y HIR todavía no comparten un solver completo; `InferVar` existe en el motor interno, pero `ErrorType`/`DynamicType` no están integrados como estados semánticos generales. Los tipos compuestos y genéricos fuente siguen pendientes. THIR permanece diferida hasta que una feature requiera typed desugaring.
+**Estado (2026-12-27, rama de integración B01+B02 `work/b01-b02-professional-engine`, HEAD `bd9a061ee65aeb984ea421e2481a330e2abaec99`; todavía sin CI final):** cada `HirExpr` contiene `HirExprId { owner, local }`; `TypeckResultsBuilder` produce tipos, `CallResolution`, `OperatorResolution` y `Adjustment` durante HIR lowering. `lower_with_typeck` verifica los resultados antes de MIR; MIR materializa ajustes como `NumericCast` explícitos con tipo fuente/destino, clase de conversión y `NumericContract`; LIR/round-trip e intérprete preservan y ejecutan el cast. La selección/codificación x86-64 y AArch64 cubre ampliaciones enteras exactas de 8/16/32 bits **a 64 bits**. Los loads inmediatos validan el rango declarado y canonicalizan signed/unsigned en registros de 64 bits; el opcode de extensión conserva el signo del tipo fuente. El selector rechaza destinos distintos de 64 bits. Narrowing, conversiones checked/rounded con pérdida, float, decimal y otros dominios siguen rechazados. El backend aún es leaf-only y no baja parámetros ABI. El checker AST y HIR todavía no comparten un solver completo; `InferVar` existe en el motor interno, pero `ErrorType`/`DynamicType` no están integrados como estados semánticos generales. Los tipos compuestos y genéricos fuente siguen pendientes. THIR permanece diferida hasta que una feature requiera typed desugaring.
 
 ## 1. Investigación y decisiones de arquitectura
 
@@ -63,6 +63,14 @@ El productor integrado ya registra tipos, llamadas, operadores y ajustes durante
 **Límite:** el motor y el interner todavía no equivalen a genéricos de Aflyx en sintaxis fuente. `FunctionSignature` y el AST aún no expresan parámetros genéricos ni restricciones de traits; `TypeTerm::Nominal` no está conectado a declaraciones `struct`/`enum`; no hay trait solver, coherencia, overload resolution ni solver de coerciones general. La inferencia del checker sigue usando el modelo fuente primitivo existente.
 
 
+
+
+
+### Contexto nominal y registro de definiciones
+
+`TypeContext` añade un registro por compilación de `TypeDefId`, nombre, clase de definición (struct/enum/alias/opaque) y parámetros genéricos. Rechaza IDs/nombres duplicados, parámetros repetidos, referencias nominales desconocidas y aridades incorrectas, incluso cuando aparecen anidadas en tuplas, funciones, referencias, arrays u otros tipos nominales. Su TypeStore canónico se inyecta por la ruta de lowering HIR y queda retenido en `TypeckResults`; el constructor estándar usa un contexto vacío y existe una ruta explícita para proporcionar el contexto registrado.
+
+La sintaxis fuente y la recolección automática de declaraciones nominales todavía no están implementadas; el registro es una API del core, no una característica de lenguaje disponible.
 
 ### Solver first-order de traits (nuevo, interno y parcial)
 
