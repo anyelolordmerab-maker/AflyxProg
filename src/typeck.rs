@@ -1451,8 +1451,8 @@ mod tests {
 
     #[test]
     fn rejects_lossy_implicit_numeric_promotion() {
-        let span = Span::new(0, 1);
-        let expression = TypedExpression {
+        let span = crate::Span::new(0, 1);
+        let expression = crate::typeck::TypedExpression {
             id: ExprId {
                 body: BodyId::Principal(0),
                 index: 0,
