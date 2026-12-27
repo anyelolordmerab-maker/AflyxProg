@@ -96,9 +96,10 @@ impl std::fmt::Display for TraitSolverError {
                 formatter,
                 "trait obligation {obligation:?} is ambiguous between {candidates:?}"
             ),
-            Self::RecursiveObligation(obligation) => {
-                write!(formatter, "recursive trait obligation has no coinductive rule: {obligation:?}")
-            }
+            Self::RecursiveObligation(obligation) => write!(
+                formatter,
+                "recursive trait obligation has no coinductive rule: {obligation:?}"
+            ),
             Self::RecursionLimit { limit } => {
                 write!(formatter, "trait solver recursion limit ({limit}) exceeded")
             }
