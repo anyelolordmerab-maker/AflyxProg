@@ -1665,6 +1665,7 @@ mod tests {
     };
     use crate::hir::{
         lower_program_with_semantic_model, lower_program_with_semantic_model_and_typeck,
+        lower_program_with_semantic_model_and_typeck_context,
     };
     use crate::program::parse_program;
     use crate::semantic::analyze_with_results;
@@ -1749,6 +1750,36 @@ mod tests {
             }
         }
         assert!(repeated_type_found, "fixture should contain repeated expression types");
+    }
+
+    #[test]
+    fn hir_lowering_accepts_a_registered_nominal_type_context() {
+        use crate::type_engine::{
+            TypeContext, TypeDefinition, TypeDefinitionKind, TypeDefId,
+        };
+        let source = "funcion doble(x: Entero64) -> Entero64:\n    retornar x * 2\n";
+        let (program, parse_diagnostics) = parse_program(source);
+        assert!(parse_diagnostics.is_empty(), "{parse_diagnostics:#?}");
+        let resolution = resolve(&program);
+        assert!(resolution.diagnostics.is_empty(), "{:#?}", resolution.diagnostics);
+        let (semantic, diagnostics) = analyze_with_results(&program, &resolution);
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+
+        let definition = TypeDefinition {
+            id: TypeDefId(701),
+            name: "Coordenada".into(),
+            kind: TypeDefinitionKind::Struct,
+            parameters: vec![],
+        };
+        let mut type_context = TypeContext::new();
+        type_context.register_definition(definition.clone()).unwrap();
+        let (_, results) = lower_program_with_semantic_model_and_typeck_context(
+            &program,
+            &semantic,
+            type_context,
+        )
+        .unwrap();
+        assert_eq!(results.type_definition(definition.id), Some(&definition));
     }
 
     #[test]
