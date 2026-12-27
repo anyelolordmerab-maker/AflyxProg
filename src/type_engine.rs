@@ -294,6 +294,10 @@ pub enum TypeContextError {
         definition: TypeDefId,
         parameter: TypeParameterId,
     },
+    InvalidLayoutType {
+        definition: TypeDefId,
+        reason: &'static str,
+    },
     Store(TypeStoreError),
 }
 
@@ -340,6 +344,9 @@ impl std::fmt::Display for TypeContextError {
                 formatter,
                 "type parameter {parameter:?} is not declared by nominal type {definition:?}"
             ),
+            Self::InvalidLayoutType { definition, reason } => {
+                write!(formatter, "invalid field type in nominal definition {definition:?}: {reason}")
+            }
             Self::Store(error) => std::fmt::Display::fmt(error, formatter),
         }
     }
@@ -591,6 +598,18 @@ impl TypeContext {
                     return Err(TypeContextError::UnknownTypeParameter {
                         definition,
                         parameter: *parameter,
+                    });
+                }
+                TypeTerm::Variable(_) => {
+                    return Err(TypeContextError::InvalidLayoutType {
+                        definition,
+                        reason: "inference variables cannot appear in declared layouts",
+                    });
+                }
+                TypeTerm::Concrete(Type::Unknown) => {
+                    return Err(TypeContextError::InvalidLayoutType {
+                        definition,
+                        reason: "recovery-only Unknown cannot appear in declared layouts",
                     });
                 }
                 TypeTerm::Tuple(items) => pending.extend(items),
@@ -1931,4 +1950,85 @@ mod tests {
             Err(UnifyError::ArityMismatch { .. })
         ));
     }
+
+    #[test]
+    fn nominal_layout_registration_is_atomic_and_rejects_unbound_type_state() {
+        use super::{
+            InferVar, TypeContext, TypeContextError, TypeDefinition, TypeDefinitionKind,
+            TypeDefId, TypeField, TypeLayout, TypeParameterId, TypeTerm,
+        };
+
+        let definition = TypeDefId(910);
+        let parameter = TypeParameterId(910);
+        let mut context = TypeContext::new();
+        context
+            .register_definition(TypeDefinition {
+                id: definition,
+                name: "Nodo".to_owned(),
+                kind: TypeDefinitionKind::Struct,
+                parameters: vec![parameter],
+            })
+            .unwrap();
+
+        let duplicate = TypeLayout {
+            definition,
+            fields: vec![
+                TypeField { name: "valor".to_owned(), ty: TypeTerm::Parameter(parameter) },
+                TypeField { name: "valor".to_owned(), ty: TypeTerm::Concrete(Type::Bool) },
+            ],
+            variants: vec![],
+        };
+        assert_eq!(
+            context.register_layout(duplicate),
+            Err(TypeContextError::DuplicateMemberName("valor".to_owned()))
+        );
+        assert!(context.layout(definition).is_none());
+
+        let unresolved = TypeLayout {
+            definition,
+            fields: vec![TypeField {
+                name: "valor".to_owned(),
+                ty: TypeTerm::Variable(InferVar(0)),
+            }],
+            variants: vec![],
+        };
+        assert!(matches!(
+            context.register_layout(unresolved),
+            Err(TypeContextError::InvalidLayoutType { .. })
+        ));
+        assert!(context.layout(definition).is_none());
+
+        let valid = TypeLayout {
+            definition,
+            fields: vec![TypeField {
+                name: "siguiente".to_owned(),
+                ty: TypeTerm::Named {
+                    name: "Nodo".to_owned(),
+                    arguments: vec![TypeTerm::Parameter(parameter)],
+                },
+            }],
+            variants: vec![],
+        };
+        context.register_layout(valid.clone()).unwrap();
+        assert_eq!(
+            context.layout(definition),
+            Some(&TypeLayout {
+                definition,
+                fields: vec![TypeField {
+                    name: "siguiente".to_owned(),
+                    ty: TypeTerm::Nominal {
+                        definition,
+                        arguments: vec![TypeTerm::Parameter(parameter)],
+                    },
+                }],
+                variants: vec![],
+            })
+        );
+        assert_eq!(
+            context.register_layout(valid),
+            Err(TypeContextError::DuplicateLayout(definition))
+        );
+    }
+
+
 }
