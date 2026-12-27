@@ -1799,3 +1799,36 @@ Rama `work/typeck-verifier-hardening`, creada desde el SHA de `main` indicado ar
 5. Separar ErrorType/InferVar/DynamicType y bloquear la entrada de tipos de recuperación a HIR/MIR validada.
 6. Ampliar HIR y el modelo canónico con tipos compuestos/ADTs/genéricos sólo con reglas semánticas, verifier, lowering y tests completos.
 7. Crear THIR únicamente cuando patterns, coerciones, closures, temporales/drop, places/borrows o async hagan necesaria esa frontera.
+
+## 18. IDs owner-local de expresión HIR — implementación en PR #16
+
+**Rama:** work/typeck-verifier-hardening.
+**Estado:** IMPLEMENTADO EN CÓDIGO; VALIDACIÓN CI DEL NUEVO HEAD PENDIENTE.
+
+- Cada HirExpr contiene HirExprId { owner, local }; el owner distingue funciones mediante SymbolId y el bloque principal.
+- El lowering asigna los IDs en un recorrido preorder determinista, después de construir HIR y antes de validar. Incluye contratos, cuerpos, ramas, bucles y operandos anidados.
+- TypeckResults consume los IDs de HIR y comprueba owner y continuidad local; deja de inventar una identidad distinta durante su propio recorrido.
+- El agotamiento del rango u32 se convierte en diagnóstico con span, no en panic.
+- Las sustituciones temporales de expresiones usadas por el análisis de contratos preservan el ID de origen, pero no se insertan de nuevo en HIR.
+- Los IDs son locales a owner y a una compilación. No son claves persistentes ni sustituyen fingerprints/versiones de queries para compilación incremental.
+
+**No está terminado Typeck:** TypeckResults::from_hir todavía se construye después de HIR. Falta que el checker emita directamente los resultados semánticos; faltan resolución explícita de llamadas/operadores como resultados, Adjustment/coerciones, estados ErrorType/InferVar/DynamicType y tipos compuestos.
+
+**Preflight obligatorio antes de aceptar:** rustfmt; Clippy -D warnings; compilación de todos los test targets; suite completa; release; CLI smoke; diff whitespace; cross-check Android ARM64/Bionic. No declarar PASS hasta que ambos jobs terminen sobre el SHA exacto. El cross-check Android no equivale a ejecución nativa de programas Aflyx en Termux.
+
+### Próxima secuencia técnica
+
+1. Convertir el checker en productor de TypeckResults por body, registrando cada tipo en el punto donde se determina y conservando los IDs HIR.
+2. Introducir un TypeckResultsBuilder privado con una única finalización/validación; evitar estados parciales observables por MIR.
+3. Registrar CallResolution y OperatorResolution mediante IDs y símbolos, no strings ni búsquedas tardías.
+4. Diseñar Adjustment como enum exhaustiva, con origen, destino, clase de conversión y span; sólo habilitar conversiones definidas por reglas del lenguaje.
+5. Separar ErrorType, InferVar y DynamicType y hacer que HIR/MIR validadas rechacen estados no resueltos.
+6. Añadir benchmarks por body para coste de asignación de IDs, lookups y producción de resultados antes de introducir interning global o un query engine.
+7. Mantener THIR diferida hasta que coerciones, patrones/ADTs, closures/capturas, temporales/drop, places/borrows o async requieran typed desugaring.
+
+### Referencias primarias
+
+- rustc HIR IDs y owners: https://rustc-dev-guide.rust-lang.org/hir.html
+- rustc incremental compilation y fingerprints: https://rustc-dev-guide.rust-lang.org/queries/incremental-compilation-in-detail.html
+- Swift Type Checker: https://github.com/swiftlang/swift/blob/main/docs/TypeChecker.md
+- MLIR Dialect Conversion: https://mlir.llvm.org/docs/DialectConversion/
