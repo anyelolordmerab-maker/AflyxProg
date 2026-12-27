@@ -3037,10 +3037,25 @@ pub fn lower_program_with_semantic_model_and_typeck(
     program: &Program,
     semantic: &crate::semantic::SemanticModel,
 ) -> Result<(HirProgram, crate::typeck::TypeckResults), Vec<Diagnostic>> {
+    lower_program_with_semantic_model_and_typeck_context(
+        program,
+        semantic,
+        crate::type_engine::TypeContext::new(),
+    )
+}
+
+pub fn lower_program_with_semantic_model_and_typeck_context(
+    program: &Program,
+    semantic: &crate::semantic::SemanticModel,
+    type_context: crate::type_engine::TypeContext,
+) -> Result<(HirProgram, crate::typeck::TypeckResults), Vec<Diagnostic>> {
     let (hir, typeck_results) = lower_program_internal(
         program,
         &semantic.resolution,
-        Some(TypeckResultsBuilder::new(semantic)),
+        Some(TypeckResultsBuilder::with_type_context(
+            semantic,
+            type_context,
+        )),
     )?;
     let mut diagnostics = Vec::new();
 
