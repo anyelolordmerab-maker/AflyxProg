@@ -1757,7 +1757,7 @@ mod tests {
         use crate::type_engine::{
             TypeContext, TypeDefinition, TypeDefinitionKind, TypeDefId,
         };
-        let source = "funcion doble(x: Entero64) -> Entero64:\n    retornar x * 2\n";
+        let source = "funcion doble(x: Entero64) -> Entero64:\n    retornar x * 2\n\nprincipal:\n    let resultado = doble(2)\n";
         let (program, parse_diagnostics) = parse_program(source);
         assert!(parse_diagnostics.is_empty(), "{parse_diagnostics:#?}");
         let resolution = resolve(&program);
