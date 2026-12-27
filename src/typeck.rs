@@ -765,8 +765,7 @@ impl TypeckResults {
             function_signatures: semantic
                 .function_signatures
                 .iter()
-                .map(|(symbol, signature)| (*symbol, signature.clone())
-                )
+                .map(|(symbol, signature)| (*symbol, signature.clone()))
                 .collect(),
             type_context,
             symbol_type_ids: BTreeMap::new(),
@@ -1750,6 +1749,24 @@ mod tests {
             }
         }
         assert!(repeated_type_found, "fixture should contain repeated expression types");
+    }
+
+    #[test]
+    fn typed_results_retain_the_injected_nominal_type_context() {
+        use crate::type_engine::{TypeContext, TypeDefinition, TypeDefinitionKind, TypeDefId};
+        let (hir, semantic) = analyzed();
+        let definition = TypeDefinition {
+            id: TypeDefId(700),
+            name: "Punto".into(),
+            kind: TypeDefinitionKind::Struct,
+            parameters: vec![],
+        };
+        let mut context = TypeContext::new();
+        context.register_definition(definition.clone()).unwrap();
+        let results =
+            TypeckResults::from_hir_with_type_context(&hir, &semantic, context).unwrap();
+        assert_eq!(results.type_definition(definition.id), Some(&definition));
+        assert_eq!(results.type_definition_by_name("Punto"), Some(&definition));
     }
 
     #[test]
