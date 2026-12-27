@@ -1,0 +1,306 @@
+//! Structural type terms and a deterministic unification engine.
+//!
+//! This module is the inference substrate for B02. It deliberately keeps
+//! inference variables separate from source-level `Type::Unknown`: an
+//! unresolved variable is a compiler-internal constraint, while Unknown is
+//! only a recovery sentinel in the legacy semantic model.
+
+use std::collections::BTreeMap;
+
+use crate::types::Type;
+
+/// Compilation-local identity of an inference variable.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct InferVar(pub u32);
+
+/// Structural type expression accepted by the unifier.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TypeTerm {
+    Concrete(Type),
+    Variable(InferVar),
+    Tuple(Vec<TypeTerm>),
+    Function {
+        parameters: Vec<TypeTerm>,
+        result: Box<TypeTerm>,
+    },
+    Reference {
+        mutable: bool,
+        target: Box<TypeTerm>,
+    },
+    Array {
+        element: Box<TypeTerm>,
+        length: Option<u64>,
+    },
+    Named {
+        name: String,
+        arguments: Vec<TypeTerm>,
+    },
+}
+
+impl From<Type> for TypeTerm {
+    fn from(value: Type) -> Self {
+        Self::Concrete(value)
+    }
+}
+
+/// Why two type terms could not be unified.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum UnifyError {
+    Mismatch { left: TypeTerm, right: TypeTerm },
+    OccursCheck { variable: InferVar, within: TypeTerm },
+    ArityMismatch { left: usize, right: usize, context: &'static str },
+    MutabilityMismatch,
+    ArrayLengthMismatch { left: u64, right: u64 },
+}
+
+impl std::fmt::Display for UnifyError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Mismatch { left, right } => write!(formatter, "incompatible types: {left:?} and {right:?}"),
+            Self::OccursCheck { variable, within } => write!(formatter, "infinite type: {variable:?} occurs in {within:?}"),
+            Self::ArityMismatch { left, right, context } => write!(formatter, "{context} arity mismatch: {left} versus {right}"),
+            Self::MutabilityMismatch => formatter.write_str("reference mutability does not match"),
+            Self::ArrayLengthMismatch { left, right } => write!(formatter, "array lengths do not match: {left} versus {right}"),
+        }
+    }
+}
+
+impl std::error::Error for UnifyError {}
+
+/// A per-compilation constraint store. Bindings are kept in an ordered map so
+/// snapshots and diagnostics remain deterministic across runs.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct InferenceTable {
+    next_variable: u32,
+    bindings: BTreeMap<InferVar, TypeTerm>,
+}
+
+impl InferenceTable {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn fresh_variable(&mut self) -> TypeTerm {
+        let variable = InferVar(self.next_variable);
+        self.next_variable = self.next_variable.checked_add(1)
+            .expect("inference variable space exhausted");
+        TypeTerm::Variable(variable)
+    }
+
+    pub fn variable_count(&self) -> u32 {
+        self.next_variable
+    }
+
+    pub fn binding(&self, variable: InferVar) -> Option<&TypeTerm> {
+        self.bindings.get(&variable)
+    }
+
+    /// Resolve all known bindings without mutating the table.
+    pub fn resolve(&self, term: &TypeTerm) -> TypeTerm {
+        match term {
+            TypeTerm::Variable(variable) => match self.bindings.get(variable) {
+                Some(bound) => self.resolve(bound),
+                None => term.clone(),
+            },
+            TypeTerm::Tuple(items) => TypeTerm::Tuple(items.iter().map(|item| self.resolve(item)).collect()),
+            TypeTerm::Function { parameters, result } => TypeTerm::Function {
+                parameters: parameters.iter().map(|item| self.resolve(item)).collect(),
+                result: Box::new(self.resolve(result)),
+            },
+            TypeTerm::Reference { mutable, target } => TypeTerm::Reference {
+                mutable: *mutable,
+                target: Box::new(self.resolve(target)),
+            },
+            TypeTerm::Array { element, length } => TypeTerm::Array {
+                element: Box::new(self.resolve(element)),
+                length: *length,
+            },
+            TypeTerm::Named { name, arguments } => TypeTerm::Named {
+                name: name.clone(),
+                arguments: arguments.iter().map(|item| self.resolve(item)).collect(),
+            },
+            TypeTerm::Concrete(_) => term.clone(),
+        }
+    }
+
+    /// Unify two terms, committing bindings only when the entire constraint
+    /// succeeds. A failed structural unification leaves the table unchanged.
+    pub fn unify(&mut self, left: &TypeTerm, right: &TypeTerm) -> Result<TypeTerm, UnifyError> {
+        let checkpoint = self.bindings.clone();
+        match self.unify_inner(left, right) {
+            Ok(()) => Ok(self.resolve(left)),
+            Err(error) => {
+                self.bindings = checkpoint;
+                Err(error)
+            }
+        }
+    }
+
+    fn unify_inner(&mut self, left: &TypeTerm, right: &TypeTerm) -> Result<(), UnifyError> {
+        let left = self.resolve(left);
+        let right = self.resolve(right);
+        match (left, right) {
+            (TypeTerm::Variable(a), TypeTerm::Variable(b)) if a == b => Ok(()),
+            (TypeTerm::Variable(variable), term) | (term, TypeTerm::Variable(variable)) => {
+                self.bind_variable(variable, term)
+            }
+            (TypeTerm::Concrete(a), TypeTerm::Concrete(b)) if a == b => Ok(()),
+            (TypeTerm::Tuple(a), TypeTerm::Tuple(b)) => {
+                self.unify_lists(&a, &b, "tuple")
+            }
+            (TypeTerm::Function { parameters: ap, result: ar }, TypeTerm::Function { parameters: bp, result: br }) => {
+                self.unify_lists(&ap, &bp, "function parameter")?;
+                self.unify_inner(&ar, &br)
+            }
+            (TypeTerm::Reference { mutable: am, target: at }, TypeTerm::Reference { mutable: bm, target: bt }) => {
+                if am != bm { return Err(UnifyError::MutabilityMismatch); }
+                self.unify_inner(&at, &bt)
+            }
+            (TypeTerm::Array { element: ae, length: al }, TypeTerm::Array { element: be, length: bl }) => {
+                if let (Some(a), Some(b)) = (al, bl) {
+                    if a != b { return Err(UnifyError::ArrayLengthMismatch { left: a, right: b }); }
+                }
+                self.unify_inner(&ae, &be)
+            }
+            (TypeTerm::Named { name: an, arguments: aa }, TypeTerm::Named { name: bn, arguments: ba }) if an == bn => {
+                self.unify_lists(&aa, &ba, "named type")
+            }
+            (left, right) => Err(UnifyError::Mismatch { left, right }),
+        }
+    }
+
+    fn unify_lists(&mut self, left: &[TypeTerm], right: &[TypeTerm], context: &'static str) -> Result<(), UnifyError> {
+        if left.len() != right.len() {
+            return Err(UnifyError::ArityMismatch { left: left.len(), right: right.len(), context });
+        }
+        for (left, right) in left.iter().zip(right) {
+            self.unify_inner(left, right)?;
+        }
+        Ok(())
+    }
+
+    fn bind_variable(&mut self, variable: InferVar, term: TypeTerm) -> Result<(), UnifyError> {
+        let term = self.resolve(&term);
+        if term == TypeTerm::Variable(variable) { return Ok(()); }
+        if self.occurs(variable, &term) {
+            return Err(UnifyError::OccursCheck { variable, within: term });
+        }
+        self.bindings.insert(variable, term);
+        Ok(())
+    }
+
+    fn occurs(&self, variable: InferVar, term: &TypeTerm) -> bool {
+        match term {
+            TypeTerm::Variable(other) => {
+                *other == variable || self.bindings.get(other).is_some_and(|bound| self.occurs(variable, bound))
+            }
+            TypeTerm::Tuple(items) => items.iter().any(|item| self.occurs(variable, item)),
+            TypeTerm::Function { parameters, result } => parameters.iter().any(|item| self.occurs(variable, item)) || self.occurs(variable, result),
+            TypeTerm::Reference { target, .. } | TypeTerm::Array { element: target, .. } => self.occurs(variable, target),
+            TypeTerm::Named { arguments, .. } => arguments.iter().any(|item| self.occurs(variable, item)),
+            TypeTerm::Concrete(_) => false,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{InferVar, InferenceTable, TypeTerm, UnifyError};
+    use crate::types::Type;
+
+    fn named(name: &str, arguments: Vec<TypeTerm>) -> TypeTerm {
+        TypeTerm::Named { name: name.into(), arguments }
+    }
+
+    #[test]
+    fn fresh_variables_are_unique_and_deterministic() {
+        let mut table = InferenceTable::new();
+        assert_eq!(table.fresh_variable(), TypeTerm::Variable(InferVar(0)));
+        assert_eq!(table.fresh_variable(), TypeTerm::Variable(InferVar(1)));
+        assert_eq!(table.variable_count(), 2);
+    }
+
+    #[test]
+    fn unifies_concrete_types_and_rejects_mismatches() {
+        let mut table = InferenceTable::new();
+        let integer = TypeTerm::Concrete(Type::from_name("Entero64").unwrap());
+        let boolean = TypeTerm::Concrete(Type::Bool);
+        assert_eq!(table.unify(&integer, &integer), Ok(integer.clone()));
+        assert!(matches!(table.unify(&integer, &boolean), Err(UnifyError::Mismatch { .. })));
+    }
+
+    #[test]
+    fn infers_variables_through_nested_generic_types() {
+        let mut table = InferenceTable::new();
+        let variable = table.fresh_variable();
+        let left = named("Lista", vec![variable.clone()]);
+        let right = named("Lista", vec![TypeTerm::Concrete(Type::Bool)]);
+        assert_eq!(table.unify(&left, &right), Ok(right.clone()));
+        assert_eq!(table.resolve(&variable), TypeTerm::Concrete(Type::Bool));
+    }
+
+    #[test]
+    fn occurs_check_rejects_recursive_infinite_types() {
+        let mut table = InferenceTable::new();
+        let variable = table.fresh_variable();
+        let recursive = TypeTerm::Tuple(vec![variable.clone()]);
+        assert!(matches!(table.unify(&variable, &recursive), Err(UnifyError::OccursCheck { .. })));
+        assert_eq!(table.resolve(&variable), variable);
+    }
+
+    #[test]
+    fn function_types_unify_parameters_and_result() {
+        let mut table = InferenceTable::new();
+        let parameter = table.fresh_variable();
+        let result = table.fresh_variable();
+        let inferred = TypeTerm::Function {
+            parameters: vec![parameter.clone()],
+            result: Box::new(result.clone()),
+        };
+        let concrete = TypeTerm::Function {
+            parameters: vec![TypeTerm::Concrete(Type::Bool)],
+            result: Box::new(TypeTerm::Concrete(Type::Unit)),
+        };
+        table.unify(&inferred, &concrete).unwrap();
+        assert_eq!(table.resolve(&parameter), TypeTerm::Concrete(Type::Bool));
+        assert_eq!(table.resolve(&result), TypeTerm::Concrete(Type::Unit));
+    }
+
+    #[test]
+    fn references_require_matching_mutability() {
+        let mut table = InferenceTable::new();
+        let left = TypeTerm::Reference { mutable: true, target: Box::new(TypeTerm::Concrete(Type::Bool)) };
+        let right = TypeTerm::Reference { mutable: false, target: Box::new(TypeTerm::Concrete(Type::Bool)) };
+        assert_eq!(table.unify(&left, &right), Err(UnifyError::MutabilityMismatch));
+    }
+
+    #[test]
+    fn arrays_unify_unknown_lengths_but_not_conflicting_known_lengths() {
+        let mut table = InferenceTable::new();
+        let left = TypeTerm::Array { element: Box::new(TypeTerm::Concrete(Type::Bool)), length: None };
+        let right = TypeTerm::Array { element: Box::new(TypeTerm::Concrete(Type::Bool)), length: Some(4) };
+        assert!(table.unify(&left, &right).is_ok());
+        let mismatch = TypeTerm::Array { element: Box::new(TypeTerm::Concrete(Type::Bool)), length: Some(5) };
+        assert!(matches!(table.unify(&right, &mismatch), Err(UnifyError::ArrayLengthMismatch { .. })));
+    }
+
+    #[test]
+    fn failed_structural_unification_rolls_back_all_bindings() {
+        let mut table = InferenceTable::new();
+        let variable = table.fresh_variable();
+        let left = TypeTerm::Tuple(vec![variable.clone(), TypeTerm::Concrete(Type::Bool)]);
+        let right = TypeTerm::Tuple(vec![TypeTerm::Concrete(Type::Unit), TypeTerm::Concrete(Type::Unit)]);
+        assert!(table.unify(&left, &right).is_err());
+        assert_eq!(table.resolve(&variable), variable);
+    }
+
+    #[test]
+    fn named_type_identity_includes_its_name_and_arity() {
+        let mut table = InferenceTable::new();
+        let left = named("Resultado", vec![TypeTerm::Concrete(Type::Bool)]);
+        let right = named("Opcion", vec![TypeTerm::Concrete(Type::Bool)]);
+        assert!(matches!(table.unify(&left, &right), Err(UnifyError::Mismatch { .. })));
+        let wrong_arity = named("Resultado", vec![]);
+        assert!(matches!(table.unify(&left, &wrong_arity), Err(UnifyError::ArityMismatch { .. })));
+    }
+}
