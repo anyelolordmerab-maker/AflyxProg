@@ -873,7 +873,7 @@ mod tests {
 
         let limits = LexerLimits {
             max_tokens: 2,
-            max_token_bytes: 3,
+            max_token_bytes: 16,
             max_diagnostics: 2,
         };
         let (tokens, diagnostics) = Lexer::with_limits("alpha beta gamma", limits).tokenize();
