@@ -47,7 +47,7 @@ Referencias normativas:
 - Unicode UAX #31, perfiles de identificadores basados en XID: https://www.unicode.org/reports/tr31/
 - Unicode UTS #39, mecanismos de seguridad/confusables: https://www.unicode.org/reports/tr39/
 
-**Pendiente:** detección de identificadores visualmente confundibles (skeleton/confusable), política formal de scripts permitidos/mixed-script, revisión completa de controles de formato, pruebas de actualización/versionado Unicode y renderizado de ancho de glifo. XID + NFC no equivalen a una defensa completa contra spoofing.
+**Pendiente:** completar el algoritmo/datos UTS #39 de skeleton/confusables, definir perfiles formales de scripts permitidos (la detección actual cubre sólo Latin/Greek/Cyrillic), revisar completamente controles de formato, probar actualización/versionado Unicode y renderizar ancho de glifo/graphemes. XID + NFC no equivalen a una defensa completa contra spoofing.
 
 ## 5. Arquitectura y referencias de compiladores
 
