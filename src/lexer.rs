@@ -176,7 +176,8 @@ impl<'a> Lexer<'a> {
             self.diagnostics.push(diagnostic);
         } else {
             if let Some(last) = self.diagnostics.last_mut() {
-                last.message = "Se omitieron diagnósticos adicionales por el límite configurado".into();
+                last.message =
+                    "Se omitieron diagnósticos adicionales por el límite configurado".into();
                 last.span = diagnostic.span;
             }
             self.diagnostics_truncated = true;
@@ -284,7 +285,10 @@ impl<'a> Lexer<'a> {
                 self.error("Separadores numéricos mal colocados", start);
             }
             if self.position - start > self.limits.max_token_bytes {
-                self.error("El literal numérico supera el tamaño máximo de token configurado", start);
+                self.error(
+                    "El literal numérico supera el tamaño máximo de token configurado",
+                    start,
+                );
                 return;
             }
             self.emit(
@@ -343,7 +347,10 @@ impl<'a> Lexer<'a> {
             self.error("Separadores numéricos mal colocados", start);
         }
         if self.position - start > self.limits.max_token_bytes {
-            self.error("El literal numérico supera el tamaño máximo de token configurado", start);
+                self.error(
+                    "El literal numérico supera el tamaño máximo de token configurado",
+                    start,
+                );
             return;
         }
         self.emit(TokenKind::Number(literal.to_owned()), start);
@@ -436,7 +443,9 @@ impl<'a> Lexer<'a> {
                     Some('r') => self.push_string_character(&mut value, '\r', start, &mut too_long),
                     Some('t') => self.push_string_character(&mut value, '\t', start, &mut too_long),
                     Some('"') => self.push_string_character(&mut value, '"', start, &mut too_long),
-                    Some('\\') => self.push_string_character(&mut value, '\\', start, &mut too_long),
+                    Some('\\') => {
+                        self.push_string_character(&mut value, '\\', start, &mut too_long)
+                    }
                     Some('u') => {
                         let escape_start = self.position - 2;
                         if let Some(character) = self.scan_unicode_escape(escape_start) {
@@ -880,14 +889,17 @@ mod tests {
         assert_eq!(tokens.last().map(|token| &token.kind), Some(&TokenKind::Eof));
         assert!(tokens.len() <= 3);
         assert!(diagnostics.len() <= 2);
-        assert!(diagnostics.iter().any(|diagnostic| diagnostic.message.contains("máximo de tokens")));
+        assert!(diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.message.contains("máximo de tokens")));
 
         let literal_limits = LexerLimits {
             max_tokens: 32,
             max_token_bytes: 4,
             max_diagnostics: 8,
         };
-        let (tokens, diagnostics) = Lexer::with_limits("\"demasiado largo\"", literal_limits).tokenize();
+        let (tokens, diagnostics) =
+            Lexer::with_limits("\"demasiado largo\"", literal_limits).tokenize();
         assert!(tokens.iter().all(|token| !matches!(token.kind, TokenKind::String(_))));
         assert!(diagnostics.iter().any(|diagnostic| diagnostic.message.contains("tamaño máximo")));
     }
