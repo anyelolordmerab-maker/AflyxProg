@@ -160,6 +160,52 @@ mod tests {
     }
 
     #[test]
+    fn classifies_the_full_supported_stack_argument_boundary_for_both_targets() {
+        for (architecture, register_count, maximum) in [
+            (Architecture::X86_64, 6, 36),
+            (Architecture::Aarch64, 8, 38),
+        ] {
+            let maximum_abi = classify_signature(
+                architecture,
+                &signature(
+                    maximum,
+                    LirType::Unit,
+                ),
+            )
+            .expect("maximum supported scalar argument count");
+            assert_eq!(maximum_abi.argument_registers.len(), register_count);
+            assert_eq!(maximum_abi.stack_argument_count, 30);
+
+            assert_eq!(
+                classify_signature(
+                    architecture,
+                    &signature(maximum + 1, LirType::Unit),
+                ),
+                Err(AbiError::TooManyArguments {
+                    count: maximum + 1,
+                    maximum,
+                })
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_unsupported_result_types() {
+        assert_eq!(
+            classify_signature(
+                Architecture::X86_64,
+                &LirSignature {
+                    parameters: Vec::new(),
+                    result: LirType::Text,
+                },
+            ),
+            Err(AbiError::UnsupportedResult {
+                ty: LirType::Text,
+            })
+        );
+    }
+
+    #[test]
     fn unit_functions_have_no_return_register() {
         let abi = classify_signature(Architecture::Aarch64, &signature(0, LirType::Unit))
             .expect("unit signature");
