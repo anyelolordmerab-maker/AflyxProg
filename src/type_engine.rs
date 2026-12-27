@@ -144,6 +144,15 @@ impl InferenceTable {
             (TypeTerm::Variable(variable), term) | (term, TypeTerm::Variable(variable)) => {
                 self.bind_variable(variable, term)
             }
+            // Unknown is a recovery sentinel, never a successful type constraint.
+            (TypeTerm::Concrete(Type::Unknown), right) => Err(UnifyError::Mismatch {
+                left: TypeTerm::Concrete(Type::Unknown),
+                right,
+            }),
+            (left, TypeTerm::Concrete(Type::Unknown)) => Err(UnifyError::Mismatch {
+                left,
+                right: TypeTerm::Concrete(Type::Unknown),
+            }),
             (TypeTerm::Concrete(a), TypeTerm::Concrete(b)) if a == b => Ok(()),
             (TypeTerm::Tuple(a), TypeTerm::Tuple(b)) => {
                 self.unify_lists(&a, &b, "tuple")
