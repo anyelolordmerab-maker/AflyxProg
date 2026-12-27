@@ -231,6 +231,7 @@ fn main() {
         Verify,
         Vc,
         Obj,
+        Build,
     }
     let command = match args[1].as_str() {
         "expr" => Command::Expr,
@@ -238,7 +239,8 @@ fn main() {
         "run" => Command::Run,
         "verify" => Command::Verify,
         "vc" => Command::Vc,
-        "obj" => Command::Obj,\n        "build" => Command::Build,
+        "obj" => Command::Obj,
+        "build" => Command::Build,
         unknown => {
             usage();
             fail(format!("Comando desconocido: '{unknown}'"), 2);
