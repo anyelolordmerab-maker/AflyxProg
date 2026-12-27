@@ -169,13 +169,17 @@ fn render(
         }
     };
 
-    if let Some((parent_precedence, parent_operator, side)) = parent
+    let output = if let Some((parent_precedence, parent_operator, side)) = parent
         && needs_parentheses(expression, parent_precedence, parent_operator, side)
     {
-        Ok(format!("({output})"))
+        format!("({output})")
     } else {
-        Ok(output)
+        output
+    };
+    if output.len() > limits.max_output_bytes {
+        return Err(FormatError::OutputLimit);
     }
+    Ok(output)
 }
 
 /// Format an expression using Aflyx's canonical spacing and parenthesization.
@@ -200,6 +204,36 @@ mod tests {
     use super::{FormatError, FormatLimits, format_expression, format_expression_with_limits};
     use crate::parser::parse_expression;
 
+    fn shape(expression: &crate::parser::Expr) -> String {
+        use crate::parser::Expr;
+        match expression {
+            Expr::Number(value, _) => format!("number:{value}"),
+            Expr::String(value, _) => format!("string:{value:?}"),
+            Expr::Bool(value, _) => format!("bool:{value}"),
+            Expr::Name(name, _) => format!("name:{name}"),
+            Expr::Call {
+                callee, arguments, ..
+            } => format!(
+                "call:{}({})",
+                shape(callee),
+                arguments.iter().map(shape).collect::<Vec<_>>().join(",")
+            ),
+            Expr::Unary {
+                operator, operand, ..
+            } => format!("unary:{operator}({})", shape(operand)),
+            Expr::Binary {
+                left,
+                operator,
+                right,
+                ..
+            } => format!(
+                "binary:{operator}({},{})",
+                shape(left),
+                shape(right)
+            ),
+        }
+    }
+
     fn assert_idempotent(source: &str) {
         let (first, diagnostics) = parse_expression(source);
         assert!(diagnostics.is_empty(), "{diagnostics:#?}");
@@ -209,6 +243,7 @@ mod tests {
         let (second, diagnostics) = parse_expression(&formatted);
         assert!(diagnostics.is_empty(), "{diagnostics:#?}");
         let second = second.expect("formatted expression parses");
+        assert_eq!(shape(&first), shape(&second), "formatter changed expression tree");
         assert_eq!(format_expression(&second).unwrap(), formatted);
     }
 
