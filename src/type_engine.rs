@@ -380,6 +380,42 @@ impl InferenceTable {
 
     fn merge_resolved(left: TypeTerm, right: TypeTerm) -> TypeTerm {
         match (left, right) {
+            (TypeTerm::Tuple(left), TypeTerm::Tuple(right)) => TypeTerm::Tuple(
+                left.into_iter()
+                    .zip(right)
+                    .map(|(left, right)| Self::merge_resolved(left, right))
+                    .collect(),
+            ),
+            (
+                TypeTerm::Function {
+                    parameters: left_parameters,
+                    result: left_result,
+                },
+                TypeTerm::Function {
+                    parameters: right_parameters,
+                    result: right_result,
+                },
+            ) => TypeTerm::Function {
+                parameters: left_parameters
+                    .into_iter()
+                    .zip(right_parameters)
+                    .map(|(left, right)| Self::merge_resolved(left, right))
+                    .collect(),
+                result: Box::new(Self::merge_resolved(*left_result, *right_result)),
+            },
+            (
+                TypeTerm::Reference {
+                    mutable,
+                    target: left_target,
+                },
+                TypeTerm::Reference {
+                    target: right_target,
+                    ..
+                },
+            ) => TypeTerm::Reference {
+                mutable,
+                target: Box::new(Self::merge_resolved(*left_target, *right_target)),
+            },
             (
                 TypeTerm::Array {
                     element: left_element,
@@ -392,6 +428,40 @@ impl InferenceTable {
             ) => TypeTerm::Array {
                 element: Box::new(Self::merge_resolved(*left_element, *right_element)),
                 length: left_length.or(right_length),
+            },
+            (
+                TypeTerm::Named {
+                    name,
+                    arguments: left_arguments,
+                },
+                TypeTerm::Named {
+                    arguments: right_arguments,
+                    ..
+                },
+            ) => TypeTerm::Named {
+                name,
+                arguments: left_arguments
+                    .into_iter()
+                    .zip(right_arguments)
+                    .map(|(left, right)| Self::merge_resolved(left, right))
+                    .collect(),
+            },
+            (
+                TypeTerm::Nominal {
+                    definition,
+                    arguments: left_arguments,
+                },
+                TypeTerm::Nominal {
+                    arguments: right_arguments,
+                    ..
+                },
+            ) => TypeTerm::Nominal {
+                definition,
+                arguments: left_arguments
+                    .into_iter()
+                    .zip(right_arguments)
+                    .map(|(left, right)| Self::merge_resolved(left, right))
+                    .collect(),
             },
             (left, _) => left,
         }
@@ -603,6 +673,20 @@ mod tests {
             Err(InferenceCapacityError)
         );
         assert_eq!(table.variable_count(), u32::MAX);
+    }
+
+    #[test]
+    fn nested_array_unification_preserves_inferred_lengths() {
+        let mut table = InferenceTable::new();
+        let unsized = TypeTerm::Tuple(vec![TypeTerm::Array {
+            element: Box::new(TypeTerm::Concrete(Type::Bool)),
+            length: None,
+        }]);
+        let sized = TypeTerm::Tuple(vec![TypeTerm::Array {
+            element: Box::new(TypeTerm::Concrete(Type::Bool)),
+            length: Some(3),
+        }]);
+        assert_eq!(table.unify(&unsized, &sized), Ok(sized));
     }
 
     #[test]
