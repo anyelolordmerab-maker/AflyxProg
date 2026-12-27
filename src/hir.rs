@@ -1786,6 +1786,8 @@ struct HirLowerer<'a> {
     diagnostics: Vec<Diagnostic>,
     lowering_postcondition: bool,
     current_result_type: Option<HirType>,
+    current_owner: HirOwnerId,
+    next_expression_id: u32,
 }
 
 impl HirLowerer<'_> {
@@ -1796,7 +1798,23 @@ impl HirLowerer<'_> {
         });
     }
 
-    fn named_type(&mut self, name: &str, span: Span) -> HirType {
+    fn alloc_expression_id(&mut self, span: Span) -> HirExprId {
+        let local = self.next_expression_id;
+        if local == u32::MAX {
+            self.error(
+                "El body HIR supera el límite de identificadores de expresión",
+                span,
+            );
+            return HirExprId::UNASSIGNED;
+        }
+        self.next_expression_id = local + 1;
+        HirExprId {
+            owner: self.current_owner,
+            local,
+        }
+    }
+
+    fn named_type(&mut self, name: &str, span: Span) {
         match HirType::from_name(name) {
             Some(ty) => ty,
             None => {
@@ -1833,6 +1851,7 @@ impl HirLowerer<'_> {
         expected: Option<HirType>,
     ) -> HirExpr {
         let span = expression.span();
+        let id = self.alloc_expression_id(span);
         match expression {
             Expr::Number(value, _) => {
                 if let Some(decimal_type) = crate::numeric::parse_decimal_literal(value) {
@@ -1846,14 +1865,14 @@ impl HirLowerer<'_> {
                             span,
                         );
                         return HirExpr {
-                            id: HirExprId::UNASSIGNED,
+                            id,
                             kind: HirExprKind::Error,
                             ty: HirType::Unknown,
                             span,
                         };
                     }
                     return HirExpr {
-                        id: HirExprId::UNASSIGNED,
+                        id,
                         kind: HirExprKind::Decimal {
                             ty: decimal_type,
                             value: value.clone(),
@@ -1880,7 +1899,7 @@ impl HirLowerer<'_> {
                                     span,
                                 );
                                 return HirExpr {
-                                    id: HirExprId::UNASSIGNED,
+                                    id,
                                     kind: HirExprKind::Error,
                                     ty: HirType::Unknown,
                                     span,
@@ -1894,7 +1913,7 @@ impl HirLowerer<'_> {
                             span,
                         );
                         return HirExpr {
-                            id: HirExprId::UNASSIGNED,
+                            id,
                             kind: HirExprKind::Error,
                             ty: HirType::Unknown,
                             span,
@@ -1908,21 +1927,21 @@ impl HirLowerer<'_> {
                                 span,
                             );
                             return HirExpr {
-                                id: HirExprId::UNASSIGNED,
+                                id,
                                 kind: HirExprKind::Error,
                                 ty: HirType::Unknown,
                                 span,
                             };
                         }
                         return HirExpr {
-                            id: HirExprId::UNASSIGNED,
+                            id,
                             kind: HirExprKind::Float32(narrowed.to_bits()),
                             ty: HirType::Numeric(crate::numeric::NumericType::F32),
                             span,
                         };
                     }
                     return HirExpr {
-                        id: HirExprId::UNASSIGNED,
+                        id,
                         kind: HirExprKind::Float64(parsed.to_bits()),
                         ty: HirType::Numeric(crate::numeric::NumericType::F64),
                         span,
@@ -1931,7 +1950,7 @@ impl HirLowerer<'_> {
                 if !crate::numeric::is_valid_integer_literal(value) {
                     self.error(format!("Literal entero inválido: '{value}'"), span);
                     return HirExpr {
-                        id: HirExprId::UNASSIGNED,
+                        id,
                         kind: HirExprKind::Error,
                         ty: HirType::Unknown,
                         span,
@@ -1942,7 +1961,7 @@ impl HirLowerer<'_> {
                     expected == Some(HirType::Numeric(crate::numeric::NumericType::BigInt));
                 if wants_big_integer {
                     return HirExpr {
-                        id: HirExprId::UNASSIGNED,
+                        id,
                         kind: HirExprKind::BigInteger(value.clone()),
                         ty: HirType::Numeric(crate::numeric::NumericType::BigInt),
                         span,
@@ -1973,7 +1992,7 @@ impl HirLowerer<'_> {
                     self.compatible(ty, expected, span, "literal entero");
                 }
                 HirExpr {
-                    id: HirExprId::UNASSIGNED,
+                    id,
                     kind: HirExprKind::Integer(value.clone()),
                     ty,
                     span,
@@ -1987,7 +2006,7 @@ impl HirLowerer<'_> {
                     "texto",
                 );
                 HirExpr {
-                    id: HirExprId::UNASSIGNED,
+                    id,
                     kind: HirExprKind::Text(value.clone()),
                     ty: HirType::Text,
                     span,
@@ -2001,7 +2020,7 @@ impl HirLowerer<'_> {
                     "booleano",
                 );
                 HirExpr {
-                    id: HirExprId::UNASSIGNED,
+                    id,
                     kind: HirExprKind::Bool(*value),
                     ty: HirType::Bool,
                     span,
@@ -2013,7 +2032,7 @@ impl HirLowerer<'_> {
                     self.compatible(ty, expected, span, "resultado");
                 }
                 HirExpr {
-                    id: HirExprId::UNASSIGNED,
+                    id,
                     kind: HirExprKind::Result,
                     ty,
                     span,
@@ -2022,7 +2041,7 @@ impl HirLowerer<'_> {
             Expr::Name(_, _) => match self.resolution.reference_at(span.start) {
                 Some(id) => match environment.get(&id).copied() {
                     Some(ty) => HirExpr {
-                        id: HirExprId::UNASSIGNED,
+                        id,
                         kind: HirExprKind::Local(id),
                         ty,
                         span,
@@ -2030,7 +2049,7 @@ impl HirLowerer<'_> {
                     None => {
                         self.error("El nombre resuelto no es un local visible en HIR", span);
                         HirExpr {
-                            id: HirExprId::UNASSIGNED,
+                            id,
                             kind: HirExprKind::Error,
                             ty: HirType::Unknown,
                             span,
@@ -2040,7 +2059,7 @@ impl HirLowerer<'_> {
                 None => {
                     self.error("La expresión no tiene SymbolId resuelto", span);
                     HirExpr {
-                        id: HirExprId::UNASSIGNED,
+                        id,
                         kind: HirExprKind::Error,
                         ty: HirType::Unknown,
                         span,
@@ -2075,7 +2094,7 @@ impl HirLowerer<'_> {
                             span,
                         );
                         return HirExpr {
-                            id: HirExprId::UNASSIGNED,
+                            id,
                             kind: HirExprKind::Error,
                             ty: HirType::Unknown,
                             span,
@@ -2088,7 +2107,7 @@ impl HirLowerer<'_> {
                             span,
                         );
                         return HirExpr {
-                            id: HirExprId::UNASSIGNED,
+                            id,
                             kind: HirExprKind::Error,
                             ty: HirType::Unknown,
                             span,
@@ -2122,14 +2141,14 @@ impl HirLowerer<'_> {
                             span,
                         );
                         return HirExpr {
-                            id: HirExprId::UNASSIGNED,
+                            id,
                             kind: HirExprKind::Error,
                             ty: HirType::Unknown,
                             span,
                         };
                     };
                     return HirExpr {
-                        id: HirExprId::UNASSIGNED,
+                        id,
                         kind: HirExprKind::Unary {
                             operator: if name == "finito" {
                                 "finito".into()
@@ -2171,14 +2190,14 @@ impl HirLowerer<'_> {
                                 span,
                             );
                             return HirExpr {
-                                id: HirExprId::UNASSIGNED,
+                                id,
                                 kind: HirExprKind::Error,
                                 ty: HirType::Unknown,
                                 span,
                             };
                         }
                         return HirExpr {
-                            id: HirExprId::UNASSIGNED,
+                            id,
                             kind: HirExprKind::Quantized {
                                 ty: target_numeric,
                                 raw: Box::new(raw),
@@ -2227,7 +2246,7 @@ impl HirLowerer<'_> {
                                 span,
                             );
                             return HirExpr {
-                                id: HirExprId::UNASSIGNED,
+                                id,
                                 kind: HirExprKind::Error,
                                 ty: HirType::Unknown,
                                 span,
@@ -2253,7 +2272,7 @@ impl HirLowerer<'_> {
                                         span,
                                     );
                                     return HirExpr {
-                                        id: HirExprId::UNASSIGNED,
+                                        id,
                                         kind: HirExprKind::Error,
                                         ty: HirType::Unknown,
                                         span,
@@ -2262,7 +2281,7 @@ impl HirLowerer<'_> {
                             }
                         };
                         return HirExpr {
-                            id: HirExprId::UNASSIGNED,
+                            id,
                             kind: HirExprKind::Binary {
                                 operator: operator.into(),
                                 left: Box::new(first),
@@ -2297,14 +2316,14 @@ impl HirLowerer<'_> {
                                 span,
                             );
                             return HirExpr {
-                                id: HirExprId::UNASSIGNED,
+                                id,
                                 kind: HirExprKind::Error,
                                 ty: HirType::Unknown,
                                 span,
                             };
                         }
                         return HirExpr {
-                            id: HirExprId::UNASSIGNED,
+                            id,
                             kind: HirExprKind::Binary {
                                 operator: "rational".into(),
                                 left: Box::new(numerator),
@@ -2322,7 +2341,7 @@ impl HirLowerer<'_> {
                             span,
                         );
                         return HirExpr {
-                            id: HirExprId::UNASSIGNED,
+                            id,
                             kind: HirExprKind::Error,
                             ty: HirType::Unknown,
                             span,
@@ -2351,7 +2370,7 @@ impl HirLowerer<'_> {
                     let Some(source_numeric) = value.ty.numeric_type() else {
                         self.error("La conversión numérica requiere un origen numérico", span);
                         return HirExpr {
-                            id: HirExprId::UNASSIGNED,
+                            id,
                             kind: HirExprKind::Error,
                             ty: HirType::Unknown,
                             span,
@@ -2360,7 +2379,7 @@ impl HirLowerer<'_> {
                     let Some(target_numeric) = target.numeric_type() else {
                         self.error("El destino de conversión no es numérico", span);
                         return HirExpr {
-                            id: HirExprId::UNASSIGNED,
+                            id,
                             kind: HirExprKind::Error,
                             ty: HirType::Unknown,
                             span,
@@ -2377,14 +2396,14 @@ impl HirLowerer<'_> {
                             span,
                         );
                         return HirExpr {
-                            id: HirExprId::UNASSIGNED,
+                            id,
                             kind: HirExprKind::Error,
                             ty: HirType::Unknown,
                             span,
                         };
                     }
                     return HirExpr {
-                        id: HirExprId::UNASSIGNED,
+                        id,
                         kind: HirExprKind::Unary {
                             operator: "cast".into(),
                             operand: Box::new(value),
@@ -2420,7 +2439,7 @@ impl HirLowerer<'_> {
                             );
                         }
                         HirExpr {
-                            id: HirExprId::UNASSIGNED,
+                            id,
                             kind: HirExprKind::Call {
                                 function,
                                 arguments: lowered,
@@ -2432,7 +2451,7 @@ impl HirLowerer<'_> {
                     _ => {
                         self.error("Llamada HIR sin función resuelta o firma disponible", span);
                         HirExpr {
-                            id: HirExprId::UNASSIGNED,
+                            id,
                             kind: HirExprKind::Error,
                             ty: HirType::Unknown,
                             span,
@@ -2459,7 +2478,7 @@ impl HirLowerer<'_> {
                                     span,
                                 );
                                 return HirExpr {
-                                    id: HirExprId::UNASSIGNED,
+                                    id,
                                     kind: HirExprKind::Error,
                                     ty: HirType::Unknown,
                                     span,
@@ -2467,7 +2486,7 @@ impl HirLowerer<'_> {
                             }
                             let value = self.lower_expr(operand, environment, Some(ty));
                             return HirExpr {
-                                id: HirExprId::UNASSIGNED,
+                                id,
                                 kind: HirExprKind::Unary {
                                     operator: "-".into(),
                                     operand: Box::new(value),
@@ -2492,7 +2511,7 @@ impl HirLowerer<'_> {
                                     Some(HirType::Numeric(crate::numeric::NumericType::BigInt)),
                                 );
                                 return HirExpr {
-                                    id: HirExprId::UNASSIGNED,
+                                    id,
                                     kind: HirExprKind::Unary {
                                         operator: "-".into(),
                                         operand: Box::new(value),
@@ -2516,7 +2535,7 @@ impl HirLowerer<'_> {
                             if required.accepts_negative_integer(magnitude) {
                                 (
                                     HirExpr {
-                                        id: HirExprId::UNASSIGNED,
+                                        id,
                                         kind: HirExprKind::Integer(magnitude.clone()),
                                         ty: required,
                                         span: operand.span(),
@@ -2530,7 +2549,7 @@ impl HirLowerer<'_> {
                                 );
                                 (
                                     HirExpr {
-                                        id: HirExprId::UNASSIGNED,
+                                        id,
                                         kind: HirExprKind::Error,
                                         ty: HirType::Unknown,
                                         span: operand.span(),
@@ -2578,7 +2597,7 @@ impl HirLowerer<'_> {
                         );
                         (
                             HirExpr {
-                                id: HirExprId::UNASSIGNED,
+                                id,
                                 kind: HirExprKind::Error,
                                 ty: HirType::Unknown,
                                 span: operand.span(),
@@ -2591,7 +2610,7 @@ impl HirLowerer<'_> {
                     self.compatible(ty, expected, span, "expresión unaria");
                 }
                 HirExpr {
-                    id: HirExprId::UNASSIGNED,
+                    id,
                     kind: HirExprKind::Unary {
                         operator: operator.clone(),
                         operand: Box::new(value),
@@ -2730,7 +2749,7 @@ impl HirLowerer<'_> {
                     self.compatible(ty, expected, span, "expresión");
                 }
                 HirExpr {
-                    id: HirExprId::UNASSIGNED,
+                    id,
                     kind: HirExprKind::Binary {
                         left: Box::new(lhs),
                         operator: operator.clone(),
@@ -2908,6 +2927,8 @@ impl HirLowerer<'_> {
 
     fn lower_function(&mut self, function: &Function) -> Option<HirFunction> {
         let symbol = self.resolution.declaration_at(function.span.start)?;
+        self.current_owner = HirOwnerId::Function(symbol);
+        self.next_expression_id = 0;
         let return_type = self
             .signatures
             .get(&symbol)
@@ -3117,117 +3138,6 @@ fn verify_symbol_type(
     }
 }
 
-fn assign_expression_id(
-    expression: &mut HirExpr,
-    owner: HirOwnerId,
-    next: &mut u32,
-) -> Result<(), Span> {
-    expression.id = HirExprId {
-        owner,
-        local: *next,
-    };
-    *next = (*next).checked_add(1).ok_or(expression.span)?;
-    match &mut expression.kind {
-        HirExprKind::Quantized {
-            raw,
-            scale,
-            zero_point,
-            ..
-        } => {
-            assign_expression_id(raw, owner, next)?;
-            assign_expression_id(scale, owner, next)?;
-            assign_expression_id(zero_point, owner, next)?;
-        }
-        HirExprKind::Call { arguments, .. } => {
-            for argument in arguments {
-                assign_expression_id(argument, owner, next)?;
-            }
-        }
-        HirExprKind::Unary { operand, .. } => assign_expression_id(operand, owner, next)?,
-        HirExprKind::Binary { left, right, .. } => {
-            assign_expression_id(left, owner, next)?;
-            assign_expression_id(right, owner, next)?;
-        }
-        HirExprKind::Integer(..)
-        | HirExprKind::BigInteger(..)
-        | HirExprKind::Decimal { .. }
-        | HirExprKind::Float32(..)
-        | HirExprKind::Float64(..)
-        | HirExprKind::Text(..)
-        | HirExprKind::Bool(..)
-        | HirExprKind::Local(..)
-        | HirExprKind::Result
-        | HirExprKind::Error => {}
-    }
-    Ok(())
-}
-
-fn assign_block_expression_ids(
-    block: &mut HirBlock,
-    owner: HirOwnerId,
-    next: &mut u32,
-) -> Result<(), Span> {
-    for statement in &mut block.statements {
-        match statement {
-            HirStatement::Let { value, .. } | HirStatement::Assign { value, .. } => {
-                assign_expression_id(value, owner, next)?;
-            }
-            HirStatement::Return {
-                value: Some(value),
-                ..
-            } => assign_expression_id(value, owner, next)?,
-            HirStatement::If {
-                condition,
-                then_branch,
-                else_if_branches,
-                else_branch,
-                ..
-            } => {
-                assign_expression_id(condition, owner, next)?;
-                assign_block_expression_ids(then_branch, owner, next)?;
-                for (condition, branch) in else_if_branches {
-                    assign_expression_id(condition, owner, next)?;
-                    assign_block_expression_ids(branch, owner, next)?;
-                }
-                if let Some(branch) = else_branch {
-                    assign_block_expression_ids(branch, owner, next)?;
-                }
-            }
-            HirStatement::While { condition, body, .. } => {
-                assign_expression_id(condition, owner, next)?;
-                assign_block_expression_ids(body, owner, next)?;
-            }
-            HirStatement::Declare { .. }
-            | HirStatement::Return { value: None, .. }
-            | HirStatement::Break { .. }
-            | HirStatement::Continue { .. } => {}
-        }
-    }
-    Ok(())
-}
-
-/// Assign owner-local expression IDs after lowering, before HIR validation.
-/// IDs are compilation-local and deterministic for an unchanged body traversal.
-fn assign_hir_expression_ids(program: &mut HirProgram) -> Result<(), Span> {
-    for function in &mut program.functions {
-        let owner = HirOwnerId::Function(function.symbol);
-        let mut next = 0;
-        for expression in function
-            .preconditions
-            .iter_mut()
-            .chain(function.postconditions.iter_mut())
-        {
-            assign_expression_id(expression, owner, &mut next)?;
-        }
-        assign_block_expression_ids(&mut function.body, owner, &mut next)?;
-    }
-    if let Some(principal) = &mut program.principal {
-        let mut next = 0;
-        assign_block_expression_ids(principal, HirOwnerId::Principal, &mut next)?;
-    }
-    Ok(())
-}
-
 pub fn lower_program(
     program: &Program,
     resolution: &Resolution,
@@ -3243,6 +3153,8 @@ pub fn lower_program(
         diagnostics: Vec::new(),
         lowering_postcondition: false,
         current_result_type: None,
+        current_owner: HirOwnerId::Principal,
+        next_expression_id: 0,
     };
 
     for item in &program.items {
@@ -3300,6 +3212,8 @@ pub fn lower_program(
                     lowerer.error("Bloque principal duplicado", block.span);
                 } else {
                     let mut environment = HashMap::new();
+                    lowerer.current_owner = HirOwnerId::Principal;
+                    lowerer.next_expression_id = 0;
                     principal = Some(lowerer.lower_block(block, &mut environment, None));
                 }
             }
@@ -3310,18 +3224,12 @@ pub fn lower_program(
         return Err(lowerer.diagnostics);
     }
 
-    let mut hir = HirProgram {
+    let hir = HirProgram {
         module: program.module.clone(),
         symbols: resolution.symbols.clone(),
         functions,
         principal,
     };
-    if let Err(span) = assign_hir_expression_ids(&mut hir) {
-        return Err(vec![Diagnostic {
-            message: "El body HIR supera el límite de identificadores de expresión".to_owned(),
-            span,
-        }]);
-    }
     hir.validate().map_err(|errors| {
         errors
             .into_iter()
