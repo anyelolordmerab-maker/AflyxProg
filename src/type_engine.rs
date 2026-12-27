@@ -7,6 +7,8 @@
 
 use std::collections::BTreeMap;
 
+use unicode_normalization::UnicodeNormalization;
+
 use crate::types::Type;
 
 /// Compilation-local identity of an inference variable.
@@ -311,8 +313,9 @@ impl TypeContext {
 
     pub fn register_definition(
         &mut self,
-        definition: TypeDefinition,
+        mut definition: TypeDefinition,
     ) -> Result<(), TypeContextError> {
+        definition.name = definition.name.nfc().collect();
         if definition.name.trim().is_empty() {
             return Err(TypeContextError::EmptyName);
         }
@@ -1029,6 +1032,29 @@ mod tests {
             context.intern(wrong_arity),
             Err(TypeContextError::GenericArityMismatch { .. })
         ));
+    }
+
+    #[test]
+    fn type_context_normalizes_nominal_names_before_duplicate_checks() {
+        use super::{TypeContext, TypeContextError, TypeDefinition, TypeDefinitionKind, TypeDefId};
+        let mut context = TypeContext::new();
+        context
+            .register_definition(TypeDefinition {
+                id: TypeDefId(1),
+                name: "Café".into(),
+                kind: TypeDefinitionKind::Struct,
+                parameters: vec![],
+            })
+            .unwrap();
+        assert_eq!(
+            context.register_definition(TypeDefinition {
+                id: TypeDefId(2),
+                name: "Cafe\\u{301}".into(),
+                kind: TypeDefinitionKind::Enum,
+                parameters: vec![],
+            }),
+            Err(TypeContextError::DuplicateName("Café".into()))
+        );
     }
 
     #[test]
