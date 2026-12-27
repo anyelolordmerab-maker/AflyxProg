@@ -1643,7 +1643,7 @@ Documentos normativos añadidos:
 | Parser | Precedencia unaria corregida, comas finales y recuperación básica validadas en CI #902; gramática general incompleta. | Alinear tokens con AST/gramática completa, recuperación por categorías, golden AST/diagnósticos y fuzzing. |
 | Diagnósticos | Spans y mensajes básicos disponibles. | SourceId, labels, notes/help, codes, fix-its y columnas Unicode/display correctas. |
 | Semántica | Tipos canónicos; tablas de funciones, scopes, parámetros, referencias, asignaciones, inferencia de retornos, efectos y owners CFG usan `SymbolId` en el pipeline principal (PR #15, CI #950/#951). | Producción directa de `TypeckResults`, ajustes/coerciones, estados ErrorType/InferVar/DynamicType, módulos, genéricos, ADTs y reglas composicionales. |
-| HIR | Cada `HirExpr` almacena `HirExprId { owner, local }`; `TypeckResultsBuilder` produce tipos, `CallResolution`, `OperatorResolution` y `Adjustment` por body durante lowering. `verify_hir` valida sin reconstruir; CLI usa esta ruta y `from_hir` queda para compatibilidad. CI #980 valida el incremento. | Hacer que MIR consuma los enums/ajustes tipados sin strings; unificar el checker AST con el productor; ErrorType/InferVar, módulos y tipos compuestos. |
+| HIR/MIR/LIR | HIR almacena `HirExprId`; Typeck produce `CallResolution`, `OperatorResolution` y `Adjustment`; `lower_with_typeck` verifica antes de MIR; MIR transporta esos resultados y LIR los conserva en el lowering/round-trip. CI #984 valida el incremento. | Hacer que instruction selection consuma enums/ajustes y emita conversiones explícitas; unificar checker AST; ErrorType/InferVar, módulos y tipos compuestos. |
 | MIR | CFG/SSA y verifier existente. | Places, memoria, inicialización, ownership/moves/borrows/drops, efectos y calls con edges de error. |
 | LIR | Todavía espejo de MIR; verify reutiliza MIR verifier mediante adaptador. | LIR primitiva tipada, verifier propio, legalizer y separación Machine IR. |
 | THIR | No implementada; no necesaria para el subset actual. | Crear sólo al introducir patrones/coerciones/métodos/closures/async que exijan typed desugaring. |
@@ -1803,17 +1803,17 @@ Rama `work/typeck-verifier-hardening`, creada desde el SHA de `main` indicado ar
 ## 18. IDs owner-local de expresión HIR — implementación en PR #16
 
 **Rama:** work/typeck-verifier-hardening.
-**Estado:** IMPLEMENTADO Y VALIDADO EN CI #980 sobre SHA `f77f33644521271d7a02dc88c5235d055adda635` (752 tests aprobados).
+**Estado:** IMPLEMENTADO Y VALIDADO EN CI #984 sobre SHA `fc7e4ba11d8ce4a50f91be39909de3a67777ea96` (753 tests aprobados).
 
 - Cada HirExpr contiene HirExprId { owner, local }; el owner distingue funciones mediante SymbolId y el bloque principal.
 - HirLowerer::lower_expr asigna el ID al entrar en cada expresión, antes de bajar operandos/argumentos. El contador se reinicia por función y por principal; cubre contratos, cuerpos, ramas, bucles y operandos anidados, sin recorrido mutador post-lowering.
-- TypeckResultsBuilder reserva el slot junto al ID y registra el tipo, `CallResolution`, `OperatorResolution` y `Adjustment` al terminar `lower_expr`; `verify_hir` comprueba owner, continuidad, span, tipos y metadatos sin reconstruir resultados. Los operadores fuente se representan como enums tipados en TypeckResults. El CLI usa `lower_program_with_semantic_model_and_typeck`; `from_hir` permanece como compatibilidad/prueba.
+- TypeckResultsBuilder reserva el slot junto al ID y registra tipo, `CallResolution`, `OperatorResolution` y `Adjustment` al terminar `lower_expr`. `lower_with_typeck` vuelve a verificar HIR/Typeck antes de crear MIR; las instrucciones MIR conservan resolución y ajustes. El lowering MIR→LIR y su round-trip preservan el metadata. `from_hir` permanece como compatibilidad/prueba.
 - El agotamiento del rango u32 se convierte en diagnóstico con span, no en panic.
 - Las sustituciones temporales de expresiones usadas por el análisis de contratos preservan el ID de origen, pero no se insertan de nuevo en HIR.
 - Los IDs son locales a owner y a una compilación. No son claves persistentes ni sustituyen fingerprints/versiones de queries para compilación incremental.
-- CI #980 SUCCESS: 752 tests aprobados; rustfmt, Clippy -D warnings, compilación de test targets, suite, release, CLI smoke, diff whitespace y Android ARM64/Bionic cross-check PASS. Android es compilación cruzada, no ejecución nativa Termux.
+- CI #984 SUCCESS: 753 tests aprobados; rustfmt, Clippy -D warnings, compilación de test targets, suite, release, CLI smoke, diff whitespace y Android ARM64/Bionic cross-check PASS. Android es compilación cruzada, no ejecución nativa Termux.
 
-**No está terminado Typeck:** el builder ya emite tipos, llamadas, operadores y ajustes durante lowering, pero `semantic.rs` todavía no es el productor único; MIR aún debe consumir los resultados tipados sin reinterpretar strings. Faltan unificación de checker, coerciones más amplias, estados ErrorType/InferVar/DynamicType y tipos compuestos.
+**No está terminado Typeck:** el builder ya emite tipos, llamadas, operadores y ajustes; MIR consume los resultados y LIR los preserva. `semantic.rs` todavía no es el productor único y la selección backend aún depende de strings; faltan unificación del checker, materialización de ajustes en conversiones, ErrorType/InferVar/DynamicType y tipos compuestos.
 
 **Preflight obligatorio antes de aceptar:** rustfmt; Clippy -D warnings; compilación de todos los test targets; suite completa; release; CLI smoke; diff whitespace; cross-check Android ARM64/Bionic. No declarar PASS hasta que ambos jobs terminen sobre el SHA exacto. El cross-check Android no equivale a ejecución nativa de programas Aflyx en Termux.
 
@@ -1822,7 +1822,8 @@ Rama `work/typeck-verifier-hardening`, creada desde el SHA de `main` indicado ar
 1. **PARCIALMENTE COMPLETADO:** `TypeckResultsBuilder` registra tipos por body durante HIR lowering y conserva `HirExprId`; el siguiente paso es unificar la producción con el checker AST de `semantic.rs` para evitar decisiones de tipos duplicadas.
 2. **COMPLETADO:** builder privado con reserva/completado de slots, finalización única y `verify_hir` independiente; evitar estados parciales observables por MIR.
 3. **COMPLETADO EN TYPECK:** registrar `CallResolution` y `OperatorResolution` mediante IDs, firmas y enums tipados, no strings ni búsquedas tardías.
-4. **SIGUIENTE:** hacer que MIR consuma `OperatorResolution`/`CallResolution` y `Adjustment` directamente; retirar strings de operadores en el MIR ejecutable.
+4. **COMPLETADO:** MIR consume `OperatorResolution`/`CallResolution` y `Adjustment`; LIR preserva estos datos y el round-trip los conserva.
+5. **SIGUIENTE:** actualizar instruction selection para consumir los enums tipados y bajar `Adjustment` a conversiones explícitas; retirar strings del MIR/LIR ejecutable.
 4. Diseñar Adjustment como enum exhaustiva, con origen, destino, clase de conversión y span; sólo habilitar conversiones definidas por reglas del lenguaje.
 5. Separar ErrorType, InferVar y DynamicType y hacer que HIR/MIR validadas rechacen estados no resueltos.
 6. Añadir benchmarks por body para coste de asignación de IDs, lookups y producción de resultados antes de introducir interning global o un query engine.

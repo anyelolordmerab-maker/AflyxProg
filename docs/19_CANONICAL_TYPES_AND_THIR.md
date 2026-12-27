@@ -1,7 +1,7 @@
 # Aflyx v6 — tipos canónicos, semántica resuelta y preparación de THIR
 
 **Propiedad:** Aflyx.
-**Estado (2026-12-27):** cada `HirExpr` contiene `HirExprId { owner, local }`, asignado durante lowering. `TypeckResultsBuilder` registra tipos por body y ahora también `CallResolution`, `OperatorResolution` y `Adjustment` tipados: llamadas enlazadas a `SymbolId`, operadores convertidos a enums y promociones/casts explícitos. `verify_hir` comprueba estos resultados sin reconstruir la tabla; el CLI usa esta ruta antes de MIR. `TypeckResults::from_hir` permanece como compatibilidad/prueba. Siguen pendientes la unificación del checker AST de `semantic.rs` con el productor, el consumo de resoluciones tipadas por MIR, ErrorType/InferVar/DynamicType y tipos compuestos. THIR continúa diferida hasta que una feature requiera typed desugaring.
+**Estado (2026-12-27):** cada `HirExpr` contiene `HirExprId { owner, local }`. `TypeckResultsBuilder` produce tipos, `CallResolution`, `OperatorResolution` y `Adjustment` tipados. `lower_with_typeck` verifica la tabla antes de MIR; las operaciones MIR transportan resolución y ajustes, y MIR→LIR los conserva también en el round-trip. `TypeckResults::from_hir` permanece como compatibilidad/prueba. Siguen pendientes que la selección de instrucciones consuma esos enums/ajustes en lugar de strings, la unificación del checker AST de `semantic.rs`, ErrorType/InferVar/DynamicType y tipos compuestos. THIR continúa diferida hasta que una feature requiera typed desugaring.
 
 ## 1. Investigación y decisiones de arquitectura
 
@@ -53,13 +53,13 @@ Ahora `src/types.rs` es la única definición fuente-level:
 - Un verifier independiente contrasta firmas/parámetros, referencias locales, llamadas/argumentos/retornos, declaraciones, asignaciones, retornos, condiciones booleanas y compatibilidad de operadores unarios/binarios contra `SemanticModel` y las reglas canónicas de tipos.
 - El CLI ejecuta esta frontera obligatoriamente después de HIR y antes de MIR; un desacuerdo impide continuar.
 
-El productor integrado ya registra tipos, llamadas, operadores y ajustes durante lowering; **no** unifica todavía el checker AST de `semantic.rs` con ese productor. `verify_hir` recorre HIR como verifier independiente y compara owner, ID, span, tipo, resolución y ajustes sin reconstruir la tabla. El siguiente paso es que MIR consuma estos enums/ajustes y deje de depender de strings de operadores; después, el checker AST debe emitir la misma información sin duplicar decisiones. La identidad local de un nodo y la identidad/fingerprint de una query incremental son conceptos distintos.
+El productor integrado ya registra tipos, llamadas, operadores y ajustes durante lowering; **no** unifica todavía el checker AST de `semantic.rs` con ese productor. `verify_hir` recorre HIR como verifier independiente y compara owner, ID, span, tipo, resolución y ajustes sin reconstruir la tabla. MIR consume `CallResolution`, `OperatorResolution` y `Adjustment`, y LIR los conserva. El siguiente paso es que la selección de instrucciones use los enums tipados y materialice los ajustes como conversiones explícitas, sin volver a interpretar strings; después, el checker AST debe emitir la misma información sin duplicar decisiones. La identidad local de un nodo y la identidad/fingerprint de una query incremental son conceptos distintos.
 ### Límites actuales
 
 - Es un enum canónico por valor, todavía no un interner/TypeId global.
 - No hay TypeContext/arena por crate ni identidad para tipos nominales/compuestos/genéricos.
 - `semantic.rs` publica `SemanticModel` con firmas y tipos por `SymbolId`. La PR #15 migró tablas de funciones, bindings/scopes, parámetros, declaraciones, lecturas, asignaciones e inferencia de retornos a `SymbolId`; los efectos y la propiedad de parámetros CFG también usan IDs en el pipeline. Los nombres restantes sirven para diagnóstico/etiquetas o para estructuras históricas de compatibilidad, no como identidad del checker semántico principal. `dataflow::analyze` conserva una API name-keyed heredada; el pipeline usa las variantes conscientes de símbolos.
-- `TypeckResultsBuilder` publica tipos, `CallResolution`, `OperatorResolution` y `Adjustment` por body durante lowering; `verify_hir` valida la coherencia con HIR y `SemanticModel`. MIR todavía debe consumir las variantes tipadas en vez de reinterpretar operadores fuente.
+- `TypeckResultsBuilder` publica tipos, `CallResolution`, `OperatorResolution` y `Adjustment` por body durante lowering; `verify_hir` valida la coherencia con HIR y `SemanticModel`. MIR consume esos resultados y LIR los conserva; la selección backend aún debe usar las variantes tipadas.
 - `Unknown` aún sirve para recuperación; debe separarse formalmente en ErrorType, InferVar y DynamicType antes de ampliar el lenguaje.
 
 ## 3. Modelo de semántica y type-checking objetivo
@@ -265,9 +265,9 @@ La rama work/typeck-verifier-hardening añade identidad explícita a cada nodo H
 
 **Límite importante:** estos IDs son únicos dentro de cada body de una compilación y deterministas mientras se conserve el recorrido. No son estables entre revisiones del código. No deben utilizarse como claves de caché incremental ni confundirse con IDs persistentes de definiciones. Para incrementalidad se requiere una identidad de definición/query, fingerprints de entradas y dependencias explícitas, siguiendo el modelo de consultas de rustc.
 
-**Estado que sigue pendiente:** `TypeckResultsBuilder` ya produce tipos, `CallResolution`, `OperatorResolution` y `Adjustment` durante lowering; `verify_hir` contrasta la tabla sin reconstruirla y `from_hir` queda para compatibilidad/pruebas. Falta que MIR consuma directamente esos resultados, integrar el checker AST para evitar decisiones duplicadas, separar ErrorType/InferVar/DynamicType y añadir tipos compuestos.
+**Estado que sigue pendiente:** MIR consume los resultados tipados y LIR los preserva; falta que la selección de instrucciones use los enums/ajustes y emita conversiones explícitas. También falta integrar el checker AST para evitar decisiones duplicadas, separar ErrorType/InferVar/DynamicType y añadir tipos compuestos.
 
-**Pruebas y evidencia:** además de owner/ID, hay regresiones para operandos sintéticos, resolución de llamadas, operadores tipados y promoción `Real32`→`Real64`. CI #980 terminó SUCCESS sobre `f77f33644521271d7a02dc88c5235d055adda635`: 752 tests aprobados; rustfmt, Clippy estricto, compilación de todos los test targets, suite, release, CLI smoke, diff whitespace y cross-check Android ARM64/Bionic PASS. El cross-check Android es compilación cruzada, no ejecución nativa de programas Aflyx en Termux.
+**Pruebas y evidencia:** además de owner/ID, hay regresiones para operandos sintéticos, resolución de llamadas, operadores tipados y promoción `Real32`→`Real64`. CI #984 terminó SUCCESS sobre `fc7e4ba11d8ce4a50f91be39909de3a67777ea96`: 753 tests aprobados; rustfmt, Clippy estricto, compilación de todos los test targets, suite, release, CLI smoke, diff whitespace y cross-check Android ARM64/Bionic PASS. El cross-check Android es compilación cruzada, no ejecución nativa de programas Aflyx en Termux.
 
 Fuentes primarias que motivan la separación:
 - Rust AST→HIR lowering y contextos por owner: https://rustc-dev-guide.rust-lang.org/hir/lowering.html
