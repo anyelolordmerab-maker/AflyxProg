@@ -34,6 +34,7 @@ pub mod semantic;
 pub mod congruence;
 pub mod dataflow;
 pub mod effects;
+pub mod formatter;
 pub mod hir;
 pub mod interval;
 pub mod linear_algebra;
