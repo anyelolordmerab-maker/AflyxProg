@@ -1538,6 +1538,7 @@ mod tests {
     use crate::program::parse_program;
     use crate::semantic::analyze_with_results;
     use crate::symbols::resolve;
+    use crate::type_engine::TypeTerm;
     use crate::types::Type;
 
     fn analyzed() -> (crate::hir::HirProgram, crate::semantic::SemanticModel) {
