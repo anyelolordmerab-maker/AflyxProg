@@ -1,7 +1,7 @@
 //! Aflyx-owned scalar calling-convention classification.
 //! Integer/bool scalars use target GPR argument registers followed by stack slots.
+//! Aggregate, vector, floating-point, and variadic conventions remain unsupported.
 //! Classification is independent of the current encoder's finite addressing limits.
-//! aggregates, vectors, floating-point registers and variadics remain unsupported.
 
 use super::lir::{LirSignature, LirType};
 use super::target::Architecture;
@@ -151,16 +151,10 @@ mod tests {
         for (architecture, register_count) in
             [(Architecture::X86_64, 6), (Architecture::Aarch64, 8)]
         {
-            let abi = classify_signature(
-                architecture,
-                &signature(ARGUMENT_COUNT, LirType::Unit),
-            )
-            .expect("ABI classification supports large scalar signatures");
+            let abi = classify_signature(architecture, &signature(ARGUMENT_COUNT, LirType::Unit))
+                .expect("ABI classification supports large scalar signatures");
             assert_eq!(abi.argument_registers.len(), register_count);
-            assert_eq!(
-                abi.stack_argument_count,
-                ARGUMENT_COUNT - register_count
-            );
+            assert_eq!(abi.stack_argument_count, ARGUMENT_COUNT - register_count);
         }
     }
 
