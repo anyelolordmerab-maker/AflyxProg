@@ -788,6 +788,31 @@ impl TypeckResults {
     fn rebuild_type_index(&mut self, diagnostics: &mut Vec<Diagnostic>) {
         self.type_store = TypeStore::new();
         self.expression_types.clear();
+
+        for ty in self.symbol_types.values().copied() {
+            if let Err(error) = self.type_store.intern(TypeTerm::Concrete(ty)) {
+                diagnostics.push(Diagnostic {
+                    message: format!("TypeckResults: tipo de símbolo no canonicalizable: {error}"),
+                    span: Span::new(0, 0),
+                });
+            }
+        }
+        for signature in self.function_signatures.values() {
+            for ty in signature
+                .parameters
+                .iter()
+                .copied()
+                .chain(signature.return_type)
+            {
+                if let Err(error) = self.type_store.intern(TypeTerm::Concrete(ty)) {
+                    diagnostics.push(Diagnostic {
+                        message: format!("TypeckResults: tipo de firma no canonicalizable: {error}"),
+                        span: Span::new(0, 0),
+                    });
+                }
+            }
+        }
+
         for (body_id, body) in &self.bodies {
             for expression in body.expressions() {
                 if expression.id.body != *body_id {
@@ -1471,7 +1496,12 @@ impl TypeckResults {
         self.expression_types.get(&id).copied()
     }
 
-    /// Number of unique structural types used by typed expressions.
+    /// Resolve a canonical type identity to its structural representation.
+    pub fn canonical_type(&self, id: TypeId) -> Option<&TypeTerm> {
+        self.type_store.get(id)
+    }
+
+    /// Number of unique structural types used by the typed semantic model.
     pub fn canonical_type_count(&self) -> usize {
         self.type_store.len()
     }
