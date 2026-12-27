@@ -1211,6 +1211,44 @@ mod tests {
     }
 
     #[test]
+    fn negative_integer_literal_uses_distinct_ids_for_synthetic_operand() {
+        let source = "funcion negativo() -> Entero64:\n    retornar -1\n";
+        let (program, parse_errors) = parse_program(source);
+        assert!(parse_errors.is_empty(), "{parse_errors:#?}");
+        let resolution = resolve(&program);
+        assert!(resolution.is_valid(), "{:#?}", resolution.diagnostics);
+        let (semantic, diagnostics) = analyze_with_results(&program, &resolution);
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+
+        let (hir, results) =
+            lower_program_with_semantic_model_and_typeck(&program, &semantic)
+                .expect("negative literal should produce typed results");
+        let function = &hir.functions[0];
+        let crate::hir::HirStatement::Return {
+            value: Some(expression),
+            ..
+        } = &function.body.statements[0]
+        else {
+            panic!("expected return expression");
+        };
+        let crate::hir::HirExprKind::Unary { operand, .. } = &expression.kind else {
+            panic!("expected unary negation");
+        };
+        assert_eq!(expression.id.local, 0);
+        assert_eq!(operand.id.local, 1);
+        assert_ne!(expression.id, operand.id);
+        let body = results
+            .body(BodyId::Function(function.symbol))
+            .expect("function typeck body");
+        assert_eq!(body.expression_count(), 2);
+        assert_eq!(body.expressions()[0].id.index, 0);
+        assert_eq!(body.expressions()[1].id.index, 1);
+        results
+            .verify_hir(&hir, &semantic)
+            .expect("synthetic operand identity must verify");
+    }
+
+    #[test]
     fn indexes_typed_expressions_per_body_and_preserves_symbol_types() {
         let (hir, semantic) = analyzed();
         let results = TypeckResults::from_hir(&hir, &semantic).expect("valid TypeckResults");

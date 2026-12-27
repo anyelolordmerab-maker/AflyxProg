@@ -1820,6 +1820,14 @@ impl HirLowerer<'_> {
         id
     }
 
+    fn synthetic_expr(&mut self, kind: HirExprKind, ty: HirType, span: Span) -> HirExpr {
+        let id = self.alloc_expression_id(span);
+        if let Some(builder) = self.typeck_builder.as_mut() {
+            builder.complete_expression(self.current_owner, id, span, ty);
+        }
+        HirExpr { id, kind, ty, span }
+    }
+
     fn named_type(&mut self, name: &str, span: Span) -> HirType {
         match HirType::from_name(name) {
             Some(ty) => ty,
@@ -2541,12 +2549,11 @@ impl HirLowerer<'_> {
                             );
                             if required.accepts_negative_integer(magnitude) {
                                 (
-                                    HirExpr {
-                                        id: expr_id,
-                                        kind: HirExprKind::Integer(magnitude.clone()),
-                                        ty: required,
-                                        span: operand.span(),
-                                    },
+                                    self.synthetic_expr(
+                                        HirExprKind::Integer(magnitude.clone()),
+                                        required,
+                                        operand.span(),
+                                    ),
                                     required,
                                 )
                             } else {
@@ -2555,12 +2562,11 @@ impl HirLowerer<'_> {
                                     span,
                                 );
                                 (
-                                    HirExpr {
-                                        id: expr_id,
-                                        kind: HirExprKind::Error,
-                                        ty: HirType::Unknown,
-                                        span: operand.span(),
-                                    },
+                                    self.synthetic_expr(
+                                        HirExprKind::Error,
+                                        HirType::Unknown,
+                                        operand.span(),
+                                    ),
                                     HirType::Unknown,
                                 )
                             }
@@ -2603,12 +2609,11 @@ impl HirLowerer<'_> {
                             span,
                         );
                         (
-                            HirExpr {
-                                id: expr_id,
-                                kind: HirExprKind::Error,
-                                ty: HirType::Unknown,
-                                span: operand.span(),
-                            },
+                            self.synthetic_expr(
+                                HirExprKind::Error,
+                                HirType::Unknown,
+                                operand.span(),
+                            ),
                             HirType::Unknown,
                         )
                     }
