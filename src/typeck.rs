@@ -1617,6 +1617,29 @@ impl TypeckResults {
         self.type_context.definition_by_name(name)
     }
 
+    /// Resolve a generic struct field through the nominal type environment
+    /// retained by type checking and canonical HIR results.
+    pub fn nominal_field_type(
+        &self,
+        definition: TypeDefId,
+        arguments: &[TypeTerm],
+        field_name: &str,
+    ) -> Result<Option<TypeTerm>, crate::type_engine::TypeContextError> {
+        self.type_context
+            .instantiate_field_type(definition, arguments, field_name)
+    }
+
+    /// Resolve the payload of a generic enum variant.
+    pub fn nominal_variant_fields(
+        &self,
+        definition: TypeDefId,
+        arguments: &[TypeTerm],
+        variant_name: &str,
+    ) -> Result<Option<Vec<crate::type_engine::TypeField>>, crate::type_engine::TypeContextError> {
+        self.type_context
+            .instantiate_variant_fields(definition, arguments, variant_name)
+    }
+
     /// Number of unique structural types used by the typed semantic model.
     pub fn canonical_type_count(&self) -> usize {
         self.type_context.len()
@@ -1925,6 +1948,82 @@ mod tests {
         results
             .verify_hir(&hir, &semantic)
             .expect("independent verification must preserve nominal definitions");
+    }
+
+    #[test]
+    fn typeck_resolves_generic_struct_fields_and_enum_payloads() {
+        use crate::type_engine::{
+            TypeContext, TypeDefinition, TypeDefinitionKind, TypeDefId, TypeField,
+            TypeLayout, TypeParameterId, TypeTerm, TypeVariant,
+        };
+
+        let (hir, semantic) = analyzed();
+        let parameter = TypeParameterId(901);
+        let structure = TypeDefId(901);
+        let enumeration = TypeDefId(902);
+        let mut context = TypeContext::new();
+        context
+            .register_definition(TypeDefinition {
+                id: structure,
+                name: "Caja".to_owned(),
+                kind: TypeDefinitionKind::Struct,
+                parameters: vec![parameter],
+            })
+            .unwrap();
+        context
+            .register_layout(TypeLayout {
+                definition: structure,
+                fields: vec![TypeField {
+                    name: "valor".to_owned(),
+                    ty: TypeTerm::Parameter(parameter),
+                }],
+                variants: vec![],
+            })
+            .unwrap();
+        context
+            .register_definition(TypeDefinition {
+                id: enumeration,
+                name: "Opcion".to_owned(),
+                kind: TypeDefinitionKind::Enum,
+                parameters: vec![parameter],
+            })
+            .unwrap();
+        context
+            .register_layout(TypeLayout {
+                definition: enumeration,
+                fields: vec![],
+                variants: vec![
+                    TypeVariant { name: "Ninguno".to_owned(), fields: vec![] },
+                    TypeVariant {
+                        name: "Alguno".to_owned(),
+                        fields: vec![TypeField {
+                            name: "contenido".to_owned(),
+                            ty: TypeTerm::Parameter(parameter),
+                        }],
+                    },
+                ],
+            })
+            .unwrap();
+
+        let results = TypeckResults::from_hir_with_type_context(&hir, &semantic, context).unwrap();
+        let boolean = TypeTerm::Concrete(Type::Bool);
+        assert_eq!(
+            results.nominal_field_type(structure, std::slice::from_ref(&boolean), "valor").unwrap(),
+            Some(boolean.clone())
+        );
+        assert_eq!(
+            results.nominal_variant_fields(enumeration, std::slice::from_ref(&boolean), "Alguno").unwrap(),
+            Some(vec![TypeField { name: "contenido".to_owned(), ty: boolean }])
+        );
+        assert_eq!(
+            results.nominal_variant_fields(enumeration, &[], "Alguno"),
+            Err(crate::type_engine::TypeContextError::GenericArityMismatch {
+                definition: enumeration,
+                expected: 1,
+                actual: 0,
+            })
+        );
+        results.verify_hir(&hir, &semantic).unwrap();
     }
 
     #[test]

@@ -246,6 +246,28 @@ pub struct TypeDefinition {
     pub parameters: Vec<TypeParameterId>,
 }
 
+/// A named field in a nominal structure or enum variant.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TypeField {
+    pub name: String,
+    pub ty: TypeTerm,
+}
+
+/// A named enum case with zero or more payload fields.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TypeVariant {
+    pub name: String,
+    pub fields: Vec<TypeField>,
+}
+
+/// Fully declared nominal layout. Structs use fields; enums use variants.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TypeLayout {
+    pub definition: TypeDefId,
+    pub fields: Vec<TypeField>,
+    pub variants: Vec<TypeVariant>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypeContextError {
     DuplicateDefinition(TypeDefId),
@@ -263,6 +285,14 @@ pub enum TypeContextError {
         definition: TypeDefId,
         expected: usize,
         actual: usize,
+    },
+    DuplicateLayout(TypeDefId),
+    WrongLayoutKind(TypeDefId),
+    EmptyMemberName,
+    DuplicateMemberName(String),
+    UnknownTypeParameter {
+        definition: TypeDefId,
+        parameter: TypeParameterId,
     },
     Store(TypeStoreError),
 }
@@ -302,6 +332,14 @@ impl std::fmt::Display for TypeContextError {
                 formatter,
                 "nominal type {definition:?} expects {expected} type argument(s), received {actual}"
             ),
+            Self::DuplicateLayout(id) => write!(formatter, "nominal type {id:?} already has a layout"),
+            Self::WrongLayoutKind(id) => write!(formatter, "layout shape does not match nominal type {id:?}"),
+            Self::EmptyMemberName => formatter.write_str("nominal member name cannot be empty"),
+            Self::DuplicateMemberName(name) => write!(formatter, "nominal member '{name}' is duplicated"),
+            Self::UnknownTypeParameter { definition, parameter } => write!(
+                formatter,
+                "type parameter {parameter:?} is not declared by nominal type {definition:?}"
+            ),
             Self::Store(error) => std::fmt::Display::fmt(error, formatter),
         }
     }
@@ -321,6 +359,7 @@ pub struct TypeContext {
     definitions: BTreeMap<TypeDefId, TypeDefinition>,
     names: BTreeMap<String, TypeDefId>,
     parameter_owners: BTreeMap<TypeParameterId, TypeDefId>,
+    layouts: BTreeMap<TypeDefId, TypeLayout>,
     store: TypeStore,
 }
 
@@ -389,6 +428,233 @@ impl TypeContext {
 
     pub fn definition_count(&self) -> usize {
         self.definitions.len()
+    }
+
+    /// Register a complete struct/enum layout. Names are NFC-normalized,
+    /// member namespaces are checked for duplicates, and every field type is
+    /// resolved against the same nominal registry before the layout is stored.
+    /// Registration is atomic: invalid layouts never become partially visible.
+    pub fn register_layout(&mut self, mut layout: TypeLayout) -> Result<(), TypeContextError> {
+        let definition = self
+            .definitions
+            .get(&layout.definition)
+            .ok_or(TypeContextError::UnknownDefinition(layout.definition))?;
+
+        if self.layouts.contains_key(&layout.definition) {
+            return Err(TypeContextError::DuplicateLayout(layout.definition));
+        }
+        let kind_matches = match definition.kind {
+            TypeDefinitionKind::Struct => layout.variants.is_empty(),
+            TypeDefinitionKind::Enum => layout.fields.is_empty(),
+        };
+        if !kind_matches {
+            return Err(TypeContextError::WrongLayoutKind(layout.definition));
+        }
+
+        let allowed_parameters = definition.parameters.iter().copied().collect::<std::collections::BTreeSet<_>>();
+        let mut member_names = std::collections::BTreeSet::new();
+        for field in &mut layout.fields {
+            field.name = field.name.nfc().collect();
+            if field.name.trim().is_empty() {
+                return Err(TypeContextError::EmptyMemberName);
+            }
+            if !member_names.insert(field.name.clone()) {
+                return Err(TypeContextError::DuplicateMemberName(field.name.clone()));
+            }
+            field.ty = self.resolve_named_types(&field.ty)?;
+            self.validate_layout_parameters(layout.definition, &field.ty, &allowed_parameters)?;
+        }
+
+        let mut variant_names = std::collections::BTreeSet::new();
+        for variant in &mut layout.variants {
+            variant.name = variant.name.nfc().collect();
+            if variant.name.trim().is_empty() {
+                return Err(TypeContextError::EmptyMemberName);
+            }
+            if !variant_names.insert(variant.name.clone()) {
+                return Err(TypeContextError::DuplicateMemberName(variant.name.clone()));
+            }
+            let mut field_names = std::collections::BTreeSet::new();
+            for field in &mut variant.fields {
+                field.name = field.name.nfc().collect();
+                if field.name.trim().is_empty() {
+                    return Err(TypeContextError::EmptyMemberName);
+                }
+                if !field_names.insert(field.name.clone()) {
+                    return Err(TypeContextError::DuplicateMemberName(field.name.clone()));
+                }
+                field.ty = self.resolve_named_types(&field.ty)?;
+                self.validate_layout_parameters(layout.definition, &field.ty, &allowed_parameters)?;
+            }
+        }
+
+        self.layouts.insert(layout.definition, layout);
+        Ok(())
+    }
+
+    pub fn layout(&self, definition: TypeDefId) -> Option<&TypeLayout> {
+        self.layouts.get(&definition)
+    }
+
+    /// Instantiate a struct field type using the concrete arguments supplied
+    /// for the nominal type application.
+    pub fn instantiate_field_type(
+        &self,
+        definition: TypeDefId,
+        arguments: &[TypeTerm],
+        field_name: &str,
+    ) -> Result<Option<TypeTerm>, TypeContextError> {
+        let metadata = self
+            .definitions
+            .get(&definition)
+            .ok_or(TypeContextError::UnknownDefinition(definition))?;
+        Self::check_generic_arity(definition, metadata.parameters.len(), arguments.len())?;
+        let Some(layout) = self.layouts.get(&definition) else {
+            return Ok(None);
+        };
+        let normalized: String = field_name.nfc().collect();
+        let Some(field) = layout.fields.iter().find(|field| field.name == normalized) else {
+            return Ok(None);
+        };
+        let substitutions = metadata
+            .parameters
+            .iter()
+            .copied()
+            .zip(arguments.iter().cloned())
+            .collect::<BTreeMap<_, _>>();
+        Ok(Some(Self::substitute_parameters(&field.ty, &substitutions)))
+    }
+
+    /// Instantiate the payload field types for a named enum variant.
+    pub fn instantiate_variant_fields(
+        &self,
+        definition: TypeDefId,
+        arguments: &[TypeTerm],
+        variant_name: &str,
+    ) -> Result<Option<Vec<TypeField>>, TypeContextError> {
+        let metadata = self
+            .definitions
+            .get(&definition)
+            .ok_or(TypeContextError::UnknownDefinition(definition))?;
+        Self::check_generic_arity(definition, metadata.parameters.len(), arguments.len())?;
+        let Some(layout) = self.layouts.get(&definition) else {
+            return Ok(None);
+        };
+        let normalized: String = variant_name.nfc().collect();
+        let Some(variant) = layout.variants.iter().find(|variant| variant.name == normalized) else {
+            return Ok(None);
+        };
+        let substitutions = metadata
+            .parameters
+            .iter()
+            .copied()
+            .zip(arguments.iter().cloned())
+            .collect::<BTreeMap<_, _>>();
+        Ok(Some(
+            variant
+                .fields
+                .iter()
+                .map(|field| TypeField {
+                    name: field.name.clone(),
+                    ty: Self::substitute_parameters(&field.ty, &substitutions),
+                })
+                .collect(),
+        ))
+    }
+
+    fn check_generic_arity(
+        definition: TypeDefId,
+        expected: usize,
+        actual: usize,
+    ) -> Result<(), TypeContextError> {
+        if expected == actual {
+            Ok(())
+        } else {
+            Err(TypeContextError::GenericArityMismatch {
+                definition,
+                expected,
+                actual,
+            })
+        }
+    }
+
+    fn validate_layout_parameters(
+        &self,
+        definition: TypeDefId,
+        term: &TypeTerm,
+        allowed: &std::collections::BTreeSet<TypeParameterId>,
+    ) -> Result<(), TypeContextError> {
+        let mut pending = vec![term];
+        while let Some(term) = pending.pop() {
+            match term {
+                TypeTerm::Parameter(parameter) if !allowed.contains(parameter) => {
+                    return Err(TypeContextError::UnknownTypeParameter {
+                        definition,
+                        parameter: *parameter,
+                    });
+                }
+                TypeTerm::Tuple(items) => pending.extend(items),
+                TypeTerm::Function { parameters, result } => {
+                    pending.push(result);
+                    pending.extend(parameters);
+                }
+                TypeTerm::Reference { target, .. } => pending.push(target),
+                TypeTerm::Array { element, .. } => pending.push(element),
+                TypeTerm::Named { arguments, .. } | TypeTerm::Nominal { arguments, .. } => {
+                    pending.extend(arguments);
+                }
+                TypeTerm::Concrete(_) | TypeTerm::Variable(_) | TypeTerm::Parameter(_) => {}
+            }
+        }
+        Ok(())
+    }
+
+    fn substitute_parameters(
+        term: &TypeTerm,
+        substitutions: &BTreeMap<TypeParameterId, TypeTerm>,
+    ) -> TypeTerm {
+        match term {
+            TypeTerm::Parameter(parameter) => substitutions
+                .get(parameter)
+                .cloned()
+                .unwrap_or_else(|| term.clone()),
+            TypeTerm::Tuple(items) => TypeTerm::Tuple(
+                items
+                    .iter()
+                    .map(|item| Self::substitute_parameters(item, substitutions))
+                    .collect(),
+            ),
+            TypeTerm::Function { parameters, result } => TypeTerm::Function {
+                parameters: parameters
+                    .iter()
+                    .map(|item| Self::substitute_parameters(item, substitutions))
+                    .collect(),
+                result: Box::new(Self::substitute_parameters(result, substitutions)),
+            },
+            TypeTerm::Reference { mutable, target } => TypeTerm::Reference {
+                mutable: *mutable,
+                target: Box::new(Self::substitute_parameters(target, substitutions)),
+            },
+            TypeTerm::Array { element, length } => TypeTerm::Array {
+                element: Box::new(Self::substitute_parameters(element, substitutions)),
+                length: *length,
+            },
+            TypeTerm::Named { name, arguments } => TypeTerm::Named {
+                name: name.clone(),
+                arguments: arguments
+                    .iter()
+                    .map(|item| Self::substitute_parameters(item, substitutions))
+                    .collect(),
+            },
+            TypeTerm::Nominal { definition, arguments } => TypeTerm::Nominal {
+                definition: *definition,
+                arguments: arguments
+                    .iter()
+                    .map(|item| Self::substitute_parameters(item, substitutions))
+                    .collect(),
+            },
+            TypeTerm::Concrete(_) | TypeTerm::Variable(_) => term.clone(),
+        }
     }
 
     pub fn type_count(&self) -> usize {
