@@ -3,6 +3,7 @@ use std::collections::{HashMap, HashSet};
 use crate::parser::Expr;
 use crate::program::{Block, Function, Item, Program, Statement};
 use crate::symbols::{Resolution, SymbolId};
+use crate::type_engine::{InferenceTable, TypeTerm};
 use crate::types::Type;
 use crate::{Diagnostic, Span};
 
@@ -307,16 +308,27 @@ fn infer_unannotated_return_types(
                 }
                 continue;
             }
-            let mut known = candidates
+            let known = candidates
                 .iter()
                 .map(|candidate| candidate.ty)
-                .filter(|ty| *ty != Type::Unknown);
-            if let Some(first) = known.next()
-                && known.all(|ty| ty == first)
-                && let Some(info) = functions.get_mut(symbol)
-            {
-                info.return_type = Some(first);
-                changed = true;
+                .filter(|ty| *ty != Type::Unknown)
+                .collect::<Vec<_>>();
+            if !known.is_empty() {
+                let mut inference = InferenceTable::new();
+                let result_type = inference.fresh_variable();
+                let compatible = known.iter().all(|ty| {
+                    inference
+                        .unify(&result_type, &TypeTerm::Concrete(*ty))
+                        .is_ok()
+                });
+                if compatible
+                    && let TypeTerm::Concrete(inferred_type) = inference.resolve(&result_type)
+                    && let Some(info) = functions.get_mut(symbol)
+                    && info.return_type != Some(inferred_type)
+                {
+                    info.return_type = Some(inferred_type);
+                    changed = true;
+                }
             }
         }
         if !changed {
@@ -328,7 +340,24 @@ fn infer_unannotated_return_types(
     for (symbol, function) in unannotated {
         let candidates = function_return_candidates(function, symbol, functions, resolution);
         let inferred = functions.get(&symbol).and_then(|info| info.return_type);
-        if inferred.is_some() {
+        if let Some(expected) = inferred {
+            for candidate in &candidates {
+                if candidate.ty != Type::Unknown
+                    && candidate.ty != expected
+                    && !candidate.has_prior_error
+                {
+                    diagnostic(
+                        &mut diagnostics,
+                        format!(
+                            "La función '{}' devuelve tipos incompatibles: se esperaba {} y se recibió {}",
+                            function.name,
+                            expected.name(),
+                            candidate.ty.name()
+                        ),
+                        candidate.span,
+                    );
+                }
+            }
             if let Some(candidate) = candidates
                 .iter()
                 .find(|candidate| candidate.ty == Type::Unknown && !candidate.has_prior_error)
@@ -1407,6 +1436,22 @@ mod semantic_model_tests {
     use super::{Type, analyze_with_results};
     use crate::program::{Item, Statement};
     use crate::symbols::resolve;
+
+    #[test]
+    fn unannotated_function_rejects_conflicting_return_types_even_after_first_inference() {
+        let source = "funcion elegir(condicion: Booleano):\n    si condicion:\n        retornar 1\n    sino:\n        retornar verdadero\n";
+        let (program, parse_diagnostics) = crate::program::parse_program(source);
+        assert!(parse_diagnostics.is_empty(), "{parse_diagnostics:#?}");
+        let resolution = resolve(&program);
+        assert!(resolution.diagnostics.is_empty(), "{:#?}", resolution.diagnostics);
+        let (_, diagnostics) = analyze_with_results(&program, &resolution);
+        assert!(
+            diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.message.contains("devuelve tipos incompatibles")),
+            "expected conflicting inferred return types, got {diagnostics:#?}"
+        );
+    }
 
     #[test]
     fn semantic_model_publishes_types_by_resolved_symbol_id() {
