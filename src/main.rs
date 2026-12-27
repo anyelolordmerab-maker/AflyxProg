@@ -97,6 +97,7 @@ fn print_diagnostics(source: &str, diagnostics: &[Diagnostic]) {
         );
     }
 }
+
 fn usage() {
     println!("{USAGE}");
 }
