@@ -1,6 +1,6 @@
 //! Aflyx-owned scalar calling-convention classification.
-//! Register-only integer/bool signatures are supported; stack arguments, aggregates,
-//! vectors, floating-point registers and variadics are rejected until fully lowered.
+//! Integer/bool scalars use target GPR argument registers followed by stack slots;
+//! aggregates, vectors, floating-point registers and variadics remain unsupported.
 
 use super::lir::{LirSignature, LirType};
 use super::target::Architecture;

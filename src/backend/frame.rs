@@ -164,8 +164,8 @@ fn plan_function(
     })
 }
 
-/// Plans aligned frames for both declared backend targets. Argument classification,
-/// local-variable layout, outgoing call areas, spill/reload insertion and unwind remain later work.
+/// Plans aligned frames for both declared backend targets. Outgoing call areas are
+/// reserved by call lowering; unwind metadata and general local-variable layout remain future work.
 pub fn plan_stack_frames(
     program: &AllocatedProgram,
     target: &TargetSpec,

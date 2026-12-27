@@ -2659,9 +2659,10 @@ fn patch_local_calls(
     Ok(())
 }
 
-/// Encodes verified MIR into a deliberately bounded native subset: scalar register-only
-/// calls, entry parameters, intra-function CFG branches, spills and callee-saved frames.
-/// Non-entry block arguments, stack arguments, externals and unsupported numeric domains fail closed.
+/// Encodes verified MIR into a deliberately bounded native subset: scalar integer/bool
+/// calls using ABI registers and stack slots, entry parameters, intra-function CFG branches,
+/// spill/reload expansion and callee-saved frames. Non-entry block arguments, external calls,
+/// and unsupported numeric domains fail closed.
 pub fn encode_leaf_program(
     selected: &SelectedProgram,
     allocated: &AllocatedProgram,
@@ -3852,7 +3853,7 @@ mod tests {
     #[test]
     fn stack_arguments_and_incoming_stack_parameters_lower_for_both_abis() {
         for (architecture, argument_count) in
-            [(Architecture::X86_64, 7), (Architecture::Aarch64, 9)]
+            [(Architecture::X86_64, 8), (Architecture::Aarch64, 10)]
         {
             let selected = stack_argument_program(architecture, argument_count);
             let allocated = allocate_registers(&selected).expect("register allocation");
@@ -3877,6 +3878,14 @@ mod tests {
                             .any(|window| window == [0x48, 0x81, 0xC4, 16, 0, 0, 0])
                     );
                     assert!(
+                        caller.windows(8).any(|window| window == [0x4C, 0x89, 0x94, 0x24, 0, 0, 0, 0]),
+                        "first overflow argument must occupy the lowest outgoing stack slot"
+                    );
+                    assert!(
+                        caller.windows(8).any(|window| window == [0x4C, 0x89, 0x94, 0x24, 8, 0, 0, 0]),
+                        "second overflow argument must occupy the next stack slot"
+                    );
+                    assert!(
                         callee.starts_with(&[0x55, 0x48, 0x89, 0xE5]),
                         "stack parameters require an FP frame"
                     );
@@ -3890,6 +3899,8 @@ mod tests {
                         .collect::<Vec<_>>();
                     assert!(caller_words.contains(&0xD10043FF), "SUB SP, SP, #16");
                     assert!(caller_words.contains(&0x910043FF), "ADD SP, SP, #16");
+                    assert!(caller_words.contains(&0xF90003EF), "first overflow argument at outgoing SP + 0");
+                    assert!(caller_words.contains(&0xF90007EF), "second overflow argument at outgoing SP + 8");
                     let callee_words = callee
                         .as_chunks::<4>()
                         .0
@@ -3900,12 +3911,16 @@ mod tests {
                         callee_words[0], 0xA9BF7BFD,
                         "stack parameters require an FP frame"
                     );
-                    assert!(
-                        callee_words
-                            .iter()
-                            .any(|word| word & 0xFFFF_F000 == 0xF841_0000),
-                        "load incoming stack argument from FP + 16"
-                    );
+                    let incoming_stack_offsets = callee_words
+                        .iter()
+                        .filter(|word| {
+                            (**word & 0xFFC0_0000) == 0xF940_0000
+                                && ((**word >> 5) & 0x1F) == 29
+                        })
+                        .map(|word| ((word >> 10) & 0xFFF) * 8)
+                        .collect::<Vec<_>>();
+                    assert!(incoming_stack_offsets.contains(&16));
+                    assert!(incoming_stack_offsets.contains(&24));
                 }
             }
         }

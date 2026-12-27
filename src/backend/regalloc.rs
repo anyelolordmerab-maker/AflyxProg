@@ -1,6 +1,7 @@
 //! Deterministic linear-scan register allocation for selected Aflyx IR.
 //! This pass computes CFG liveness, call-crossing values, live intervals and spills.
-//! It assigns virtual values only; frame layout and spill code belong to B09.5.
+//! It assigns virtual values and logical spill slots; frame offsets and spill expansion
+//! are consumed by the encoder's current scalar subset.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -413,8 +414,8 @@ fn allocate_function(
     })
 }
 
-/// Allocates virtual SSA values deterministically. Spill slots are logical only;
-/// B09.5 will assign frame offsets and emit spill/reload instructions.
+/// Allocates virtual SSA values deterministically. Spill slots are logical here;
+/// frame planning assigns offsets and the encoder expands spill/reload operations.
 pub fn allocate_registers(program: &SelectedProgram) -> Result<AllocatedProgram, AllocationError> {
     let functions = program
         .functions
