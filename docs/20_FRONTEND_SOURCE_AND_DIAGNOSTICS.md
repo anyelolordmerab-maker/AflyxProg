@@ -39,7 +39,19 @@ Los límites son protecciones contra entradas adversarias y agotamiento de recur
 
 Los valores predeterminados son salvaguardas iniciales que deben calibrarse con corpus y benchmarks de Linux x86-64 y Android ARM64. No son una afirmación de rendimiento certificado.
 
-## 4. Unicode y seguridad de identificadores
+## 4. Formatter canónico de expresiones (parcial)
+
+`src/formatter.rs` implementa un formatter de expresiones AST con:
+- tabla de precedencia alineada con el parser del subset;
+- preservación explícita de asociatividad izquierda y derecha, incluida potencia;
+- reconstrucción de paréntesis sólo cuando son necesarios para preservar el árbol;
+- espacios deterministas, palabras lógicas españolas y escapes canónicos de cadenas;
+- límites configurables de profundidad y bytes de salida;
+- pruebas de idempotencia y preservación estructural del AST después de parsear el texto formateado.
+
+No es todavía un formatter de programas: no formatea declaraciones, bloques, firmas, contratos, comentarios ni módulos, y no está integrado en `aflyx fmt`. Por ello no cierra el gate de formatter de B01.
+
+## 5. Unicode y seguridad de identificadores
 
 El lexer existente usa XID_Start/XID_Continue y normalización NFC para la identidad de identificadores; conserva spans de la grafía original y rechaza controles bidireccionales/invisibles seleccionados y whitespace Unicode fuera de cadenas. La rama de integración añade detección conservadora de mezcla Latin/Greek/Cyrillic y skeletons para un conjunto documentado de confusables frecuentes. No equivale al algoritmo completo de UTS #39 ni cubre todos los scripts.
 
@@ -49,12 +61,12 @@ Referencias normativas:
 
 **Pendiente:** completar el algoritmo/datos UTS #39 de skeleton/confusables, definir perfiles formales de scripts permitidos (la detección actual cubre sólo Latin/Greek/Cyrillic), revisar completamente controles de formato, probar actualización/versionado Unicode y renderizar ancho de glifo/graphemes. XID + NFC no equivalen a una defensa completa contra spoofing.
 
-## 5. Arquitectura y referencias de compiladores
+## 6. Arquitectura y referencias de compiladores
 
 - rustc separa lexer/parser, AST, HIR, type checking, THIR y MIR; el borrow check se realiza sobre MIR con análisis de flujo y regiones. Aflyx debe mantener fronteras verificables equivalentes, no copiar superficialmente nombres de etapas: https://rustc-dev-guide.rust-lang.org/overview.html y https://rustc-dev-guide.rust-lang.org/borrow_check.html
 - El modelo de diagnósticos de rustc prioriza códigos, niveles, labels, notas y ayudas; Aflyx incorpora ahora la estructura base, pero la migración de emisores aún no está completa: https://rustc-dev-guide.rust-lang.org/diagnostics.html
 
-## 6. Criterios para cerrar este bloque
+## 7. Criterios para cerrar este bloque
 
 - SourceMap: tests de offsets válidos/inválidos, Unicode multibyte, UTF-16, LF/CRLF, EOF y múltiples archivos.
 - Diagnósticos: tests de orden/deduplicación, spans corruptos, labels múltiples, notas/ayudas y clasificación de fix-its.
@@ -62,6 +74,6 @@ Referencias normativas:
 - Parser: límites de profundidad, corpus de prefijos truncados, recuperación multi-error y ausencia de panics.
 - CI: rustfmt, Clippy `-D warnings`, build de todos los test targets, suite completa, release, CLI smoke y Android ARM64/Bionic cross-check sobre el mismo SHA.
 
-## 7. Lo que este bloque no cierra
+## 8. Lo que este bloque no cierra
 
 No cierra la gramática completa, parser de todos los constructos, AST de tipos compuestos/patrones, módulos multiarchivo end-to-end, namespaces/visibilidad, catálogo de diagnósticos migrado, UTS #39 completo, formatter, LSP, tipos algebraicos fuente, genéricos/traits fuente, inferencia general, ownership/borrowing/lifetimes ni la semántica completa. Esos trabajos requieren bloques propios con AST, reglas normativas, lowering, verifier, tests positivos/negativos y ejecución real.
