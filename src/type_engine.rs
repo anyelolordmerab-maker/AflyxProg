@@ -611,8 +611,7 @@ impl InferenceTable {
             | TypeTerm::Array {
                 element: target, ..
             } => self.occurs(variable, target),
-            TypeTerm::Named { arguments, .. }
-            | TypeTerm::Nominal { arguments, .. } => {
+            TypeTerm::Named { arguments, .. } | TypeTerm::Nominal { arguments, .. } => {
                 arguments.iter().any(|item| self.occurs(variable, item))
             }
             TypeTerm::Concrete(_) | TypeTerm::Parameter(_) => false,
