@@ -1,7 +1,7 @@
 # Aflyx v6 — gramática del subconjunto implementado
 
 **Propiedad:** Aflyx.
-**Estado:** gramática descriptiva/normativa para el subconjunto que actualmente aceptan `src/lexer.rs`, `src/parser.rs` y `src/program.rs` en la rama `work/core-professional-foundation`. No describe todavía todo el lenguaje objetivo.
+**Estado:** gramática descriptiva/normativa del subconjunto implementado en `src/lexer.rs`, `src/parser.rs` y `src/program.rs`. Los operadores marcados como léxicos reservados no se consideran expresiones o sentencias aceptadas hasta disponer de AST, semántica y lowering.
 **Regla:** una producción escrita aquí sólo se considera soportada si tiene AST, semántica, lowering y pruebas. Los símbolos reconocidos por el lexer no implican que su producción esté implementada.
 
 ## 1. Convenciones léxicas
@@ -98,26 +98,45 @@ La tabla de precedencia es la autoridad para asociatividad y agrupación:
 
 | Precedencia | Operadores | Asociatividad |
 |---:|---|---|
-| 1 | `o`, `||` | izquierda |
-| 2 | `y`, `&&` | izquierda |
-| 3 | `|` | izquierda |
-| 4 | `^` | izquierda |
-| 5 | `&` | izquierda |
-| 6 | `==`, `!=` | izquierda |
-| 7 | `<`, `<=`, `>`, `>=` | izquierda |
-| 8 | `<<`, `>>` | izquierda |
-| 9 | `+`, `-` | izquierda |
-| 10 | `*`, `/`, `//`, `%` | izquierda |
-| 11 | `**` | derecha |
+| 1 | `??` (coalescencia nula) | derecha |
+| 2 | `o`, `||` | izquierda |
+| 3 | `y`, `&&` | izquierda |
+| 4 | `|` | izquierda |
+| 5 | `^` | izquierda |
+| 6 | `&` | izquierda |
+| 7 | `==`, `!=` | izquierda |
+| 8 | `<`, `<=`, `>`, `>=` | izquierda |
+| 9 | `<<`, `>>` | izquierda |
+| 10 | `+`, `-` | izquierda |
+| 11 | `*`, `/`, `//`, `%` | izquierda |
+| 12 | `**` | derecha |
 
-Los operadores unarios se analizan con umbral 11: la potencia liga más fuerte que el signo unario; multiplicación y operadores de menor precedencia ligan más débilmente. Ejemplos normativos:
+Los operadores unarios se analizan con umbral 12: la potencia liga más fuerte que el signo unario; multiplicación y operadores de menor precedencia ligan más débilmente. La coalescencia `??` es asociativa por la derecha y liga menos que `o`/`||`. Ejemplos normativos:
 
 - `-2 * 3` equivale a `(-2) * 3`.
 - `-2 ** 3` equivale a `-(2 ** 3)`.
 - `2 ** -3` equivale a `2 ** (-3)`.
 - `2 ** 3 ** 2` equivale a `2 ** (3 ** 2)`.
+- `a ?? b ?? c` equivale a `a ?? (b ?? c)`.
+- `a o b ?? c` equivale a `(a o b) ?? c`.
 
-## 4. Límites conocidos del parser actual
+## 4. Vocabulario léxico ampliado
+
+El lexer reconoce además las siguientes secuencias con longest-match, conservando spans UTF-8 exactos:
+
+| Familia | Grafías | Estado |
+|---|---|---|
+| Asignación compuesta aritmética | `+= -= *= /= //= %= **=` | Tokenizadas; no son sentencias admitidas por el parser todavía |
+| Asignación compuesta bit a bit | `&= |= ^=` | Tokenizadas; no son sentencias admitidas por el parser todavía |
+| Asignación compuesta de desplazamiento | `<<= >>=` | Tokenizadas; no son sentencias admitidas por el parser todavía |
+| Coalescencia nula | `??` | Tokenizada y admitida como operador binario de expresión |
+| Acceso opcional | `?.` | Tokenizado; AST/postfix pendiente |
+| Spread/variádico | `...` | Tokenizado; parámetros/argumentos spread pendientes |
+| Rangos | `.. ..=` | Tokenizados; su uso en expresiones/iteradores requiere producción específica |
+
+El orden de reconocimiento es maximal-munch: `...` precede a `..`, `..=` precede a `.`, `??` precede a `?`, y los operadores compuestos preceden a sus prefijos simples. La presencia de un token no habilita por sí misma su uso en el parser.
+
+## 5. Límites conocidos del parser actual
 
 Estas producciones todavía **no** forman parte de la gramática implementada, aunque algunos símbolos puedan ser reconocidos por el lexer o estén en la visión del lenguaje:
 
@@ -131,7 +150,7 @@ Estas producciones todavía **no** forman parte de la gramática implementada, a
 
 No se añadirá sintaxis de estas familias sin AST con spans, reglas semánticas, resolución, lowering HIR/MIR, verifiers, tests positivos/negativos y documentación.
 
-## 5. Criterios de aceptación para cerrar el frontend
+## 6. Criterios de aceptación para cerrar el frontend
 
 1. Toda producción de las secciones 2 y 3 tiene golden AST y tests de spans.
 2. Cada operador tiene tests de precedencia por pares y triples, asociatividad y tipos válidos/inválidos.
@@ -141,7 +160,7 @@ No se añadirá sintaxis de estas familias sin AST con spans, reglas semánticas
 6. Las producciones no soportadas fallan con diagnóstico, nunca se interpretan silenciosamente como otra construcción.
 7. El mismo input/configuración produce AST normalizado y diagnósticos deterministas.
 
-## 6. Referencias de diseño
+## 7. Referencias de diseño
 
 - Rust Reference — identifiers, XID y NFC: https://doc.rust-lang.org/reference/identifiers.html
 - Unicode UAX #31 — Unicode Identifiers and Syntax: https://www.unicode.org/reports/tr31/
