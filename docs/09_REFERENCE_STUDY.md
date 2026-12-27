@@ -1,6 +1,6 @@
 # Estudio de fuentes técnicas y ejemplos de lenguajes
 
-> **Decisión de dirección (2026-12-27):** las dos referencias históricas que antes aparecían como inspiración de contratos y efectos quedan excluidas permanentemente del diseño, la implementación, la comparación y los criterios de aceptación de Aflyx. Las menciones antiguas que permanezcan en el historial de este documento son archivo histórico, no recomendaciones vigentes. Las decisiones futuras se fundamentarán en especificaciones públicas y proyectos maduros, especialmente Rust, Swift, Go, Zig, LLVM/MLIR, SPARK y CompCert, según el subsistema y sin atribuirles equivalencia automática.
+> **Decisión de dirección (2026-12-27):** Rattle y Blood son referencias permanentes y obligatorias para el diseño, la implementación y la comparación de Aflyx. Deben estudiarse junto con Rust, Swift, Go, Zig, LLVM/MLIR, SPARK, CompCert y otras fuentes pertinentes según el subsistema. No se excluyen por madurez ni se copian sin adaptación: cada idea debe contrastarse con su documentación actual, sus limitaciones, su semántica y los requisitos propios de Aflyx (especialmente Android ARM64/Bionic).
 
 **Alcance:** investigación documental para Aflyx v6. Esta matriz separa referencias primarias, ideas adoptables y límites. No convierte ejemplos ajenos en sintaxis normativa de Aflyx ni afirma que las capacidades estén implementadas.
 
