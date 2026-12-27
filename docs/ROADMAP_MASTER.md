@@ -5,14 +5,14 @@
 > **Referencias obligatorias de diseño:** Rattle y Blood forman parte permanente del estudio comparativo de Aflyx, junto con Rust, Go, Zig, Swift, LLVM/MLIR, SPARK, CompCert y otras fuentes pertinentes. Sus ideas se investigan y contrastan por subsistema; no se copian sin definir semántica Aflyx ni se presentan sus garantías como propias. Las limitaciones, estado de madurez y targets de cada referencia deben documentarse con fuentes actuales.
 
 **Versión:** 2.3
-**Fecha de auditoría:** 2026-12-27 (PR #16: Typeck/MIR/LIR y primera legalización de casts enteros)
+**Fecha de auditoría:** 2026-12-27 (integración de trabajo B01+B02: inferencia estructural, TypeStore y seguridad parcial de identificadores)
 **Rama base:** `main`
 **SHA de main:** `20c2652b30e810e2b7f692aad1cce797ca53539d`
 **Merge S1:** PR #11 fusionada en `970697ebeb88bdfa9623f194c593f28a6afbc483`.
 **Evidencia S1:** CI #880 SUCCESS en PR head `2ea6f739a1fe7d356e61d33afe1387291d9598b6`; tree del PR head y del merge idéntico (`c78cca97221ba698ed2d692739c2df059d65a534`). CI post-merge #881 SUCCESS en main. https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/51835409238
 **S1:** CERRADA e integrada. 680 tests; Rustfmt, Clippy estricto, compilación de test targets, release, CLI smoke, diff y Android ARM64/Bionic cross-check SUCCESS. El cross-check Android valida el compilador, no ejecución nativa de programas Aflyx.
 **Rama base B09:** `work/b09-professional`.
-**Rama activa de trabajo:** `work/typeck-verifier-hardening` (PR #16 abierta; continuar en esta PR hasta completar el bloque).
+**Rama activa de trabajo:** `work/b01-b02-professional-engine` (integración B01+B02; PR #18 cerrada temporalmente para diferir CI hasta el preflight final).
 **Estado global:** EN DESARROLLO. Aflyx todavía no es un lenguaje de uso general funcional de extremo a extremo.
 **Autoridad:** este documento es la única fuente de verdad para alcance, orden, criterios de cierre y estado de bloques.
 
@@ -125,8 +125,8 @@ Los estados siguientes describen el código y la evidencia vigentes. S1 quedó c
 | ID | Bloque | Estado real | Resultado pendiente para cierre |
 |---|---|---|---|
 | B00 | Arquitectura y especificación | PARCIAL | Resolver contradicciones históricas y mantener este roadmap como única fuente de alcance/estado. |
-| B01 | Lexer, parser y AST | PARCIAL | Gramática completa, recuperación robusta, Unicode y corpus adversarial cerrado. |
-| B02 | Símbolos, scopes y tipos | PARCIAL | Tipos algebraicos, genéricos, traits, inferencia y reglas de coerción completas. |
+| B01 | Lexer, parser y AST | PARCIAL | Gramática/AST completos, recuperación integral, UTS #39 completo, formatter idempotente y corpus adversarial/fuzzing cerrados. |
+| B02 | Símbolos, scopes y tipos | PARCIAL | Integrar el motor de restricciones con tipos fuente compuestos/nominales, genéricos/traits, resolución de llamadas, coerciones, módulos y verificador tipado. |
 | B03 | CFG y análisis de flujo | PARCIAL | Integrar y validar todos los análisis; no confundirlo con ownership. |
 | B04 | HIR y módulos | PARCIAL | Módulos ejecutables, imports, interfaces y resolución reproducible. |
 | B05 | MIR/SSA y verificador | PARCIAL (base S1 validada) | Ownership/memoria/efectos avanzados y garantías estructurales completas. |
@@ -153,14 +153,14 @@ Los estados siguientes describen el código y la evidencia vigentes. S1 quedó c
 
 | Bloque | Subbloque | Estado real | Evidencia / límite |
 |---|---|---|---|
-| B01 | Lexer, tokens y spans | PARCIAL | XID/NFC, spans UTF-8 y límites configurables de tokens/literales añadidos en `work/core-professional-foundation`; pendiente CI y corpus exhaustivo/adversarial. |
+| B01 | Lexer, tokens y spans | PARCIAL | XID/NFC, spans UTF-8 y límites configurables. Se añade detección conservadora de mezcla Latin/Greek/Cyrillic y skeleton de confusables comunes; no es implementación completa de UTS #39 ni sustituye corpus Unicode/fuzzing. Pendiente validación del HEAD final. |
 | B01 | Parser/AST de expresiones y programas | PARCIAL | Límites configurables de profundidad/diagnósticos y recuperación multi-error añadidos; gramática y AST siguen siendo un subconjunto. |
 | B01 | Recuperación y diagnósticos | PARCIAL | SourceMap/FileSpan, columnas UTF-8/escalar/UTF-16 y API estructurada con códigos/labels/notes/help/fix-its añadidas; emisores legacy y catálogo estable pendientes. |
-| B01 | Unicode, formatter e idempotencia | PARCIAL | XID/NFC y rechazo de controles invisibles existentes; UTS #39 confusables/mixed-script, display width y formatter idempotente pendientes. |
+| B01 | Unicode, formatter e idempotencia | PARCIAL | XID/NFC y controles invisibles; se implementa un subconjunto documentado de mixed-script/confusables Latin/Greek/Cyrillic. UTS #39 completo, perfiles de scripts, display width/graphemes y formatter idempotente siguen pendientes. |
 | B02 | Resolución de nombres/SymbolId/scopes | PARCIAL | Migración principal a `SymbolId` integrada y validada en PR #15/CI #950 y CI #951; quedan módulos, namespaces, visibilidad avanzada y genéricos. `dataflow::analyze` conserva una API name-keyed histórica; el pipeline usa variantes por símbolo. |
-| B02 | Tipos primitivos y numéricos | PARCIAL (S1 numérica validada) | Tipos algebraicos, genéricos, traits, inferencia y reglas de coerción completas. |
+| B02 | Tipos primitivos y numéricos | PARCIAL (S1 numérica validada) | Se añade `TypeTerm`, `TypeStore` estructural, `TypeId`, unificación con occurs-check, `TypeDefId`, `GenericSubstitution` y conexión del interner con `TypeckResults`; aún faltan tipos fuente compuestos/nominales y cierre de integración. |
 | B02 | Struct/enum/traits/generics/closures | NO INICIADO | No existe soporte completo integrado. |
-| B02 | Inferencia y conversiones | PARCIAL | Inferencia local y matriz numérica en desarrollo; faltan reglas completas. |
+| B02 | Inferencia y conversiones | PARCIAL | El unificador estructural se usa para inferir retornos y la sustitución genérica instancia parámetros internos; falta sintaxis fuente y checker general de genéricos/traits/overloads/coerciones. |
 | B03 | CFG, dominadores y alcanzabilidad | PARCIAL | Implementados en subconjunto actual; no constituyen prueba formal. |
 | B03 | Liveness/reaching definitions | PARCIAL | Módulo dataflow existente; integración y cobertura total pendientes. |
 | B03 | Inicialización definida y aristas factibles | PARCIAL | Análisis con SymbolId presente; validación integral pendiente. |

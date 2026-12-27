@@ -41,7 +41,7 @@ Los valores predeterminados son salvaguardas iniciales que deben calibrarse con 
 
 ## 4. Unicode y seguridad de identificadores
 
-El lexer existente usa XID_Start/XID_Continue y normalización NFC para la identidad de identificadores; conserva spans de la grafía original y rechaza controles bidireccionales/invisibles seleccionados y whitespace Unicode fuera de cadenas.
+El lexer existente usa XID_Start/XID_Continue y normalización NFC para la identidad de identificadores; conserva spans de la grafía original y rechaza controles bidireccionales/invisibles seleccionados y whitespace Unicode fuera de cadenas. La rama de integración añade detección conservadora de mezcla Latin/Greek/Cyrillic y skeletons para un conjunto documentado de confusables frecuentes. No equivale al algoritmo completo de UTS #39 ni cubre todos los scripts.
 
 Referencias normativas:
 - Unicode UAX #31, perfiles de identificadores basados en XID: https://www.unicode.org/reports/tr31/
@@ -64,4 +64,4 @@ Referencias normativas:
 
 ## 7. Lo que este bloque no cierra
 
-No cierra la gramática completa, parser de todos los constructos, AST de tipos compuestos/patrones, módulos multiarchivo end-to-end, namespaces/visibilidad, catálogo de diagnósticos migrado, confusable detection, formatter, LSP, tipos algebraicos, genéricos, traits, inferencia general, ownership/borrowing/lifetimes ni la semántica completa. Esos trabajos requieren bloques propios con AST, reglas normativas, lowering, verifier, tests positivos/negativos y ejecución real.
+No cierra la gramática completa, parser de todos los constructos, AST de tipos compuestos/patrones, módulos multiarchivo end-to-end, namespaces/visibilidad, catálogo de diagnósticos migrado, UTS #39 completo, formatter, LSP, tipos algebraicos fuente, genéricos/traits fuente, inferencia general, ownership/borrowing/lifetimes ni la semántica completa. Esos trabajos requieren bloques propios con AST, reglas normativas, lowering, verifier, tests positivos/negativos y ejecución real.

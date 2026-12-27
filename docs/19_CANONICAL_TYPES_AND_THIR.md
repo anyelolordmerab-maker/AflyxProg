@@ -1,7 +1,7 @@
 # Aflyx v6 — tipos canónicos, semántica resuelta y preparación de THIR
 
 **Propiedad:** Aflyx.
-**Estado (2026-12-27, rama PR #16):** cada `HirExpr` contiene `HirExprId { owner, local }`; `TypeckResultsBuilder` produce tipos, `CallResolution`, `OperatorResolution` y `Adjustment` durante HIR lowering. `lower_with_typeck` verifica los resultados antes de MIR; MIR materializa ajustes como `NumericCast` explícitos con tipo fuente/destino, clase de conversión y `NumericContract`; LIR/round-trip e intérprete preservan y ejecutan el cast. La selección/codificación x86-64 y AArch64 cubre ampliaciones enteras exactas de 8/16/32 bits **a 64 bits**. Los loads inmediatos validan el rango declarado y canonicalizan signed/unsigned en registros de 64 bits; el opcode de extensión conserva el signo del tipo fuente. El selector rechaza destinos distintos de 64 bits. Narrowing, conversiones checked/rounded con pérdida, float, decimal y otros dominios siguen rechazados. El backend aún es leaf-only y no baja parámetros ABI. La unificación del checker AST de `semantic.rs`, `ErrorType`/`InferVar`/`DynamicType` y tipos compuestos siguen pendientes. THIR permanece diferida hasta que una feature requiera typed desugaring.
+**Estado (2026-12-27, rama de integración B01+B02 `work/b01-b02-professional-engine`, HEAD `ab618724f44f61936c20a19b2d896e32c3fe8403`; todavía sin CI final):** cada `HirExpr` contiene `HirExprId { owner, local }`; `TypeckResultsBuilder` produce tipos, `CallResolution`, `OperatorResolution` y `Adjustment` durante HIR lowering. `lower_with_typeck` verifica los resultados antes de MIR; MIR materializa ajustes como `NumericCast` explícitos con tipo fuente/destino, clase de conversión y `NumericContract`; LIR/round-trip e intérprete preservan y ejecutan el cast. La selección/codificación x86-64 y AArch64 cubre ampliaciones enteras exactas de 8/16/32 bits **a 64 bits**. Los loads inmediatos validan el rango declarado y canonicalizan signed/unsigned en registros de 64 bits; el opcode de extensión conserva el signo del tipo fuente. El selector rechaza destinos distintos de 64 bits. Narrowing, conversiones checked/rounded con pérdida, float, decimal y otros dominios siguen rechazados. El backend aún es leaf-only y no baja parámetros ABI. El checker AST y HIR todavía no comparten un solver completo; `InferVar` existe en el motor interno, pero `ErrorType`/`DynamicType` no están integrados como estados semánticos generales. Los tipos compuestos y genéricos fuente siguen pendientes. THIR permanece diferida hasta que una feature requiera typed desugaring.
 
 ## 1. Investigación y decisiones de arquitectura
 
@@ -54,13 +54,21 @@ Ahora `src/types.rs` es la única definición fuente-level:
 - El CLI ejecuta esta frontera obligatoriamente después de HIR y antes de MIR; un desacuerdo impide continuar.
 
 El productor integrado ya registra tipos, llamadas, operadores y ajustes durante lowering; **no** unifica todavía el checker AST de `semantic.rs` con ese productor. `verify_hir` recorre HIR como verifier independiente y compara owner, ID, span, tipo, resolución y ajustes sin reconstruir la tabla. MIR consume `CallResolution`, `OperatorResolution` y `Adjustment`, y LIR los conserva. El siguiente paso es que la selección de instrucciones use los enums tipados y materialice los ajustes como conversiones explícitas, sin volver a interpretar strings; después, el checker AST debe emitir la misma información sin duplicar decisiones. La identidad local de un nodo y la identidad/fingerprint de una query incremental son conceptos distintos.
+### Motor de tipos estructurales e interning (nuevo, parcial)
+
+`src/type_engine.rs` incorpora `TypeTerm` para tipos concretos, variables de inferencia, parámetros genéricos, tuplas, funciones, referencias, arrays y aplicaciones nominales. `InferenceTable` aplica unificación recursiva, occurs-check, rollback transaccional, resolución determinista y asignación fallible de variables. `GenericSubstitution` instancia cada parámetro genérico una sola vez por llamada, con rollback si se agota el espacio de IDs. `TypeDefId` permite que la identidad nominal no dependa de nombres susceptibles a shadowing.
+
+`TypeStore` interning estructural asigna `TypeId` por orden de primer uso y rechaza `Type::Unknown`, incluido cuando aparece anidado. `TypeckResults` lo usa para internar tipos de símbolos, firmas y expresiones; `canonical_type_id` y `canonical_type` permiten consultar la representación, y `verify_hir` reconstruye el índice esperado y rechaza índices alterados o incompletos. El checker de retornos no anotados usa el unificador y ahora diagnostica retornos incompatibles incluso si una rama ya permitió inferir un primer tipo.
+
+**Límite:** el motor y el interner todavía no equivalen a genéricos de Aflyx en sintaxis fuente. `FunctionSignature` y el AST aún no expresan parámetros genéricos ni restricciones de traits; `TypeTerm::Nominal` no está conectado a declaraciones `struct`/`enum`; no hay trait solver, coherencia, overload resolution ni solver de coerciones general. La inferencia del checker sigue usando el modelo fuente primitivo existente.
+
 ### Límites actuales
 
-- Es un enum canónico por valor, todavía no un interner/TypeId global.
-- No hay TypeContext/arena por crate ni identidad para tipos nominales/compuestos/genéricos.
+- `TypeStore` es por `TypeckResults`/compilación y sólo canonicaliza los tipos actualmente presentes en símbolos, firmas y expresiones; no es todavía un `TypeContext` global por crate ni una arena incremental.
+- La identidad nominal `TypeDefId` y las aplicaciones genéricas existen en el motor interno, pero todavía no tienen declaraciones nominales/genéricas en el AST fuente.
 - `semantic.rs` publica `SemanticModel` con firmas y tipos por `SymbolId`. La PR #15 migró tablas de funciones, bindings/scopes, parámetros, declaraciones, lecturas, asignaciones e inferencia de retornos a `SymbolId`; los efectos y la propiedad de parámetros CFG también usan IDs en el pipeline. Los nombres restantes sirven para diagnóstico/etiquetas o para estructuras históricas de compatibilidad, no como identidad del checker semántico principal. `dataflow::analyze` conserva una API name-keyed heredada; el pipeline usa las variantes conscientes de símbolos.
 - `TypeckResultsBuilder` publica tipos, `CallResolution`, `OperatorResolution` y `Adjustment` por body durante lowering; `verify_hir` valida la coherencia con HIR y `SemanticModel`. MIR consume esos resultados y LIR los conserva; la selección backend aún debe usar las variantes tipadas.
-- `Unknown` aún sirve para recuperación; debe separarse formalmente en ErrorType, InferVar y DynamicType antes de ampliar el lenguaje.
+- `Unknown` permanece como sentinel legacy de recuperación; el nuevo unificador y el `TypeStore` lo rechazan. Falta migrar el resto del frontend a `ErrorType` y definir `DynamicType` como estado distinto si Aflyx lo admite.
 
 ## 3. Modelo de semántica y type-checking objetivo
 
@@ -134,7 +142,7 @@ Debe comprobar:
 - tests exhaustivos alias de nombres × NumericType × rangos × contratos.
 - ninguna conversión de tipo silenciosa; matriz exacta de promociones/coerciones.
 - error/inferencia/dynamic son estados distintos.
-- TypeContext/TypeId sólo se añade cuando tipos nominales, genéricos o incrementalidad requieran interning; medir memoria y lookup.
+- `TypeStore`/`TypeId` estructurales están implementados en `TypeckResults`; falta medir memoria/lookup y evolucionar a contexto por crate cuando se integren declaraciones nominales y genéricos fuente.
 
 ### SymbolId y TypeckResults
 - cero lookup por nombre en el type checker semántico principal después de resolver (validado por PR #15); las APIs históricas name-keyed deben permanecer fuera del pipeline activo.
@@ -153,7 +161,7 @@ Debe comprobar:
 ## 6. Próximo orden de implementación
 
 1. **COMPLETADO en PR #15:** integrar `Resolution` y `SymbolId` en las tablas y lookups semánticos principales. Mantener tests que impidan reintroducir resolución por nombre; auditar por separado APIs históricas de compatibilidad.
-2. Hacer que el checker emita `TypeckResults` directamente, con tipos y ajustes por expresión/body; incorporar IDs owner-local a nodos HIR y mantener verifier independiente.
+2. Unificar el checker AST con el productor de `TypeckResults`; emitir tipos y ajustes por expresión/body desde la misma solución del solver y mantener el verifier independiente. La identidad HIR y el interner estructural ya existen parcialmente.
 3. Ampliar AST/HIR para tipos compuestos, acceso, agregados, patrones y llamadas indirectas antes de pretender THIR general.
 4. Añadir THIR real cuando coerciones, patterns, closures, temporales/ownership o async necesiten su frontera.
 5. Bajar THIR→MIR con pruebas diferenciales y preservar contratos/efectos/numeric metadata.
@@ -224,7 +232,7 @@ Fuentes:
 
 En `main` después de PR #15, `TypeckResults::from_hir` recorre una HIR ya tipada, copia tipos de símbolos y firmas de `SemanticModel`, genera IDs ordinales dentro de cada body y verifica coherencia. No es todavía el resultado producido por el checker. La PR #15 migró la semántica principal a `SymbolId`: funciones, scopes, parámetros, declaraciones, referencias, asignaciones, inferencia de retornos, efectos y propiedad de parámetros CFG. El API histórico `dataflow::analyze` sigue name-keyed por compatibilidad, mientras el pipeline usa análisis conscientes de símbolos. Los `ExprId` siguen siendo índices generados en el recorrido y no IDs embebidos en los nodos HIR.
 
-Estado honesto: identidad semántica principal por `SymbolId` implementada y validada; HIR tipada y `TypeckResults` post-HIR con verifier disponibles; producción directa de resultados, IDs de expresión almacenados en HIR, ajustes/coerciones y separación de `ErrorType`/`InferVar`/`DynamicType` siguen pendientes.
+Estado honesto actualizado: identidad semántica principal por `SymbolId`, IDs de expresión owner-local, productor de `TypeckResults` durante lowering y verifier independiente existen. Se añade `TypeStore` con `TypeId` y motor de unificación estructural con occurs-check y sustitución genérica interna; el checker de retornos usa el unificador. No hay CI final sobre el HEAD actual. El checker AST no comparte todavía la solución completa, los genéricos no tienen sintaxis fuente, y traits/coerciones/overloads/`ErrorType`/`DynamicType` siguen pendientes.
 
 ### 7.7 Migración obligatoria, en orden
 
@@ -238,7 +246,7 @@ Estado honesto: identidad semántica principal por `SymbolId` implementada y val
 
 ### 7.8 Criterio de aceptación
 
-La fase Typeck no se cierra por tener una estructura llamada TypeckResults. Se cierra cuando: el checker produce directamente tipos y ajustes; cada expresión consultable tiene identidad owner-local almacenada en HIR; HIR/MIR no aceptan tipos de recuperación; los verifiers independientes rechazan mutaciones inválidas; y los tests positivos/negativos cubren shadowing, llamadas forward/recursivas, coerciones, operadores, retornos, efectos y contratos. La migración de lookup semántico principal a `SymbolId` ya está implementada y validada por PR #15.
+La fase Typeck no se cierra por tener una estructura llamada TypeckResults, un interner o un unificador aislado. Se cierra cuando: el checker fuente produce directamente una solución coherente de tipos y ajustes; las declaraciones nominales, genéricos y traits se resuelven por identidad; cada expresión consultable tiene identidad owner-local; HIR/MIR no aceptan tipos de recuperación; los verifiers independientes rechazan mutaciones inválidas; y tests positivos/negativos cubren shadowing, llamadas forward/recursivas, instanciación genérica, coherencia, coerciones, operadores, retornos, efectos y contratos. La migración de lookup semántico principal a `SymbolId` ya está implementada y validada por PR #15.
 
 
 ## 8. Actualización posterior a la migración SymbolId — 2026-12-26
