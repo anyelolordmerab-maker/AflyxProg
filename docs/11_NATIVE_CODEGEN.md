@@ -1,6 +1,6 @@
 # Backend nativo Aflyx — B09
 
-**Estado verificado:** parcial/experimental, con camino nativo x86-64 de extremo a extremo para subset escalar, edge stubs para parámetros SSA y pruebas de ejecución de merge/loop. PR #16, CI #1031, SHA 5793b8c682117f8986f16b813300b6ac256d01eb (780 tests).
+**Estado verificado:** parcial/experimental, con camino nativo x86-64 de extremo a extremo para subset escalar, edge stubs para parámetros SSA y pruebas de ejecución de merge/loop. PR #16, CI #1032, SHA df384aa8a50fb0bf55327d793bb3cf4c36f0f4f8 (780 tests).
 
 ## 1. Principios y límites
 
@@ -58,8 +58,8 @@ Se puede seleccionar el ejecutable Clang con AFLYX_CLANG. Para Android se requie
 
 ## 6. Pruebas y evidencia
 
-CI #1031 sobre SHA 5793b8c682117f8986f16b813300b6ac256d01eb:
-- 779 tests totales, sin fallos;
+CI #1032 sobre SHA df384aa8a50fb0bf55327d793bb3cf4c36f0f4f8:
+- 780 tests totales, sin fallos;
 - rustfmt y Clippy estricto;
 - compilación de todos los test targets y release;
 - CLI smoke;
@@ -72,7 +72,7 @@ La ejecución nativa de AArch64/Termux todavía no está demostrada. Los tests A
 
 ## 7. Funcionalidad que sigue fuera del subset
 
-- CFG general con todos los patrones de múltiples predecesores, critical edges, loops anidados y pruebas diferenciales exhaustivas;
+- CFG general con todos los patrones de múltiples predecesores, loops anidados/irreducibles y pruebas diferenciales exhaustivas (un critical edge y un loop backedge sí están cubiertos);
 - llamadas indirectas, símbolos externos, PLT/GOT y relocations ELF;
 - exports/visibility ABI, FFI y compatibilidad C completa;
 - ABI de float/SIMD, agregados, retornos grandes y variádicos;

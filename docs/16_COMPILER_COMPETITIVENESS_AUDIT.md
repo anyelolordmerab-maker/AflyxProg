@@ -1,6 +1,8 @@
 # Aflyx v6 — auditoría comparativa de competitividad del compilador
 
 **Fecha de investigación:** 2026-12-25.
+
+> **Nota de vigencia:** las secciones 1–3 documentan la auditoría base e hipótesis iniciales. Los addenda fechados al final registran cambios posteriores con SHA/CI exactos y prevalecen cuando describen el mismo subsistema.
 **Base integrada auditada:** `main` en `20c2652b30e810e2b7f692aad1cce797ca53539d`; la siguiente iteración se desarrolla en `work/typeck-verifier-hardening`. Base de comparación histórica: `work/b09-foundation`.
 **Relación con main al iniciar esta auditoría:** 24 commits por delante, sin divergencia; base 970697ebeb88bdfa9623f194c593f28a6afbc483.
 **Estado:** auditoría estática de fuentes y documentación; NO equivale a cargo test, Clippy, build ni CI del HEAD.
@@ -142,7 +144,7 @@ Antes de implementarla deben existir:
 | B09.3 Selection | Selector x86-64/AArch64, preserva NumericContract y rechaza lowering no soportado. | Parcial: faltan tablas/patrones completos y legalización previa. |
 | B09.4 Regalloc | Liveness CFG, intervalos conservadores, linear scan, caller/callee-saved y slots lógicos. | Parcial: no hay spill/reload real, eviction/splitting ni parallel-copy resolution. |
 | B09.5 Frames | Plan de frame y emisión leaf de prologue/epilogue con registros callee-saved. | Parcial: no integra spills/locales/outgoing args ni todos los exits. |
-| B09.6 Object/calls | ELF64 ET_REL writer propio con secciones y símbolos básicos. | Parcial: sin relocations ni ABI calls general. |
+| B09.6 Object/calls | ELF64 ET_REL, símbolos básicos y calls locales directas parcheadas por layout. | Parcial: sin relocations externas ni ABI general; readelf/objdump verifican el objeto local. |
 | B09.7 Linker/runtime | No hay driver de linker/runtime completo observado. | No iniciado/parcial según roadmap. |
 | B09.8 Debug/unwind | Spans fuente disponibles en IR; no debug info/unwind completo. | No iniciado. |
 
@@ -184,8 +186,8 @@ No se asignan umbrales de rendimiento absolutos sin baseline medido. No se convi
 ### Track C — LIR / Machine IR
 1. Reemplazar operadores String por enums/opcodes tipados.
 2. Separar LIR neutral, legalization y Machine IR.
-3. Implementar spill/reload y parallel copies.
-4. Completar calls/ABI/relocations/object writer.
+3. Ampliar spill/reload y parallel copies a CFG/ABI general con pruebas diferenciales.
+4. Completar relocations externas, symbols/visibility, ABI general y runtime/linker.
 5. Linker/runtime/debug/unwind.
 
 ### Track D — THIR
@@ -503,3 +505,13 @@ Fuentes primarias:
 - Se añade un caso CFG donde un branch tiene dos sucesores y uno de sus destinos también recibe una arista desde otro bloque; el critical edge se divide mediante un edge stub con parallel copies. El test valida el parcheo x86-64/AArch64.
 - El smoke produce un ET_REL x86-64 de native_call y lo inspecciona independientemente: readelf verifica tipo, .text, símbolos y ausencia de relocations; objdump verifica una instrucción call; size reporta 516 bytes de texto para ese objeto.
 - La ausencia de relocations es válida sólo porque las calls de esta unidad se resuelven localmente antes de escribir el objeto. No es soporte de relocations externas ni linker general.
+
+
+## 9. Estado vigente del roadmap B09 — 2026-12-27
+
+**Snapshot de código/documentación:** df384aa8a50fb0bf55327d793bb3cf4c36f0f4f8. **CI #1032:** SUCCESS, 780 tests, ambos jobs completados.
+
+- Los parámetros de bloques no-entry, edge stubs, parallel copies, ciclos con spills, Jump/Branch y un critical edge están implementados para el subset entero/bool x86-64/AArch64.
+- El smoke Linux ejecuta una llamada local de nueve argumentos y comprueba el retorno del segundo slot overflow; otro fixture ejecuta un merge SSA y loop backedge.
+- readelf verifica ET_REL, secciones y símbolos; objdump verifica la instrucción call; size mide 516 bytes de texto para native_call.o en el snapshot de CI #1031. No hay relocations porque las calls son locales y se parchean antes de escribir el objeto.
+- Siguen pendientes relocations externas/PLT/GOT/TLS, ABI float/SIMD/agregados/variádicos/FFI, runtime general, linker Aflyx, DWARF/unwind, ejecución Termux/Bionic y pruebas diferenciales amplias.

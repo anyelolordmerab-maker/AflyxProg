@@ -1,6 +1,6 @@
 # Aflyx — Roadmap maestro único
 
-> **Actualización verificada 2026-12-27:** PR #16 sigue abierta y sin fusionar. HEAD validado: `5793b8c682117f8986f16b813300b6ac256d01eb`. CI #1031 (`52132637314`) terminó SUCCESS: 780 tests, rustfmt, Clippy estricto, compilación de todos los test targets, release, CLI smoke, build/link/run nativo Linux x86-64 y cross-check Android ARM64/Bionic. La validación ELF usa readelf/objdump; el objeto x86-64 de native_call mide 516 bytes de texto en el snapshot. Se prueban calls locales, edge stubs y critical edges; AArch64 se genera/inspecciona, pero todavía no se ejecuta en Termux/Bionic. [PR #16](https://github.com/anyelolordmerab-maker/AflyxProg/pull/16) · [CI #1031](https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/52132637314).
+> **Actualización verificada 2026-12-27:** PR #16 sigue abierta y sin fusionar. HEAD validado: `df384aa8a50fb0bf55327d793bb3cf4c36f0f4f8`. CI #1032 (`52132836795`) terminó SUCCESS: 780 tests, rustfmt, Clippy estricto, compilación de todos los test targets, release, CLI smoke, build/link/run nativo Linux x86-64 y cross-check Android ARM64/Bionic. La validación ELF usa readelf/objdump; el objeto x86-64 de native_call mide 516 bytes de texto en el snapshot. Se prueban calls locales, edge stubs, ciclos con spills y critical edges; AArch64 se genera/inspecciona, pero todavía no se ejecuta en Termux/Bionic. [PR #16](https://github.com/anyelolordmerab-maker/AflyxProg/pull/16) · [CI #1032](https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/52132836795).
 
 > **Referencias obligatorias de diseño:** Rattle y Blood forman parte permanente del estudio comparativo de Aflyx, junto con Rust, Go, Zig, Swift, LLVM/MLIR, SPARK, CompCert y otras fuentes pertinentes. Sus ideas se investigan y contrastan por subsistema; no se copian sin definir semántica Aflyx ni se presentan sus garantías como propias. Las limitaciones, estado de madurez y targets de cada referencia deben documentarse con fuentes actuales.
 
@@ -133,7 +133,7 @@ Los estados siguientes describen el código y la evidencia vigentes. S1 quedó c
 | B06 | Checker matemático/contratos | EXPERIMENTAL | Aritmética sound, invariantes de bucle, contraejemplos y certificados/kernel de confianza según niveles. |
 | B07 | S1 numérica y runtime | VALIDADO / CERRADO | S1.01–S1.13 y S1.18 cerrados en merge `970697e`; 680 tests y CI #880/#881 verdes en Linux y Android ARM64/Bionic. AOT/ABI/backend permanecen en B09. |
 | B08 | Runtime general y memoria | PARCIAL | Ownership, borrowing, lifetimes, destrucción, colecciones y recursos. |
-| B09 | Backend AOT y codegen | PARCIAL / EXPERIMENTAL | TargetSpec, LIR verificada, selección y encoder x86-64/AArch64 para subset entero/bool; ABI escalar GPR/stack, calls locales, frames, spills/reloads, block params con edge stubs y parallel copies cycle-safe, ELF64 ET_REL, Clang linker driver y ejecución Linux. CI #1031 valida 780 tests, critical-edge tests y smoke SSA/loop; el objeto x86-64 se inspecciona con readelf/objdump. Pendientes: ABI general, relocations externas, runtime, linker Aflyx, ejecución Termux/Bionic, DWARF/unwind y pruebas diferenciales completas. |
+| B09 | Backend AOT y codegen | PARCIAL / EXPERIMENTAL | TargetSpec, LIR verificada, selección y encoder x86-64/AArch64 para subset entero/bool; ABI escalar GPR/stack, calls locales, frames, spills/reloads, block params con edge stubs y parallel copies cycle-safe, ELF64 ET_REL, Clang linker driver y ejecución Linux. CI #1032 valida 780 tests, critical-edge tests y smoke SSA/loop; el objeto x86-64 se inspecciona con readelf/objdump. Pendientes: ABI general, relocations externas, runtime, linker Aflyx, ejecución Termux/Bionic, DWARF/unwind y pruebas diferenciales completas. |
 | B10 | CLI/toolchain | PARCIAL | `check/run/verify/vc` y `obj` experimental; faltan build/link/run nativo, test/fmt/clean y target/config completos. |
 | B11 | Biblioteca estándar | NO INICIADO como biblioteca de producto | I/O, archivos, procesos, colecciones, texto, errores, tiempo, filesystem y test API estables. |
 | B12 | Módulos, paquetes y dependencias | NO INICIADO | Gestor de paquetes, lockfile, resolución, caché y distribución. |
@@ -1552,9 +1552,9 @@ S1 no incluye runtime ABI para AOT, codegen AOT, objeto ELF de programas Aflyx, 
 
 - S1: cerrada e integrada en main; no confundir el intérprete MIR con compilación nativa.
 - PR #16 continúa abierta y sin fusionar en work/typeck-verifier-hardening.
-- CI #1013 valida el SHA 6c62f5d25b943a18b6f89f06c2c5c5fe1b9ad584: 770 tests, fmt, Clippy estricto, compilación de test targets, release, CLI smoke, build/link/run Linux x86-64 y cross-check Android ARM64/Bionic.
-- El ejemplo examples/native_call.aflyx prueba una función con siete parámetros, un argumento por pila, compilación ELF, enlace Clang y ejecución Linux.
-- El cross-check Android compila el compilador para ARM64/Bionic; todavía no ejecuta un binario Aflyx generado en Termux.
+- CI #1032 valida el snapshot documental actual: 780 tests, fmt, Clippy estricto, compilación de test targets, release, CLI smoke, ELF readelf/objdump, build/link/run Linux x86-64 y cross-check Android ARM64/Bionic.
+- examples/native_call.aflyx prueba nueve argumentos y valida el retorno del segundo slot overflow con un loop sentinel acotado por timeout.
+- examples/native_branch_args.aflyx ejecuta un merge SSA y un loop backedge; CI también genera/inspecciona el objeto AArch64. Android sigue siendo cross-check del compilador, no ejecución de un binario Aflyx en Termux.
 
 ## 22. B09 — matriz de estado verificable
 
@@ -1562,7 +1562,7 @@ S1 no incluye runtime ABI para AOT, codegen AOT, objeto ELF de programas Aflyx, 
 |---|---|---|
 | B09.1 Target description/data layout/ABI | PARCIAL | TargetSpec Linux x86_64/System V y Android AArch64/AAPCS64. ABI escalar entero/bool: registros de argumentos y hasta 30 slots de pila adicionales; sin float, vector, agregados, variádicos ni FFI. |
 | B09.2 LIR neutral y verificación | PARCIAL | LIR derivada de MIR verificada; faltan legalización general, memoria/layout y separación completa de Machine IR. |
-| B09.3 Selección/codificación | EXPERIMENTAL | Constantes, operaciones enteras admitidas, comparaciones, casts exactos, branches/jumps, calls locales, retornos y traps. No cubre todos los NumericType ni block params. |
+| B09.3 Selección/codificación | EXPERIMENTAL | Constantes, operaciones enteras admitidas, comparaciones, casts exactos, branches/jumps, calls locales, retornos y traps; block params no-entry mediante edge stubs/parallel copies para el subset escalar, incluidos ciclos y critical edges. No cubre todos los NumericType ni CFG general. |
 | B09.4 Asignación | PARCIAL | Linear scan determinista, liveness CFG, registros ABI reservados, caller-clobbers y spill/reload del subset. Faltan interval splitting, eviction, slot reuse y asignación global de producción. |
 | B09.5 Frames | PARCIAL | Frames alineados, preservación de registros, RSP/SP alineados en calls, LR AArch64 preservado, incoming/outgoing stack args y spills. Sin unwind ni locals/addressable generales. |
 | B09.6 ELF/calls | PARCIAL | ELF64 ET_REL, funciones, calls directos intra-módulo parcheados por layout de texto. Sin relocations externas, PLT/GOT ni símbolos externos. |
@@ -1574,16 +1574,16 @@ S1 no incluye runtime ABI para AOT, codegen AOT, objeto ELF de programas Aflyx, 
 - src/backend/abi.rs: clasificación Aflyx de argumentos enteros/booleanos en registros y pila para System V AMD64 y AAPCS64; fail-closed para tipos no soportados y límites físicos actuales.
 - src/backend/select.rs: selección por target desde MIR verificada; conserva contratos numéricos y rechaza opcodes sin encoder exacto.
 - src/backend/regalloc.rs: linear scan con registros de argumentos reservados y scratch dedicados; valores vivos a través de calls respetan caller-clobbers.
-- src/backend/encode.rs: parámetros de entrada, calls directos, resultados, stack args, frames/alineación, extensión signed/unsigned, ramas y traps para el subset admitido. Las llamadas externas y block params no-entry siguen rechazados.
+- src/backend/encode.rs: parámetros de entrada y no-entry, calls directos locales, resultados, stack args, frames/alineación, extensión signed/unsigned, ramas, edge stubs y traps para el subset admitido. Las llamadas externas siguen rechazadas; block params no-entry se admiten para el subset escalar.
 - src/backend/object_writer.rs: ELF64 ET_REL y wrapper main para el pipeline ejecutable. Las llamadas intra-módulo se resuelven antes de serializar; no hay relocation sections externas.
 - src/main.rs: aflyx build <source> <target> <output>; Clang puede seleccionarse con AFLYX_CLANG. El comando obj sigue generando un objeto sin wrapper de proceso.
-- examples/native_call.aflyx: fixture de siete argumentos, incluyendo el primer argumento por pila en x86-64. CI lo compila, enlaza e inicia; el programa devuelve exit code 0.
+- examples/native_call.aflyx: fixture de nueve argumentos, incluidos dos slots overflow; el noveno valor se compara con el esperado mediante un loop sentinel bajo timeout, por lo que un retorno incorrecto falla el smoke.
 - AArch64 tiene tests de bytes para llamadas y stack args; no se declara ejecución nativa Android hasta correr el artefacto en Termux/Bionic real.
 
 ### Próximo orden B09
 
-1. B09.2/B09.3: block parameters y parallel-copy lowering con resolución de ciclos y critical edges; preservar dominancia/SSA y contratos.
-2. B09.6: relocations ELF externas, símbolos/visibilidad, PLT/GOT y validación con readelf/objdump; separar llamadas locales de imports.
+1. B09.2/B09.3: ampliar legalización/Machine IR y CFG/SSA a todos los patrones (múltiples predecesores, loops anidados, irreducible CFG); differential tests de block parameters, parallel copies, critical edges y contratos.
+2. B09.6: relocations ELF externas, símbolos/visibilidad, PLT/GOT y datos/rodata; mantener la auditoría readelf/objdump y separar calls locales de imports.
 3. B09.7: ejecución nativa Android ARM64/Bionic en Termux con toolchain/sysroot correcto; probar argv/env/exit status y no solo el wrapper mínimo.
 4. B09.8: DWARF, unwind, stack traces y símbolos de depuración.
 5. ABI general: agregados, floats, vectores, variádicos, FFI y compatibilidad externa, cada uno con tests diferenciales.
@@ -1637,14 +1637,14 @@ Documentos normativos añadidos:
 | Parser | Precedencia unaria corregida, comas finales y recuperación básica validadas en CI #902; gramática general incompleta. | Alinear tokens con AST/gramática completa, recuperación por categorías, golden AST/diagnósticos y fuzzing. |
 | Diagnósticos | Spans y mensajes básicos disponibles. | SourceId, labels, notes/help, codes, fix-its y columnas Unicode/display correctas. |
 | Semántica | Tipos canónicos; tablas de funciones, scopes, parámetros, referencias, asignaciones, inferencia de retornos, efectos y owners CFG usan `SymbolId` en el pipeline principal (PR #15, CI #950/#951). | Producción directa de `TypeckResults`, ajustes/coerciones, estados ErrorType/InferVar/DynamicType, módulos, genéricos, ADTs y reglas composicionales. |
-| HIR/MIR/LIR/B09 | HIR almacena `HirExprId`; Typeck produce resoluciones y ajustes; MIR materializa casts SSA. B09 ya codifica calls directos y argumentos por registros/pila para enteros/bool, además de ELF/build Linux en el subset. | Parallel copies/block params, relocations externas, FFI, floats/agregados, unificación Typeck, ErrorType/InferVar, módulos y tipos compuestos. Evidencia CI #1013 en PR #16. |
+| HIR/MIR/LIR/B09 | HIR almacena `HirExprId`; Typeck produce resoluciones y ajustes; MIR materializa casts SSA. B09 codifica calls locales, ABI entero/bool con registros/pila, block params/parallel copies, ELF/build Linux y smoke de merge/loop en el subset. | Relocations externas, ABI FFI/floats/agregados, CFG diferencial amplio, ejecución Termux/Bionic, unificación Typeck, ErrorType/InferVar, módulos y tipos compuestos. Evidencia CI #1032 en PR #16. |
 | MIR | CFG/SSA y verifier existente. | Places, memoria, inicialización, ownership/moves/borrows/drops, efectos y calls con edges de error. |
 | LIR | Todavía espejo de MIR; verify reutiliza MIR verifier mediante adaptador. | LIR primitiva tipada, verifier propio, legalizer y separación Machine IR. |
 | THIR | No implementada; no necesaria para el subset actual. | Crear sólo al introducir patrones/coerciones/métodos/closures/async que exijan typed desugaring. |
 
 ### Orden de ejecución en paralelo
 
-1. **B09:** priorizar block parameters/parallel copies, relocations externas ELF, símbolos/visibilidad y ejecución real Android ARM64/Bionic; continuar validación de spill/reload/frame y preparar DWARF/unwind.
+1. **B09:** priorizar relocations externas ELF, símbolos/visibilidad, ABI general y ejecución real Android ARM64/Bionic; ampliar pruebas diferenciales de block parameters/parallel copies, spill/reload/frame, CFG y preparar DWARF/unwind.
 2. **LIR:** definir opcodes tipados y etapas neutral/legalized; retirar el espejo de MIR sin perder NumericContract, efectos ni source provenance.
 3. **MIR:** diseñar Places/projections y operaciones de memoria/ownership antes de añadir borrow checker; construir verifier y dataflow analyses en incrementos independientes.
 4. **HIR/Typeck:** hacer que el checker emita directamente `TypeckResults` con IDs owner-local de expresión, resolución de operadores y ajustes/coerciones explícitos; ampliar tipos compuestos manteniendo control estructurado y spans. La migración de lookup por SymbolId está implementada en PR #15; su validación se registra allí.
@@ -1797,7 +1797,7 @@ Rama `work/typeck-verifier-hardening`, creada desde el SHA de `main` indicado ar
 ## 18. IDs owner-local de expresión HIR — implementación en PR #16
 
 **Rama:** work/typeck-verifier-hardening.
-**Estado:** identidad owner-local, TypeckResultsBuilder y materialización de casts en MIR/LIR implementados. CI #1013 valida el HEAD `6c62f5d25b943a18b6f89f06c2c5c5fe1b9ad584` (770 tests), incluidas llamadas y argumentos de pila en el subset nativo. Siguen pendientes block params/parallel copies y relocations externas.
+**Estado:** identidad owner-local, TypeckResultsBuilder y materialización de casts en MIR/LIR implementados. CI #1032 valida el snapshot actual (780 tests), incluidas llamadas locales, argumentos overflow, block params/parallel copies, critical edges y smoke Linux merge/loop. Siguen pendientes relocations externas, ABI general y ejecución Termux/Bionic.
 
 - Cada HirExpr contiene HirExprId { owner, local }; el owner distingue funciones mediante SymbolId y el bloque principal.
 - HirLowerer::lower_expr asigna el ID al entrar en cada expresión, antes de bajar operandos/argumentos. El contador se reinicia por función y por principal; cubre contratos, cuerpos, ramas, bucles y operandos anidados, sin recorrido mutador post-lowering.
@@ -1808,7 +1808,7 @@ Rama `work/typeck-verifier-hardening`, creada desde el SHA de `main` indicado ar
 - CI #984 SUCCESS: 753 tests aprobados; rustfmt, Clippy -D warnings, compilación de test targets, suite, release, CLI smoke, diff whitespace y Android ARM64/Bionic cross-check PASS. Android es compilación cruzada, no ejecución nativa Termux.
 - CI #997 SUCCESS: 758 tests aprobados sobre el último HEAD documental `70c87d79fcecb44dd008a7eaadfb3f25ce4bf73e`; no valida correcciones de backend posteriores.
 
-**No está terminado Typeck/B09:** TypeckResultsBuilder, casts MIR/LIR, calls directos y ABI escalar con argumentos por pila ya están implementados en el subset; aflyx build enlaza y ejecuta el fixture Linux. Faltan block params/parallel copies, relocations externas, ABI de agregados/floats/FFI, runtime general y ejecución nativa Termux. semantic.rs todavía no es el productor único; faltan unificación del checker, ErrorType/InferVar/DynamicType y tipos compuestos.
+**No está terminado Typeck/B09:** TypeckResultsBuilder, casts MIR/LIR, calls directos, ABI escalar con argumentos por pila, block params/parallel copies y build/link/run Linux están implementados en el subset. Faltan relocations externas, ABI de agregados/floats/FFI, CFG diferencial amplio, runtime general y ejecución nativa Termux. semantic.rs todavía no es el productor único; faltan unificación del checker, ErrorType/InferVar/DynamicType y tipos compuestos.
 
 **Preflight obligatorio antes de aceptar:** rustfmt; Clippy -D warnings; compilación de todos los test targets; suite completa; release; CLI smoke; diff whitespace; cross-check Android ARM64/Bionic. No declarar PASS hasta que ambos jobs terminen sobre el SHA exacto. El cross-check Android no equivale a ejecución nativa de programas Aflyx en Termux.
 
@@ -1819,7 +1819,7 @@ Rama `work/typeck-verifier-hardening`, creada desde el SHA de `main` indicado ar
 3. **COMPLETADO EN TYPECK:** registrar `CallResolution` y `OperatorResolution` mediante IDs, firmas y enums tipados, no strings ni búsquedas tardías.
 4. **COMPLETADO:** MIR consume `OperatorResolution`/`CallResolution` y `Adjustment`; LIR preserva estos datos y el round-trip los conserva.
 5. **COMPLETADO EN MIR/LIR:** consumir `Adjustment` y materializar conversiones en `NumericCast` SSA, con verificación de origen/destino/clase/contrato; conservar y ejecutar el cast en LIR/intérprete.
-6. **COMPLETADO PARCIAL EN B09:** ampliaciones enteras exactas, parámetros y calls directos, argumentos por registros/pila, frames y build/link/run Linux del subset. **SIGUIENTE B09:** block params/parallel copies, relocations externas, ABI general y ejecución Termux/Bionic; narrowing y float quedan después.
+6. **COMPLETADO PARCIAL EN B09:** ampliaciones enteras exactas, parámetros de entrada/no-entry, calls directos, argumentos por registros/pila, frames, parallel copies cycle-safe, critical edges y build/link/run Linux del subset. **SIGUIENTE B09:** relocations externas, ABI general, CFG diferencial, runtime y ejecución Termux/Bionic; narrowing y float quedan después.
 7. Retirar strings de operadores del MIR/LIR ejecutable y mantener sólo enums/resoluciones tipadas.
 8. Separar ErrorType, InferVar y DynamicType y hacer que HIR/MIR validadas rechacen estados no resueltos.
 9. Añadir benchmarks por body para coste de asignación de IDs, lookups y producción de resultados antes de introducir interning global o un query engine.
@@ -1858,7 +1858,7 @@ Las ideas de Rattle (contratos y backend verificado) y Blood (needs/fails, concu
 
 Este orden tiene prioridad sobre las ampliaciones de ciencia, IA, UI y multimedia. El objetivo es que un usuario pueda escribir, compilar, enlazar y ejecutar programas Aflyx reales en los targets anunciados. No se declarará lanzamiento funcional por tener un intérprete experimental o por generar objetos aislados.
 
-1. **B09 — Camino nativo completo:** completar block parameters/parallel copies, relocations externas, symbols/visibility, ABI de agregados/floats/FFI, unwind/debug y ejecución nativa Android ARM64/Bionic. Mantener el backend independiente de C/LLVM.
+1. **B09 — Camino nativo completo:** completar relocations externas, symbols/visibility, ABI de agregados/floats/FFI, runtime, unwind/debug, CFG diferencial y ejecución nativa Android ARM64/Bionic. Mantener el backend independiente de C/LLVM.
 2. **B10 — Driver de build/link/run:** ampliar el driver existente con argv/env/stdout/stderr/exit codes, proyectos multi-módulo, dependencias, toolchain discovery reproducible y diagnósticos estructurados.
 3. **B08/B15/B16 — Seguridad y runtime mínimo:** definir y verificar moves, préstamos, aliasing, drops, errores y efectos/capacidades antes de permitir que el código seguro acceda a memoria/recursos. Las características no implementadas deben rechazarse explícitamente.
 4. **B04/B11/B12 — Proyectos utilizables:** módulos e imports reproducibles, biblioteca estándar mínima estable (texto, colecciones, errores, consola, archivos, argumentos, procesos y tiempo), gestor de proyecto y lockfile.
