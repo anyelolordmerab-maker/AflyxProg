@@ -49,5 +49,6 @@ pub mod science;
 pub mod statistics;
 pub mod symbolic;
 pub mod typeck;
+pub mod type_engine;
 pub mod types;
 pub mod units;
