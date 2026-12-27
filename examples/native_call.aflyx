@@ -1,0 +1,7 @@
+modulo native_call
+
+funcion sumar(a: Entero64, b: Entero64) -> Entero64:
+    retornar a + b
+
+principal:
+    let resultado = sumar(20, 22)

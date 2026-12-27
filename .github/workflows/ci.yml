@@ -91,7 +91,13 @@ jobs:
         run: |
           test -x target/release/aflyx
           ./target/release/aflyx --version
+          clang --version
           ./target/release/aflyx check examples/hello.aflyx
+          ./target/release/aflyx check examples/native_call.aflyx
+          ./target/release/aflyx build examples/native_call.aflyx linux-x86_64 target/native_call
+          readelf -h target/native_call | grep -q 'Advanced Micro Devices X86-64'
+          target/native_call
+          sha256sum target/native_call
           ./target/release/aflyx obj examples/native_leaf.aflyx linux-x86_64 target/native_leaf.o
           readelf -h target/native_leaf.o | grep -q 'Advanced Micro Devices X86-64'
           readelf -s target/native_leaf.o | grep -q '__aflyx_principal'
