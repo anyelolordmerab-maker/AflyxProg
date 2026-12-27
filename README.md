@@ -10,7 +10,7 @@ Aflyx sigue en desarrollo y **todavía no es un lenguaje generalista funcional d
 
 - Frontend, resolución semántica y análisis de flujo: parciales.
 - HIR: implementada en su base tipada; módulos y semántica avanzada incompletos.
-- MIR/SSA y verificador: implementados en el alcance S1 validado. B09.1/B09.2 tienen cimientos parciales; B09.3 selector y encoder leaf experimentales; B09.4 allocator parcial; B09.5 emite prólogos/epílogos para preservar registros callee-saved en funciones leaf. Spill/reload, ABI general, calls, relocations y ejecutables siguen pendientes. LIR incorpora verify para volver a comprobar invariantes SSA/tipos/dominancia/contratos. Nada de esto está validado por CI en el SHA de trabajo.
+- MIR/SSA y verificador: implementados en el alcance S1 validado. B09.1/B09.2 tienen cimientos parciales; B09.3 selector y encoder leaf experimentales; B09.4 allocator parcial; B09.5 emite prólogos/epílogos para preservar registros callee-saved en funciones leaf. Spill/reload, ABI general, calls, relocations y ejecutables siguen pendientes. LIR incorpora verify para volver a comprobar invariantes SSA/tipos/dominancia/contratos. CI #994 valida el HEAD de PR #16 (758 tests, fmt, Clippy estricto, release, CLI smoke y cross-check Android ARM64/Bionic); este último solo demuestra compilación cruzada, no ejecución nativa de programas Aflyx en Termux.
 - Checker: análisis de intervalos, DBM, congruencias, SAT proposicional y VCs parciales; no es SMT aritmético completo ni prueba formal end-to-end.
 - S1 numérica: CERRADA e integrada en main mediante PR #11; 680 tests pasan en CI #880 y CI post-merge #881.
 - Intérprete MIR: experimental. No equivale a compilación nativa.

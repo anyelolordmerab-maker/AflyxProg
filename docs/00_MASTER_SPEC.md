@@ -1,5 +1,7 @@
 # Aflyx v6 — Especificación maestra
 
+> **Decisión de dirección (2026-12-27):** las dos referencias históricas que antes aparecían como inspiración de contratos y efectos quedan excluidas permanentemente del diseño, la implementación, la comparación y los criterios de aceptación de Aflyx. Las menciones antiguas que permanezcan en el historial de este documento son archivo histórico, no recomendaciones vigentes. Las decisiones futuras se fundamentarán en especificaciones públicas y proyectos maduros, especialmente Rust, Swift, Go, Zig, LLVM/MLIR, SPARK y CompCert, según el subsistema y sin atribuirles equivalencia automática.
+
 > Gobierno documental: el alcance, el orden de dependencias y los estados reales viven únicamente en [ROADMAP_MASTER.md](ROADMAP_MASTER.md). Esta especificación define semántica y requisitos técnicos; no mantiene un estado paralelo del lenguaje ni del compilador.
 
 **Estado:** documento normativo de dirección del proyecto.

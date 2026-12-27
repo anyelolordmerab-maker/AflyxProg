@@ -1,5 +1,7 @@
 # Aflyx v6 — auditoría comparativa de competitividad del compilador
 
+> **Decisión de dirección (2026-12-27):** las dos referencias históricas que antes aparecían como inspiración de contratos y efectos quedan excluidas permanentemente del diseño, la implementación, la comparación y los criterios de aceptación de Aflyx. Las menciones antiguas que permanezcan en el historial de este documento son archivo histórico, no recomendaciones vigentes. Las decisiones futuras se fundamentarán en especificaciones públicas y proyectos maduros, especialmente Rust, Swift, Go, Zig, LLVM/MLIR, SPARK y CompCert, según el subsistema y sin atribuirles equivalencia automática.
+
 **Fecha de investigación:** 2026-12-25.
 **Base integrada auditada:** `main` en `20c2652b30e810e2b7f692aad1cce797ca53539d`; la siguiente iteración se desarrolla en `work/typeck-verifier-hardening`. Base de comparación histórica: `work/b09-foundation`.
 **Relación con main al iniciar esta auditoría:** 24 commits por delante, sin divergencia; base 970697ebeb88bdfa9623f194c593f28a6afbc483.

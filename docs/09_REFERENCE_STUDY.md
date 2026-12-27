@@ -1,5 +1,7 @@
 # Estudio de fuentes técnicas y ejemplos de lenguajes
 
+> **Decisión de dirección (2026-12-27):** las dos referencias históricas que antes aparecían como inspiración de contratos y efectos quedan excluidas permanentemente del diseño, la implementación, la comparación y los criterios de aceptación de Aflyx. Las menciones antiguas que permanezcan en el historial de este documento son archivo histórico, no recomendaciones vigentes. Las decisiones futuras se fundamentarán en especificaciones públicas y proyectos maduros, especialmente Rust, Swift, Go, Zig, LLVM/MLIR, SPARK y CompCert, según el subsistema y sin atribuirles equivalencia automática.
+
 **Alcance:** investigación documental para Aflyx v6. Esta matriz separa referencias primarias, ideas adoptables y límites. No convierte ejemplos ajenos en sintaxis normativa de Aflyx ni afirma que las capacidades estén implementadas.
 
 ## Reglas para usar las referencias

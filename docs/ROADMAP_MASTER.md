@@ -1,4 +1,9 @@
 # Aflyx — Roadmap maestro único
+
+> **Actualización verificada 2026-12-27:** PR #16 sigue abierta y sin fusionar. HEAD: `4f626fed7f7cda5d2b3369f924f85e44f1c2d436`. CI #994 (`52123557148`) terminó SUCCESS sobre este SHA: rustfmt, Clippy estricto, compilación de test targets, 758 tests, release, CLI smoke, diff whitespace y cross-check de compilación Android ARM64/Bionic. Este último no demuestra ejecución nativa de programas Aflyx en Termux. La implementación de casts cubre solo extensiones enteras exactas soportadas; no equivale a casts generales ni a un backend AOT completo. [PR #16](https://github.com/anyelolordmerab-maker/AflyxProg/pull/16) · [CI #994](https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/52123557148).
+
+> **Exclusión permanente:** las referencias históricas antes usadas para contratos, efectos y concurrencia quedan fuera de la dirección de Aflyx. Cualquier mención antigua en secciones de auditoría se considera archivo histórico y no fuente de requisitos. Las decisiones vigentes se basarán en proyectos maduros y estándares verificables.
+
 **Versión:** 2.2
 **Fecha de auditoría:** 2026-12-27 (PR #16: Typeck/MIR/LIR y primera legalización de casts enteros)
 **Rama base:** `main`
