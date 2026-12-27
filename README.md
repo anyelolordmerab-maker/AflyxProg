@@ -4,6 +4,8 @@ Aflyx es un lenguaje de programación generalista, multiparadigma, legible, segu
 
 **La única fuente de verdad del alcance, arquitectura, orden de trabajo, bloques, subbloques, estados reales, criterios de aceptación y evidencia es [docs/ROADMAP_MASTER.md](docs/ROADMAP_MASTER.md).**
 
+El desglose ejecutable de dependencias, entregables y gates de B00–B23 está en [docs/ROADMAP_EXECUTION_DETAIL.md](docs/ROADMAP_EXECUTION_DETAIL.md).
+
 ## Estado real
 
 Aflyx sigue en desarrollo y **todavía no es un lenguaje generalista funcional de extremo a extremo**.
@@ -31,21 +33,8 @@ El comando `aflyx obj archivo.aflyx linux-x86_64 salida.o` o `aflyx obj archivo.
 
 ## Arquitectura
 
-- Auditoría profesional del frontend y sus gates: [docs/14_FRONTEND_ARCHITECTURE.md](docs/14_FRONTEND_ARCHITECTURE.md).
-- Contratos y aceptación de HIR/THIR/MIR/LIR/backend: [docs/15_IR_DESIGN_AND_ACCEPTANCE.md](docs/15_IR_DESIGN_AND_ACCEPTANCE.md).
-- Comparación competitiva, auditoría de lexer/semántica/IR y brechas de B09: [docs/16_COMPILER_COMPETITIVENESS_AUDIT.md](docs/16_COMPILER_COMPETITIVENESS_AUDIT.md).
-
-- El compilador inicial está escrito en Rust.
-- Pipeline propio: lexer/parser → AST → semántica → CFG → HIR → MIR/SSA → verificación → optimización → LIR → backend → objeto → linker/runtime.
-- HIR y MIR son capas distintas y permanentes; el backend consume MIR verificada o LIR derivada, nunca sustituye las IR ni genera directamente desde AST.
-- El backend final, la selección de instrucciones, la asignación de registros, los frames, ABI y emisión de objetos pertenecen a Aflyx y se implementarán en Rust; el encoder/ELF writer inicial ya está en Rust, pero su alcance es experimental.
-- Cranelift puede ser un proveedor AOT temporal y referencia diferencial, no la semántica ni el backend definitivo.
-- Linux x86_64 y Android ARM64/Bionic son los primeros targets. Android debe funcionar de forma nativa con Bionic, sin proot/glibc como sustituto.
-- GitHub es la fuente de verdad del desarrollo, ramas, commits, PR y CI. Termux es un destino de compatibilidad/ejecución nativa; no se exige ejecutar Actions desde el teléfono.
-
-## Documentación
-
-- [Roadmap maestro único](docs/ROADMAP_MASTER.md) — plan determinista y estado real.
+- [Roadmap maestro único](docs/ROADMAP_MASTER.md) — plan y estado real.
+- [Plan de ejecución detallado B00–B23](docs/ROADMAP_EXECUTION_DETAIL.md) — dependencias, entregables y criterios técnicos.
 - [Especificación maestra](docs/00_MASTER_SPEC.md) — principios y semántica objetivo.
 - [Núcleo del lenguaje](docs/01_LANGUAGE_CORE.md).
 - [Backend nativo y codegen](docs/11_NATIVE_CODEGEN.md).
