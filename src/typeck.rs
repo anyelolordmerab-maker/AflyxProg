@@ -335,6 +335,12 @@ impl BodyTypeckResults {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CanonicalFunctionTypeIds {
+    pub parameters: Vec<TypeId>,
+    pub return_type: Option<TypeId>,
+}
+
 #[derive(Debug, Clone)]
 pub struct TypeckResults {
     bodies: BTreeMap<BodyId, BodyTypeckResults>,
@@ -344,6 +350,8 @@ pub struct TypeckResults {
     type_store: TypeStore,
     /// Canonical identities for resolved symbols.
     symbol_type_ids: BTreeMap<SymbolId, TypeId>,
+    /// Canonical parameter/return identities for each function signature.
+    function_type_ids: BTreeMap<SymbolId, CanonicalFunctionTypeIds>,
     /// Exact expression-to-type identity index, scoped by BodyId.
     expression_types: BTreeMap<ExprId, TypeId>,
 }
@@ -553,6 +561,7 @@ impl TypeckResultsBuilder {
                 function_signatures: self.function_signatures,
                 type_store: TypeStore::new(),
                 symbol_type_ids: BTreeMap::new(),
+                function_type_ids: BTreeMap::new(),
                 expression_types: BTreeMap::new(),
             };
             results.rebuild_type_index(&mut diagnostics);
@@ -607,6 +616,7 @@ impl TypeckResults {
         canonical_index.rebuild_type_index(&mut diagnostics);
         if canonical_index.type_store != self.type_store
             || canonical_index.symbol_type_ids != self.symbol_type_ids
+            || canonical_index.function_type_ids != self.function_type_ids
             || canonical_index.expression_types != self.expression_types
         {
             diagnostics.push(Diagnostic {
@@ -741,6 +751,7 @@ impl TypeckResults {
                 .collect(),
             type_store: TypeStore::new(),
             symbol_type_ids: BTreeMap::new(),
+            function_type_ids: BTreeMap::new(),
             expression_types: BTreeMap::new(),
         };
         let mut diagnostics = Vec::new();
@@ -807,21 +818,47 @@ impl TypeckResults {
                 }),
             }
         }
-        for signature in self.function_signatures.values() {
-            for ty in signature
-                .parameters
-                .iter()
-                .copied()
-                .chain(signature.return_type)
-            {
-                if let Err(error) = self.type_store.intern(TypeTerm::Concrete(ty)) {
-                    diagnostics.push(Diagnostic {
-                        message: format!(
-                            "TypeckResults: tipo de firma no canonicalizable: {error}"
-                        ),
-                        span: Span::new(0, 0),
-                    });
+        self.function_type_ids.clear();
+        for (symbol, signature) in &self.function_signatures {
+            let mut parameter_ids = Vec::with_capacity(signature.parameters.len());
+            let mut valid = true;
+            for ty in &signature.parameters {
+                match self.type_store.intern(TypeTerm::Concrete(*ty)) {
+                    Ok(type_id) => parameter_ids.push(type_id),
+                    Err(error) => {
+                        valid = false;
+                        diagnostics.push(Diagnostic {
+                            message: format!(
+                                "TypeckResults: tipo de parámetro de firma no canonicalizable: {error}"
+                            ),
+                            span: Span::new(0, 0),
+                        });
+                    }
                 }
+            }
+            let return_type = signature.return_type.and_then(|ty| {
+                match self.type_store.intern(TypeTerm::Concrete(ty)) {
+                    Ok(type_id) => Some(type_id),
+                    Err(error) => {
+                        valid = false;
+                        diagnostics.push(Diagnostic {
+                            message: format!(
+                                "TypeckResults: tipo de retorno de firma no canonicalizable: {error}"
+                            ),
+                            span: Span::new(0, 0),
+                        });
+                        None
+                    }
+                }
+            });
+            if valid {
+                self.function_type_ids.insert(
+                    *symbol,
+                    CanonicalFunctionTypeIds {
+                        parameters: parameter_ids,
+                        return_type,
+                    },
+                );
             }
         }
 
@@ -1522,6 +1559,13 @@ impl TypeckResults {
         self.symbol_type_ids.get(&symbol).copied()
     }
 
+    pub fn canonical_function_type_ids(
+        &self,
+        symbol: SymbolId,
+    ) -> Option<&CanonicalFunctionTypeIds> {
+        self.function_type_ids.get(&symbol)
+    }
+
     pub fn type_of_symbol(&self, symbol: SymbolId) -> Option<Type> {
         self.symbol_types.get(&symbol).copied()
     }
@@ -1645,6 +1689,29 @@ mod tests {
             assert_eq!(
                 results.canonical_type(type_id),
                 Some(&TypeTerm::Concrete(*ty))
+            );
+        }
+    }
+
+    #[test]
+    fn canonical_function_signature_ids_resolve_to_signature_types() {
+        let (hir, semantic) = analyzed();
+        let results = TypeckResults::from_hir(&hir, &semantic).unwrap();
+        for (symbol, signature) in &semantic.function_signatures {
+            let ids = results.canonical_function_type_ids(*symbol).unwrap();
+            assert_eq!(ids.parameters.len(), signature.parameters.len());
+            for (type_id, ty) in ids.parameters.iter().zip(&signature.parameters) {
+                assert_eq!(
+                    results.canonical_type(*type_id),
+                    Some(&TypeTerm::Concrete(*ty))
+                );
+            }
+            assert_eq!(
+                ids.return_type.and_then(|id| results.canonical_type(id)),
+                signature
+                    .return_type
+                    .map(|ty| &TypeTerm::Concrete(ty))
+                    .as_ref()
             );
         }
     }
