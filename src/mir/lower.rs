@@ -1079,13 +1079,13 @@ mod tests {
             .find_map(|instruction| match &instruction.operation {
                 MirOperation::Binary {
                     operator,
-                    resolution: Some(OperatorResolution::Binary {
-                        operator: crate::typeck::BinaryOperator::Add,
-                        common_type: Some(crate::types::Type::Numeric(
-                            crate::numeric::NumericType::F64,
-                        )),
-                        ..
-                    }),
+                    resolution:
+                        Some(OperatorResolution::Binary {
+                            operator: crate::typeck::BinaryOperator::Add,
+                            common_type:
+                                Some(crate::types::Type::Numeric(crate::numeric::NumericType::F64)),
+                            ..
+                        }),
                     adjustments,
                     ..
                 } if operator == "+" => Some(adjustments),

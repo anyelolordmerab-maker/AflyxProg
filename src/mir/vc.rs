@@ -268,6 +268,7 @@ fn operation_expression(
         MirOperation::Call {
             function,
             arguments,
+            ..
         } => VcExprKind::Call {
             function: function.clone(),
             arguments: arguments.iter().map(|id| operand(*id)).collect(),

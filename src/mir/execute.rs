@@ -875,6 +875,7 @@ impl<'a> Interpreter<'a> {
                 operator,
                 operand,
                 contract,
+                ..
             } => {
                 let operand = Self::lookup(values, *operand, name, block, span)?;
                 self.eval_unary_with_status(operand, operator, result_type, *contract)
@@ -885,6 +886,7 @@ impl<'a> Interpreter<'a> {
                 left,
                 right,
                 contract,
+                ..
             } => {
                 let left = Self::lookup(values, *left, name, block, span)?;
                 let right = Self::lookup(values, *right, name, block, span)?;
@@ -894,6 +896,7 @@ impl<'a> Interpreter<'a> {
             MirOperation::Call {
                 function: callee,
                 arguments,
+                ..
             } => {
                 let arguments = lookup_values(values, arguments)
                     .map_err(|message| Self::error(name, Some(block), span, message))?;
@@ -2339,6 +2342,8 @@ mod tests {
                             left: ValueId(0),
                             right: ValueId(1),
                             contract: Some(NumericContract::checked(NumericType::I64)),
+                            resolution: None,
+                            adjustments: Vec::new(),
                         },
                         span: Span::new(4, 9),
                     }],
@@ -2687,6 +2692,8 @@ mod tests {
                             left: ValueId(0),
                             right: ValueId(1),
                             contract: None,
+                            resolution: None,
+                            adjustments: Vec::new(),
                         },
                         span: Span::new(0, 1),
                     }],
@@ -2718,6 +2725,8 @@ mod tests {
                             left: ValueId(0),
                             right: ValueId(1),
                             contract: mir_ty.numeric_type().map(NumericContract::checked),
+                            resolution: None,
+                            adjustments: Vec::new(),
                         },
                         span: Span::new(10, 15),
                     }],

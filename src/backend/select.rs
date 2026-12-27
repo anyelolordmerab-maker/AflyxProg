@@ -334,6 +334,7 @@ fn select_instruction(
             operator,
             operand,
             contract,
+            ..
         } => {
             let operand_ty = value_type(function, types, *operand)?;
             match (operator.as_str(), operand_ty) {
@@ -377,6 +378,7 @@ fn select_instruction(
             left,
             right,
             contract,
+            ..
         } => {
             let left_ty = value_type(function, types, *left)?;
             let right_ty = value_type(function, types, *right)?;
@@ -439,6 +441,7 @@ fn select_instruction(
         LirOperation::Call {
             function: callee,
             arguments,
+            ..
         } => {
             let mut selected = Vec::with_capacity(arguments.len() + 1);
             selected.push(SelectedOperand::Symbol(callee.clone()));
@@ -668,6 +671,8 @@ mod tests {
                                 left: ValueId(0),
                                 right: ValueId(1),
                                 contract: Some(NumericContract::checked(numeric)),
+                                resolution: None,
+                                adjustments: Vec::new(),
                             },
                             span: Span::new(0, 5),
                         },
@@ -778,6 +783,8 @@ mod tests {
                                 left: ValueId(0),
                                 right: ValueId(1),
                                 contract: None,
+                                resolution: None,
+                                adjustments: Vec::new(),
                             },
                             span: Span::new(0, 10),
                         },

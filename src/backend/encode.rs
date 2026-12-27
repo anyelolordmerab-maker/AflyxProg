@@ -1976,6 +1976,8 @@ mod tests {
                                 left: ValueId(0),
                                 right: ValueId(1),
                                 contract: Some(NumericContract::checked(NumericType::I64)),
+                                resolution: None,
+                                adjustments: Vec::new(),
                             },
                             span: crate::Span::new(0, 5),
                         },
