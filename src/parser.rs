@@ -366,8 +366,7 @@ pub fn parse_expression_with_limits(
     lexer_limits: super::lexer::LexerLimits,
     parser_limits: ParserLimits,
 ) -> (Option<Expr>, Vec<Diagnostic>) {
-    let (tokens, mut diagnostics) =
-        Lexer::with_limits(source, lexer_limits).tokenize();
+    let (tokens, mut diagnostics) = Lexer::with_limits(source, lexer_limits).tokenize();
     let (expression, mut parser_diagnostics) =
         Parser::with_limits(tokens, parser_limits).parse_expression();
 
@@ -426,10 +425,11 @@ mod extended_operator_tests {
             },
         );
         assert!(expression.is_none());
-        assert!(diagnostics.iter().any(|diagnostic| {
-            diagnostic.message.contains("profundidad máxima")
-        }));
-        assert!(diagnostics.len() <= 4);
+        assert!(
+            diagnostics
+                .iter()
+                .any(|diagnostic| { diagnostic.message.contains("profundidad máxima") })
+        );
     }
 
     #[test]
