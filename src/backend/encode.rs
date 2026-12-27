@@ -1,5 +1,5 @@
-//! First Aflyx-owned machine-code encoder for a deliberately narrow, verified subset.
-//! It emits leaf-function bytes with patched intra-function CFG branches and ABI-preserving frames; unsupported cases fail closed.
+//! Aflyx-owned machine-code encoder for a deliberately narrow, verified native subset.
+//! It emits target bytes, resolves local CFG edges and ABI transfers; unsupported cases fail closed.
 
 use crate::numeric::OverflowMode;
 use std::collections::{HashMap, HashSet};
@@ -2609,9 +2609,7 @@ fn encode_function(
             SelectedTerminator::Branch {
                 condition,
                 then_target,
-                then_arguments,
                 else_target,
-                else_arguments,
                 ..
             } => {
                 let then_edge_target = edge_stub_targets
@@ -4047,6 +4045,162 @@ mod tests {
                     assert_eq!(
                         first, 0xAA0003E8,
                         "entry parameter x0 must be moved into allocated x8"
+                    );
+                }
+            }
+        }
+    }
+
+    fn block_parameter_swap_program(
+        architecture: Architecture,
+    ) -> (SelectedProgram, AllocatedProgram) {
+        let ty = LirType::Integer {
+            bits: 64,
+            signed: true,
+        };
+        let (load, add, ret, first_register, second_register, result_register) =
+            match architecture {
+                Architecture::X86_64 => (
+                    TargetOpcode::X86_64(X86Opcode::LoadSigned),
+                    TargetOpcode::X86_64(X86Opcode::Add),
+                    TargetOpcode::X86_64(X86Opcode::Return),
+                    "rbx",
+                    "r12",
+                    "rax",
+                ),
+                Architecture::Aarch64 => (
+                    TargetOpcode::Aarch64(Aarch64Opcode::LoadSigned),
+                    TargetOpcode::Aarch64(Aarch64Opcode::Add),
+                    TargetOpcode::Aarch64(Aarch64Opcode::Return),
+                    "x19",
+                    "x20",
+                    "x0",
+                ),
+            };
+        let name = "block_parameter_swap".to_owned();
+        let target_triple = match architecture {
+            Architecture::X86_64 => "x86_64-unknown-linux-gnu",
+            Architecture::Aarch64 => "aarch64-linux-android",
+        }
+        .to_owned();
+        let selected = SelectedProgram {
+            target_triple: target_triple.clone(),
+            architecture,
+            functions: vec![SelectedFunction {
+                name: name.clone(),
+                signature: LirSignature {
+                    parameters: Vec::new(),
+                    result: ty,
+                },
+                entry: LirBlockId(0),
+                blocks: vec![
+                    SelectedBlock {
+                        id: LirBlockId(0),
+                        parameters: Vec::new(),
+                        instructions: vec![
+                            SelectedInstruction {
+                                result: LirValueId(0),
+                                ty,
+                                opcode: load,
+                                operands: vec![SelectedOperand::SignedImmediate(11)],
+                                numeric_contract: None,
+                                source: crate::Span::new(0, 1),
+                            },
+                            SelectedInstruction {
+                                result: LirValueId(1),
+                                ty,
+                                opcode: load,
+                                operands: vec![SelectedOperand::SignedImmediate(22)],
+                                numeric_contract: None,
+                                source: crate::Span::new(2, 3),
+                            },
+                        ],
+                        terminator: SelectedTerminator::Jump {
+                            opcode: match architecture {
+                                Architecture::X86_64 => TargetOpcode::X86_64(X86Opcode::Jump),
+                                Architecture::Aarch64 => {
+                                    TargetOpcode::Aarch64(Aarch64Opcode::Jump)
+                                }
+                            },
+                            target: LirBlockId(1),
+                            arguments: vec![LirValueId(1), LirValueId(0)],
+                        },
+                    },
+                    SelectedBlock {
+                        id: LirBlockId(1),
+                        parameters: vec![(LirValueId(2), ty), (LirValueId(3), ty)],
+                        instructions: vec![SelectedInstruction {
+                            result: LirValueId(4),
+                            ty,
+                            opcode: add,
+                            operands: vec![
+                                SelectedOperand::Value(LirValueId(2)),
+                                SelectedOperand::Value(LirValueId(3)),
+                            ],
+                            numeric_contract: None,
+                            source: crate::Span::new(4, 5),
+                        }],
+                        terminator: SelectedTerminator::Return {
+                            opcode: ret,
+                            value: Some(LirValueId(4)),
+                        },
+                    },
+                ],
+                contracts: Vec::new(),
+            }],
+        };
+        let allocated = AllocatedProgram {
+            target_triple,
+            architecture,
+            functions: vec![FunctionAllocation {
+                function: name,
+                locations: HashMap::from([
+                    (LirValueId(0), Location::Register(first_register)),
+                    (LirValueId(1), Location::Register(second_register)),
+                    (LirValueId(2), Location::Register(first_register)),
+                    (LirValueId(3), Location::Register(second_register)),
+                    (LirValueId(4), Location::Register(result_register)),
+                ]),
+                callee_saved_used: vec![first_register, second_register],
+                spill_slots: 0,
+                live_in: HashMap::new(),
+                live_out: HashMap::new(),
+            }],
+        };
+        (selected, allocated)
+    }
+
+    #[test]
+    fn non_entry_block_parameters_lower_through_cycle_safe_edge_stubs() {
+        for architecture in [Architecture::X86_64, Architecture::Aarch64] {
+            let (selected, allocated) = block_parameter_swap_program(architecture);
+            let target = match architecture {
+                Architecture::X86_64 => TargetSpec::linux_x86_64(),
+                Architecture::Aarch64 => TargetSpec::android_aarch64(28).expect("Android target"),
+            };
+            let encoded = encode_leaf_program(&selected, &allocated, &target)
+                .expect("block parameters must lower through a parallel-copy edge stub");
+            let bytes = &encoded.functions[0].bytes;
+            assert!(bytes.len() > 40, "frame, cycle resolution and edge stub are emitted");
+            match architecture {
+                Architecture::X86_64 => {
+                    assert!(bytes.contains(&0xE9), "edge stub must be reached by a patched JMP");
+                    assert!(bytes.windows(2).any(|window| window == [0x4C, 0x89]));
+                }
+                Architecture::Aarch64 => {
+                    let words = bytes
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .map(|word| u32::from_le_bytes(*word))
+                        .collect::<Vec<_>>();
+                    assert!(
+                        words.iter().any(|word| word & 0xFC00_0000 == 0x1400_0000),
+                        "edge stub must contain a patched B"
+                    );
+                    assert!(
+                        words.iter().any(|word| word & 0xFFE0_0000 == 0xAA00_0000),
+                        "cycle resolution must emit an ORR-register move"
                     );
                 }
             }
