@@ -1,7 +1,7 @@
 # Aflyx v6 — auditoría y arquitectura profesional del frontend
 
 **Propiedad:** Aflyx y sus especificaciones pertenecen al proyecto Aflyx.
-**Estado:** auditoría estática ampliada en `work/frontend-foundation`, derivada de `work/b09-professional`. Cambios del frontend implementados en esta rama; pendientes de `cargo fmt`, Clippy, tests, release y CI del SHA final.
+**Estado:** auditoría y arquitectura del frontend. La implementación de SourceFile/SourceMap, FileSpan, diagnósticos estructurados y límites configurables de lexer/parser está en `work/core-professional-foundation`; pendiente de CI integral sobre el SHA final. El frontend completo sigue PARCIAL.
 **Autoridad:** `docs/ROADMAP_MASTER.md` define el estado y el orden del trabajo.
 
 ## 1. Objetivo
@@ -194,3 +194,8 @@ Un gate sólo puede marcarse PASS con evidencia del SHA exacto.
 8. Añadir incrementalidad por queries/dependencias cuando las entradas y salidas por unidad sean puras y versionadas.
 
 No se añadirán features de sintaxis que no tengan AST, reglas semánticas, lowering, verifier, pruebas y documentación.
+
+
+## 8. Source map, diagnósticos y límites del frontend
+
+La implementación y los límites medibles se documentan en [20_FRONTEND_SOURCE_AND_DIAGNOSTICS.md](20_FRONTEND_SOURCE_AND_DIAGNOSTICS.md). Los spans siguen siendo bytes UTF-8; SourceMap expone columnas UTF-8, escalares y UTF-16 y añade FileSpan. Los diagnósticos estructurados coexisten con el tipo legacy durante la migración. Lexer, parser de expresiones y parser de programas tienen límites configurables de tokens, literales, diagnósticos y profundidad. Esto fortalece la robustez, pero no cierra el catálogo de errores, UTS #39 confusables, la gramática completa ni el frontend profesional.
