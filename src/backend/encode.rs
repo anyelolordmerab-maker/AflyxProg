@@ -3568,11 +3568,10 @@ mod tests {
                         "calls must preserve LR in the frame record"
                     );
                     let call = caller
-                        .chunks_exact(4)
-                        .position(|chunk| {
-                            u32::from_le_bytes(chunk.try_into().expect("word")) & 0xFC00_0000
-                                == 0x9400_0000
-                        })
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .position(|chunk| u32::from_le_bytes(*chunk) & 0xFC00_0000 == 0x9400_0000)
                         .expect("BL imm26");
                     let word = u32::from_le_bytes(
                         caller[call * 4..call * 4 + 4].try_into().expect("BL word"),
