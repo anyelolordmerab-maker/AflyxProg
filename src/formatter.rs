@@ -48,19 +48,8 @@ enum Side {
 
 fn precedence(expression: &Expr) -> u8 {
     match expression {
-        Expr::Binary { operator, .. } => match operator.as_str() {
-            "o" => 1,
-            "y" => 2,
-            "|" => 3,
-            "^" => 4,
-            "&" => 5,
-            "==" | "!=" => 6,
-            "<" | "<=" | ">" | ">=" => 7,
-            "<<" | ">>" => 8,
-            "+" | "-" => 9,
-            "*" | "/" | "//" | "%" => 10,
-            "**" => 11,
-            _ => 0,
+        Expr::Binary { operator, .. } => {
+            crate::parser::operator_precedence(operator).unwrap_or(0)
         },
         Expr::Unary { .. } => 11,
         Expr::Call { .. } => 12,
@@ -77,8 +66,9 @@ fn needs_parentheses(
     let own_precedence = precedence(expression);
     own_precedence < parent_precedence
         || (own_precedence == parent_precedence
-            && ((parent_operator == "**" && side == Side::Left)
-                || (parent_operator != "**"
+            && ((crate::parser::operator_is_right_associative(parent_operator)
+                && side == Side::Left)
+                || (!crate::parser::operator_is_right_associative(parent_operator)
                     && parent_operator != "unary"
                     && side == Side::Right)))
 }

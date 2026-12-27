@@ -25,6 +25,28 @@ pub enum Expr {
     },
 }
 
+/// Single source of truth for binary-operator precedence in parsing and formatting.
+pub(crate) fn operator_precedence(operator: &str) -> Option<u8> {
+    Some(match operator {
+        "o" => 1,
+        "y" => 2,
+        "|" => 3,
+        "^" => 4,
+        "&" => 5,
+        "==" | "!=" => 6,
+        "<" | "<=" | ">" | ">=" => 7,
+        "<<" | ">>" => 8,
+        "+" | "-" => 9,
+        "*" | "/" | "//" | "%" => 10,
+        "**" => 11,
+        _ => return None,
+    })
+}
+
+pub(crate) fn operator_is_right_associative(operator: &str) -> bool {
+    operator == "**"
+}
+
 impl Expr {
     pub fn span(&self) -> Span {
         match self {
@@ -155,25 +177,7 @@ impl Parser {
     }
 
     fn precedence(kind: &TokenKind) -> Option<u8> {
-        match kind {
-            TokenKind::Or => Some(1),
-            TokenKind::And => Some(2),
-            TokenKind::Pipe => Some(3),
-            TokenKind::Caret => Some(4),
-            TokenKind::Ampersand => Some(5),
-            TokenKind::EqualEqual | TokenKind::BangEqual => Some(6),
-            TokenKind::Less
-            | TokenKind::LessEqual
-            | TokenKind::Greater
-            | TokenKind::GreaterEqual => Some(7),
-            TokenKind::ShiftLeft | TokenKind::ShiftRight => Some(8),
-            TokenKind::Plus | TokenKind::Minus => Some(9),
-            TokenKind::Star | TokenKind::Slash | TokenKind::FloorDivide | TokenKind::Percent => {
-                Some(10)
-            }
-            TokenKind::Power => Some(11),
-            _ => None,
-        }
+        Self::operator(kind).and_then(operator_precedence)
     }
 
     fn operator(kind: &TokenKind) -> Option<&'static str> {
@@ -312,7 +316,7 @@ impl Parser {
 
             let operator_token = self.advance();
             let operator = Self::operator(&operator_token.kind)?.to_owned();
-            let right_minimum = if matches!(operator_token.kind, TokenKind::Power) {
+            let right_minimum = if operator_is_right_associative(&operator) {
                 precedence
             } else {
                 precedence + 1
