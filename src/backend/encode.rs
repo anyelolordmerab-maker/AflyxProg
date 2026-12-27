@@ -4045,9 +4045,9 @@ mod tests {
             bits: 64,
             signed: true,
         };
-        let (load, compare, ret, first_register, second_register, result_register) = match architecture
-        {
-            Architecture::X86_64 => (
+        let (load, compare, ret, first_register, second_register, result_register) =
+            match architecture {
+                Architecture::X86_64 => (
                 TargetOpcode::X86_64(X86Opcode::LoadSigned),
                 TargetOpcode::X86_64(X86Opcode::CompareEq),
                 TargetOpcode::X86_64(X86Opcode::Return),
