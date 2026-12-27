@@ -7,6 +7,7 @@ use std::collections::{HashMap, HashSet};
 use super::abi::classify_signature;
 use super::frame::{FrameError, FrameSlotKind, StackFramePlan, plan_stack_frames};
 use super::lir::{LirBlockId, LirType, LirValueId};
+use super::parallel_copy::{ParallelCopy, resolve_parallel_copies};
 use super::regalloc::{
     AllocatedProgram, AllocationError, FunctionAllocation, Location, allocate_registers,
 };
@@ -2211,6 +2212,163 @@ fn encode_call_instruction(
     Ok((bytes, patch))
 }
 
+#[derive(Debug, Clone)]
+struct EdgeStub {
+    id: LirBlockId,
+    target: LirBlockId,
+    copies: Vec<ParallelCopy>,
+}
+
+fn build_edge_stub(
+    function: &SelectedFunction,
+    id: LirBlockId,
+    target: LirBlockId,
+    arguments: &[LirValueId],
+    value_types: &HashMap<LirValueId, LirType>,
+    allocation: &FunctionAllocation,
+) -> Result<EdgeStub, EncodingError> {
+    let target_block = function
+        .blocks
+        .iter()
+        .find(|block| block.id == target)
+        .ok_or(EncodingError::MissingBlock {
+            function: function.name.clone(),
+            block: target,
+        })?;
+    if arguments.len() != target_block.parameters.len() {
+        return Err(EncodingError::UnsupportedFunctionShape {
+            function: function.name.clone(),
+            reason: format!(
+                "edge to block {} supplies {} arguments for {} block parameters",
+                target.0,
+                arguments.len(),
+                target_block.parameters.len()
+            ),
+        });
+    }
+
+    let mut copies = Vec::with_capacity(arguments.len());
+    for (source, (destination, ty)) in arguments
+        .iter()
+        .zip(target_block.parameters.iter())
+    {
+        if value_types.get(source).copied() != Some(*ty) {
+            return Err(EncodingError::UnsupportedFunctionShape {
+                function: function.name.clone(),
+                reason: format!(
+                    "edge argument {} does not match block {} parameter type",
+                    source.0, target.0
+                ),
+            });
+        }
+        let source_location = allocation
+            .locations
+            .get(source)
+            .cloned()
+            .ok_or(EncodingError::MissingRegister {
+                function: function.name.clone(),
+                value: *source,
+            })?;
+        let destination_location = allocation
+            .locations
+            .get(destination)
+            .cloned()
+            .ok_or(EncodingError::MissingRegister {
+                function: function.name.clone(),
+                value: *destination,
+            })?;
+        copies.push(ParallelCopy {
+            source: source_location,
+            destination: destination_location,
+            ty: *ty,
+        });
+    }
+
+    Ok(EdgeStub { id, target, copies })
+}
+
+fn emit_parallel_copy_sequence(
+    function: &str,
+    copies: &[ParallelCopy],
+    frame: &StackFramePlan,
+    architecture: Architecture,
+    bytes: &mut Vec<u8>,
+) -> Result<(), EncodingError> {
+    let (cycle_scratch, spill_scratch) = match architecture {
+        Architecture::X86_64 => ("r10", "r11"),
+        Architecture::Aarch64 => ("x15", "x16"),
+    };
+    let resolved = resolve_parallel_copies(copies.to_vec(), cycle_scratch).map_err(|error| {
+        EncodingError::UnsupportedFunctionShape {
+            function: function.into(),
+            reason: format!("parallel-copy resolution failed: {error:?}"),
+        }
+    })?;
+
+    for copy in resolved {
+        match (copy.source, copy.destination) {
+            (Location::Register(source), Location::Register(destination)) => {
+                emit_register_transfer(
+                    function,
+                    bytes,
+                    architecture,
+                    source,
+                    destination,
+                    copy.ty,
+                )?;
+            }
+            (Location::Register(source), Location::Spill { slot }) => {
+                emit_register_to_spill(function, bytes, frame, architecture, source, slot)?;
+            }
+            (Location::Spill { slot }, Location::Register(destination)) => {
+                emit_spill_load_to_register(
+                    function,
+                    bytes,
+                    frame,
+                    architecture,
+                    slot,
+                    destination,
+                )?;
+                emit_register_transfer(
+                    function,
+                    bytes,
+                    architecture,
+                    destination,
+                    destination,
+                    copy.ty,
+                )?;
+            }
+            (Location::Spill { slot: source }, Location::Spill { slot: destination }) => {
+                emit_spill_load_to_register(
+                    function,
+                    bytes,
+                    frame,
+                    architecture,
+                    source,
+                    spill_scratch,
+                )?;
+                emit_register_transfer(
+                    function,
+                    bytes,
+                    architecture,
+                    spill_scratch,
+                    spill_scratch,
+                    copy.ty,
+                )?;
+                emit_register_to_spill(
+                    function,
+                    bytes,
+                    frame,
+                    architecture,
+                    spill_scratch,
+                    destination,
+                )?;
+            }
+        }
+    }
+    Ok(())
+}
+
 fn encode_function(
     function: &SelectedFunction,
     allocation: &FunctionAllocation,
@@ -2248,15 +2406,10 @@ fn encode_function(
             function: function.name.clone(),
             block: function.entry,
         })?;
-    if entry_block.parameters.len() != function.signature.parameters.len()
-        || function
-            .blocks
-            .iter()
-            .any(|block| block.id != function.entry && !block.parameters.is_empty())
-    {
+    if entry_block.parameters.len() != function.signature.parameters.len() {
         return Err(EncodingError::UnsupportedFunctionShape {
             function: function.name.clone(),
-            reason: "only entry-block ABI parameters are supported; non-entry block parameters require edge-copy lowering".into(),
+            reason: "entry-block parameters must match the function ABI signature".into(),
         });
     }
     let mut value_types = HashMap::new();
@@ -2297,6 +2450,82 @@ fn encode_function(
             .filter_map(|(index, block)| (index != entry_index).then_some(block)),
     );
 
+    let mut edge_stubs = Vec::new();
+    let mut edge_stub_targets = HashMap::new();
+    let mut next_stub_id = function
+        .blocks
+        .iter()
+        .map(|block| block.id.0)
+        .max()
+        .unwrap_or(0);
+    {
+        let mut add_edge_stub = |source_block: LirBlockId,
+                                 edge_index: u8,
+                                 target: LirBlockId,
+                                 arguments: &[LirValueId]|
+         -> Result<(), EncodingError> {
+            let target_block = function
+                .blocks
+                .iter()
+                .find(|block| block.id == target)
+                .ok_or(EncodingError::MissingBlock {
+                    function: function.name.clone(),
+                    block: target,
+                })?;
+            if arguments.len() != target_block.parameters.len() {
+                return Err(EncodingError::UnsupportedFunctionShape {
+                    function: function.name.clone(),
+                    reason: format!(
+                        "edge to block {} supplies {} arguments for {} block parameters",
+                        target.0,
+                        arguments.len(),
+                        target_block.parameters.len()
+                    ),
+                });
+            }
+            if arguments.is_empty() {
+                return Ok(());
+            }
+            next_stub_id = next_stub_id.checked_add(1).ok_or_else(|| {
+                EncodingError::UnsupportedFunctionShape {
+                    function: function.name.clone(),
+                    reason: "synthetic edge-block ID space exhausted".into(),
+                }
+            })?;
+            let id = LirBlockId(next_stub_id);
+            let stub = build_edge_stub(
+                function,
+                id,
+                target,
+                arguments,
+                &value_types,
+                allocation,
+            )?;
+            edge_stub_targets.insert((source_block, edge_index), id);
+            edge_stubs.push(stub);
+            Ok(())
+        };
+
+        for block in &ordered_blocks {
+            match &block.terminator {
+                SelectedTerminator::Jump {
+                    target, arguments, ..
+                } => add_edge_stub(block.id, 0, *target, arguments)?,
+                SelectedTerminator::Branch {
+                    then_target,
+                    then_arguments,
+                    else_target,
+                    else_arguments,
+                    ..
+                } => {
+                    add_edge_stub(block.id, 0, *then_target, then_arguments)?;
+                    add_edge_stub(block.id, 1, *else_target, else_arguments)?;
+                }
+                SelectedTerminator::Return { .. } | SelectedTerminator::Unreachable { .. } => {}
+            }
+        }
+    }
+
     let mut bytes = Vec::new();
     match architecture {
         Architecture::X86_64 => {
@@ -2316,7 +2545,7 @@ fn encode_function(
         &mut bytes,
     )?;
     let mut call_patches = Vec::new();
-    let mut block_offsets = HashMap::with_capacity(ordered_blocks.len());
+    let mut block_offsets = HashMap::with_capacity(ordered_blocks.len() + edge_stubs.len());
     let mut patches = Vec::new();
     for block in ordered_blocks {
         block_offsets.insert(block.id, bytes.len());
@@ -2357,18 +2586,24 @@ fn encode_function(
         }
 
         match &block.terminator {
-            SelectedTerminator::Jump {
-                target, arguments, ..
-            } if arguments.is_empty() => match architecture {
-                Architecture::X86_64 => emit_x86_jump(&mut bytes, *target, &mut patches),
-                Architecture::Aarch64 => {
-                    let instruction_offset = bytes.len();
-                    arm_word(&mut bytes, 0x14000000);
-                    patches.push(BranchPatch {
-                        instruction_offset,
-                        target: *target,
-                        kind: BranchPatchKind::Aarch64Imm26,
-                    });
+            SelectedTerminator::Jump { target, .. } => {
+                let edge_target = edge_stub_targets
+                    .get(&(block.id, 0))
+                    .copied()
+                    .unwrap_or(*target);
+                match architecture {
+                    Architecture::X86_64 => {
+                        emit_x86_jump(&mut bytes, edge_target, &mut patches)
+                    }
+                    Architecture::Aarch64 => {
+                        let instruction_offset = bytes.len();
+                        arm_word(&mut bytes, 0x14000000);
+                        patches.push(BranchPatch {
+                            instruction_offset,
+                            target: edge_target,
+                            kind: BranchPatchKind::Aarch64Imm26,
+                        });
+                    }
                 }
             },
             SelectedTerminator::Branch {
@@ -2378,7 +2613,15 @@ fn encode_function(
                 else_target,
                 else_arguments,
                 ..
-            } if then_arguments.is_empty() && else_arguments.is_empty() => {
+            } => {
+                let then_edge_target = edge_stub_targets
+                    .get(&(block.id, 0))
+                    .copied()
+                    .unwrap_or(*then_target);
+                let else_edge_target = edge_stub_targets
+                    .get(&(block.id, 1))
+                    .copied()
+                    .unwrap_or(*else_target);
                 let branch_allocation = if matches!(
                     allocation.locations.get(condition),
                     Some(Location::Spill { .. })
@@ -2402,8 +2645,8 @@ fn encode_function(
                         &function.name,
                         &mut bytes,
                         *condition,
-                        *then_target,
-                        *else_target,
+                        then_edge_target,
+                        else_edge_target,
                         branch_allocation,
                         &mut patches,
                     )?,
@@ -2421,14 +2664,14 @@ fn encode_function(
                         arm_word(&mut bytes, 0xB5000000 | u32::from(condition_register)); // CBNZ
                         patches.push(BranchPatch {
                             instruction_offset,
-                            target: *then_target,
+                            target: then_edge_target,
                             kind: BranchPatchKind::Aarch64Imm19,
                         });
                         let instruction_offset = bytes.len();
                         arm_word(&mut bytes, 0x14000000); // B else
                         patches.push(BranchPatch {
                             instruction_offset,
-                            target: *else_target,
+                            target: else_edge_target,
                             kind: BranchPatchKind::Aarch64Imm26,
                         });
                     }
@@ -2501,10 +2744,26 @@ fn encode_function(
                 Architecture::X86_64 => bytes.extend_from_slice(&[0x0F, 0x0B]),
                 Architecture::Aarch64 => arm_word(&mut bytes, 0xD4200000),
             },
-            _ => {
-                return Err(EncodingError::UnsupportedFunctionShape {
-                    function: function.name.clone(),
-                    reason: "edge arguments require parallel-copy lowering".into(),
+        }
+    }
+    for stub in &edge_stubs {
+        block_offsets.insert(stub.id, bytes.len());
+        emit_parallel_copy_sequence(
+            &function.name,
+            &stub.copies,
+            frame,
+            architecture,
+            &mut bytes,
+        )?;
+        match architecture {
+            Architecture::X86_64 => emit_x86_jump(&mut bytes, stub.target, &mut patches),
+            Architecture::Aarch64 => {
+                let instruction_offset = bytes.len();
+                arm_word(&mut bytes, 0x14000000);
+                patches.push(BranchPatch {
+                    instruction_offset,
+                    target: stub.target,
+                    kind: BranchPatchKind::Aarch64Imm26,
                 });
             }
         }
