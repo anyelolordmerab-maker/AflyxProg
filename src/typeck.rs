@@ -10,7 +10,7 @@ use crate::hir::{
 };
 use crate::semantic::{FunctionSignature, SemanticModel};
 use crate::symbols::SymbolId;
-use crate::type_engine::{TypeContext, TypeId, TypeTerm};
+use crate::type_engine::{TypeContext, TypeDefId, TypeDefinition, TypeId, TypeTerm};
 use crate::types::Type;
 use crate::{Diagnostic, Span};
 
@@ -368,11 +368,19 @@ pub(crate) struct TypeckResultsBuilder {
     bodies: BTreeMap<BodyId, Vec<Option<ExpressionSlot>>>,
     symbol_types: BTreeMap<SymbolId, Type>,
     function_signatures: BTreeMap<SymbolId, FunctionSignature>,
+    type_context: TypeContext,
     diagnostics: Vec<Diagnostic>,
 }
 
 impl TypeckResultsBuilder {
     pub(crate) fn new(semantic: &SemanticModel) -> Self {
+        Self::with_type_context(semantic, TypeContext::new())
+    }
+
+    pub(crate) fn with_type_context(
+        semantic: &SemanticModel,
+        type_context: TypeContext,
+    ) -> Self {
         Self {
             bodies: BTreeMap::new(),
             symbol_types: semantic
@@ -385,6 +393,7 @@ impl TypeckResultsBuilder {
                 .iter()
                 .map(|(symbol, signature)| (*symbol, signature.clone()))
                 .collect(),
+            type_context,
             diagnostics: Vec::new(),
         }
     }
@@ -560,7 +569,7 @@ impl TypeckResultsBuilder {
                 bodies,
                 symbol_types: self.symbol_types,
                 function_signatures: self.function_signatures,
-                type_context: TypeContext::new(),
+                type_context: self.type_context,
                 symbol_type_ids: BTreeMap::new(),
                 function_type_ids: BTreeMap::new(),
                 expression_types: BTreeMap::new(),
@@ -738,6 +747,14 @@ impl TypeckResults {
     /// Build the canonical typed-expression index and independently verify the
     /// semantic guarantees carried by HIR before MIR lowering.
     pub fn from_hir(hir: &HirProgram, semantic: &SemanticModel) -> Result<Self, Vec<Diagnostic>> {
+        Self::from_hir_with_type_context(hir, semantic, TypeContext::new())
+    }
+
+    pub fn from_hir_with_type_context(
+        hir: &HirProgram,
+        semantic: &SemanticModel,
+        type_context: TypeContext,
+    ) -> Result<Self, Vec<Diagnostic>> {
         let mut results = Self {
             bodies: BTreeMap::new(),
             symbol_types: semantic
@@ -748,9 +765,10 @@ impl TypeckResults {
             function_signatures: semantic
                 .function_signatures
                 .iter()
-                .map(|(symbol, signature)| (*symbol, signature.clone()))
+                .map(|(symbol, signature)| (*symbol, signature.clone())
+                )
                 .collect(),
-            type_context: TypeContext::new(),
+            type_context,
             symbol_type_ids: BTreeMap::new(),
             function_type_ids: BTreeMap::new(),
             expression_types: BTreeMap::new(),
@@ -1590,6 +1608,14 @@ impl TypeckResults {
     /// Resolve a canonical type identity to its structural representation.
     pub fn canonical_type(&self, id: TypeId) -> Option<&TypeTerm> {
         self.type_context.get(id)
+    }
+
+    pub fn type_definition(&self, id: TypeDefId) -> Option<&TypeDefinition> {
+        self.type_context.definition(id)
+    }
+
+    pub fn type_definition_by_name(&self, name: &str) -> Option<&TypeDefinition> {
+        self.type_context.definition_by_name(name)
     }
 
     /// Number of unique structural types used by the typed semantic model.
