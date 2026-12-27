@@ -138,16 +138,22 @@ pub enum LirOperation {
         operator: String,
         operand: LirValueId,
         contract: Option<NumericContract>,
+        resolution: Option<crate::typeck::OperatorResolution>,
+        adjustments: Vec<crate::typeck::Adjustment>,
     },
     Binary {
         operator: String,
         left: LirValueId,
         right: LirValueId,
         contract: Option<NumericContract>,
+        resolution: Option<crate::typeck::OperatorResolution>,
+        adjustments: Vec<crate::typeck::Adjustment>,
     },
     Call {
         function: String,
         arguments: Vec<LirValueId>,
+        resolution: Option<crate::typeck::CallResolution>,
+        adjustments: Vec<crate::typeck::Adjustment>,
     },
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -258,28 +264,40 @@ fn lower_operation(op: &MirOperation) -> LirOperation {
             operator,
             operand,
             contract,
+            resolution,
+            adjustments,
         } => LirOperation::Unary {
             operator: operator.clone(),
             operand: LirValueId(operand.0),
             contract: *contract,
+            resolution: *resolution,
+            adjustments: adjustments.clone(),
         },
         MirOperation::Binary {
             operator,
             left,
             right,
             contract,
+            resolution,
+            adjustments,
         } => LirOperation::Binary {
             operator: operator.clone(),
             left: LirValueId(left.0),
             right: LirValueId(right.0),
             contract: *contract,
+            resolution: *resolution,
+            adjustments: adjustments.clone(),
         },
         MirOperation::Call {
             function,
             arguments,
+            resolution,
+            adjustments,
         } => LirOperation::Call {
             function: function.clone(),
             arguments: arguments.iter().map(|v| LirValueId(v.0)).collect(),
+            resolution: resolution.clone(),
+            adjustments: adjustments.clone(),
         },
     }
 }
@@ -389,31 +407,43 @@ fn to_mir_operation(operation: &LirOperation) -> MirOperation {
             operator,
             operand,
             contract,
+            resolution,
+            adjustments,
         } => MirOperation::Unary {
             operator: operator.clone(),
             operand: crate::mir::ValueId(operand.0),
             contract: *contract,
+            resolution: *resolution,
+            adjustments: adjustments.clone(),
         },
         LirOperation::Binary {
             operator,
             left,
             right,
             contract,
+            resolution,
+            adjustments,
         } => MirOperation::Binary {
             operator: operator.clone(),
             left: crate::mir::ValueId(left.0),
             right: crate::mir::ValueId(right.0),
             contract: *contract,
+            resolution: *resolution,
+            adjustments: adjustments.clone(),
         },
         LirOperation::Call {
             function,
             arguments,
+            resolution,
+            adjustments,
         } => MirOperation::Call {
             function: function.clone(),
             arguments: arguments
                 .iter()
                 .map(|value| crate::mir::ValueId(value.0))
                 .collect(),
+            resolution: resolution.clone(),
+            adjustments: adjustments.clone(),
         },
     }
 }
