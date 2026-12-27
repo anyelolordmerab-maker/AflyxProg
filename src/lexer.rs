@@ -216,7 +216,7 @@ impl<'a> Lexer<'a> {
 
     fn scan_comment(&mut self) {
         while let Some(character) = self.peek() {
-            if character == '\n' {
+            if matches!(character, '\n' | '\r') {
                 break;
             }
             let character_start = self.position;
@@ -465,7 +465,7 @@ impl<'a> Lexer<'a> {
                     }
                     return;
                 }
-                Some('\n') => {
+                Some('\n' | '\r') => {
                     self.error("Salto de línea dentro de una cadena", start);
                     return;
                 }
@@ -516,8 +516,15 @@ impl<'a> Lexer<'a> {
             let start = self.position;
 
             match ch {
-                ' ' | '\t' | '\r' => {
+                ' ' | '\t' => {
                     self.advance();
+                }
+                '\r' => {
+                    self.advance();
+                    if self.peek() == Some('\n') {
+                        self.advance();
+                    }
+                    self.emit(TokenKind::Newline, start);
                 }
                 '\n' => {
                     self.advance();
@@ -1026,6 +1033,44 @@ mod tests {
         assert!(diagnostics.is_empty(), "{diagnostics:#?}");
         assert_eq!(tokens.len(), 2);
         assert!(matches!(tokens[0].kind, TokenKind::Identifier(_)));
+    }
+
+    #[test]
+    fn recognizes_lf_crlf_and_bare_cr_as_single_newline_tokens() {
+        assert_eq!(
+            kinds("uno\rdos\r\ntres\n"),
+            vec![
+                TokenKind::Identifier("uno".into()),
+                TokenKind::Newline,
+                TokenKind::Identifier("dos".into()),
+                TokenKind::Newline,
+                TokenKind::Identifier("tres".into()),
+                TokenKind::Newline,
+                TokenKind::Eof,
+            ]
+        );
+    }
+
+    #[test]
+    fn comments_stop_at_all_supported_line_endings() {
+        assert_eq!(
+            kinds("# primero\rsegundo\r\n# tercero\ncuarto"),
+            vec![
+                TokenKind::Identifier("segundo".into()),
+                TokenKind::Newline,
+                TokenKind::Identifier("cuarto".into()),
+                TokenKind::Eof,
+            ]
+        );
+    }
+
+    #[test]
+    fn rejects_bare_cr_inside_string_literals() {
+        let (tokens, diagnostics) = Lexer::new("\"primero\rsegundo\"").tokenize();
+        assert!(diagnostics.iter().any(|diagnostic| {
+            diagnostic.message.contains("Salto de línea dentro de una cadena")
+        }));
+        assert!(tokens.iter().all(|token| !matches!(token.kind, TokenKind::String(_))));
     }
 
     #[test]

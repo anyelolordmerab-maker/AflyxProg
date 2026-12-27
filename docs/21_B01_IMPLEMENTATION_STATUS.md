@@ -8,6 +8,7 @@
 
 ### Implementado en esta iteración
 - El índice de líneas reconoce LF, CRLF y CR aislado.
+- El lexer emite un único token Newline para LF, CRLF y CR aislado; los comentarios terminan en cualquiera de ellos y las cadenas rechazan terminadores crudos.
 - CRLF cuenta como un único terminador lógico.
 - El contenido fuente y los spans UTF-8 permanecen sin normalización ni reescritura.
 - Se añadió cobertura de regresión para archivos con terminadores mixtos y línea final vacía.
