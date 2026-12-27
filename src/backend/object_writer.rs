@@ -113,7 +113,11 @@ fn with_process_entry(program: &EncodedProgram) -> Result<EncodedProgram, Object
         .iter()
         .find(|function| function.name == "__aflyx_principal")
         .ok_or(ObjectWriteError::MissingEntryPoint)?;
-    if program.functions.iter().any(|function| function.name == "main") {
+    if program
+        .functions
+        .iter()
+        .any(|function| function.name == "main")
+    {
         return Err(ObjectWriteError::DuplicateSymbol("main".into()));
     }
     let mut functions = program.functions.clone();
@@ -130,7 +134,7 @@ fn with_process_entry(program: &EncodedProgram) -> Result<EncodedProgram, Object
         Architecture::Aarch64 => {
             let mut bytes = Vec::with_capacity(24);
             for word in [
-                0xA9BF7BFD, // stp x29, x30, [sp, #-16]!
+                0xA9BF7BFD_u32, // stp x29, x30, [sp, #-16]!
                 0x910003FD, // mov x29, sp
                 0x94000000, // bl __aflyx_principal (imm26 patched below)
                 0xD2800000, // mov x0, #0
@@ -162,7 +166,11 @@ fn with_process_entry(program: &EncodedProgram) -> Result<EncodedProgram, Object
                 .ok_or(ObjectWriteError::OffsetOverflow)?;
             let displacement = i64::try_from(principal_offset)
                 .ok()
-                .and_then(|target| i64::try_from(next).ok().and_then(|next| target.checked_sub(next)))
+                .and_then(|target| {
+                    i64::try_from(next)
+                        .ok()
+                        .and_then(|next| target.checked_sub(next))
+                })
                 .and_then(|value| i32::try_from(value).ok())
                 .ok_or(ObjectWriteError::OffsetOverflow)?;
             wrapper[call_offset..call_offset + 4].copy_from_slice(&displacement.to_le_bytes());
@@ -173,7 +181,11 @@ fn with_process_entry(program: &EncodedProgram) -> Result<EncodedProgram, Object
                 .ok_or(ObjectWriteError::OffsetOverflow)?;
             let delta = i64::try_from(principal_offset)
                 .ok()
-                .and_then(|target| i64::try_from(place).ok().and_then(|place| target.checked_sub(place)))
+                .and_then(|target| {
+                    i64::try_from(place)
+                        .ok()
+                        .and_then(|place| target.checked_sub(place))
+                })
                 .ok_or(ObjectWriteError::OffsetOverflow)?;
             if delta % 4 != 0 || !(-(1_i64 << 25)..(1_i64 << 25)).contains(&(delta / 4)) {
                 return Err(ObjectWriteError::OffsetOverflow);
@@ -408,9 +420,15 @@ pub enum ExecutableCompileError {
     MissingPrincipal,
     PrincipalMustReturnUnit,
     Object(ObjectCompileError),
-    Io { stage: &'static str, message: String },
+    Io {
+        stage: &'static str,
+        message: String,
+    },
     LinkerUnavailable,
-    LinkFailed { status: Option<i32>, stderr: String },
+    LinkFailed {
+        status: Option<i32>,
+        stderr: String,
+    },
 }
 
 static NEXT_TEMP_OBJECT: AtomicU64 = AtomicU64::new(0);
@@ -430,16 +448,14 @@ pub fn compile_mir_executable(
     if principal.signature.result != MirType::Unit {
         return Err(ExecutableCompileError::PrincipalMustReturnUnit);
     }
-    let encoded = compile_mir_leaf(mir, target).map_err(|error| {
-        ExecutableCompileError::Object(ObjectCompileError::Backend(error))
-    })?;
-    let object = with_process_entry(&encoded).and_then(|program| write_elf64_relocatable(&program))
+    let encoded = compile_mir_leaf(mir, target)
+        .map_err(|error| ExecutableCompileError::Object(ObjectCompileError::Backend(error)))?;
+    let object = with_process_entry(&encoded)
+        .and_then(|program| write_elf64_relocatable(&program))
         .map_err(|error| ExecutableCompileError::Object(ObjectCompileError::Object(error)))?;
     let serial = NEXT_TEMP_OBJECT.fetch_add(1, Ordering::Relaxed);
-    let object_path: PathBuf = std::env::temp_dir().join(format!(
-        "aflyx-{}-{serial}.o",
-        std::process::id()
-    ));
+    let object_path: PathBuf =
+        std::env::temp_dir().join(format!("aflyx-{}-{serial}.o", std::process::id()));
     fs::write(&object_path, object.bytes).map_err(|error| ExecutableCompileError::Io {
         stage: "write temporary object",
         message: error.to_string(),
@@ -449,10 +465,12 @@ pub fn compile_mir_executable(
         super::target::OperatingSystem::Android => format!(
             "{}{}",
             target.triple,
-            target.android_api_level.ok_or_else(|| ExecutableCompileError::Io {
-                stage: "validate Android target",
-                message: "Android API level is missing".into(),
-            })?
+            target
+                .android_api_level
+                .ok_or_else(|| ExecutableCompileError::Io {
+                    stage: "validate Android target",
+                    message: "Android API level is missing".into(),
+                })?
         ),
     };
     let clang = std::env::var_os("AFLYX_CLANG").unwrap_or_else(|| "clang".into());
@@ -558,14 +576,17 @@ mod tests {
                 }
             }
             let object = write_elf64_relocatable(&executable).expect("linked-entry ELF object");
-            assert!(object.bytes.windows(5).any(|window| window == b"main\\0"));
+            assert!(object.bytes.windows(5).any(|window| window == b"main\0"));
         }
     }
 
     #[test]
     fn executable_entry_requires_principal_and_rejects_main_collision() {
         let program = encoded(Architecture::X86_64);
-        assert_eq!(with_process_entry(&program), Err(ObjectWriteError::MissingEntryPoint));
+        assert_eq!(
+            with_process_entry(&program),
+            Err(ObjectWriteError::MissingEntryPoint)
+        );
         let mut collision = program.clone();
         collision.functions.push(EncodedFunction {
             name: "__aflyx_principal".into(),
@@ -575,7 +596,10 @@ mod tests {
             name: "main".into(),
             bytes: vec![0xC3],
         });
-        assert_eq!(with_process_entry(&collision), Err(ObjectWriteError::DuplicateSymbol("main".into())));
+        assert_eq!(
+            with_process_entry(&collision),
+            Err(ObjectWriteError::DuplicateSymbol("main".into()))
+        );
     }
 
     #[test]
