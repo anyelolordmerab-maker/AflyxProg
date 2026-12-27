@@ -5,7 +5,9 @@
 
 use std::collections::BTreeMap;
 
-use crate::hir::{HirBlock, HirExpr, HirExprId, HirExprKind, HirFunction, HirOwnerId, HirProgram, HirStatement};
+use crate::hir::{
+    HirBlock, HirExpr, HirExprId, HirExprKind, HirFunction, HirOwnerId, HirProgram, HirStatement,
+};
 use crate::semantic::{FunctionSignature, SemanticModel};
 use crate::symbols::SymbolId;
 use crate::types::Type;
@@ -886,11 +888,7 @@ impl TypeckResults {
         }
     }
 
-    fn collect_block(
-        block: &HirBlock,
-        expected_return: Option<Type>,
-        walk: &mut TypeckWalk<'_>,
-    ) {
+    fn collect_block(block: &HirBlock, expected_return: Option<Type>, walk: &mut TypeckWalk<'_>) {
         for statement in &block.statements {
             match statement {
                 HirStatement::Let {
@@ -973,7 +971,8 @@ impl TypeckResults {
                         Self::collect_expression(value, walk);
                     } else if expected_return.is_some_and(|ty| ty != Type::Unit) {
                         walk.diagnostics.push(Diagnostic {
-                            message: "TypeckResults: falta el valor de retorno requerido".to_owned(),
+                            message: "TypeckResults: falta el valor de retorno requerido"
+                                .to_owned(),
                             span: *span,
                         });
                     }
