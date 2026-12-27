@@ -151,7 +151,7 @@ EOF, NEWLINE, INDENT, DEDENT, IDENT, RAW_IDENT, NUMBER, STRING, RAW_STRING, BYTE
 | Bits | AND, OR, XOR, NOT y desplazamientos |
 | Rangos | .. ..= |
 | Acceso/propagación | . ?. ? |
-| Otros | ?? |> <- |
+| Otros | coalescencia, pipeline y operador de flujo (lexemas reservados por edición) |
 
 Los aliases lógicos, cuando se acepten, generan el mismo opcode/AST canónico. La precedencia se aplica por operador semántico, no por spelling. Los lexemas reservados no se aceptan en expresiones hasta que su producción y semántica estén habilitadas.
 
@@ -184,7 +184,7 @@ number_literal = (integer | decimal_float), [ numeric_suffix ] ;
 - Sufijos versionados: i8/i16/i32/i64/i128, u8/u16/u32/u64/u128, f32/f64, d32/d64; nuevos tipos no cambian retroactivamente la interpretación.
 - Rango, exactitud, overflow y conversiones pertenecen a semántica/tipos, no al lexer.
 - No hay signo dentro del token numérico: -42 son operador unario y literal 42.
-- 1. y .1 tienen interpretación definida por gramática; el formatter normaliza sin cambiar valor.
+- 1. no es literal válido (evita ambigüedad con acceso a miembro); .1 es válido si le siguen dígitos.
 
 ### 5.6 Literales de texto y bytes
 
@@ -313,7 +313,7 @@ statement        = let_decl | assignment | return_stmt | break_stmt
 let_decl         = "let", IDENT, [ ":", type ], "=", expression
                  | "var", IDENT, [ ":", type ], [ "=", expression ] ;
 assignment       = place, assignment_operator, expression ;
-assignment_operator = "=" | "+=" | "-=" | "*=" | "/=" | "%=" ;
+assignment_operator = "=" | "+=" | "-=" | "*=" | "/=" | "//=" | "%=" | "**=" ;
 return_stmt      = "retornar", [ expression ] ;
 break_stmt       = "romper", [ expression ] ;
 continue_stmt    = "continuar" ;
