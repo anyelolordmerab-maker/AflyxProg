@@ -1,7 +1,7 @@
 # Aflyx v6 — auditoría y arquitectura profesional del frontend
 
 **Propiedad:** Aflyx y sus especificaciones pertenecen al proyecto Aflyx.
-**Estado:** auditoría y arquitectura del frontend. SourceFile/SourceMap, FileSpan, diagnósticos estructurados y límites configurables están implementados parcialmente; la rama B01+B02 añade detección conservadora de identificadores confusables, TypeTerm/TypeStore y unificación genérica interna. El frontend completo sigue PARCIAL; la rama actual incorpora un formatter de expresiones, seguridad parcial de identificadores, unificación estructural, interning y un solver first-order de traits. No hay CI final sobre el HEAD actual.
+**Estado:** auditoría y arquitectura del frontend. SourceFile/SourceMap, FileSpan, diagnósticos estructurados y límites configurables están implementados parcialmente; la rama B01+B02 añade detección conservadora de identificadores confusables, TypeTerm/TypeContext/TypeStore, registro nominal con validación de aridad y unificación genérica interna. El frontend completo sigue PARCIAL; la rama actual incorpora un formatter de expresiones, seguridad parcial de identificadores, unificación estructural, interning y un solver first-order de traits. El contexto nominal también se inyecta por lowering HIR y se conserva en TypeckResults. No hay CI final sobre el HEAD actual.
 **Autoridad:** `docs/ROADMAP_MASTER.md` define el estado y el orden del trabajo.
 
 ## 1. Objetivo
