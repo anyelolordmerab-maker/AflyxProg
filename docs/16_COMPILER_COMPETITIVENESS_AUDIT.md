@@ -477,3 +477,12 @@ Fuentes primarias:
 - El smoke Linux ejecuta un ejemplo que valida un merge SSA y un loop backedge mediante una condición de no terminación acotada por timeout. El ejemplo de llamada local ahora usa nueve argumentos, atravesando dos slots de stack.
 - El objeto AArch64 se genera e inspecciona; el job Android compila el compilador para aarch64-linux-android. Ninguna de esas dos comprobaciones demuestra ejecución nativa de un programa Aflyx en Termux/Bionic.
 - Siguen abiertos ABI general (float/SIMD/agregados/variádicos/FFI), relocations externas, GOT/PLT/TLS, linker/runtime general, DWARF/unwind, ownership/contratos hasta código nativo y corpus diferencial amplio.
+
+
+## 6. Validación de retorno ABI en ejecución — 2026-12-27
+
+**Snapshot:** 36ae2eef15d566891bf84f7291bda981c66076a7. **CI #1027:** SUCCESS; 779 tests sin fallos y ambos jobs completados.
+
+- native_call.aflyx ahora usa nueve argumentos y consume el retorno del noveno (segundo slot overflow) en una condición de bucle. La ejecución está limitada a 2 segundos: un valor de retorno incorrecto no puede quedar como smoke silencioso, porque deja el proceso en el loop y hace fallar el job.
+- native_branch_args.aflyx cubre un merge SSA de asignación mutable y un loop backedge con actualización de variable; también se ejecuta con timeout de 2 segundos.
+- CI produce e inspecciona el objeto AArch64 de este ejemplo y compila el compilador para Android ARM64/Bionic. No se afirma ejecución del binario AArch64 en Android.
