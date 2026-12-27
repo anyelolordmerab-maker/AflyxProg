@@ -1727,6 +1727,28 @@ mod tests {
     }
 
     #[test]
+    fn canonical_type_ids_are_reproducible_across_identical_builds() {
+        let (hir, semantic) = analyzed();
+        let first = TypeckResults::from_hir(&hir, &semantic).unwrap();
+        let second = TypeckResults::from_hir(&hir, &semantic).unwrap();
+        assert_eq!(first.canonical_type_count(), second.canonical_type_count());
+        for body in first.bodies.values() {
+            for expression in body.expressions() {
+                assert_eq!(
+                    first.canonical_type_id(expression.id),
+                    second.canonical_type_id(expression.id)
+                );
+            }
+        }
+        for symbol in semantic.symbol_types.keys() {
+            assert_eq!(
+                first.canonical_symbol_type_id(*symbol),
+                second.canonical_symbol_type_id(*symbol)
+            );
+        }
+    }
+
+    #[test]
     fn canonical_symbol_type_ids_resolve_to_the_semantic_type() {
         let (hir, semantic) = analyzed();
         let results = TypeckResults::from_hir(&hir, &semantic).unwrap();
