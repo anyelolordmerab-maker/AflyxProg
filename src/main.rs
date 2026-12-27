@@ -79,7 +79,7 @@ fn print_diagnostics(source: &str, diagnostics: &[Diagnostic]) {
         let marked = source_file
             .slice(span)
             .unwrap_or("")
-            .split('\\n')
+            .split('\n')
             .next()
             .unwrap_or("");
         let underline_width = display_width(marked).max(1);
