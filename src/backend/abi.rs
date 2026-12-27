@@ -9,6 +9,7 @@ use super::target::Architecture;
 pub struct AbiSignature {
     pub argument_registers: Vec<&'static str>,
     pub result_register: Option<&'static str>,
+    pub stack_argument_count: usize,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,10 +40,11 @@ pub fn classify_signature(
         Architecture::X86_64 => &["rdi", "rsi", "rdx", "rcx", "r8", "r9"],
         Architecture::Aarch64 => &["x0", "x1", "x2", "x3", "x4", "x5", "x6", "x7"],
     };
-    if signature.parameters.len() > registers.len() {
+    let maximum = registers.len() + 30;
+    if signature.parameters.len() > maximum {
         return Err(AbiError::TooManyArguments {
             count: signature.parameters.len(),
-            maximum: registers.len(),
+            maximum,
         });
     }
     for (index, ty) in signature.parameters.iter().copied().enumerate() {
@@ -62,9 +64,11 @@ pub fn classify_signature(
             ty: signature.result,
         });
     };
+    let register_count = signature.parameters.len().min(registers.len());
     Ok(AbiSignature {
-        argument_registers: registers[..signature.parameters.len()].to_vec(),
+        argument_registers: registers[..register_count].to_vec(),
         result_register,
+        stack_argument_count: signature.parameters.len() - register_count,
     })
 }
 
@@ -126,20 +130,18 @@ mod tests {
     }
 
     #[test]
-    fn rejects_stack_arguments_and_non_scalar_abi_types_explicitly() {
+    fn classifies_register_and_stack_arguments_for_both_abis() {
+        let x86 = classify_signature(Architecture::X86_64, &signature(7, LirType::Unit))
+            .expect("seventh System V argument is stack-passed");
+        assert_eq!(x86.argument_registers.len(), 6);
+        assert_eq!(x86.stack_argument_count, 1);
+        let arm = classify_signature(Architecture::Aarch64, &signature(9, LirType::Unit))
+            .expect("ninth AAPCS64 argument is stack-passed");
+        assert_eq!(arm.argument_registers.len(), 8);
+        assert_eq!(arm.stack_argument_count, 1);
         assert_eq!(
-            classify_signature(Architecture::X86_64, &signature(7, LirType::Unit)),
-            Err(AbiError::TooManyArguments {
-                count: 7,
-                maximum: 6
-            })
-        );
-        assert_eq!(
-            classify_signature(Architecture::Aarch64, &signature(9, LirType::Unit)),
-            Err(AbiError::TooManyArguments {
-                count: 9,
-                maximum: 8
-            })
+            classify_signature(Architecture::X86_64, &signature(37, LirType::Unit)),
+            Err(AbiError::TooManyArguments { count: 37, maximum: 36 })
         );
         let text = LirSignature {
             parameters: vec![LirType::Text],
@@ -147,10 +149,7 @@ mod tests {
         };
         assert_eq!(
             classify_signature(Architecture::X86_64, &text),
-            Err(AbiError::UnsupportedParameter {
-                index: 0,
-                ty: LirType::Text
-            })
+            Err(AbiError::UnsupportedParameter { index: 0, ty: LirType::Text })
         );
     }
 
