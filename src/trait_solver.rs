@@ -413,7 +413,7 @@ impl TraitSolver {
             candidate_evaluations,
             limits,
         );
-        stack.pop();
+        let _ = stack.pop();
         result
     }
 
@@ -535,7 +535,9 @@ mod tests {
             self_type: TypeTerm::Concrete(Type::Bool),
             arguments: vec![],
         };
-        let solution = solver.solve(&obligation, &mut InferenceTable::new()).unwrap();
+        let solution = solver
+            .solve(&obligation, &mut InferenceTable::new())
+            .unwrap();
         assert_eq!(solution.implementation, ImplId(10));
     }
 
@@ -695,28 +697,32 @@ mod tests {
         let mut solver = TraitSolver::new();
         solver.register_trait(copy_trait, 0).unwrap();
         solver.register_trait(display_trait, 0).unwrap();
-        solver.register_impl(ImplDefinition {
-            id: ImplId(200),
-            trait_id: copy_trait,
-            self_pattern: TypeTerm::Concrete(Type::Bool),
-            arguments: vec![],
-        }).unwrap();
-        solver.register_impl_with_obligations(
-            ImplDefinition {
-                id: ImplId(201),
-                trait_id: display_trait,
-                self_pattern: TypeTerm::Named {
-                    name: "Caja".into(),
-                    arguments: vec![TypeTerm::Parameter(parameter)],
-                },
-                arguments: vec![],
-            },
-            vec![TraitObligation {
+        solver
+            .register_impl(ImplDefinition {
+                id: ImplId(200),
                 trait_id: copy_trait,
-                self_type: TypeTerm::Parameter(parameter),
+                self_pattern: TypeTerm::Concrete(Type::Bool),
                 arguments: vec![],
-            }],
-        ).unwrap();
+            })
+            .unwrap();
+        solver
+            .register_impl_with_obligations(
+                ImplDefinition {
+                    id: ImplId(201),
+                    trait_id: display_trait,
+                    self_pattern: TypeTerm::Named {
+                        name: "Caja".into(),
+                        arguments: vec![TypeTerm::Parameter(parameter)],
+                    },
+                    arguments: vec![],
+                },
+                vec![TraitObligation {
+                    trait_id: copy_trait,
+                    self_type: TypeTerm::Parameter(parameter),
+                    arguments: vec![],
+                }],
+            )
+            .unwrap();
 
         let obligation = TraitObligation {
             trait_id: display_trait,
@@ -738,22 +744,24 @@ mod tests {
         let mut solver = TraitSolver::new();
         solver.register_trait(copy_trait, 0).unwrap();
         solver.register_trait(display_trait, 0).unwrap();
-        solver.register_impl_with_obligations(
-            ImplDefinition {
-                id: ImplId(220),
-                trait_id: display_trait,
-                self_pattern: TypeTerm::Named {
-                    name: "Caja".into(),
-                    arguments: vec![TypeTerm::Parameter(parameter)],
+        solver
+            .register_impl_with_obligations(
+                ImplDefinition {
+                    id: ImplId(220),
+                    trait_id: display_trait,
+                    self_pattern: TypeTerm::Named {
+                        name: "Caja".into(),
+                        arguments: vec![TypeTerm::Parameter(parameter)],
+                    },
+                    arguments: vec![],
                 },
-                arguments: vec![],
-            },
-            vec![TraitObligation {
-                trait_id: copy_trait,
-                self_type: TypeTerm::Parameter(parameter),
-                arguments: vec![],
-            }],
-        ).unwrap();
+                vec![TraitObligation {
+                    trait_id: copy_trait,
+                    self_type: TypeTerm::Parameter(parameter),
+                    arguments: vec![],
+                }],
+            )
+            .unwrap();
         let mut inference = InferenceTable::new();
         let variable = inference.fresh_variable();
         let obligation = TraitObligation {
@@ -778,25 +786,27 @@ mod tests {
         let parameter = TypeParameterId(24);
         let mut solver = TraitSolver::new();
         solver.register_trait(trait_id, 0).unwrap();
-        solver.register_impl_with_obligations(
-            ImplDefinition {
-                id: ImplId(240),
-                trait_id,
-                self_pattern: TypeTerm::Named {
-                    name: "Nodo".into(),
-                    arguments: vec![TypeTerm::Parameter(parameter)],
+        solver
+            .register_impl_with_obligations(
+                ImplDefinition {
+                    id: ImplId(240),
+                    trait_id,
+                    self_pattern: TypeTerm::Named {
+                        name: "Nodo".into(),
+                        arguments: vec![TypeTerm::Parameter(parameter)],
+                    },
+                    arguments: vec![],
                 },
-                arguments: vec![],
-            },
-            vec![TraitObligation {
-                trait_id,
-                self_type: TypeTerm::Named {
-                    name: "Nodo".into(),
-                    arguments: vec![TypeTerm::Parameter(parameter)],
-                },
-                arguments: vec![],
-            }],
-        ).unwrap();
+                vec![TraitObligation {
+                    trait_id,
+                    self_type: TypeTerm::Named {
+                        name: "Nodo".into(),
+                        arguments: vec![TypeTerm::Parameter(parameter)],
+                    },
+                    arguments: vec![],
+                }],
+            )
+            .unwrap();
         let obligation = TraitObligation {
             trait_id,
             self_type: TypeTerm::Named {
