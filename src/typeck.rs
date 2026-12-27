@@ -1718,6 +1718,14 @@ mod tests {
     }
 
     #[test]
+    fn typed_hir_verifier_rejects_corrupted_function_signature_type_index() {
+        let (hir, semantic) = analyzed();
+        let mut results = TypeckResults::from_hir(&hir, &semantic).unwrap();
+        results.function_type_ids.clear();
+        assert!(results.verify_hir(&hir, &semantic).is_err());
+    }
+
+    #[test]
     fn typed_hir_verifier_rejects_corrupted_symbol_type_index() {
         let (hir, semantic) = analyzed();
         let mut results = TypeckResults::from_hir(&hir, &semantic).unwrap();
