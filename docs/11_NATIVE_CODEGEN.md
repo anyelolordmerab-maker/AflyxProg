@@ -1,6 +1,6 @@
 # Backend nativo Aflyx — B09
 
-**Estado verificado:** experimental, con un primer camino nativo de extremo a extremo para un subset escalar. PR #16, CI #1013, SHA 6c62f5d25b943a18b6f89f06c2c5c5fe1b9ad584.
+**Estado verificado:** parcial/experimental, con camino nativo x86-64 de extremo a extremo para subset escalar, edge stubs para parámetros SSA y pruebas de ejecución de merge/loop. PR #16, CI #1025, SHA 93d4533333f13f8a3e17968c7080132f71d1f222 (779 tests).
 
 ## 1. Principios y límites
 
@@ -40,7 +40,7 @@ Los casts nativos siguen limitados a extensiones enteras exactas soportadas. Nar
 - Las funciones que reciben stack args establecen frame pointer para cargar desde FP+16.
 - Los argumentos de pila se reservan en un área alineada de 16 bytes y se restauran después de la llamada.
 
-Esto no es aún un allocator de producción: faltan interval splitting/eviction, slot reuse, parallel copies, liveness avanzada para block params, unwind y análisis de presión más preciso.
+Los edge stubs se generan por arista y ejecutan parallel copies con resolución determinista de ciclos, incluyendo ciclos registro↔registro y spill↔spill. Hay cobertura de bytes para Jump/Branch y ejecución Linux de un merge SSA más un loop backedge. Esto no es aún un allocator de producción: faltan interval splitting/eviction, slot reuse avanzado, liveness sensible a edge para optimización, unwind y análisis de presión más preciso.
 
 ## 5. ELF, entrypoint y linker driver (B09.6–B09.7)
 
@@ -58,19 +58,20 @@ Se puede seleccionar el ejecutable Clang con AFLYX_CLANG. Para Android se requie
 
 ## 6. Pruebas y evidencia
 
-CI #1013 sobre SHA 6c62f5d25b943a18b6f89f06c2c5c5fe1b9ad584:
-- 770 tests totales, sin fallos;
+CI #1025 sobre SHA 93d4533333f13f8a3e17968c7080132f71d1f222:
+- 779 tests totales, sin fallos;
 - rustfmt y Clippy estricto;
 - compilación de todos los test targets y release;
 - CLI smoke;
-- examples/native_call.aflyx: función de siete argumentos, con el séptimo argumento pasado por pila, compilada, enlazada con Clang, inspeccionada como ELF x86-64 y ejecutada;
-- cross-check de compilación Android ARM64/Bionic.
+- examples/native_call.aflyx: función de nueve argumentos, con dos argumentos overflow en stack, compilada, enlazada con Clang, inspeccionada como ELF x86-64 y ejecutada;
+- examples/native_branch_args.aflyx: función con merge SSA por parámetros de bloque y loop backedge; ejecutable x86-64 ejecutado con timeout de 2 segundos como guardia contra una transferencia incorrecta/no terminante;
+- objeto AArch64 de native_branch_args inspeccionado con readelf y cross-check de compilación Android ARM64/Bionic.
 
 La ejecución nativa de AArch64/Termux todavía no está demostrada. Los tests AArch64 verifican selección y bytes de máquina, no la ejecución en un dispositivo Android.
 
 ## 7. Funcionalidad que sigue fuera del subset
 
-- parámetros de bloques no-entry y lowering de phi/parallel copies;
+- CFG general con todos los patrones de múltiples predecesores, critical edges, loops anidados y pruebas diferenciales exhaustivas;
 - llamadas indirectas, símbolos externos, PLT/GOT y relocations ELF;
 - exports/visibility ABI, FFI y compatibilidad C completa;
 - ABI de float/SIMD, agregados, retornos grandes y variádicos;

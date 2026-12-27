@@ -1,6 +1,6 @@
 # Aflyx — Roadmap maestro único
 
-> **Actualización verificada 2026-12-27:** PR #16 sigue abierta y sin fusionar. HEAD validado: `6c62f5d25b943a18b6f89f06c2c5c5fe1b9ad584`. CI #1013 (`52128316317`) terminó SUCCESS: 770 tests, rustfmt, Clippy estricto, compilación de test targets, release, CLI smoke, build/link/run nativo Linux x86-64 y cross-check Android ARM64/Bionic. `examples/native_call.aflyx` valida una llamada de siete argumentos con un argumento por pila. Android sigue sin ejecución nativa de un programa Aflyx en Termux. [PR #16](https://github.com/anyelolordmerab-maker/AflyxProg/pull/16) · [CI #1013](https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/52128316317).
+> **Actualización verificada 2026-12-27:** PR #16 sigue abierta y sin fusionar. HEAD validado: `93d4533333f13f8a3e17968c7080132f71d1f222`. CI #1025 (`52131357714`) terminó SUCCESS: 779 tests, rustfmt, Clippy estricto, compilación de todos los test targets, release, CLI smoke, build/link/run nativo Linux x86-64 y cross-check Android ARM64/Bionic. `examples/native_call.aflyx` cubre nueve argumentos (dos slots de pila); `examples/native_branch_args.aflyx` ejecuta un merge SSA y un backedge de bucle con guardia de timeout. AArch64 se genera/inspecciona, pero todavía no se ejecuta en Termux/Bionic. [PR #16](https://github.com/anyelolordmerab-maker/AflyxProg/pull/16) · [CI #1025](https://github.com/anyelolordmerab-maker/AflyxProg/actions/runs/52131357714).
 
 > **Referencias obligatorias de diseño:** Rattle y Blood forman parte permanente del estudio comparativo de Aflyx, junto con Rust, Go, Zig, Swift, LLVM/MLIR, SPARK, CompCert y otras fuentes pertinentes. Sus ideas se investigan y contrastan por subsistema; no se copian sin definir semántica Aflyx ni se presentan sus garantías como propias. Las limitaciones, estado de madurez y targets de cada referencia deben documentarse con fuentes actuales.
 
@@ -133,7 +133,7 @@ Los estados siguientes describen el código y la evidencia vigentes. S1 quedó c
 | B06 | Checker matemático/contratos | EXPERIMENTAL | Aritmética sound, invariantes de bucle, contraejemplos y certificados/kernel de confianza según niveles. |
 | B07 | S1 numérica y runtime | VALIDADO / CERRADO | S1.01–S1.13 y S1.18 cerrados en merge `970697e`; 680 tests y CI #880/#881 verdes en Linux y Android ARM64/Bionic. AOT/ABI/backend permanecen en B09. |
 | B08 | Runtime general y memoria | PARCIAL | Ownership, borrowing, lifetimes, destrucción, colecciones y recursos. |
-| B09 | Backend AOT y codegen | PARCIAL / EXPERIMENTAL | TargetSpec, LIR con verify semántico, selector, linear scan, frames leaf con preservación de registros, encoder CFG branch/jump y ELF64 ET_REL; faltan spills/reloads, block params, ABI/calls, relocations, runtime, linker, ejecutables y debug info. Sin CI para el HEAD de trabajo. |
+| B09 | Backend AOT y codegen | PARCIAL / EXPERIMENTAL | TargetSpec, LIR verificada, selección y encoder x86-64/AArch64 para subset entero/bool; ABI escalar GPR/stack, calls locales, frames, spills/reloads, block params con edge stubs y parallel copies cycle-safe, ELF64 ET_REL, Clang linker driver y ejecución Linux. CI #1025 valida 779 tests y smoke SSA/loop. Pendientes: ABI general, relocations externas, runtime, linker Aflyx, ejecución Termux/Bionic, DWARF/unwind y pruebas diferenciales completas. |
 | B10 | CLI/toolchain | PARCIAL | `check/run/verify/vc` y `obj` experimental; faltan build/link/run nativo, test/fmt/clean y target/config completos. |
 | B11 | Biblioteca estándar | NO INICIADO como biblioteca de producto | I/O, archivos, procesos, colecciones, texto, errores, tiempo, filesystem y test API estables. |
 | B12 | Módulos, paquetes y dependencias | NO INICIADO | Gestor de paquetes, lockfile, resolución, caché y distribución. |
@@ -179,9 +179,9 @@ Los estados siguientes describen el código y la evidencia vigentes. S1 quedó c
 | B06 | SMT aritmético/certificados/kernel | NO INICIADO | No hay solver aritmético completo ni kernel de certificados. |
 | B07 | Runtime numérico e intérprete MIR | VALIDADO en alcance S1 | 680 tests pasan en CI #880/#881; runtime general y garantías fuera del alcance S1 siguen pendientes. |
 | B07 | Contratos numéricos desde sintaxis fuente | VALIDADO en alcance S1 | Contratos/políticas S1 integrados y probados; teorías avanzadas del checker permanecen parciales. |
-| B09 | Backend AOT y runtime ABI | PARCIAL | Objeto ELF64 ET_REL leaf experimental; sin runtime ABI general ni ejecutable Aflyx. |
+| B09 | Backend AOT y runtime ABI | PARCIAL | ELF64 ET_REL y ejecutable Linux x86-64 para subset escalar; ABI local integer/bool con stack args y edge-copy lowering; sin relocations externas, runtime ABI general ni ejecución Android/Bionic. |
 | B08 | Runtime general, I/O y procesos | NO INICIADO | No hay stdlib de producto para programas generales. |
-| B10 | CLI check/vc/verify/run | PARCIAL | Comandos existentes; run usa intérprete MIR experimental. |
+| B10 | CLI check/vc/verify/run | PARCIAL | check/verify/vc y run con intérprete MIR experimental; obj/build generan ELF para el subset y build enlaza/ejecuta smoke Linux; runtime/argv/env/I/O y target Android ejecutable pendientes. |
 | B10 | CLI obj | EXPERIMENTAL | `aflyx obj` genera ELF64 ET_REL sólo para funciones leaf; build/link/fmt/test/new siguen pendientes. |
 | B11 | Core/prelude/colecciones/texto/archivos | NO INICIADO como stdlib de producto | No hay API estándar estable y completa. |
 | B12 | Módulos/paquetes/lockfile/registry | NO INICIADO | Sin gestor reproducible de paquetes. |
@@ -430,7 +430,7 @@ Cierre: programas de ejemplo reales pueden ejecutarse sin depender de un intérp
 
 ### B09 — Backend AOT y linker
 
-**Estado global:** EXPERIMENTAL. La rama `work/b09-foundation` inicia B09.1 y B09.2; todavía no existe selección de instrucciones, objeto ELF, linker driver ni ejecutable Aflyx nativo.
+**Estado global:** PARCIAL / EXPERIMENTAL. PR #16 implementa selección y emisión propia x86-64/AArch64 para un subset escalar, ABI GPR/stack, calls locales, spills, block params/parallel copies, ELF64, Clang linker driver y ejecución Linux x86-64. CI #1025 valida el SHA indicado arriba; no demuestra ABI general ni ejecución Android.
 
 Subbloques canónicos (ocho):
 
@@ -1035,17 +1035,17 @@ Cada subbloque debe entregar: (a) especificación normativa, (b) código integra
 - Dependencias: B02/B05/B07. Cierre: runtime probado por binarios nativos.
 
 ### B09 — Código máquina y backend AOT
-- B09.1 Contrato: backend recibe MIR verificada/LIR; nunca AST.
-- B09.2 LIR neutral con tipos/layout/calls/control/debug.
-- B09.3 Cranelift como proveedor puente encapsulado, no como semántica Aflyx.
-- B09.4 ELF: secciones, símbolos, relocations, data/rodata.
-- B09.5 Linker driver, sysroot, librerías y diagnósticos.
-- B09.6 build/run nativo, argv/env/stdout/stderr/exit codes.
-- B09.7 Runtime startup, entrypoint, panic y helpers.
-- B09.8 Backend Aflyx AArch64: selección, registros, spill, frames, ABI y ELF.
-- B09.9 Backend Aflyx x86_64 y paridad.
-- B09.10 Diferencial intérprete↔binario, ABI, disassembly y reproducibilidad.
-- B09.11 Retirar proveedor solo tras paridad/estabilidad.
+- B09.1 Contrato: backend recibe MIR verificada/LIR; nunca AST. PARCIAL, con verifier MIR/LIR.
+- B09.2 LIR neutral con tipos/layout/calls/control/debug. PARCIAL; falta legalización y Machine IR diferenciada.
+- B09.3 Selección Aflyx sin Cranelift/LLVM para el subset entero/bool actual. PARCIAL por ISA y operación.
+- B09.4 ELF: secciones, símbolos, relocations, data/rodata. ELF64 ET_REL local; relocations externas/data generales pendientes.
+- B09.5 Linker driver, sysroot, librerías y diagnósticos. Clang driver inicial; sysroot/NDK reproducible y linker Aflyx pendientes.
+- B09.6 build/run nativo, argv/env/stdout/stderr/exit codes. Build/link/run smoke Linux x86-64; proceso/runtime general pendiente.
+- B09.7 Runtime startup, entrypoint, panic y helpers. Wrapper principal Unit inicial; runtime general pendiente.
+- B09.8 Backend Aflyx AArch64: selección, registros, spill, frames, ABI y ELF. Bytes/objeto y cross-check Android; ejecución Bionic pendiente.
+- B09.9 Backend Aflyx x86_64 y paridad. Ejecutable Linux smoke; paridad diferencial completa pendiente.
+- B09.10 Diferencial intérprete↔binario, ABI, disassembly y reproducibilidad. Smoke y tests de bytes; corpus diferencial/disassembly completo pendiente.
+- B09.11 Retirar proveedor solo tras paridad/estabilidad. No declarar cierre ni retirar dependencias hasta cumplir los criterios.
 - Dependencias: B05/B07/B08/B13. Cierre MVP: Linux x86_64 y Android Bionic ejecutan binarios reales; cierre backend propio: emisión Aflyx sin delegar instrucciones.
 
 ### B10 — CLI/toolchain

@@ -466,3 +466,14 @@ Fuentes primarias:
 - El linking sigue dependiendo del toolchain del host; no existe todavía un linker Aflyx ni una matriz de ejecución nativa x86-64/AArch64 Android Bionic.
 - Los edge stubs resuelven copias SSA; esto no constituye aún una prueba de preservación semántica de CFG, ownership/lifetimes, efectos o contratos hasta el código nativo.
 - Deben añadirse pruebas diferenciales de ejecución con múltiples predecesores, loops/backedges, critical edges, spill cycles y valores observables; la suite de bytes no sustituye esas pruebas.
+
+
+## 5. Validación posterior: CFG/SSA y ejecución nativa — 2026-12-27
+
+**Snapshot:** 93d4533333f13f8a3e17968c7080132f71d1f222. **CI #1025:** SUCCESS en ambos jobs; 779 tests sin fallos, rustfmt, Clippy estricto, build de test targets, release, CLI smoke, ELF checks y cross-check Android ARM64/Bionic.
+
+- Los parámetros de bloques no-entry se trasladan mediante edge stubs separados por arista. La resolución cycle-safe soporta movimientos acíclicos, ciclos de 2/3 registros, ciclos mixtos con spills y rechazo de scratch ocupado/tipos incompatibles.
+- Tests de encoder cubren Jump y Branch con dos aristas, ciclos en registros y spills, para x86-64 y AArch64.
+- El smoke Linux ejecuta un ejemplo que valida un merge SSA y un loop backedge mediante una condición de no terminación acotada por timeout. El ejemplo de llamada local ahora usa nueve argumentos, atravesando dos slots de stack.
+- El objeto AArch64 se genera e inspecciona; el job Android compila el compilador para aarch64-linux-android. Ninguna de esas dos comprobaciones demuestra ejecución nativa de un programa Aflyx en Termux/Bionic.
+- Siguen abiertos ABI general (float/SIMD/agregados/variádicos/FFI), relocations externas, GOT/PLT/TLS, linker/runtime general, DWARF/unwind, ownership/contratos hasta código nativo y corpus diferencial amplio.
