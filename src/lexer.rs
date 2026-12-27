@@ -887,7 +887,7 @@ mod tests {
             max_token_bytes: 4,
             max_diagnostics: 8,
         };
-        let (tokens, diagnostics) = Lexer::with_limits("\\"demasiado largo\\"", literal_limits).tokenize();
+        let (tokens, diagnostics) = Lexer::with_limits("\"demasiado largo\"", literal_limits).tokenize();
         assert!(tokens.iter().all(|token| !matches!(token.kind, TokenKind::String(_))));
         assert!(diagnostics.iter().any(|diagnostic| diagnostic.message.contains("tamaño máximo")));
     }
