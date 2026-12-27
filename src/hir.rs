@@ -2771,6 +2771,7 @@ impl HirLowerer<'_> {
                     span,
                 }
             }
+        }
         })();
         if let Some(builder) = self.typeck_builder.as_mut() {
             builder.complete_expression(self.current_owner, expr_id, span, lowered.ty);
