@@ -1,6 +1,6 @@
 # Aflyx — Roadmap maestro único
-**Versión:** 2.1
-**Fecha de auditoría:** 2026-12-25 (S1 integrada; inicio de B09)
+**Versión:** 2.2
+**Fecha de auditoría:** 2026-12-27 (B01.1 diseño normativo cerrado; S1 integrada)
 **Rama base:** `main`
 **SHA de main:** `970697ebeb88bdfa9623f194c593f28a6afbc483`
 **Merge S1:** PR #11 fusionada en `970697ebeb88bdfa9623f194c593f28a6afbc483`.
@@ -11,7 +11,7 @@
 **Estado global:** EN DESARROLLO. Aflyx todavía no es un lenguaje de uso general funcional de extremo a extremo.
 **Autoridad:** este documento es la única fuente de verdad para alcance, orden, criterios de cierre y estado de bloques.
 
-**Gramática del subset implementado:** [docs/02_LANGUAGE_GRAMMAR.md](02_LANGUAGE_GRAMMAR.md).
+**Diseño normativo B01.1:** [docs/20_B01_1_LANGUAGE_DESIGN.md](20_B01_1_LANGUAGE_DESIGN.md).\n**Gramática del subset implementado:** [docs/02_LANGUAGE_GRAMMAR.md](02_LANGUAGE_GRAMMAR.md).
 **Tipos canónicos y THIR:** [docs/19_CANONICAL_TYPES_AND_THIR.md](19_CANONICAL_TYPES_AND_THIR.md).
 
 **Auditoría comparativa vigente:** [docs/16_COMPILER_COMPETITIVENESS_AUDIT.md](16_COMPILER_COMPETITIVENESS_AUDIT.md) registra la comparación externa de lexer, parser, semántica, HIR/THIR/MIR/LIR y B09. Sus dictámenes son auditoría estática; no sustituyen la validación del SHA por Rust/CI.
@@ -120,7 +120,7 @@ Los estados siguientes describen el código y la evidencia vigentes. S1 quedó c
 | ID | Bloque | Estado real | Resultado pendiente para cierre |
 |---|---|---|---|
 | B00 | Arquitectura y especificación | PARCIAL | Resolver contradicciones históricas y mantener este roadmap como única fuente de alcance/estado. |
-| B01 | Lexer, parser y AST | PARCIAL | Gramática completa, recuperación robusta, Unicode y corpus adversarial cerrado. |
+| B01 | Lexer, parser y AST | PARCIAL (B01.1 CERRADO) | Diseño normativo B01.1 cerrado; falta implementar y validar lexer/parser/AST completos, Unicode security, formatter y corpus adversarial. |
 | B02 | Símbolos, scopes y tipos | PARCIAL | Tipos algebraicos, genéricos, traits, inferencia y reglas de coerción completas. |
 | B03 | CFG y análisis de flujo | PARCIAL | Integrar y validar todos los análisis; no confundirlo con ownership. |
 | B04 | HIR y módulos | PARCIAL | Módulos ejecutables, imports, interfaces y resolución reproducible. |
@@ -1773,3 +1773,21 @@ Pruebas nuevas:
 - el análisis de efectos cubre llamadas adelantadas.
 
 **Gates de validación:** consultar PR #15 y la ejecución de GitHub Actions asociada para el SHA final. La aprobación exige rustfmt, Clippy con warnings como errores, todos los tests, release/CLI smoke, diff whitespace y cross-check Android ARM64/Bionic. El cross-check Android no equivale a ejecución nativa de programas Aflyx en Termux. Typeck sigue sin producir directamente todos los `TypeckResults`, y aún faltan IDs owner-local persistentes de expresión, coerciones explícitas, `ErrorType`/`InferVar`/`DynamicType` y tipos compuestos.
+
+
+---
+
+## Actualización de subbloques B01 — 2026-12-27
+
+| Subbloque | Estado | Evidencia y límite |
+|---|---|---|
+| B01.1 — Investigación, decisiones y especificación normativa de sintaxis/lexer | **CERRADO (diseño)** | [docs/20_B01_1_LANGUAGE_DESIGN.md](20_B01_1_LANGUAGE_DESIGN.md), commit documental en PR #19. Define D01–D15, sintaxis híbrida braces/layout, Unicode XID+NFC+UTS #39 versionado, tokens, literales, gramática de referencia, precedencia, AST, recuperación, límites y evolución. Cierre documental; no es implementación. |
+| B01.2 — Source model y Unicode implementation | PARCIAL | SourceMap/UTF-8 spans y coordenadas implementadas en PR #17; completar política Unicode/security, confusables, grapheme/display width y validación integrada. |
+| B01.3 — Lexer completo | PARCIAL | Lexer y límites básicos existen; alinear catálogo completo, literales, comentarios anidados, Unicode version pin y pruebas adversariales. |
+| B01.4 — Parser/AST completo | PARCIAL | Subconjunto actual documentado; falta implementar gramática completa, dual block style, estructuras, patrones, tipos, módulos y AST de todas las producciones habilitadas. |
+| B01.5 — Diagnósticos | PARCIAL | SourceMap/diagnósticos estructurados en PR #17; completar Unicode display width, fix-its y migración de todos los diagnósticos. |
+| B01.6 — Formatter | NO INICIADO | Formatter canónico, estilos indent/brace, comentarios y round-trip idempotente pendientes. |
+| B01.7 — Corpus y hardening | PARCIAL | Tests existentes; corpus completo, fuzzing, property tests, límites y regresiones integrales pendientes. |
+| B01.8 — Cierre B01 | NO INICIADO | Requiere todos los subbloques anteriores implementados, integrados y validados sobre SHA final. |
+
+**Regla:** B01.1 cerrado no cambia el estado global de B01, que permanece PARCIAL. El PR #17 conserva su alcance de source maps, diagnósticos y parsing acotado; no se amplía ni se cierra por este documento.
