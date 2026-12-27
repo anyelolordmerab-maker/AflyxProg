@@ -245,7 +245,7 @@ impl Parser {
                 };
                 // Power binds more tightly than unary operators; multiplication and
                 // lower-precedence operators bind less tightly.
-                let operand = self.expression(11)?;
+                let operand = self.expression(12)?;
                 let span = Span::new(token.span.start, operand.span().end);
                 Some(Expr::Unary {
                     operator: operator.to_owned(),
