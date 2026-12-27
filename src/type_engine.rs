@@ -770,6 +770,23 @@ mod tests {
     }
 
     #[test]
+    fn generic_instantiation_rolls_back_on_variable_capacity_exhaustion() {
+        use super::{GenericSubstitution, TypeParameterId};
+        let term = TypeTerm::Tuple(vec![
+            TypeTerm::Parameter(TypeParameterId(0)),
+            TypeTerm::Parameter(TypeParameterId(1)),
+        ]);
+        let mut substitution = GenericSubstitution::new();
+        let mut inference = InferenceTable {
+            next_variable: u32::MAX,
+            bindings: std::collections::BTreeMap::new(),
+        };
+        assert!(substitution.instantiate(&term, &mut inference).is_err());
+        assert!(substitution.parameters.is_empty());
+        assert_eq!(inference.variable_count(), u32::MAX);
+    }
+
+    #[test]
     fn separate_generic_instantiations_receive_fresh_variables() {
         use super::{GenericSubstitution, TypeParameterId};
         let parameter = TypeTerm::Parameter(TypeParameterId(7));

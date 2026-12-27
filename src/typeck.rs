@@ -1597,6 +1597,13 @@ mod tests {
             .collect::<Vec<_>>();
         assert!(!typed.is_empty());
         assert!(results.canonical_type_count() > 0);
+        for expression in typed.iter().take(3) {
+            let type_id = results.canonical_type_id(expression.id).unwrap();
+            assert_eq!(
+                results.canonical_type(type_id),
+                Some(&TypeTerm::Concrete(expression.ty))
+            );
+        }
         let mut repeated_type_found = false;
         for (index, left) in typed.iter().enumerate() {
             for right in typed.iter().skip(index + 1) {

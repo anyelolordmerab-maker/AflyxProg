@@ -16,12 +16,22 @@ enum Script {
 fn script_of(character: char) -> Option<Script> {
     let code = character as u32;
     if character.is_ascii_alphabetic()
-        || matches!(code, 0x00C0..=0x024F | 0x1E00..=0x1EFF | 0x2C60..=0x2C7F | 0xA720..=0xA7FF | 0xAB30..=0xAB6F)
+        || matches!(
+            code,
+            0x00C0..=0x024F
+                | 0x1E00..=0x1EFF
+                | 0x2C60..=0x2C7F
+                | 0xA720..=0xA7FF
+                | 0xAB30..=0xAB6F
+        )
     {
         Some(Script::Latin)
     } else if matches!(code, 0x0370..=0x03FF | 0x1F00..=0x1FFF) {
         Some(Script::Greek)
-    } else if matches!(code, 0x0400..=0x052F | 0x1C80..=0x1C8F | 0x2DE0..=0x2DFF | 0xA640..=0xA69F) {
+    } else if matches!(
+        code,
+        0x0400..=0x052F | 0x1C80..=0x1C8F | 0x2DE0..=0x2DFF | 0xA640..=0xA69F
+    ) {
         Some(Script::Cyrillic)
     } else {
         None
