@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use crate::{Diagnostic, Span, identifier_security};
 use unicode_normalization::UnicodeNormalization;
 
@@ -238,12 +240,10 @@ impl<'a> Lexer<'a> {
             );
         }
         let skeleton = identifier_security::confusable_skeleton(&normalized);
-        if let Some(previous) = self.identifier_skeletons.get(&skeleton) {
-            if previous != &normalized {
+        if let Some(previous) = self.identifier_skeletons.get(&skeleton).cloned() {
+            if previous != normalized {
                 self.error(
-                    format!(
-                        "Identificador visualmente confundible con '{previous}'"
-                    ),
+                    format!("Identificador visualmente confundible con '{previous}'"),
                     start,
                 );
             }
