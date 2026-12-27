@@ -349,12 +349,20 @@ impl TypeContext {
         self.store.get(id)
     }
 
-    pub fn len(&self) -> usize {
+    pub fn definition_count(&self) -> usize {
+        self.definitions.len()
+    }
+
+    pub fn type_count(&self) -> usize {
         self.store.len()
     }
 
+    pub fn len(&self) -> usize {
+        self.type_count()
+    }
+
     pub fn is_empty(&self) -> bool {
-        self.store.is_empty()
+        self.definitions.is_empty() && self.store.is_empty()
     }
 
     fn validate_nominal_definitions(&self, term: &TypeTerm) -> Result<(), TypeContextError> {
@@ -1066,7 +1074,9 @@ mod tests {
             context.intern(nested),
             Err(TypeContextError::UnknownDefinition(TypeDefId(999)))
         );
-        assert!(context.is_empty());
+        assert_eq!(context.type_count(), 0);
+        assert_eq!(context.definition_count(), 1);
+        assert!(!context.is_empty());
     }
 
     #[test]
