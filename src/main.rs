@@ -159,14 +159,11 @@ fn analyze_source(source: &str) -> Result<AnalyzedProgram, Vec<Diagnostic>> {
     };
 
     let mir = if diagnostics.is_empty() {
-        if let Some(hir) = hir.as_ref() {
-            match aflyx::mir::lower::lower(hir) {
+        if let (Some(hir), Some(typeck)) = (hir.as_ref(), typeck.as_ref()) {
+            match aflyx::mir::lower::lower_with_typeck(hir, typeck, &semantic_model) {
                 Ok(mir) => Some(mir),
-                Err(errors) => {
-                    diagnostics.extend(errors.into_iter().map(|error| Diagnostic {
-                        message: format!("MIR inválida en '{}': {}", error.function, error.message),
-                        span: error.span,
-                    }));
+                Err(mir_diagnostics) => {
+                    diagnostics.extend(mir_diagnostics);
                     None
                 }
             }

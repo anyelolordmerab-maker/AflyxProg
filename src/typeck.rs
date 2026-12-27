@@ -1343,6 +1343,17 @@ impl TypeckResults {
             .filter(|expression| expression.id == id)
     }
 
+    pub fn expression_for_hir(&self, id: HirExprId) -> Option<&TypedExpression> {
+        let body = match id.owner {
+            HirOwnerId::Function(symbol) => BodyId::Function(symbol),
+            HirOwnerId::Principal => BodyId::Principal(0),
+        };
+        self.expression(ExprId {
+            body,
+            index: id.local,
+        })
+    }
+
     pub fn expression_type(&self, id: ExprId) -> Option<Type> {
         self.expression(id).map(|expression| expression.ty)
     }

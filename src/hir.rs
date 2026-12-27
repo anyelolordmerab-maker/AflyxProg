@@ -3027,7 +3027,9 @@ pub fn lower_program_with_semantic_model(
     program: &Program,
     semantic: &crate::semantic::SemanticModel,
 ) -> Result<HirProgram, Vec<Diagnostic>> {
-    let (hir, _) = lower_program_with_semantic_model_and_typeck(program, semantic)?;
+    let (hir, typeck_results) =
+        lower_program_with_semantic_model_and_typeck(program, semantic)?;
+    typeck_results.verify_hir(&hir, semantic)?;
     Ok(hir)
 }
 
@@ -3109,7 +3111,6 @@ pub fn lower_program_with_semantic_model_and_typeck(
             span: Span::new(0, 0),
         }]);
     };
-    typeck_results.verify_hir(&hir, semantic)?;
     Ok((hir, typeck_results))
 }
 

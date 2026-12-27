@@ -266,6 +266,8 @@ pub enum MirOperation {
         operator: String,
         operand: ValueId,
         contract: Option<crate::numeric::NumericContract>,
+        resolution: Option<crate::typeck::OperatorResolution>,
+        adjustments: Vec<crate::typeck::Adjustment>,
     },
     Binary {
         operator: String,
@@ -274,10 +276,14 @@ pub enum MirOperation {
         /// Validated arithmetic policy selected by the source/HIR lowering.
         /// `None` is reserved for comparisons and non-numeric constructors.
         contract: Option<crate::numeric::NumericContract>,
+        resolution: Option<crate::typeck::OperatorResolution>,
+        adjustments: Vec<crate::typeck::Adjustment>,
     },
     Call {
         function: String,
         arguments: Vec<ValueId>,
+        resolution: Option<crate::typeck::CallResolution>,
+        adjustments: Vec<crate::typeck::Adjustment>,
     },
 }
 
@@ -1081,6 +1087,7 @@ fn verify_operation(
             operator,
             operand,
             contract,
+            ..
         } => {
             let valid = match (operator.as_str(), ty(operand)) {
                 ("-", Some(operand_type)) => {
@@ -1149,6 +1156,7 @@ fn verify_operation(
             left,
             right,
             contract,
+            ..
         } => {
             let l = ty(left);
             let r = ty(right);
@@ -1272,6 +1280,7 @@ fn verify_operation(
         MirOperation::Call {
             function,
             arguments,
+            ..
         } => match signatures.get(function.as_str()) {
             Some(sig) => {
                 if arguments.len() != sig.parameters.len()
@@ -1822,6 +1831,8 @@ mod tests {
                             left: ValueId(0),
                             right: ValueId(1),
                             contract: None,
+                            resolution: None,
+                            adjustments: Vec::new(),
                         },
                     },
                 ],

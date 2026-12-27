@@ -8,7 +8,9 @@ use super::{
 };
 use crate::Span;
 use crate::hir::{HirBlock, HirExpr, HirExprKind, HirFunction, HirProgram, HirStatement, HirType};
+use crate::semantic::SemanticModel;
 use crate::symbols::SymbolId;
+use crate::typeck::{ExpressionResolution, OperatorResolution, TypeckResults};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MirLoweringError {
@@ -183,6 +185,7 @@ struct Builder<'a> {
     functions: &'a HashMap<SymbolId, String>,
     errors: Vec<MirLoweringError>,
     numeric_policy: crate::numeric::NumericPolicy,
+    typeck: Option<&'a TypeckResults>,
 }
 
 impl Builder<'_> {
@@ -279,6 +282,18 @@ impl Builder<'_> {
         env: &HashMap<SymbolId, ValueId>,
         local_types: &HashMap<SymbolId, MirType>,
     ) -> Option<ValueId> {
+        let (typed_resolution, typed_adjustments) = if let Some(typeck) = self.typeck {
+            let Some(typed) = typeck.expression_for_hir(expression.id) else {
+                self.error(
+                    expression.span,
+                    "TypeckResults no contiene la expresión HIR que MIR intenta bajar",
+                );
+                return None;
+            };
+            (typed.resolution.clone(), typed.adjustments.clone())
+        } else {
+            (None, Vec::new())
+        };
         let result_type = match lower_type(expression.ty) {
             Some(ty) => ty,
             None => {
@@ -368,9 +383,22 @@ impl Builder<'_> {
                     let value = self.expression(argument, env, local_types)?;
                     lowered.push(value);
                 }
+                let resolution = match typed_resolution.as_ref() {
+                    Some(ExpressionResolution::Call(resolution)) => Some(resolution.clone()),
+                    _ => None,
+                };
+                if self.typeck.is_some() && resolution.is_none() {
+                    self.error(
+                        expression.span,
+                        "TypeckResults no contiene CallResolution para la llamada",
+                    );
+                    return None;
+                }
                 MirOperation::Call {
                     function: name,
                     arguments: lowered,
+                    resolution,
+                    adjustments: typed_adjustments,
                 }
             }
             HirExprKind::Unary { operator, operand } => {
@@ -396,10 +424,25 @@ impl Builder<'_> {
                     } else {
                         None
                     };
+                    let resolution = match typed_resolution.as_ref() {
+                        Some(ExpressionResolution::Operator(
+                            resolution @ OperatorResolution::Unary { .. },
+                        )) => Some(*resolution),
+                        _ => None,
+                    };
+                    if self.typeck.is_some() && resolution.is_none() {
+                        self.error(
+                            expression.span,
+                            "TypeckResults no contiene OperatorResolution unaria",
+                        );
+                        return None;
+                    }
                     MirOperation::Unary {
                         operator: operator.clone(),
                         operand,
                         contract,
+                        resolution,
+                        adjustments: typed_adjustments,
                     }
                 }
             }
@@ -424,11 +467,26 @@ impl Builder<'_> {
                 } else {
                     None
                 };
+                let resolution = match typed_resolution.as_ref() {
+                    Some(ExpressionResolution::Operator(
+                        resolution @ OperatorResolution::Binary { .. },
+                    )) => Some(*resolution),
+                    _ => None,
+                };
+                if self.typeck.is_some() && resolution.is_none() {
+                    self.error(
+                        expression.span,
+                        "TypeckResults no contiene OperatorResolution binaria",
+                    );
+                    return None;
+                }
                 MirOperation::Binary {
                     operator: operator.clone(),
                     left,
                     right,
                     contract,
+                    resolution,
+                    adjustments: typed_adjustments,
                 }
             }
             HirExprKind::Result => {
@@ -789,6 +847,7 @@ impl Builder<'_> {
 fn lower_function(
     function: &HirFunction,
     functions: &HashMap<SymbolId, String>,
+    typeck: Option<&TypeckResults>,
 ) -> Result<MirFunction, Vec<MirLoweringError>> {
     let Some(result) = function.return_type.and_then(lower_type) else {
         return Err(vec![MirLoweringError {
@@ -818,6 +877,7 @@ fn lower_function(
         functions,
         errors: Vec::new(),
         numeric_policy: function.numeric_policy,
+        typeck,
     };
     let (entry, parameter_values) = builder.block(&parameters);
     builder.current = Some(entry);
@@ -884,6 +944,31 @@ fn lower_function(
 /// Lowers validated HIR into typed MIR with explicit CFG and SSA block parameters.
 /// The principal block, when present, becomes a synthetic zero-argument Unit function.
 pub fn lower(program: &HirProgram) -> Result<MirProgram, Vec<MirLoweringError>> {
+    lower_internal(program, None)
+}
+
+/// Lower HIR using the verified TypeckResults as the source of call/operator resolution.
+pub fn lower_with_typeck(
+    program: &HirProgram,
+    typeck: &TypeckResults,
+    semantic: &SemanticModel,
+) -> Result<MirProgram, Vec<crate::Diagnostic>> {
+    typeck.verify_hir(program, semantic)?;
+    lower_internal(program, Some(typeck)).map_err(|errors| {
+        errors
+            .into_iter()
+            .map(|error| crate::Diagnostic {
+                message: format!("MIR inválida en '{}': {}", error.function, error.message),
+                span: error.span,
+            })
+            .collect()
+    })
+}
+
+fn lower_internal(
+    program: &HirProgram,
+    typeck: Option<&TypeckResults>,
+) -> Result<MirProgram, Vec<MirLoweringError>> {
     if let Err(errors) = program.validate() {
         return Err(errors
             .into_iter()
@@ -902,7 +987,7 @@ pub fn lower(program: &HirProgram) -> Result<MirProgram, Vec<MirLoweringError>> 
     let mut lowered = Vec::new();
     let mut errors = Vec::new();
     for function in &program.functions {
-        match lower_function(function, &names) {
+        match lower_function(function, &names, typeck) {
             Ok(function) => lowered.push(function),
             Err(mut found) => errors.append(&mut found),
         }
@@ -921,7 +1006,7 @@ pub fn lower(program: &HirProgram) -> Result<MirProgram, Vec<MirLoweringError>> 
             body: principal.clone(),
             span: principal.span,
         };
-        match lower_function(&synthetic, &names) {
+        match lower_function(&synthetic, &names, typeck) {
             Ok(function) => lowered.push(function),
             Err(mut found) => errors.append(&mut found),
         }
@@ -961,6 +1046,83 @@ mod tests {
     use crate::hir::lower_program;
     use crate::program::parse_program;
     use crate::symbols::resolve;
+
+    #[test]
+    fn carries_typeck_call_resolution_and_numeric_adjustments_into_mir() {
+        let source = concat!(
+            "funcion suma(a: Real32, b: Real64) -> Real64:\n",
+            "    retornar a + b\n",
+            "funcion usar(a: Real32, b: Real64) -> Real64:\n",
+            "    retornar suma(a, b)\n",
+        );
+        let (program, parse_errors) = parse_program(source);
+        assert!(parse_errors.is_empty(), "{parse_errors:#?}");
+        let resolution = resolve(&program);
+        assert!(resolution.is_valid(), "{:#?}", resolution.diagnostics);
+        let (semantic, diagnostics) = crate::semantic::analyze_with_results(&program, &resolution);
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+        let (hir, typeck) =
+            crate::hir::lower_program_with_semantic_model_and_typeck(&program, &semantic)
+                .expect("typed HIR lowering");
+        let mir = lower_with_typeck(&hir, &typeck, &semantic)
+            .expect("MIR should consume verified TypeckResults");
+
+        let suma = mir
+            .functions
+            .iter()
+            .find(|function| function.name == "suma")
+            .expect("suma function");
+        let addition = suma
+            .blocks
+            .iter()
+            .flat_map(|block| &block.instructions)
+            .find_map(|instruction| match &instruction.operation {
+                MirOperation::Binary {
+                    operator,
+                    resolution: Some(OperatorResolution::Binary {
+                        operator: crate::typeck::BinaryOperator::Add,
+                        common_type: Some(crate::types::Type::Numeric(
+                            crate::numeric::NumericType::F64,
+                        )),
+                        ..
+                    }),
+                    adjustments,
+                    ..
+                } if operator == "+" => Some(adjustments),
+                _ => None,
+            })
+            .expect("typed addition metadata in MIR");
+        assert_eq!(addition.len(), 1);
+        assert!(matches!(
+            addition[0],
+            crate::typeck::Adjustment::NumericPromotion {
+                operand: crate::typeck::OperandSide::Left,
+                from: crate::types::Type::Numeric(crate::numeric::NumericType::F32),
+                to: crate::types::Type::Numeric(crate::numeric::NumericType::F64),
+                ..
+            }
+        ));
+
+        let caller = mir
+            .functions
+            .iter()
+            .find(|function| function.name == "usar")
+            .expect("caller function");
+        let call = caller
+            .blocks
+            .iter()
+            .flat_map(|block| &block.instructions)
+            .find_map(|instruction| match &instruction.operation {
+                MirOperation::Call {
+                    resolution: Some(resolution),
+                    ..
+                } => Some(resolution),
+                _ => None,
+            })
+            .expect("typed call metadata in MIR");
+        assert_eq!(call.callee, hir.functions[0].symbol);
+        assert_eq!(call.argument_types.len(), 2);
+    }
 
     fn lower_source(source: &str) -> MirProgram {
         let (program, diagnostics) = parse_program(source);
