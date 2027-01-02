@@ -601,6 +601,27 @@ mod tests {
     }
 
     #[test]
+    fn checked_in_program_examples_are_formatable_and_idempotent() {
+        let config = FormatterConfig::default();
+        for (name, source) in [
+            ("hello", include_str!("../examples/hello.aflyx")),
+            ("native_branch", include_str!("../examples/native_branch.aflyx")),
+            (
+                "native_branch_args",
+                include_str!("../examples/native_branch_args.aflyx"),
+            ),
+            ("native_call", include_str!("../examples/native_call.aflyx")),
+            ("native_leaf", include_str!("../examples/native_leaf.aflyx")),
+        ] {
+            let once = format_program(source, config, ProgramLimits::default())
+                .unwrap_or_else(|diagnostics| panic!("{name}: {diagnostics:#?}"));
+            let twice = format_program(&once, config, ProgramLimits::default())
+                .unwrap_or_else(|diagnostics| panic!("{name} formatted output: {diagnostics:#?}"));
+            assert_eq!(once, twice, "{name}");
+        }
+    }
+
+    #[test]
     fn empty_source_stays_empty() {
         assert_eq!(
             format_program(
