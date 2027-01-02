@@ -8,7 +8,7 @@ Aflyx es un lenguaje de programación generalista, multiparadigma, legible, segu
 
 Aflyx sigue en desarrollo y **todavía no es un lenguaje generalista funcional de extremo a extremo**.
 
-- Frontend: SourceMap/Unicode 18, lexer, CST lossless/gramatical, diagnósticos UTS #39 y formatter integrados; la aceptación de B01 sigue pendiente de completar cobertura, migraciones y validación consolidada. Resolución semántica y análisis de flujo: parciales.
+- Frontend: SourceMap/Unicode 18, lexer, CST lossless y proyección gramatical del AST actual, diagnósticos UTS #39 y formatter integrados; la aceptación de B01 sigue pendiente de completar cobertura, migraciones y validación consolidada. Resolución semántica y análisis de flujo: parciales.
 - HIR: implementada en su base tipada; módulos y semántica avanzada incompletos.
 - MIR/SSA y verificador: implementados en el alcance S1 validado. B09 sigue parcial, pero ya incluye ABI escalar System V/AAPCS64, parámetros de entrada, llamadas directas locales, argumentos por registros y pila, spill/reload para el subset, frames y un driver build que enlaza mediante Clang. CI #1013 validó el SHA 6c62f5d25b943a18b6f89f06c2c5c5fe1b9ad584: 770 tests, rustfmt, Clippy estricto, compilación de test targets, release, CLI smoke, build/link/run nativo Linux y cross-check Android ARM64/Bionic. El cross-check Android no demuestra ejecución nativa en Termux.
 - Checker: análisis de intervalos, DBM, congruencias, SAT proposicional y VCs parciales; no es SMT aritmético completo ni prueba formal end-to-end.
