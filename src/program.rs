@@ -168,20 +168,22 @@ fn apply_layout(source: &str, tokens: Vec<Token>) -> (Vec<Token>, Vec<Diagnostic
             if !saw_code_line {
                 saw_code_line = true;
                 if width != 0 {
-                    diagnostics.push(Diagnostic {
-                        message: "El primer elemento del archivo no puede tener indentación".into(),
-                        span: token.span,
-                    });
+                    diagnostics.push(Diagnostic::with_code(
+                        "LAY0002",
+                        "El primer elemento del archivo no puede tener indentación",
+                        token.span,
+                    ));
                     // Recover as a top-level line so the parser can continue.
                     width = 0;
                 }
             }
 
             if has_tab {
-                diagnostics.push(Diagnostic {
-                    message: "La indentación debe utilizar espacios, no tabulaciones".into(),
-                    span: token.span,
-                });
+                diagnostics.push(Diagnostic::with_code(
+                    "LAY0003",
+                    "La indentación debe utilizar espacios, no tabulaciones",
+                    token.span,
+                ));
             }
 
             let current = *levels.last().unwrap_or(&0);
@@ -202,10 +204,11 @@ fn apply_layout(source: &str, tokens: Vec<Token>) -> (Vec<Token>, Vec<Diagnostic
                 }
 
                 if width != *levels.last().unwrap_or(&0) {
-                    diagnostics.push(Diagnostic {
-                        message: "Nivel de indentación inconsistente".into(),
-                        span: token.span,
-                    });
+                    diagnostics.push(Diagnostic::with_code(
+                        "LAY0004",
+                        "Nivel de indentación inconsistente",
+                        token.span,
+                    ));
                 }
             }
         }
@@ -296,10 +299,9 @@ impl<'a> ProgramParser<'a> {
         if self.limits.max_diagnostics == 0 || self.diagnostics_truncated {
             return;
         }
-        let diagnostic = Diagnostic {
-            message: message.into(),
-            span,
-        };
+        let message = message.into();
+        let code = crate::diagnostics::parser_diagnostic_code(&message);
+        let diagnostic = Diagnostic::with_code(code, message, span);
         if self.diagnostics.len() < self.limits.max_diagnostics {
             self.diagnostics.push(diagnostic);
         } else {
