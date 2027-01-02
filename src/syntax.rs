@@ -18,6 +18,32 @@ use crate::{
 pub struct SyntaxToken {
     pub kind: TokenKind,
     pub span: Span,
+    pub subspans: Vec<SyntaxSubspan>,
+    pub cooked_mappings: Vec<CookedSourceMapping>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SyntaxSubspanKind {
+    Escape,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SyntaxSubspan {
+    pub kind: SyntaxSubspanKind,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CookedMappingKind {
+    SourceText,
+    Escape,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CookedSourceMapping {
+    pub source_span: Span,
+    pub cooked_span: Span,
+    pub kind: CookedMappingKind,
 }
 
 /// A byte range not occupied by a significant token. It may contain spaces,
@@ -55,6 +81,87 @@ fn fingerprint(bytes: &[u8]) -> u64 {
         hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
     }
     hash
+}
+
+fn string_literal_mappings(
+    source: &str,
+    token_span: Span,
+    cooked: &str,
+) -> (Vec<SyntaxSubspan>, Vec<CookedSourceMapping>) {
+    let Some(raw) = source.get(token_span.start..token_span.end) else {
+        return (Vec::new(), Vec::new());
+    };
+    if !raw.starts_with('"') || !raw.ends_with('"') || raw.len() < 2 {
+        return (Vec::new(), Vec::new());
+    }
+
+    let content_end = raw.len() - 1;
+    let mut cursor = 1usize;
+    let mut cooked_cursor = 0usize;
+    let mut subspans = Vec::new();
+    let mut mappings = Vec::new();
+
+    while cursor < content_end {
+        let source_start = cursor;
+        let character = raw[cursor..].chars().next().expect("cursor is in source");
+        let (source_end, kind) = if character == '\\' {
+            let after_slash = cursor + 1;
+            let escaped = raw.get(after_slash..).and_then(|tail| tail.chars().next());
+            let end = match escaped {
+                Some('x') => {
+                    let mut end = after_slash + 1;
+                    for _ in 0..2 {
+                        if let Some(ch) = raw.get(end..).and_then(|tail| tail.chars().next()) {
+                            end += ch.len_utf8();
+                        }
+                    }
+                    end
+                }
+                Some('u') if raw.as_bytes().get(after_slash + 1) == Some(&b'{') => {
+                    raw[after_slash + 2..]
+                        .find('}')
+                        .map(|offset| after_slash + 2 + offset + 1)
+                        .unwrap_or(content_end)
+                }
+                Some(next) => after_slash + next.len_utf8(),
+                None => content_end,
+            };
+            (source_end.min(content_end), CookedMappingKind::Escape)
+        } else {
+            (cursor + character.len_utf8(), CookedMappingKind::SourceText)
+        };
+
+        let Some(cooked_character) = cooked
+            .get(cooked_cursor..)
+            .and_then(|tail| tail.chars().next())
+        else {
+            break;
+        };
+        let source_span = Span::new(
+            token_span.start + source_start,
+            token_span.start + source_end,
+        );
+        let cooked_span = Span::new(
+            cooked_cursor,
+            cooked_cursor + cooked_character.len_utf8(),
+        );
+        mappings.push(CookedSourceMapping {
+            source_span,
+            cooked_span,
+            kind,
+        });
+        if kind == CookedMappingKind::Escape {
+            subspans.push(SyntaxSubspan {
+                kind: SyntaxSubspanKind::Escape,
+                span: source_span,
+            });
+        }
+
+        cursor = source_end;
+        cooked_cursor = cooked_span.end;
+    }
+
+    (subspans, mappings)
 }
 
 impl SyntaxDocument {
@@ -119,10 +226,16 @@ impl SyntaxDocument {
                 elements.push(SyntaxElement::Trivia(index));
             }
 
+            let (subspans, cooked_mappings) = match &token.kind {
+                TokenKind::String(cooked) => string_literal_mappings(source, span, cooked),
+                _ => (Vec::new(), Vec::new()),
+            };
             let index = tokens.len();
             tokens.push(SyntaxToken {
                 kind: token.kind,
                 span,
+                subspans,
+                cooked_mappings,
             });
             elements.push(SyntaxElement::Token(index));
             cursor = span.end;
