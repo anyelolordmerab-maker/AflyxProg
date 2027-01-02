@@ -264,7 +264,12 @@ fn format_line(
         .collect();
 
     if line_tokens.is_empty() {
-        return format!("{}{}", original_indent, body.trim_end_matches(|ch| ch == ' ' || ch == '\t'));
+        let indentation = if body.starts_with('#') {
+            canonical_indent
+        } else {
+            original_indent
+        };
+        return format!("{}{}", indentation, body.trim_end_matches(|ch| ch == ' ' || ch == '\t'));
     }
 
     let mut formatted = canonical_indent;
