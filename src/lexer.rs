@@ -1036,6 +1036,19 @@ impl<'a> Lexer<'a> {
 
 #[cfg(test)]
 mod block_comment_tests {
+    #[test]
+    fn exposes_uts39_warnings_separately_from_fatal_lexical_diagnostics() {
+        let (tokens, diagnostics, warnings) =
+            super::Lexer::new("pаypal").tokenize_with_security();
+        assert!(diagnostics.is_empty());
+        assert!(matches!(tokens.first().map(|token| &token.kind), Some(super::TokenKind::Identifier(_))));
+        assert!(warnings.iter().any(|issue| {
+            issue.kind == crate::identifier_security::IdentifierSecurityIssueKind::MixedScript
+        }));
+        assert!(warnings.iter().all(|issue| issue.span.end <= "pаypal".len()));
+    }
+
+
     use super::{Lexer, TokenKind};
 
     #[test]
