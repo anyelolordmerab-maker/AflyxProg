@@ -20,6 +20,7 @@ pub struct SyntaxToken {
     pub span: Span,
     pub subspans: Vec<SyntaxSubspan>,
     pub cooked_mappings: Vec<CookedSourceMapping>,
+    pub normalized_mappings: Vec<CookedSourceMapping>,
 }
 
 impl SyntaxToken {
@@ -30,6 +31,34 @@ impl SyntaxToken {
                 mapping.cooked_span.start <= offset && offset < mapping.cooked_span.end
             })
             .map(|mapping| mapping.source_span)
+    }
+
+
+    pub fn source_span_for_normalized_offset(&self, offset: usize) -> Option<Span> {
+        self.normalized_mappings
+            .iter()
+            .find(|mapping| {
+                mapping.cooked_span.start <= offset && offset < mapping.cooked_span.end
+            })
+            .map(|mapping| mapping.source_span)
+    }
+
+    pub fn source_span_for_normalized_range(&self, range: Span) -> Option<Span> {
+        if range.start >= range.end {
+            return None;
+        }
+        let mappings: Vec<_> = self
+            .normalized_mappings
+            .iter()
+            .filter(|mapping| {
+                mapping.cooked_span.start < range.end
+                    && range.start < mapping.cooked_span.end
+            })
+            .collect();
+        Some(Span::new(
+            mappings.first()?.source_span.start,
+            mappings.last()?.source_span.end,
+        ))
     }
 
     pub fn source_span_for_cooked_range(&self, range: Span) -> Option<Span> {
@@ -54,6 +83,7 @@ impl SyntaxToken {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SyntaxSubspanKind {
     Escape,
+    Normalization,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -110,6 +140,52 @@ fn fingerprint(bytes: &[u8]) -> u64 {
         hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
     }
     hash
+}
+
+
+fn identifier_normalization_mappings(
+    source: &str,
+    token_span: Span,
+    normalized: &str,
+) -> Vec<CookedSourceMapping> {
+    let Some(raw) = source.get(token_span.start..token_span.end) else {
+        return Vec::new();
+    };
+    let mut mappings = Vec::new();
+    let mut normalized_cursor = 0usize;
+    let mut rebuilt = String::new();
+
+    for (offset, grapheme) in raw.grapheme_indices(true) {
+        let normalized_grapheme: String = grapheme.nfc().collect();
+        let source_span = Span::new(
+            token_span.start + offset,
+            token_span.start + offset + grapheme.len(),
+        );
+        let kind = if grapheme == normalized_grapheme {
+            CookedMappingKind::SourceText
+        } else {
+            CookedMappingKind::Normalization
+        };
+        for character in normalized_grapheme.chars() {
+            let end = normalized_cursor + character.len_utf8();
+            mappings.push(CookedSourceMapping {
+                source_span,
+                cooked_span: Span::new(normalized_cursor, end),
+                kind,
+            });
+            normalized_cursor = end;
+        }
+        rebuilt.push_str(&normalized_grapheme);
+    }
+
+    if rebuilt != normalized {
+        return vec![CookedSourceMapping {
+            source_span: token_span,
+            cooked_span: Span::new(0, normalized.len()),
+            kind: CookedMappingKind::Normalization,
+        }];
+    }
+    mappings
 }
 
 fn string_literal_mappings(
@@ -259,12 +335,19 @@ impl SyntaxDocument {
                 TokenKind::String(cooked) => string_literal_mappings(source, span, cooked),
                 _ => (Vec::new(), Vec::new()),
             };
+            let normalized_mappings = match &token.kind {
+                TokenKind::Identifier(normalized) => {
+                    identifier_normalization_mappings(source, span, normalized)
+                }
+                _ => Vec::new(),
+            };
             let index = tokens.len();
             tokens.push(SyntaxToken {
                 kind: token.kind,
                 span,
                 subspans,
                 cooked_mappings,
+                normalized_mappings,
             });
             elements.push(SyntaxElement::Token(index));
             cursor = span.end;
