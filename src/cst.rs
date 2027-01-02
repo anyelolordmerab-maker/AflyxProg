@@ -1569,6 +1569,9 @@ principal:
         assert!(!diagnostics.is_empty());
         assert!(!tree.parse_errors().is_empty());
         assert!(tree.grammar_nodes().iter().any(|node| node.kind == super::CstSyntaxKind::Error));
+        assert!(tree.grammar_nodes().iter().any(|node| {
+            node.kind == super::CstSyntaxKind::Error && node.parent.is_some()
+        }));
         assert_eq!(tree.parse_errors().len(), tree.parser_diagnostics().len());
         assert!(tree
             .parser_diagnostics()
