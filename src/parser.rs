@@ -407,10 +407,18 @@ pub fn parse_expression_with_limits(
 ) -> (Option<Expr>, Vec<Diagnostic>) {
     let (tokens, mut diagnostics) = Lexer::with_limits(source, lexer_limits).tokenize();
     let (expression, mut parser_diagnostics) =
-        Parser::with_limits(tokens, parser_limits).parse_expression();
+        parse_expression_with_tokens(tokens, parser_limits);
 
     diagnostics.append(&mut parser_diagnostics);
     (expression, diagnostics)
+}
+
+/// Parse a pre-tokenized source stream produced by the shared frontend model.
+pub fn parse_expression_with_tokens(
+    tokens: Vec<Token>,
+    parser_limits: ParserLimits,
+) -> (Option<Expr>, Vec<Diagnostic>) {
+    Parser::with_limits(tokens, parser_limits).parse_expression()
 }
 
 #[cfg(test)]
