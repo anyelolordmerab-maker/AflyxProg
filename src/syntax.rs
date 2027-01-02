@@ -6,6 +6,9 @@
 //! This avoids the common AST-formatting failure mode of silently dropping
 //! comments or directives.
 
+use unicode_normalization::UnicodeNormalization;
+use unicode_segmentation::UnicodeSegmentation;
+
 use crate::{
     Diagnostic, Span,
     lexer::{Lexer, LexerLimits, Token, TokenKind},
