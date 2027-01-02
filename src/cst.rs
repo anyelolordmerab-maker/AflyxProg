@@ -198,7 +198,9 @@ fn lexical_diagnostic_code(message: &str) -> &'static str {
         "LEX0002"
     } else if message.contains("tamaño máximo") {
         "LEX0003"
-    } else if message.contains("número máximo de tokens") || message.contains("cantidad máxima de tokens") {
+    } else if message.contains("número máximo de tokens")
+        || message.contains("cantidad máxima de tokens")
+    {
         "LEX0005"
     } else if message.contains("Comentario de bloque sin cerrar") {
         "LEX0010"
@@ -210,7 +212,9 @@ fn lexical_diagnostic_code(message: &str) -> &'static str {
         "LEX0021"
     } else if message.contains("Exponente numérico sin dígitos") {
         "LEX0022"
-    } else if message.contains("Dígito o separador no válido") || message.contains("sufijo decimal no válido") {
+    } else if message.contains("Dígito o separador no válido")
+        || message.contains("sufijo decimal no válido")
+    {
         "LEX0023"
     } else if message.contains("Cadena sin cerrar") {
         "LEX0030"
@@ -559,7 +563,12 @@ pub fn parse_expression_concrete_syntax_for_file_with_security_config(
         };
         bag.push(SourceDiagnostic::new(
             file,
-            StructuredDiagnostic::new(code, Severity::Error, diagnostic.message.clone(), diagnostic.span),
+            StructuredDiagnostic::new(
+                code,
+                Severity::Error,
+                diagnostic.message.clone(),
+                diagnostic.span,
+            ),
         ));
     }
     for issue in tree.security_warnings() {
@@ -817,7 +826,11 @@ impl ConcreteSyntaxTree {
                             builder.contract_clause_span(expression.span(), "requiere")
                         {
                             let clause =
-                                builder.push(CstSyntaxKind::RequiresClause, clause_span, Some(parent));
+                                builder.push(
+                                    CstSyntaxKind::RequiresClause,
+                                    clause_span,
+                                    Some(parent),
+                                );
                             builder.expression(expression, Some(clause));
                         } else {
                             builder.expression(expression, Some(parent));
@@ -828,7 +841,11 @@ impl ConcreteSyntaxTree {
                             builder.contract_clause_span(expression.span(), "garantiza")
                         {
                             let clause =
-                                builder.push(CstSyntaxKind::GuaranteesClause, clause_span, Some(parent));
+                                builder.push(
+                                    CstSyntaxKind::GuaranteesClause,
+                                    clause_span,
+                                    Some(parent),
+                                );
                             builder.expression(expression, Some(clause));
                         } else {
                             builder.expression(expression, Some(parent));
@@ -1319,7 +1336,9 @@ mod tests {
             "LEX0023"
         );
         assert_eq!(
-            super::lexical_diagnostic_code("El archivo supera el número máximo de tokens configurado"),
+            super::lexical_diagnostic_code(
+                "El archivo supera el número máximo de tokens configurado"
+            ),
             "LEX0005"
         );
         assert_eq!(
@@ -1410,9 +1429,18 @@ principal:
             super::parse_program_concrete_syntax(source, crate::program::ProgramLimits::default());
         assert!(diagnostics.is_empty(), "{diagnostics:#?}");
         assert!(tree.preserves_document(&document));
-        assert!(tree.grammar_nodes().iter().any(|node| node.kind == super::CstSyntaxKind::Function));
-        assert!(tree.grammar_nodes().iter().any(|node| node.kind == super::CstSyntaxKind::IfStatement));
-        assert!(tree.grammar_nodes().iter().any(|node| node.kind == super::CstSyntaxKind::BinaryExpression));
+        assert!(tree
+            .grammar_nodes()
+            .iter()
+            .any(|node| node.kind == super::CstSyntaxKind::Function));
+        assert!(tree
+            .grammar_nodes()
+            .iter()
+            .any(|node| node.kind == super::CstSyntaxKind::IfStatement));
+        assert!(tree
+            .grammar_nodes()
+            .iter()
+            .any(|node| node.kind == super::CstSyntaxKind::BinaryExpression));
         assert!(tree.grammar_nodes().iter().all(|node| {
             node.parent.is_none_or(|parent| parent < tree.grammar_nodes().len())
         }));
@@ -1432,8 +1460,14 @@ principal:
         assert!(diagnostics.is_empty(), "{diagnostics:#?}");
         assert!(expression.is_some());
         assert!(tree.preserves_document(&document));
-        assert!(tree.grammar_nodes().iter().any(|node| node.kind == super::CstSyntaxKind::CallExpression));
-        assert!(tree.grammar_nodes().iter().any(|node| node.kind == super::CstSyntaxKind::UnaryExpression));
+        assert!(tree
+            .grammar_nodes()
+            .iter()
+            .any(|node| node.kind == super::CstSyntaxKind::CallExpression));
+        assert!(tree
+            .grammar_nodes()
+            .iter()
+            .any(|node| node.kind == super::CstSyntaxKind::UnaryExpression));
         assert!(tree.grammar_nodes().iter().any(|node| node.kind == super::CstSyntaxKind::BinaryExpression));
         assert!(tree.grammar_spans_are_valid(&document));
         assert!(tree.parser_diagnostics().is_empty());
