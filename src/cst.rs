@@ -703,7 +703,7 @@ impl ConcreteSyntaxTree {
                     }
                     builder.block(&function.body, Some(parent));
                     for expression in &function.preconditions {
-                        if let Some(clause_span) = builder.contract_clause_span(expression.span, "requiere") {
+                        if let Some(clause_span) = builder.contract_clause_span(expression.span(), "requiere") {
                             let clause = builder.push(CstSyntaxKind::RequiresClause, clause_span, Some(parent));
                             builder.expression(expression, Some(clause));
                         } else {
@@ -711,7 +711,7 @@ impl ConcreteSyntaxTree {
                         }
                     }
                     for expression in &function.postconditions {
-                        if let Some(clause_span) = builder.contract_clause_span(expression.span, "garantiza") {
+                        if let Some(clause_span) = builder.contract_clause_span(expression.span(), "garantiza") {
                             let clause = builder.push(CstSyntaxKind::GuaranteesClause, clause_span, Some(parent));
                             builder.expression(expression, Some(clause));
                         } else {
@@ -1009,7 +1009,7 @@ impl GrammarBuilder<'_> {
                 let then_clause = self.push(CstSyntaxKind::ThenClause, then_branch.span, Some(index));
                 self.block(then_branch, Some(then_clause));
                 for (condition, block) in else_if_branches {
-                    let clause_span = Span::new(condition.span.start, block.span.end);
+                    let clause_span = Span::new(condition.span().start, block.span.end);
                     let clause = self.push(CstSyntaxKind::ElseIfClause, clause_span, Some(index));
                     self.expression(condition, Some(clause));
                     self.block(block, Some(clause));
