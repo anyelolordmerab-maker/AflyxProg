@@ -1456,6 +1456,9 @@ principal:
             assert!(kinds.contains(&kind), "missing {kind:?}");
         }
         assert!(tree.grammar_spans_are_valid(&document));
+        assert!(tree.grammar_nodes().iter().all(|node| {
+            node.kind == super::CstSyntaxKind::Error || node.token_range().is_some()
+        }));
         assert!(tree
             .root
             .elements
