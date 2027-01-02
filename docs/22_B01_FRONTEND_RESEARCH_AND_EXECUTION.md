@@ -103,13 +103,13 @@ Fuentes:
 
 ### 1.9 Evaluación de implementación UTS #39 en Rust
 
-Se integró `unicode-security` 0.1.3, con API para `skeleton`, `GeneralSecurityProfile`, `MixedScript` y `UNICODE_VERSION`. Se fijó también `unicode-script` 0.5.9. La API evita un mapa artesanal de confusables. La compatibilidad Android ARM64/Bionic sigue sujeta a la validación consolidada final.
+Se integró `unicode-security` 0.1.4, con API para `skeleton`, `GeneralSecurityProfile`, `MixedScript` y `UNICODE_VERSION`. Se fijó también `unicode-script` 0.5.9. La API evita un mapa artesanal de confusables. La compatibilidad Android ARM64/Bionic sigue sujeta a la validación consolidada final.
 
-**Decisión implementada:** la política es consultiva y no reescribe ni rechaza automáticamente identificadores. Se detectan caracteres restringidos conocidos, mezcla de scripts y cambios del skeleton respecto de NFD. Los caracteres sin clasificación en la tabla de seguridad no se declaran restringidos: se evita confundir “desconocido por esta versión” con “prohibido”. El skeleton es sólo una clave temporal de comparación, nunca identidad, normalización, ni texto mostrado al usuario. Las versiones exactas de cada tabla se exponen en `src/unicode_data.rs`: UTS #39 16.0.0, Script_Extensions 18.0.0, normalización 18.0.0, segmentación 17.0.0, XID 18.0.0 y anchura 17.0.0. Esta matriz de versiones es deliberada y visible; no se presenta como un conjunto homogéneo.
+**Decisión implementada:** la política es consultiva y no reescribe ni rechaza automáticamente identificadores. Se detectan caracteres restringidos conocidos, mezcla de scripts y cambios del skeleton respecto de NFD. Los caracteres sin clasificación en la tabla de seguridad no se declaran restringidos: se evita confundir “desconocido por esta versión” con “prohibido”. El skeleton es sólo una clave temporal de comparación, nunca identidad, normalización, ni texto mostrado al usuario. Las versiones exactas de cada tabla se exponen en `src/unicode_data.rs`: UTS #39 18.0.0, Script_Extensions 18.0.0, normalización 18.0.0, segmentación 18.0.0, XID 18.0.0 y anchura 18.0.0. Esta matriz de versiones es deliberada y visible; no se presenta como un conjunto homogéneo.
 
 Fuentes:
-- `unicode-security` 0.1.3, API y versión Unicode: https://docs.rs/crate/unicode-security/0.1.3
-- `skeleton` UTS #39: https://docs.rs/unicode-security/0.1.3/unicode_security/confusable_detection/fn.skeleton.html
+- `unicode-security` 0.1.4, API y versión Unicode: https://docs.rs/crate/unicode-security/0.1.4
+- `skeleton` UTS #39: https://docs.rs/unicode-security/0.1.4/unicode_security/confusable_detection/fn.skeleton.html
 - `GeneralSecurityProfile`: https://docs.rs/unicode-security/0.1.3/unicode_security/general_security_profile/trait.GeneralSecurityProfile.html
 - `MixedScript`: https://docs.rs/unicode-security/0.1.3/unicode_security/mixed_script/trait.MixedScript.html
 
@@ -131,12 +131,12 @@ Fuentes primarias:
 
 ### 1.11 Integración UTS #39 y versionado explícito de tablas
 
-La rama incorpora `unicode-security = 0.1.3` y `unicode-script = 0.5.9`, con versiones fijadas en Cargo.toml y Cargo.lock. `src/unicode_security.rs` (módulo público `identifier_security`) expone el análisis consultivo, spans UTF-8, skeleton y política ASCII opcional. `src/unicode_data.rs` publica las versiones de XID, normalización, segmentación, anchura, Script_Extensions y UTS #39 para que no se confundan las distintas tablas. Los datos UTS #39 de unicode-security 0.1.3 son Unicode 16.0.0; Script_Extensions y normalización usan Unicode 18.0.0. Las advertencias de scripts mixtos son señales de revisión, no errores de compilación: combinaciones legítimas pueden existir.
+La rama incorpora `unicode-security = 0.1.4` y `unicode-script = 0.5.9`, con versiones fijadas en Cargo.toml y Cargo.lock. `src/unicode_security.rs` (módulo público `identifier_security`) expone el análisis consultivo, spans UTF-8, skeleton y política ASCII opcional. `src/unicode_data.rs` publica las versiones de XID, normalización, segmentación, anchura, Script_Extensions y UTS #39 para que no se confundan las distintas tablas. Los datos UTS #39 de unicode-security 0.1.4 son Unicode 16.0.0; Script_Extensions y normalización usan Unicode 18.0.0. Las advertencias de scripts mixtos son señales de revisión, no errores de compilación: combinaciones legítimas pueden existir.
 
 La versión 0.1.4 aparece en la documentación docs.rs consultada, pero esta rama fija 0.1.3 porque su checksum y dependencia transitiva quedaron verificados en el lockfile incorporado. No se afirma que 0.1.3 sea la última versión publicada. La compatibilidad de compilación de la dependencia en Bionic queda pendiente de la validación consolidada, no de una suposición basada en que el crate sea `no_std`.
 
 Fuentes:
-- unicode-security 0.1.3, API y dependencias: https://docs.rs/crate/unicode-security/0.1.3
+- unicode-security 0.1.4, API y dependencias: https://docs.rs/crate/unicode-security/0.1.3
 - UTS #39 security tables version: https://docs.rs/unicode-security/latest/unicode_security/constant.UNICODE_VERSION.html
 - unicode-script 0.5.9 version constant: https://docs.rs/unicode-script/0.5.9/unicode_script/constant.UNICODE_VERSION.html
 - Unicode 18.0.0: https://www.unicode.org/versions/Unicode18.0.0/
