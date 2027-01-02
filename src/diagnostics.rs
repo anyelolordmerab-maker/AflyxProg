@@ -237,7 +237,7 @@ impl SourceDiagnostic {
 
     /// Render using the canonical source registered for this diagnostic's FileId.
     pub fn render(&self, sources: &SourceMap) -> Option<String> {
-        self.render_with_tab_width(sources, 4)
+        self.render_with_tab_width(sources, sources.config().tab_width)
     }
 
     pub fn render_with_tab_width(
