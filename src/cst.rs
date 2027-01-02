@@ -252,41 +252,8 @@ pub fn parse_concrete_syntax_for_file_with_security_config(
         bag.push(SourceDiagnostic::new(file, structured));
     }
     for issue in tree.security_warnings() {
-        let (code, message) = match issue.kind {
-            crate::identifier_security::IdentifierSecurityIssueKind::NonAsciiDisallowed => (
-                "SEC0001",
-                "El perfil configurado no permite identificadores no ASCII",
-            ),
-            crate::identifier_security::IdentifierSecurityIssueKind::RestrictedCharacter => (
-                "SEC0002",
-                "Carácter restringido por el perfil de seguridad Unicode",
-            ),
-            crate::identifier_security::IdentifierSecurityIssueKind::MixedScript => (
-                "SEC0003",
-                "El identificador combina scripts Unicode distintos",
-            ),
-            crate::identifier_security::IdentifierSecurityIssueKind::ConfusableSkeleton => (
-                "SEC0004",
-                "El skeleton UTS #39 difiere de la descomposición canónica",
-            ),
-            crate::identifier_security::IdentifierSecurityIssueKind::TooManyWarnings => (
-                "SEC0005",
-                "Se omitieron advertencias Unicode adicionales por el límite configurado",
-            ),
-            crate::identifier_security::IdentifierSecurityIssueKind::RestrictionLevel => (
-                "SEC0006",
-                "El identificador no alcanza el nivel mínimo de restricción UTS #39 configurado",
-            ),
-        };
-        let severity = if matches!(
-            issue.kind,
-            crate::identifier_security::IdentifierSecurityIssueKind::NonAsciiDisallowed
-                | crate::identifier_security::IdentifierSecurityIssueKind::RestrictionLevel
-        ) {
-            Severity::Error
-        } else {
-            Severity::Warning
-        };
+        let (code, message) = security_warning_code(issue.kind);
+        let severity = security_warning_severity(issue.kind);
         let diagnostic = StructuredDiagnostic::new(code, severity, message, issue.span);
         bag.push(SourceDiagnostic::new(file, diagnostic));
     }
@@ -453,37 +420,8 @@ pub fn parse_program_concrete_syntax_for_file_with_security_config(
         ));
     }
     for issue in tree.security_warnings() {
-        let (code, message) = match issue.kind {
-            crate::identifier_security::IdentifierSecurityIssueKind::NonAsciiDisallowed => (
-                "SEC0001",
-                "El perfil configurado no permite identificadores no ASCII",
-            ),
-            crate::identifier_security::IdentifierSecurityIssueKind::RestrictedCharacter => (
-                "SEC0002",
-                "Carácter restringido por el perfil de seguridad Unicode",
-            ),
-            crate::identifier_security::IdentifierSecurityIssueKind::MixedScript => (
-                "SEC0003",
-                "El identificador combina scripts Unicode distintos",
-            ),
-            crate::identifier_security::IdentifierSecurityIssueKind::ConfusableSkeleton => (
-                "SEC0004",
-                "El skeleton UTS #39 difiere de la descomposición canónica",
-            ),
-            crate::identifier_security::IdentifierSecurityIssueKind::TooManyWarnings => (
-                "SEC0005",
-                "Se omitieron advertencias Unicode adicionales por el límite configurado",
-            ),
-        };
-        let severity = if matches!(
-            issue.kind,
-            crate::identifier_security::IdentifierSecurityIssueKind::NonAsciiDisallowed
-                | crate::identifier_security::IdentifierSecurityIssueKind::RestrictionLevel
-        ) {
-            Severity::Error
-        } else {
-            Severity::Warning
-        };
+        let (code, message) = security_warning_code(issue.kind);
+        let severity = security_warning_severity(issue.kind);
         let diagnostic = StructuredDiagnostic::new(code, severity, message, issue.span);
         bag.push(SourceDiagnostic::new(file, diagnostic));
     }
