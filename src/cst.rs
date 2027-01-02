@@ -93,6 +93,14 @@ pub struct ConcreteSyntaxTree {
     pub grammar: Vec<CstGrammarNode>,
     pub parser_diagnostics: Vec<crate::Diagnostic>,
     pub security_warnings: Vec<crate::identifier_security::IdentifierSecurityIssue>,
+    pub parse_errors: Vec<CstParseError>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CstParseError {
+    pub code: String,
+    pub message: String,
+    pub span: Span,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -100,7 +108,7 @@ pub enum CstSyntaxKind {
     Function, Parameter, EffectName, Principal, Block, LetStatement, DeclareStatement, ReturnStatement,
     BreakStatement, ContinueStatement, AssignStatement, IfStatement, WhileStatement,
     NumberExpression, StringExpression, BooleanExpression, NameExpression,
-    CallExpression, UnaryExpression, BinaryExpression,
+    CallExpression, UnaryExpression, BinaryExpression, Error,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -280,6 +288,39 @@ pub fn parse_concrete_syntax_with_limits(
             .then(left.message.cmp(&right.message))
     });
     (document, tree, diagnostics)
+}
+
+fn attach_parser_errors(
+    tree: &mut ConcreteSyntaxTree,
+    diagnostics: &[crate::Diagnostic],
+    lexical_diagnostics: &[crate::Diagnostic],
+) {
+    tree.parser_diagnostics = diagnostics.to_vec();
+    tree.parse_errors = diagnostics
+        .iter()
+        .map(|diagnostic| {
+            let code = if lexical_diagnostics.iter().any(|lexical| lexical == diagnostic) {
+                lexical_diagnostic_code(&diagnostic.message)
+            } else if diagnostic.message.to_lowercase().contains("indent")
+                || diagnostic.message.to_lowercase().contains("dedent")
+                || diagnostic.message.contains("sangría")
+            {
+                layout_diagnostic_code(&diagnostic.message)
+            } else {
+                parser_diagnostic_code(&diagnostic.message)
+            };
+            CstParseError {
+                code: code.to_owned(),
+                message: diagnostic.message.clone(),
+                span: diagnostic.span,
+            }
+        })
+        .collect();
+    tree.grammar.extend(tree.parse_errors.iter().map(|error| CstGrammarNode {
+        kind: CstSyntaxKind::Error,
+        span: error.span,
+        parent: None,
+    }));
 }
 
 pub fn parse_program_concrete_syntax(
@@ -620,6 +661,7 @@ impl ConcreteSyntaxTree {
             grammar: Vec::new(),
             parser_diagnostics: Vec::new(),
             security_warnings: document.security_warnings().to_vec(),
+            parse_errors: Vec::new(),
         }
     }
 
@@ -677,6 +719,10 @@ impl ConcreteSyntaxTree {
 
     pub fn security_warnings(&self) -> &[crate::identifier_security::IdentifierSecurityIssue] {
         &self.security_warnings
+    }
+
+    pub fn parse_errors(&self) -> &[CstParseError] {
+        &self.parse_errors
     }
 
     pub fn grammar_spans_are_valid(&self, document: &SyntaxDocument) -> bool {
@@ -972,6 +1018,8 @@ mod tests {
             crate::program::ProgramLimits::default(),
         );
         assert!(!diagnostics.is_empty());
+        assert!(!tree.parse_errors().is_empty());
+        assert!(tree.grammar_nodes().iter().any(|node| node.kind == super::CstSyntaxKind::Error));
         assert_eq!(tree.parser_diagnostics(), diagnostics.as_slice());
         assert!(tree.grammar_spans_are_valid(&document));
         assert!(tree.preserves_document(&document));
