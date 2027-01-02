@@ -231,7 +231,16 @@ impl SourceMap {
     }
 
     pub fn location(&self, span: FileSpan) -> Option<SourceLocation> {
-        self.file(span.file)?.location(span.range.start)
+        self.location_with_tab_width(span, 4)
+    }
+
+    pub fn location_with_tab_width(
+        &self,
+        span: FileSpan,
+        tab_width: usize,
+    ) -> Option<SourceLocation> {
+        self.file(span.file)?
+            .location_with_tab_width(span.range.start, tab_width)
     }
 
     pub fn slice(&self, span: FileSpan) -> Option<&str> {
