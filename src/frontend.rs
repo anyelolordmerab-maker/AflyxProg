@@ -195,8 +195,41 @@ impl FrontendService {
         &self,
         sources: &SourceMap,
         file: FileId,
-    ) -> Option<Result<String, Vec<Diagnostic>>> {
-        Some(self.format_program(sources.file(file)?.text()))
+    ) -> Option<Result<String, Vec<SourceDiagnostic>>> {
+        use crate::diagnostics::{Severity, SourceDiagnosticBag, StructuredDiagnostic};
+
+        let parsed = self.parse_program_file(sources, file)?;
+        let errors: Vec<_> = parsed
+            .diagnostics
+            .iter()
+            .filter(|diagnostic| diagnostic.diagnostic.severity == Severity::Error)
+            .cloned()
+            .collect();
+        if !errors.is_empty() {
+            return Some(Err(errors));
+        }
+
+        let formatted = format_program_with_document(
+            sources.file(file)?.text(),
+            &parsed.document,
+            self.config.formatter,
+            self.config.program,
+        );
+        Some(formatted.map_err(|diagnostics| {
+            let mut bag = SourceDiagnosticBag::new();
+            for diagnostic in diagnostics {
+                bag.push(SourceDiagnostic::new(
+                    file,
+                    StructuredDiagnostic::new(
+                        "FMT0001",
+                        Severity::Error,
+                        diagnostic.message,
+                        diagnostic.span,
+                    ),
+                ));
+            }
+            bag.into_sorted()
+        }))
     }
 
     pub fn render_diagnostic(
