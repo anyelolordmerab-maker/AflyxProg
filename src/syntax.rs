@@ -22,6 +22,35 @@ pub struct SyntaxToken {
     pub cooked_mappings: Vec<CookedSourceMapping>,
 }
 
+impl SyntaxToken {
+    pub fn source_span_for_cooked_offset(&self, offset: usize) -> Option<Span> {
+        self.cooked_mappings
+            .iter()
+            .find(|mapping| {
+                mapping.cooked_span.start <= offset && offset < mapping.cooked_span.end
+            })
+            .map(|mapping| mapping.source_span)
+    }
+
+    pub fn source_span_for_cooked_range(&self, range: Span) -> Option<Span> {
+        if range.start >= range.end {
+            return None;
+        }
+        let mappings: Vec<_> = self
+            .cooked_mappings
+            .iter()
+            .filter(|mapping| {
+                mapping.cooked_span.start < range.end
+                    && range.start < mapping.cooked_span.end
+            })
+            .collect();
+        Some(Span::new(
+            mappings.first()?.source_span.start,
+            mappings.last()?.source_span.end,
+        ))
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SyntaxSubspanKind {
     Escape,
