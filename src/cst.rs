@@ -1502,7 +1502,21 @@ principal:
 
     #[test]
     fn grammar_projection_covers_every_supported_statement_and_expression_kind() {
-        let source = "funcion flujo(x: Entero):\n    var pendiente: Entero\n    let texto = \"hola\"\n    var contador: Entero = 0\n    contador = contador + x\n    si verdadero:\n        romper\n    sino:\n        continuar\n    mientras falso:\n        retornar -contador\nprincipal:\n    let resultado = flujo(1)\n";
+        let source = concat!(
+            "funcion flujo(x: Entero):\n",
+            "    var pendiente: Entero\n",
+            "    let texto = \"hola\"\n",
+            "    var contador: Entero = 0\n",
+            "    contador = contador + x\n",
+            "    si verdadero:\n",
+            "        romper\n",
+            "    sino:\n",
+            "        continuar\n",
+            "    mientras falso:\n",
+            "        retornar -contador\n",
+            "principal:\n",
+            "    let resultado = flujo(1)\n",
+        );
         let (document, _, tree, diagnostics) =
             super::parse_program_concrete_syntax(source, crate::program::ProgramLimits::default());
         assert!(diagnostics.is_empty(), "{diagnostics:#?}");
