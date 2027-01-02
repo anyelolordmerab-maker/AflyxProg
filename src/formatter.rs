@@ -364,17 +364,28 @@ pub fn format_program(
     config: FormatterConfig,
     limits: ProgramLimits,
 ) -> Result<String, Vec<Diagnostic>> {
-    let (_, diagnostics) = parse_program_with_limits(source, limits);
+    let (document, lexical_diagnostics) =
+        SyntaxDocument::parse_with_limits(source, limits.lexer);
+    let (_, diagnostics) = crate::program::parse_program_with_tokens(
+        source,
+        document.parser_tokens(),
+        lexical_diagnostics,
+        limits,
+    );
     if !diagnostics.is_empty() {
         return Err(diagnostics);
     }
 
-    let (document, lexical_diagnostics) =
-        SyntaxDocument::parse_with_limits(source, limits.lexer);
-    if !lexical_diagnostics.is_empty() {
-        return Err(lexical_diagnostics);
-    }
+    format_program_with_document(source, &document, config, limits)
+}
 
+/// Format an already-tokenized and parser-validated source document.
+pub(crate) fn format_program_with_document(
+    source: &str,
+    document: &SyntaxDocument,
+    config: FormatterConfig,
+    limits: ProgramLimits,
+) -> Result<String, Vec<Diagnostic>> {
     let ending = line_ending_text(config.line_ending);
     let mut output = String::with_capacity(source.len());
     let lines = line_ranges(source);
