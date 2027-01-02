@@ -42,6 +42,18 @@ pub struct SyntaxDocument {
     trivia: Vec<Trivia>,
     elements: Vec<SyntaxElement>,
     source_len: usize,
+    source_fingerprint: u64,
+}
+
+// Stable non-cryptographic fingerprint used only to reject accidental use
+// of a lossless span map with a different same-length source buffer.
+fn fingerprint(bytes: &[u8]) -> u64 {
+    let mut hash = 0xcbf2_9ce4_8422_2325u64;
+    for byte in bytes {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    hash
 }
 
 impl SyntaxDocument {
@@ -113,6 +125,7 @@ impl SyntaxDocument {
             trivia,
             elements,
             source_len: source.len(),
+            source_fingerprint: fingerprint(source.as_bytes()),
         }
     }
 
@@ -138,7 +151,7 @@ impl SyntaxDocument {
 
     /// Return the exact source slice for a token or trivia item.
     pub fn text<'a>(&self, source: &'a str, element: SyntaxElement) -> Option<&'a str> {
-        if source.len() != self.source_len {
+        if source.len() != self.source_len || fingerprint(source.as_bytes()) != self.source_fingerprint {
             return None;
         }
         let span = match element {
@@ -151,7 +164,7 @@ impl SyntaxDocument {
     /// Reconstruct the original input. This is intentionally a lossless
     /// operation, not a formatter: formatting is a separate syntax-aware pass.
     pub fn reconstruct(&self, source: &str) -> Option<String> {
-        if source.len() != self.source_len {
+        if source.len() != self.source_len || fingerprint(source.as_bytes()) != self.source_fingerprint {
             return None;
         }
         let mut output = String::with_capacity(self.source_len);
