@@ -102,6 +102,8 @@ pub(crate) fn parser_diagnostic_code(message: &str) -> &'static str {
         || message.contains("cláusula de efectos")
         || message.contains("tipo del parámetro")
         || message.contains("tipo de retorno")
+        || message.contains("después del nombre")
+        || message == "Se esperaba ',' o ')'"
         || message.contains("cláusula 'necesita'")
         || message.contains("cláusula 'falla'")
     {
