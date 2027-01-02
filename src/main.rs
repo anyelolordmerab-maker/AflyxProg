@@ -133,7 +133,6 @@ struct AnalyzedProgram {
 }
 
 fn analyze_source(
-    source: &str,
     frontend: &FrontendService,
     sources: &SourceMap,
     file: FileId,
@@ -306,11 +305,20 @@ fn main() {
         .unwrap_or_else(|| fail("No se pudo registrar el archivo fuente.", 1));
 
     match command {
-        Command::Format => match frontend.format_file(&sources, file).expect("source exists") {
-            Ok(formatted) => print!("{formatted}"),
-            Err(diagnostics) => {
-                print_diagnostics(&source, &diagnostics);
+        Command::Format => {
+            let parsed = frontend.parse_program_file(&sources, file).expect("source exists");
+            print_frontend_warnings(&frontend, &sources, &parsed.diagnostics);
+            let errors = frontend_errors(&parsed.diagnostics);
+            if !errors.is_empty() {
+                print_diagnostics(&source, &errors);
                 process::exit(1);
+            }
+            match frontend.format_file(&sources, file).expect("source exists") {
+                Ok(formatted) => print!("{formatted}"),
+                Err(diagnostics) => {
+                    print_diagnostics(&source, &diagnostics);
+                    process::exit(1);
+                }
             }
         },
         Command::Expr => {
@@ -328,7 +336,7 @@ fn main() {
                 None => fail("No se pudo construir el AST.", 1),
             }
         }
-        Command::Check => match analyze_source(&source, &frontend, &sources, file) {
+        Command::Check => match analyze_source(&frontend, &sources, file) {
             Ok(analyzed) => println!(
                 "Aflyx: sintaxis, semántica, TypeckResults ({} expresiones), HIR, MIR y CFG válidos",
                 analyzed.typeck.expression_count()
