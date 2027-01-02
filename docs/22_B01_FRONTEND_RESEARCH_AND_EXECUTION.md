@@ -113,6 +113,21 @@ Fuentes:
 - `GeneralSecurityProfile`: https://docs.rs/unicode-security/latest/unicode_security/general_security_profile/trait.GeneralSecurityProfile.html
 - `MixedScript`: https://docs.rs/unicode-security/latest/unicode_security/mixed_script/trait.MixedScript.html
 
+
+### 1.10 CST gramatical, parser y formatter: criterios de aceptación
+
+La guía de rust-analyzer define un árbol sintáctico lossless como identidad texto→árbol→texto, con trivia explícita, nodos con rangos, acceso padre/hijos y recuperación best-effort incluso ante entradas inválidas. Su arquitectura separa parser, árbol genérico y AST tipado; la proyección AST que ahora expone Aflyx es una capa de transición, no sustituye un árbol gramatical independiente. El siguiente paso arquitectónico debe hacer que el parser emita eventos/nodos gramaticales directamente, y que el AST se derive de ellos o comparta los spans sin convertirse en la fuente de verdad sintáctica.
+
+El Rust Compiler Development Guide recomienda que los spans estén ligados a SourceMap y que diagnósticos tipados incorporen labels, notes y suggestions. Aflyx ya dispone de estas primitivas; el cierre exige migrar emisores reales del lexer/parser, no sólo adaptar los errores en una envoltura.
+
+El formatter de Aflyx adopta una política conservadora inicial: nunca formatea si el parser rechaza el archivo; preserva strings, comentarios y spelling; normaliza terminadores, sangría y espacios de tokens; y comprueba que la salida vuelva a parsear. No reubica comentarios de bloque ni reimprime AST. Para cerrar B01.6, debe añadirse cobertura golden para cada producción admitida y demostrarse idempotencia sobre el corpus completo.
+
+Fuentes primarias:
+- rust-analyzer, Syntax trees and parser design: https://rust-analyzer.github.io/book/contributing/syntax.html
+- rust-analyzer, Architecture invariants: https://rust-analyzer.github.io/book/contributing/architecture.html
+- Rust Compiler Development Guide, diagnostics and SourceMap: https://rustc-dev-guide.rust-lang.org/diagnostics.html
+- rustfmt configuration model (width, tabs, newline policy): https://rust-lang.github.io/rustfmt/
+
 ## 2. Decisiones de arquitectura para B01
 
 1. Mantener el núcleo Aflyx en Rust seguro; no introducir `unsafe` propio.
