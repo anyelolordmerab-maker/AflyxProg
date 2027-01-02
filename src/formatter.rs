@@ -9,8 +9,8 @@
 
 use crate::{
     Diagnostic,
-    program::{ProgramLimits, parse_program_with_tokens},
     lexer::TokenKind,
+    program::{ProgramLimits, parse_program_with_tokens},
     syntax::{SyntaxDocument, SyntaxToken},
 };
 
