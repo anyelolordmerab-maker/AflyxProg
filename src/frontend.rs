@@ -335,6 +335,25 @@ mod tests {
     }
 
     #[test]
+    fn formatter_rejects_a_parse_result_from_another_file() {
+        let service = FrontendService::new();
+        let mut sources = service.new_source_map();
+        let first = service
+            .add_source(&mut sources, "first.aflyx", "principal:\n    retornar 1\n")
+            .expect("first file");
+        let second = service
+            .add_source(&mut sources, "second.aflyx", "principal:\n    retornar 1\n")
+            .expect("second file");
+        let parsed = service.parse_program_file(&sources, first).expect("parsed");
+        let diagnostics = service
+            .format_parsed_file(&sources, second, &parsed)
+            .expect("second file")
+            .expect_err("cross-file parse result must be rejected");
+        assert_eq!(diagnostics[0].diagnostic.code, "FMT0002");
+        assert_eq!(diagnostics[0].file, second);
+    }
+
+    #[test]
     fn project_can_enforce_ascii_and_expression_file_identity() {
         let service = FrontendService::with_config(FrontendConfig {
             identifier_security: IdentifierSecurityConfig {
