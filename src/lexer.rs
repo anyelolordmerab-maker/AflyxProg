@@ -353,7 +353,12 @@ impl<'a> Lexer<'a> {
         // point at the exact original UTF-8 spelling in the source file.
         let original = &self.source[start..self.position];
         if !original.is_ascii() {
-            for mut issue in crate::identifier_security::analyze_identifier_with_config(original, self.security_config).issues {
+            for mut issue in crate::identifier_security::analyze_identifier_with_config(
+                original,
+                self.security_config,
+            )
+            .issues
+            {
                 issue.span = Span::new(start + issue.span.start, start + issue.span.end);
                 if self.security_warnings.len() < self.limits.max_diagnostics {
                     self.security_warnings.push(issue);
@@ -691,23 +696,41 @@ impl<'a> Lexer<'a> {
                 }
                 '+' => {
                     self.advance();
-                    if self.peek() == Some('=') { self.advance(); self.emit(TokenKind::PlusEqual, start); }
-                    else { self.emit(TokenKind::Plus, start); }
+                    if self.peek() == Some('=') {
+                        self.advance();
+                        self.emit(TokenKind::PlusEqual, start);
+                    } else {
+                        self.emit(TokenKind::Plus, start);
+                    }
                 }
                 '-' => {
                     self.advance();
-                    if self.peek() == Some('>') { self.advance(); self.emit(TokenKind::Arrow, start); }
-                    else if self.peek() == Some('=') { self.advance(); self.emit(TokenKind::MinusEqual, start); }
-                    else { self.emit(TokenKind::Minus, start); }
+                    if self.peek() == Some('>') {
+                        self.advance();
+                        self.emit(TokenKind::Arrow, start);
+                    } else if self.peek() == Some('=') {
+                        self.advance();
+                        self.emit(TokenKind::MinusEqual, start);
+                    } else {
+                        self.emit(TokenKind::Minus, start);
+                    }
                 }
                 '*' => {
                     self.advance();
                     if self.peek() == Some('*') {
                         self.advance();
-                        if self.peek() == Some('=') { self.advance(); self.emit(TokenKind::PowerEqual, start); }
-                        else { self.emit(TokenKind::Power, start); }
-                    } else if self.peek() == Some('=') { self.advance(); self.emit(TokenKind::StarEqual, start); }
-                    else { self.emit(TokenKind::Star, start); }
+                        if self.peek() == Some('=') {
+                            self.advance();
+                            self.emit(TokenKind::PowerEqual, start);
+                        } else {
+                            self.emit(TokenKind::Power, start);
+                        }
+                    } else if self.peek() == Some('=') {
+                        self.advance();
+                        self.emit(TokenKind::StarEqual, start);
+                    } else {
+                        self.emit(TokenKind::Star, start);
+                    }
                 }
                 '/' => {
                     self.advance();
@@ -716,33 +739,61 @@ impl<'a> Lexer<'a> {
                         self.scan_block_comment(start);
                     } else if self.peek() == Some('/') {
                         self.advance();
-                        if self.peek() == Some('=') { self.advance(); self.emit(TokenKind::FloorDivideEqual, start); }
-                        else { self.emit(TokenKind::FloorDivide, start); }
-                    } else if self.peek() == Some('=') { self.advance(); self.emit(TokenKind::SlashEqual, start); }
-                    else { self.emit(TokenKind::Slash, start); }
+                        if self.peek() == Some('=') {
+                            self.advance();
+                            self.emit(TokenKind::FloorDivideEqual, start);
+                        } else {
+                            self.emit(TokenKind::FloorDivide, start);
+                        }
+                    } else if self.peek() == Some('=') {
+                        self.advance();
+                        self.emit(TokenKind::SlashEqual, start);
+                    } else {
+                        self.emit(TokenKind::Slash, start);
+                    }
 
                 }
                 '%' => {
                     self.advance();
-                    if self.peek() == Some('=') { self.advance(); self.emit(TokenKind::PercentEqual, start); }
-                    else { self.emit(TokenKind::Percent, start); }
+                    if self.peek() == Some('=') {
+                        self.advance();
+                        self.emit(TokenKind::PercentEqual, start);
+                    } else {
+                        self.emit(TokenKind::Percent, start);
+                    }
                 }
                 '&' => {
                     self.advance();
-                    if self.peek() == Some('&') { self.advance(); self.emit(TokenKind::And, start); }
-                    else if self.peek() == Some('=') { self.advance(); self.emit(TokenKind::AmpersandEqual, start); }
-                    else { self.emit(TokenKind::Ampersand, start); }
+                    if self.peek() == Some('&') {
+                        self.advance();
+                        self.emit(TokenKind::And, start);
+                    } else if self.peek() == Some('=') {
+                        self.advance();
+                        self.emit(TokenKind::AmpersandEqual, start);
+                    } else {
+                        self.emit(TokenKind::Ampersand, start);
+                    }
                 }
                 '|' => {
                     self.advance();
-                    if self.peek() == Some('|') { self.advance(); self.emit(TokenKind::Or, start); }
-                    else if self.peek() == Some('=') { self.advance(); self.emit(TokenKind::PipeEqual, start); }
-                    else { self.emit(TokenKind::Pipe, start); }
+                    if self.peek() == Some('|') {
+                        self.advance();
+                        self.emit(TokenKind::Or, start);
+                    } else if self.peek() == Some('=') {
+                        self.advance();
+                        self.emit(TokenKind::PipeEqual, start);
+                    } else {
+                        self.emit(TokenKind::Pipe, start);
+                    }
                 }
                 '^' => {
                     self.advance();
-                    if self.peek() == Some('=') { self.advance(); self.emit(TokenKind::CaretEqual, start); }
-                    else { self.emit(TokenKind::Caret, start); }
+                    if self.peek() == Some('=') {
+                        self.advance();
+                        self.emit(TokenKind::CaretEqual, start);
+                    } else {
+                        self.emit(TokenKind::Caret, start);
+                    }
                 }
                 '~' => {
                     self.advance();
@@ -750,9 +801,15 @@ impl<'a> Lexer<'a> {
                 }
                 '?' => {
                     self.advance();
-                    if self.peek() == Some('?') { self.advance(); self.emit(TokenKind::NullCoalesce, start); }
-                    else if self.peek() == Some('.') { self.advance(); self.emit(TokenKind::OptionalDot, start); }
-                    else { self.emit(TokenKind::Question, start); }
+                    if self.peek() == Some('?') {
+                        self.advance();
+                        self.emit(TokenKind::NullCoalesce, start);
+                    } else if self.peek() == Some('.') {
+                        self.advance();
+                        self.emit(TokenKind::OptionalDot, start);
+                    } else {
+                        self.emit(TokenKind::Question, start);
+                    }
                 }
                 '@' => {
                     self.advance();
@@ -803,10 +860,18 @@ impl<'a> Lexer<'a> {
                     self.advance();
                     if self.peek() == Some('.') {
                         self.advance();
-                        if self.peek() == Some('.') { self.advance(); self.emit(TokenKind::Ellipsis, start); }
-                        else if self.peek() == Some('=') { self.advance(); self.emit(TokenKind::RangeInclusive, start); }
-                        else { self.emit(TokenKind::Range, start); }
-                    } else { self.emit(TokenKind::Dot, start); }
+                        if self.peek() == Some('.') {
+                            self.advance();
+                            self.emit(TokenKind::Ellipsis, start);
+                        } else if self.peek() == Some('=') {
+                            self.advance();
+                            self.emit(TokenKind::RangeInclusive, start);
+                        } else {
+                            self.emit(TokenKind::Range, start);
+                        }
+                    } else {
+                        self.emit(TokenKind::Dot, start);
+                    }
                 }
                 '=' => {
                     self.advance();
@@ -836,8 +901,12 @@ impl<'a> Lexer<'a> {
                         self.emit(TokenKind::LessEqual, start);
                     } else if self.peek() == Some('<') {
                         self.advance();
-                        if self.peek() == Some('=') { self.advance(); self.emit(TokenKind::ShiftLeftEqual, start); }
-                        else { self.emit(TokenKind::ShiftLeft, start); }
+                        if self.peek() == Some('=') {
+                            self.advance();
+                            self.emit(TokenKind::ShiftLeftEqual, start);
+                        } else {
+                            self.emit(TokenKind::ShiftLeft, start);
+                        }
                     } else {
                         self.emit(TokenKind::Less, start);
                     }
@@ -849,8 +918,12 @@ impl<'a> Lexer<'a> {
                         self.emit(TokenKind::GreaterEqual, start);
                     } else if self.peek() == Some('>') {
                         self.advance();
-                        if self.peek() == Some('=') { self.advance(); self.emit(TokenKind::ShiftRightEqual, start); }
-                        else { self.emit(TokenKind::ShiftRight, start); }
+                        if self.peek() == Some('=') {
+                            self.advance();
+                            self.emit(TokenKind::ShiftRightEqual, start);
+                        } else {
+                            self.emit(TokenKind::ShiftRight, start);
+                        }
                     } else {
                         self.emit(TokenKind::Greater, start);
                     }
