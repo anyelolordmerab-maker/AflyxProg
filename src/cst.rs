@@ -1,8 +1,8 @@
-//! Lossless concrete-syntax grouping over the lexical document.
+//! Lossless concrete-syntax grouping and grammar projection.
 //!
-//! This layer deliberately does not claim to implement the Aflyx grammar. It
-//! groups balanced delimiters while retaining every token and trivia reference;
-//! grammar productions and semantic AST lowering remain separate concerns.
+//! The lexical tree owns token/trivia references and delimiter recovery. A
+//! separate grammar projection records productions represented by the current
+//! parser AST, without duplicating source text or claiming unsupported syntax.
 
 use crate::{
     Span,
