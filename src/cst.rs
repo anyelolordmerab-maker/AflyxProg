@@ -302,8 +302,12 @@ mod tests {
         }));
         let diagnostics = tree.diagnostics();
         assert_eq!(diagnostics.len(), 4);
-        assert!(diagnostics.iter().all(|diagnostic| diagnostic.severity == crate::diagnostics::Severity::Error));
-        assert!(diagnostics.iter().any(|diagnostic| diagnostic.code == "E0102" && diagnostic.labels.len() == 2));
+        assert!(diagnostics.iter().all(|diagnostic| {
+            diagnostic.severity == crate::diagnostics::Severity::Error
+        }));
+        assert!(diagnostics.iter().any(|diagnostic| {
+            diagnostic.code == "E0102" && diagnostic.labels.len() == 2
+        }));
     }
 
     #[test]
