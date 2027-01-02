@@ -195,7 +195,7 @@ fn format_line(
     let indent = " ".repeat(leading_width(prefix, config.tab_width));
     let line_end = line_offset + line.len();
     if body.contains("/*") || body.contains("*/") {
-        return format!("{}{}", indent, body.trim_end_matches(|ch| ch == ' ' || ch == '\\t'));
+        return format!("{}{}", indent, body.trim_end_matches(|ch| ch == ' ' || ch == '\t'));
     }
     let line_tokens: Vec<_> = tokens
         .iter()
