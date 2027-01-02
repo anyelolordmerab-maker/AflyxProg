@@ -198,141 +198,105 @@ fn lexical_diagnostic_code(message: &str) -> &'static str {
         "LEX0002"
     } else if message.contains("tamaño máximo") {
         "LEX0003"
+    } else if message.contains("tokens del archivo") || message.contains("cantidad máxima de tokens") {
+        "LEX0005"
     } else if message.contains("Comentario de bloque sin cerrar") {
         "LEX0010"
+    } else if message.contains("anidamiento máximo de comentarios") {
+        "LEX0011"
     } else if message.contains("Literal entero sin dígitos") {
         "LEX0020"
     } else if message.contains("Separadores numéricos mal colocados") {
         "LEX0021"
     } else if message.contains("Exponente numérico sin dígitos") {
         "LEX0022"
+    } else if message.contains("Dígito no válido") || message.contains("sufijo decimal no válido") {
+        "LEX0023"
     } else if message.contains("Cadena sin cerrar") {
         "LEX0030"
     } else if message.contains("Salto de línea dentro de una cadena") {
         "LEX0031"
     } else if message.contains("Escape incompleto") {
         "LEX0032"
+    } else if message.contains("Escape Unicode") {
+        "LEX0033"
     } else if message.contains("control")
         || message.contains("invisible")
         || message.contains("bidireccional")
     {
         "LEX0040"
+    } else if message.contains("Espacio Unicode") {
+        "LEX0041"
     } else {
         "LEX0001"
     }
 }
 
 fn layout_diagnostic_code(message: &str) -> &'static str {
-    if message.contains("Dedent") || message.contains("dedent") {
+    if message.contains("Dedent inesperado") {
         "LAY0001"
-    } else if message.contains("indent") || message.contains("sangría") {
+    } else if message.contains("primer elemento del archivo") {
         "LAY0002"
+    } else if message.contains("tabulaciones") {
+        "LAY0003"
+    } else if message.contains("Nivel de indentación inconsistente") {
+        "LAY0004"
     } else {
         "LAY0099"
     }
 }
 
 fn parser_diagnostic_code(message: &str) -> &'static str {
-    if message.contains("profundidad") {
+    if message.contains("profundidad máxima") {
         "PAR0002"
-    } else if message.contains("no se pueden encadenar") {
+    } else if message.contains("comparaciones no se pueden encadenar") {
         "PAR0003"
     } else if message.contains("Se esperaba una expresión") {
         "PAR0004"
+    } else if message.contains("contrato")
+        || message.contains("requiere")
+        || message.contains("garantiza")
+    {
+        "PAR0007"
+    } else if message.contains("política numérica")
+        || message.contains("clave numérica")
+        || message.contains("Rango numérico")
+        || message.contains("cláusula 'numerico'")
+    {
+        "PAR0008"
+    } else if message.contains("nombre del módulo")
+        || message.contains("declaración de módulo")
+        || message.contains("segmento identificador en el nombre del módulo")
+    {
+        "PAR0009"
+    } else if message.contains("función")
+        || message.contains("Parámetro")
+        || message.contains("parámetro")
+        || message.contains("cabecera")
+        || message.contains("nombre del efecto")
+        || message.contains("cláusula 'necesita'")
+        || message.contains("cláusula 'falla'")
+    {
+        "PAR0006"
+    } else if message.contains("Declaración")
+        || message.contains("Anotación")
+        || message.contains("inicializador")
+        || message.contains("identificador")
+        || message.contains("sentencia")
+    {
+        "PAR0005"
+    } else if message.contains("principal")
+        || message.contains("Sentencia no reconocida")
+        || message.contains("no admite argumentos")
+    {
+        "PAR0010"
     } else if message.starts_with("Se esperaba") || message.starts_with("Falta ") {
         "PAR0001"
+    } else if message.contains("Contenido inesperado") {
+        "PAR0011"
     } else {
         "PAR0099"
     }
-}
-
-/// Lex and build the lossless delimiter CST with default resource limits.
-/// Lexer diagnostics and structural recovery diagnostics share the legacy
-/// frontend diagnostic return type during the staged migration.
-pub fn parse_concrete_syntax(
-    source: &str,
-) -> (SyntaxDocument, ConcreteSyntaxTree, Vec<crate::Diagnostic>) {
-    parse_concrete_syntax_with_limits(source, crate::lexer::LexerLimits::default())
-}
-
-/// File-aware frontend entry point. Legacy lexer diagnostics receive the
-/// transitional LEX0001 code; structural CST diagnostics already have stable
-/// dedicated codes. This keeps FileId identity intact during migration.
-pub fn parse_concrete_syntax_for_file(
-    source: &str,
-    file: crate::source::FileId,
-    limits: crate::lexer::LexerLimits,
-) -> (
-    SyntaxDocument,
-    ConcreteSyntaxTree,
-    Vec<crate::diagnostics::SourceDiagnostic>,
-) {
-    parse_concrete_syntax_for_file_with_security_config(
-        source,
-        file,
-        limits,
-        crate::identifier_security::IdentifierSecurityConfig::default(),
-    )
-}
-
-pub fn parse_concrete_syntax_for_file_with_security_config(
-    source: &str,
-    file: crate::source::FileId,
-    limits: crate::lexer::LexerLimits,
-    security_config: crate::identifier_security::IdentifierSecurityConfig,
-) -> (
-    SyntaxDocument,
-    ConcreteSyntaxTree,
-    Vec<crate::diagnostics::SourceDiagnostic>,
-) {
-    use crate::diagnostics::{Severity, SourceDiagnostic, StructuredDiagnostic};
-
-    let (document, lexical_diagnostics) =
-        SyntaxDocument::parse_with_security_config(source, limits, security_config);
-    let tree = ConcreteSyntaxTree::from_document(&document);
-    let mut bag = crate::diagnostics::SourceDiagnosticBag::new();
-    for diagnostic in lexical_diagnostics {
-        let code = lexical_diagnostic_code(&diagnostic.message);
-        let structured = StructuredDiagnostic::new(
-            code,
-            Severity::Error,
-            diagnostic.message,
-            diagnostic.span,
-        );
-        bag.push(SourceDiagnostic::new(file, structured));
-    }
-    for issue in tree.security_warnings() {
-        let (code, message) = security_warning_code(issue.kind);
-        let severity = security_warning_severity(issue.kind);
-        let diagnostic = StructuredDiagnostic::new(code, severity, message, issue.span);
-        bag.push(SourceDiagnostic::new(file, diagnostic));
-    }
-    for diagnostic in tree.source_diagnostics(file) {
-        bag.push(diagnostic);
-    }
-    (document, tree, bag.into_sorted())
-}
-
-/// Bounded entry point for editor/server callers processing untrusted buffers.
-pub fn parse_concrete_syntax_with_limits(
-    source: &str,
-    limits: crate::lexer::LexerLimits,
-) -> (SyntaxDocument, ConcreteSyntaxTree, Vec<crate::Diagnostic>) {
-    let (document, mut diagnostics) = SyntaxDocument::parse_with_limits(source, limits);
-    let tree = ConcreteSyntaxTree::from_document(&document);
-    diagnostics.extend(
-        tree.diagnostics()
-            .iter()
-            .map(crate::diagnostics::StructuredDiagnostic::to_legacy),
-    );
-    diagnostics.sort_by(|left, right| {
-        left.span
-            .start
-            .cmp(&right.span.start)
-            .then(left.span.end.cmp(&right.span.end))
-            .then(left.message.cmp(&right.message))
-    });
-    (document, tree, diagnostics)
 }
 
 fn attach_parser_errors(
