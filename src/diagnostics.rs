@@ -634,7 +634,7 @@ mod tests {
             "TYP0002"
         );
         assert_eq!(
-            super::semantic_diagnostic_code("Tipo incompatible"),
+            super::semantic_diagnostic_code("tipo incompatible"),
             "TYP0001"
         );
     }
