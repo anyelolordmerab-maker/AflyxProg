@@ -100,6 +100,19 @@ Fuentes:
 - rust-analyzer, Syntax design: https://github.com/rust-lang/rust-analyzer/blob/master/docs/book/src/contributing/syntax.md
 - rust-analyzer, Architecture: https://rust-analyzer.github.io/book/contributing/architecture.html
 
+
+### 1.9 Evaluación de implementación UTS #39 en Rust
+
+Se identificó `unicode-security` 0.1.4 como candidato Rust con API para `skeleton`, `GeneralSecurityProfile`, `MixedScript` y constante `UNICODE_VERSION`. La API permite evitar un mapa de confusables artesanal. Sin embargo, la documentación pública no demuestra por sí sola compilación/ejecución Android ARM64/Bionic ni coherencia de versión con `unicode-ident`, `unicode-normalization`, `unicode-segmentation` y `unicode-width` que ya usa Aflyx.
+
+**Decisión:** no añadir aún una dependencia al grafo de producción ni activar diagnósticos UTS #39 hasta verificar la versión Unicode real de todas las tablas, la compatibilidad Bionic y el comportamiento exacto de skeleton/restriction-level/mixed-script. La integración deberá fijar versión exacta en Cargo.toml/Cargo.lock, exponer la versión en el compilador, y tener pruebas oficiales de confusables, mixed-script, scripts legítimos combinados, keywords y regresiones. El skeleton será sólo una clave temporal de comparación, nunca una normalización del identificador ni texto mostrado al usuario.
+
+Fuentes:
+- `unicode-security` 0.1.4, API y versión Unicode: https://docs.rs/unicode-security/latest/unicode_security/
+- `skeleton` UTS #39: https://docs.rs/unicode-security/latest/unicode_security/confusable_detection/fn.skeleton.html
+- `GeneralSecurityProfile`: https://docs.rs/unicode-security/latest/unicode_security/general_security_profile/trait.GeneralSecurityProfile.html
+- `MixedScript`: https://docs.rs/unicode-security/latest/unicode_security/mixed_script/trait.MixedScript.html
+
 ## 2. Decisiones de arquitectura para B01
 
 1. Mantener el núcleo Aflyx en Rust seguro; no introducir `unsafe` propio.
