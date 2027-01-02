@@ -1057,6 +1057,30 @@ mod tests {
     }
 
     #[test]
+    fn configured_uts39_restriction_level_becomes_a_stable_error() {
+        let source = "principal:\n    let pаypal = 1\n";
+        let mut sources = crate::source::SourceMap::new();
+        let file = sources.add_source("restricted.aflyx", source).expect("source");
+        let policy = crate::identifier_security::IdentifierSecurityConfig {
+            minimum_restriction_level: Some(
+                crate::identifier_security::RestrictionLevel::HighlyRestrictive,
+            ),
+            ..crate::identifier_security::IdentifierSecurityConfig::default()
+        };
+        let (_, _, _, diagnostics) =
+            super::parse_program_concrete_syntax_for_file_with_security_config(
+                source,
+                file,
+                crate::program::ProgramLimits::default(),
+                policy,
+            );
+        assert!(diagnostics.iter().any(|diagnostic| {
+            diagnostic.diagnostic.code == "SEC0006"
+                && diagnostic.diagnostic.severity == crate::diagnostics::Severity::Error
+        }));
+    }
+
+    #[test]
     fn diagnostics_retain_file_identity_for_multi_file_reporting() {
         let (document, _) = SyntaxDocument::parse("]");
         let tree = ConcreteSyntaxTree::from_document(&document);
