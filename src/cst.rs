@@ -1215,15 +1215,15 @@ impl GrammarBuilder<'_> {
         let index = self.push(kind, span, parent);
         match statement {
             Statement::Let { value, type_name, .. } => {
-                let statement_span = statement_span(statement);
+                let span = statement_span(statement);
                 if let Some(name_span) = self
-                    .identifier_after_keyword(statement_span, "let")
-                    .or_else(|| self.identifier_after_keyword(statement_span, "var"))
+                    .identifier_after_keyword(span, "let")
+                    .or_else(|| self.identifier_after_keyword(span, "var"))
                 {
                     self.push(CstSyntaxKind::VariableName, name_span, Some(index));
                 }
                 if type_name.is_some() {
-                    if let Some(type_span) = self.type_span_after_colon(statement_span(statement)) {
+                    if let Some(type_span) = self.type_span_after_colon(span) {
                         self.push(CstSyntaxKind::TypeName, type_span, Some(index));
                     }
                 }
