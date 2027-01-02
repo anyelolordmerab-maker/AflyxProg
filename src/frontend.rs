@@ -388,6 +388,7 @@ mod tests {
             .expect_err("cross-file parse result must be rejected");
         assert_eq!(diagnostics[0].diagnostic.code, "FMT0002");
         assert_eq!(diagnostics[0].file, second);
+        assert!(!diagnostics[0].diagnostic.helps.is_empty());
     }
 
     #[test]
