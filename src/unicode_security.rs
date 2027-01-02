@@ -10,8 +10,7 @@
 
 use unicode_normalization::UnicodeNormalization;
 use unicode_security::{
-    GeneralSecurityProfile, MixedScript,
-    skeleton,
+    is_potential_mixed_script_confusable_char, GeneralSecurityProfile, MixedScript, skeleton,
 };
 
 use crate::Span;
@@ -103,7 +102,14 @@ pub fn analyze_identifier_with_config(
     }
 
     let is_single_script = identifier.is_empty() || identifier.is_single_script();
-    if config.warn_mixed_script && !identifier.is_empty() && !is_single_script {
+    let has_mixed_script_confusable = identifier.chars().any(|character| {
+        character.identifier_allowed() && is_potential_mixed_script_confusable_char(character)
+    });
+    if config.warn_mixed_script
+        && !identifier.is_empty()
+        && !is_single_script
+        && has_mixed_script_confusable
+    {
         issues.push(IdentifierSecurityIssue {
             kind: IdentifierSecurityIssueKind::MixedScript,
             span: Span::new(0, identifier.len()),
@@ -162,6 +168,14 @@ mod tests {
             issue.kind == IdentifierSecurityIssueKind::ConfusableSkeleton
         }));
         assert_eq!(report.skeleton, "paypal");
+    }
+
+    #[test]
+    fn unrelated_mixed_scripts_are_not_warned_as_confusable_by_default() {
+        let report = analyze_identifier("aЖ");
+        assert!(!report.issues.iter().any(|issue| {
+            issue.kind == IdentifierSecurityIssueKind::MixedScript
+        }));
     }
 
     #[test]
