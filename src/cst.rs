@@ -91,6 +91,7 @@ pub struct ConcreteSyntaxTree {
     pub root: CstNode,
     pub errors: Vec<CstError>,
     pub grammar: Vec<CstGrammarNode>,
+    pub parser_diagnostics: Vec<crate::Diagnostic>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -182,7 +183,8 @@ pub fn parse_program_concrete_syntax(
 ) {
     let (document, _) = SyntaxDocument::parse_with_limits(source, limits.lexer);
     let (program, diagnostics) = crate::program::parse_program_with_limits(source, limits);
-    let tree = ConcreteSyntaxTree::from_program(&document, &program);
+    let mut tree = ConcreteSyntaxTree::from_program(&document, &program);
+    tree.parser_diagnostics = diagnostics.clone();
     (document, program, tree, diagnostics)
 }
 
@@ -199,7 +201,8 @@ pub fn parse_expression_concrete_syntax(
     let (document, _) = SyntaxDocument::parse_with_limits(source, lexer_limits);
     let (expression, diagnostics) =
         crate::parser::parse_expression_with_limits(source, lexer_limits, parser_limits);
-    let tree = ConcreteSyntaxTree::from_expression(&document, expression.as_ref());
+    let mut tree = ConcreteSyntaxTree::from_expression(&document, expression.as_ref());
+    tree.parser_diagnostics = diagnostics.clone();
     (document, expression, tree, diagnostics)
 }
 
@@ -368,7 +371,7 @@ impl ConcreteSyntaxTree {
             push_node(&mut root, &mut stack, node);
         }
 
-        Self { root, errors, grammar: Vec::new() }
+        Self { root, errors, grammar: Vec::new(), parser_diagnostics: Vec::new() }
     }
 
     pub fn from_program(
@@ -411,6 +414,23 @@ impl ConcreteSyntaxTree {
 
     pub fn grammar_nodes(&self) -> &[CstGrammarNode] {
         &self.grammar
+    }
+
+    pub fn parser_diagnostics(&self) -> &[crate::Diagnostic] {
+        &self.parser_diagnostics
+    }
+
+    pub fn grammar_spans_are_valid(&self, document: &SyntaxDocument) -> bool {
+        self.grammar.iter().all(|node| {
+            node.span.start <= node.span.end
+                && node.span.end <= document.source_len()
+                && node.parent.is_none_or(|parent| {
+                    self.grammar.get(parent).is_some_and(|parent_node| {
+                        parent_node.span.start <= node.span.start
+                            && node.span.end <= parent_node.span.end
+                    })
+                })
+        })
     }
 
     pub fn is_well_delimited(&self) -> bool {
