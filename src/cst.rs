@@ -117,20 +117,20 @@ pub fn parse_concrete_syntax_for_file(
 
     let (document, lexical_diagnostics) = SyntaxDocument::parse_with_limits(source, limits);
     let tree = ConcreteSyntaxTree::from_document(&document);
-    let mut diagnostics: Vec<_> = lexical_diagnostics
-        .into_iter()
-        .map(|diagnostic| {
-            let structured = StructuredDiagnostic::new(
-                "LEX0001",
-                Severity::Error,
-                diagnostic.message,
-                diagnostic.span,
-            );
-            SourceDiagnostic::new(file, structured)
-        })
-        .collect();
-    diagnostics.extend(tree.source_diagnostics(file));
-    (document, tree, diagnostics)
+    let mut bag = crate::diagnostics::SourceDiagnosticBag::new();
+    for diagnostic in lexical_diagnostics {
+        let structured = StructuredDiagnostic::new(
+            "LEX0001",
+            Severity::Error,
+            diagnostic.message,
+            diagnostic.span,
+        );
+        bag.push(SourceDiagnostic::new(file, structured));
+    }
+    for diagnostic in tree.source_diagnostics(file) {
+        bag.push(diagnostic);
+    }
+    (document, tree, bag.into_sorted())
 }
 
 /// Bounded entry point for editor/server callers processing untrusted buffers.
@@ -145,6 +145,13 @@ pub fn parse_concrete_syntax_with_limits(
             .iter()
             .map(crate::diagnostics::StructuredDiagnostic::to_legacy),
     );
+    diagnostics.sort_by(|left, right| {
+        left.span
+            .start
+            .cmp(&right.span.start)
+            .then(left.span.end.cmp(&right.span.end))
+            .then(left.message.cmp(&right.message))
+    });
     (document, tree, diagnostics)
 }
 
