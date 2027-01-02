@@ -300,7 +300,11 @@ impl<'a> ProgramParser<'a> {
             return;
         }
         let message = message.into();
-        let code = crate::diagnostics::parser_diagnostic_code(&message);
+        let code = if message.contains("Dedent inesperado") {
+            crate::diagnostics::layout_diagnostic_code(&message)
+        } else {
+            crate::diagnostics::parser_diagnostic_code(&message)
+        };
         let diagnostic = Diagnostic::with_code(code, message, span);
         if self.diagnostics.len() < self.limits.max_diagnostics {
             self.diagnostics.push(diagnostic);
