@@ -239,7 +239,9 @@ fn attach_parser_errors(
             .iter()
             .enumerate()
             .filter(|(_, node)| {
-                node.span.start <= error.span.start && error.span.end <= node.span.end
+                node.kind != CstSyntaxKind::Error
+                    && node.span.start <= error.span.start
+                    && error.span.end <= node.span.end
             })
             .min_by_key(|(_, node)| node.span.end.saturating_sub(node.span.start))
             .map(|(index, _)| index);
