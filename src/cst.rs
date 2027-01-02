@@ -203,119 +203,6 @@ fn security_warning_severity(
     }
 }
 
-fn lexical_diagnostic_code(message: &str) -> &'static str {
-    if message.contains("identificador") && message.contains("tamaño máximo") {
-        "LEX0002"
-    } else if message.contains("tamaño máximo") {
-        "LEX0003"
-    } else if message.contains("número máximo de tokens")
-        || message.contains("cantidad máxima de tokens")
-    {
-        "LEX0005"
-    } else if message.contains("Comentario de bloque sin cerrar") {
-        "LEX0010"
-    } else if message.contains("anidamiento máximo de comentarios") {
-        "LEX0011"
-    } else if message.contains("Literal entero sin dígitos") {
-        "LEX0020"
-    } else if message.contains("Separadores numéricos mal colocados") {
-        "LEX0021"
-    } else if message.contains("Exponente numérico sin dígitos") {
-        "LEX0022"
-    } else if message.contains("Dígito o separador no válido")
-        || message.contains("sufijo decimal no válido")
-    {
-        "LEX0023"
-    } else if message.contains("Cadena sin cerrar") {
-        "LEX0030"
-    } else if message.contains("Salto de línea dentro de una cadena") {
-        "LEX0031"
-    } else if message.contains("Escape incompleto") {
-        "LEX0032"
-    } else if message.contains("Escape Unicode") {
-        "LEX0033"
-    } else if message.contains("control")
-        || message.contains("invisible")
-        || message.contains("bidireccional")
-    {
-        "LEX0040"
-    } else if message.contains("Espacio Unicode") {
-        "LEX0041"
-    } else {
-        "LEX0001"
-    }
-}
-
-fn layout_diagnostic_code(message: &str) -> &'static str {
-    if message.contains("Dedent inesperado") {
-        "LAY0001"
-    } else if message.contains("primer elemento del archivo") {
-        "LAY0002"
-    } else if message.contains("tabulaciones") {
-        "LAY0003"
-    } else if message.contains("Nivel de indentación inconsistente") {
-        "LAY0004"
-    } else {
-        "LAY0099"
-    }
-}
-
-fn parser_diagnostic_code(message: &str) -> &'static str {
-    if message.contains("profundidad máxima") {
-        "PAR0002"
-    } else if message.contains("comparaciones no se pueden encadenar") {
-        "PAR0003"
-    } else if message.contains("Se esperaba una expresión") {
-        "PAR0004"
-    } else if message.contains("contrato")
-        || message.contains("requiere")
-        || message.contains("garantiza")
-    {
-        "PAR0007"
-    } else if message.contains("política numérica")
-        || message.contains("clave numérica")
-        || message.contains("Rango numérico")
-        || message.contains("cláusula 'numerico'")
-    {
-        "PAR0008"
-    } else if message.contains("nombre del módulo")
-        || message.contains("declaración de módulo")
-        || message.contains("segmento identificador en el nombre del módulo")
-    {
-        "PAR0009"
-    } else if message.contains("función")
-        || message.contains("Parámetro")
-        || message.contains("parámetro")
-        || message.contains("cabecera")
-        || message.contains("nombre del efecto")
-        || message.contains("cláusula 'necesita'")
-        || message.contains("cláusula 'falla'")
-        || message.contains("nombre de efecto")
-        || message.contains("cláusula de efectos")
-        || message.contains("tipo del parámetro")
-    {
-        "PAR0006"
-    } else if message.contains("Declaración")
-        || message.contains("Anotación")
-        || message.contains("inicializador")
-        || message.contains("identificador")
-        || message.contains("sentencia")
-    {
-        "PAR0005"
-    } else if message.contains("principal")
-        || message.contains("Sentencia no reconocida")
-        || message.contains("no admite argumentos")
-    {
-        "PAR0010"
-    } else if message.starts_with("Se esperaba") || message.starts_with("Falta ") {
-        "PAR0001"
-    } else if message.contains("Contenido inesperado") {
-        "PAR0011"
-    } else {
-        "PAR0099"
-    }
-}
-
 fn attach_parser_errors(
     tree: &mut ConcreteSyntaxTree,
     diagnostics: &[crate::Diagnostic],
@@ -326,16 +213,7 @@ fn attach_parser_errors(
     tree.parse_errors = diagnostics
         .iter()
         .map(|diagnostic| {
-            let code = if lexical_diagnostics.iter().any(|lexical| lexical == diagnostic) {
-                lexical_diagnostic_code(&diagnostic.message)
-            } else if diagnostic.message.to_lowercase().contains("indent")
-                || diagnostic.message.to_lowercase().contains("dedent")
-                || diagnostic.message.contains("sangría")
-            {
-                layout_diagnostic_code(&diagnostic.message)
-            } else {
-                parser_diagnostic_code(&diagnostic.message)
-            };
+            let code = diagnostic.code.as_deref().unwrap_or("PAR0099");
             CstParseError {
                 code: code.to_owned(),
                 message: diagnostic.message.clone(),
@@ -1429,7 +1307,7 @@ mod tests {
 
     #[test]
     fn legacy_diagnostic_adapter_assigns_stable_category_codes() {
-        assert_eq!(super::lexical_diagnostic_code("Cadena sin cerrar"), "LEX0030");
+        assert_eq!(crate::diagnostics::lexer_diagnostic_code("Cadena sin cerrar"), "LEX0030");
         assert_eq!(
             super::lexical_diagnostic_code("Dígito o separador no válido para base 16"),
             "LEX0023"
@@ -1441,11 +1319,11 @@ mod tests {
             "LEX0005"
         );
         assert_eq!(
-            super::layout_diagnostic_code("La indentación debe utilizar espacios, no tabulaciones"),
+            crate::diagnostics::layout_diagnostic_code("La indentación debe utilizar espacios, no tabulaciones"),
             "LAY0003"
         );
         assert_eq!(
-            super::parser_diagnostic_code("Se excedió la profundidad máxima de bloques"),
+            crate::diagnostics::parser_diagnostic_code("Se excedió la profundidad máxima de bloques"),
             "PAR0002"
         );
         assert_eq!(
