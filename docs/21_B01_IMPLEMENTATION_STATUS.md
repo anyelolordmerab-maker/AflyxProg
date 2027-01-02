@@ -75,10 +75,10 @@
 - El módulo se expone desde `lib.rs`.
 
 ### Límite explícito
-Esta entrega es la infraestructura lossless necesaria para construir un CST y un formatter sin pérdida. **No es todavía un CST gramatical ni un formatter**: no reordena ni reimprime sintaxis. El formatter sólo se implementará después de completar la representación de nodos y la preservación de comentarios/directivas en todas las producciones.
+La infraestructura lossless se mantiene como capa de origen del CST y formatter. Se conserva la distinción entre spelling original y payload normalizado; la reconstrucción exacta sigue siendo una operación separada del formateo.
 
 
-## B01.4 — CST estructural recuperable (avance)
+## B01.4 — CST estructural y proyección gramatical
 
 ### Implementado en esta continuación
 - Se añadió `src/cst.rs` y se exportó desde `lib.rs`.
@@ -93,8 +93,14 @@ Esta entrega es la infraestructura lossless necesaria para construir un CST y un
 - La construcción limita el anidamiento del árbol a 256 niveles; al excederlo, registra E0104 y conserva los tokens restantes sin crear recursión adicional. El catálogo de errores CST se limita a 1.000 entradas; al excederlo, E0105 sustituye la última entrada para indicar truncamiento sin crecimiento ilimitado de diagnósticos. Los errores se mantienen en el catálogo del árbol y no duplicados en cada nodo, para acotar memoria.
 - Los errores se convierten a diagnósticos estructurados estables E0101–E0103; los cierres incompatibles etiquetan también la apertura relacionada y pueden asociarse a `FileId` mediante `SourceDiagnostic`.
 
+### Proyección gramatical incorporada
+- `CstSyntaxKind` y `CstGrammarNode` representan funciones, principal, bloques, sentencias y expresiones del AST aceptado por el parser, con spans y relación explícita de padre.
+- `from_program` y `from_expression` proyectan el AST en nodos de gramática sin duplicar la propiedad de tokens/trivia del árbol lossless.
+- `parse_program_concrete_syntax` y `parse_expression_concrete_syntax` devuelven documento lossless, AST, CST y diagnósticos; el CST conserva también los diagnósticos del parser.
+- `grammar_spans_are_valid` verifica rangos y contención padre-hijo; hay regresiones para programas, expresiones y sintaxis malformada.
+
 ### Límite explícito
-Este CST es una capa estructural de delimitadores, no el CST gramatical completo de Aflyx. Todavía no representa producciones como declaraciones, funciones, tipos, patrones, expresiones ni bloques de layout; tampoco sustituye al parser AST actual. No habilita todavía un formatter canónico. La capa se debe ampliar con nodos gramaticales, recuperación por puntos de sincronización y pruebas golden antes de cerrar B01.4.
+La proyección gramatical refleja únicamente las producciones que el AST actual sabe representar. No inventa nodos para construcciones que el parser aún rechaza; recuperación por categorías y un CST gramatical best-effort independiente del AST siguen siendo parte del cierre.
 
 ## B01.7 — Corpus y hardening
 
@@ -112,6 +118,16 @@ Este CST es una capa estructural de delimitadores, no el CST gramatical completo
 ## B01.4 — Parser y AST
 
 **Estado:** PARCIAL. Además de los cambios previos, `??` ya tiene producción de expresión binaria, precedencia explícita y asociatividad derecha. El AST completo de tipos, colecciones, acceso/indexación, patrones, lambdas, asignaciones compuestas y declaraciones sigue pendiente. Se corrigió la integración de terminadores LF/CRLF/CR entre lexer, cálculo de líneas e indentación del parser de programas. Se añadió rechazo de comparaciones encadenadas, conforme a la decisión de no-asociatividad, con aceptación de comparaciones separadas por operadores lógicos. La gramática completa, AST de todas las producciones, recuperación por categorías y golden tests siguen pendientes.
+
+
+## B01.6 — Formatter
+
+- Se añadió `src/formatter.rs` y se exportó desde `lib.rs`.
+- `format_program` valida primero el programa; si el parser rechaza el código, devuelve diagnósticos y no modifica la entrada.
+- El formatter normaliza LF/CRLF/CR, tabulación inicial, espacios finales, espacios entre tokens y newline final configurable.
+- Mantiene intactos los lexemas, el spelling Unicode, el contenido de strings y comentarios de línea. Las líneas que contienen comentarios de bloque se conservan conservadoramente para no desplazar ni reubicar comentarios.
+- Se añadió configuración explícita de tab stop y terminadores, más pruebas de idempotencia, comentarios, literales, operadores, llamadas, expresiones unarias y rechazo de programas inválidos.
+- Alcance deliberado: el formatter no reescribe ni reordena expresiones, declaraciones o comentarios; es un formatter de estilo léxico conservador, no una impresora de AST completa. Su aceptación exige ampliar snapshots para toda la gramática admitida.
 
 ## B01.5 — Diagnósticos
 
