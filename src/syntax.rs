@@ -1,0 +1,226 @@
+//! Lossless lexical document model for formatter and editor tooling.
+//!
+//! The parser consumes significant tokens, while this layer retains every byte
+//! between them as trivia. Comments are deliberately not re-tokenized here:
+//! their exact spelling, line endings and placement remain source-owned text.
+//! This avoids the common AST-formatting failure mode of silently dropping
+//! comments or directives.
+
+use crate::{
+    Diagnostic, Span,
+    lexer::{Lexer, LexerLimits, Token, TokenKind},
+};
+
+/// A source-backed significant token. The token's semantic payload is kept
+/// separately from its original spelling so NFC-normalized identifiers never
+/// destroy the exact source representation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SyntaxToken {
+    pub kind: TokenKind,
+    pub span: Span,
+}
+
+/// A byte range not occupied by a significant token. It may contain spaces,
+/// comments, directives, or other trivia and is never normalized.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Trivia {
+    pub span: Span,
+}
+
+/// One item in the lossless lexical stream.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SyntaxElement {
+    Token(usize),
+    Trivia(usize),
+}
+
+/// A lossless lexical document. Concatenating its token and trivia slices in
+/// element order reproduces the original UTF-8 source byte-for-byte.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SyntaxDocument {
+    tokens: Vec<SyntaxToken>,
+    trivia: Vec<Trivia>,
+    elements: Vec<SyntaxElement>,
+    source_len: usize,
+}
+
+impl SyntaxDocument {
+    /// Lex source and retain every source byte as either a token or trivia.
+    /// EOF is represented by the stream boundary, not by a zero-width token.
+    pub fn parse(source: &str) -> (Self, Vec<Diagnostic>) {
+        Self::parse_with_limits(source, LexerLimits::default())
+    }
+
+    pub fn parse_with_limits(
+        source: &str,
+        limits: LexerLimits,
+    ) -> (Self, Vec<Diagnostic>) {
+        let (raw_tokens, diagnostics) = Lexer::with_limits(source, limits).tokenize();
+        (Self::from_tokens(source, raw_tokens), diagnostics)
+    }
+
+    /// Build a lossless document from an existing lexer stream. Invalid,
+    /// overlapping, out-of-bounds, or non-UTF-8-boundary spans are ignored
+    /// rather than being allowed to corrupt source reconstruction.
+    pub fn from_tokens(source: &str, raw_tokens: Vec<Token>) -> Self {
+        let mut tokens = Vec::with_capacity(raw_tokens.len());
+        let mut trivia = Vec::new();
+        let mut elements = Vec::new();
+        let mut cursor = 0usize;
+
+        for token in raw_tokens {
+            if matches!(token.kind, TokenKind::Eof) {
+                continue;
+            }
+
+            let span = token.span;
+            if span.start < cursor
+                || span.start > span.end
+                || span.end > source.len()
+                || !source.is_char_boundary(span.start)
+                || !source.is_char_boundary(span.end)
+            {
+                continue;
+            }
+
+            if cursor < span.start {
+                let index = trivia.len();
+                trivia.push(Trivia {
+                    span: Span::new(cursor, span.start),
+                });
+                elements.push(SyntaxElement::Trivia(index));
+            }
+
+            let index = tokens.len();
+            tokens.push(SyntaxToken {
+                kind: token.kind,
+                span,
+            });
+            elements.push(SyntaxElement::Token(index));
+            cursor = span.end;
+        }
+
+        if cursor < source.len() {
+            let index = trivia.len();
+            trivia.push(Trivia {
+                span: Span::new(cursor, source.len()),
+            });
+            elements.push(SyntaxElement::Trivia(index));
+        }
+
+        Self {
+            tokens,
+            trivia,
+            elements,
+            source_len: source.len(),
+        }
+    }
+
+    pub fn tokens(&self) -> &[SyntaxToken] {
+        &self.tokens
+    }
+
+    pub fn trivia(&self) -> &[Trivia] {
+        &self.trivia
+    }
+
+    pub fn elements(&self) -> &[SyntaxElement] {
+        &self.elements
+    }
+
+    pub fn source_len(&self) -> usize {
+        self.source_len
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.tokens.is_empty()
+    }
+
+    /// Return the exact source slice for a token or trivia item.
+    pub fn text<'a>(&self, source: &'a str, element: SyntaxElement) -> Option<&'a str> {
+        if source.len() != self.source_len {
+            return None;
+        }
+        let span = match element {
+            SyntaxElement::Token(index) => self.tokens.get(index)?.span,
+            SyntaxElement::Trivia(index) => self.trivia.get(index)?.span,
+        };
+        source.get(span.start..span.end)
+    }
+
+    /// Reconstruct the original input. This is intentionally a lossless
+    /// operation, not a formatter: formatting is a separate syntax-aware pass.
+    pub fn reconstruct(&self, source: &str) -> Option<String> {
+        if source.len() != self.source_len {
+            return None;
+        }
+        let mut output = String::with_capacity(self.source_len);
+        for element in &self.elements {
+            output.push_str(self.text(source, *element)?);
+        }
+        (output.len() == self.source_len).then_some(output)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{SyntaxDocument, SyntaxElement};
+
+    #[test]
+    fn reconstruction_preserves_comments_whitespace_and_line_endings_byte_for_byte() {
+        let source = "# directiva\r\nprincipal:\n    let valor = 1 /* inline\n       nested /* comment */ end */\r    retornar valor\n";
+        let (document, diagnostics) = SyntaxDocument::parse(source);
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+        assert_eq!(document.reconstruct(source).as_deref(), Some(source));
+        assert_eq!(document.source_len(), source.len());
+        assert!(document.trivia().iter().any(|trivia| {
+            source[trivia.span.start..trivia.span.end].contains("directiva")
+        }));
+        assert!(document.trivia().iter().any(|trivia| {
+            source[trivia.span.start..trivia.span.end].contains("nested")
+        }));
+    }
+
+    #[test]
+    fn normalized_identifier_payload_does_not_change_raw_source() {
+        let source = "cafe\u{301} = café";
+        let (document, diagnostics) = SyntaxDocument::parse(source);
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+        let identifier = document.tokens().first().expect("identifier");
+        assert!(matches!(&identifier.kind, crate::lexer::TokenKind::Identifier(name) if name == "café"));
+        assert_eq!(&source[identifier.span.start..identifier.span.end], "cafe\u{301}");
+        assert_eq!(document.reconstruct(source).as_deref(), Some(source));
+    }
+
+    #[test]
+    fn syntax_elements_cover_all_nonempty_source_bytes_in_order() {
+        let source = "  principal: # heading\n\tretornar 1  ";
+        let (document, diagnostics) = SyntaxDocument::parse(source);
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+        let mut previous_end = 0;
+        for element in document.elements() {
+            let span = match element {
+                SyntaxElement::Token(index) => document.tokens()[*index].span,
+                SyntaxElement::Trivia(index) => document.trivia()[*index].span,
+            };
+            assert_eq!(span.start, previous_end);
+            assert!(span.end > span.start);
+            previous_end = span.end;
+        }
+        assert_eq!(previous_end, source.len());
+    }
+
+    #[test]
+    fn empty_source_has_a_valid_empty_lossless_document() {
+        let (document, diagnostics) = SyntaxDocument::parse("");
+        assert!(diagnostics.is_empty());
+        assert!(document.is_empty());
+        assert_eq!(document.reconstruct("").as_deref(), Some(""));
+    }
+
+    #[test]
+    fn reconstruction_rejects_a_different_source_buffer() {
+        let (document, _) = SyntaxDocument::parse("principal:");
+        assert!(document.reconstruct("principal;").is_none());
+    }
+}
