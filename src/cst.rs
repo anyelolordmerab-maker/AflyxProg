@@ -43,6 +43,7 @@ pub enum CstErrorKind {
     MismatchedClosingDelimiter,
     MissingClosingDelimiter,
     NestingLimitExceeded,
+    TooManyErrors,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,7 +60,6 @@ pub enum CstElement {
     Token(usize),
     Trivia(usize),
     Node(Box<CstNode>),
-    Error(CstError),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -126,6 +126,7 @@ impl ConcreteSyntaxTree {
         };
         let mut stack: Vec<OpenNode> = Vec::new();
         let mut errors = Vec::new();
+        let mut errors_truncated = false;
         let mut suppressed_depth = 0usize;
         const MAX_CST_DEPTH: usize = 256;
 
@@ -176,12 +177,10 @@ impl ConcreteSyntaxTree {
                                 found: None,
                                 related_span: None,
                             };
-                            errors.push(error);
+                            record_error(&mut errors, error, &mut errors_truncated);
                             if let Some(open) = stack.last_mut() {
-                                open.elements.push(CstElement::Error(error));
                                 open.elements.push(CstElement::Token(index));
                             } else {
-                                root.elements.push(CstElement::Error(error));
                                 root.elements.push(CstElement::Token(index));
                             }
                             suppressed_depth = 1;
@@ -222,13 +221,10 @@ impl ConcreteSyntaxTree {
                                     found: Some(found),
                                     related_span: Some(document.tokens()[open.opener_token].span),
                                 };
-                                errors.push(error);
-                                let target = stack.last_mut();
-                                if let Some(open) = target {
-                                    open.elements.push(CstElement::Error(error));
+                                record_error(&mut errors, error, &mut errors_truncated);
+                                if let Some(open) = stack.last_mut() {
                                     open.elements.push(CstElement::Token(index));
                                 } else {
-                                    root.elements.push(CstElement::Error(error));
                                     root.elements.push(CstElement::Token(index));
                                 }
                             }
@@ -240,8 +236,7 @@ impl ConcreteSyntaxTree {
                                     found: Some(found),
                                     related_span: None,
                                 };
-                                errors.push(error);
-                                root.elements.push(CstElement::Error(error));
+                                record_error(&mut errors, error, &mut errors_truncated);
                                 root.elements.push(CstElement::Token(index));
                             }
                         }
@@ -266,7 +261,7 @@ impl ConcreteSyntaxTree {
                 found: None,
                 related_span: None,
             };
-            errors.push(error);
+            record_error(&mut errors, error, &mut errors_truncated);
             let node = CstNode {
                 kind: CstNodeKind::Delimited {
                     delimiter: open.delimiter,
@@ -275,7 +270,6 @@ impl ConcreteSyntaxTree {
                 span: Span::new(open.start, document.source_len()),
                 elements: {
                     let mut elements = open.elements;
-                    elements.push(CstElement::Error(error));
                     elements
                 },
             };
@@ -313,7 +307,6 @@ impl ConcreteSyntaxTree {
                     CstElement::Node(child) => {
                         visit(child, token_counts, trivia_counts);
                     }
-                    CstElement::Error(_) => {}
                 }
             }
         }
@@ -366,6 +359,10 @@ impl ConcreteSyntaxTree {
                         "E0104",
                         "La profundidad de delimitadores supera el límite del CST",
                     ),
+                    CstErrorKind::TooManyErrors => (
+                        "E0105",
+                        "Se omitieron errores adicionales por el límite del CST",
+                    ),
                 };
                 let diagnostic = StructuredDiagnostic::new(
                     code,
@@ -380,6 +377,25 @@ impl ConcreteSyntaxTree {
                 }
             })
             .collect()
+    }
+}
+
+fn record_error(errors: &mut Vec<CstError>, error: CstError, truncated: &mut bool) {
+    const MAX_CST_ERRORS: usize = 1_000;
+
+    if errors.len() < MAX_CST_ERRORS {
+        errors.push(error);
+    } else if !*truncated {
+        if let Some(last) = errors.last_mut() {
+            *last = CstError {
+                kind: CstErrorKind::TooManyErrors,
+                span: error.span,
+                expected: None,
+                found: None,
+                related_span: None,
+            };
+        }
+        *truncated = true;
     }
 }
 
@@ -469,6 +485,20 @@ mod tests {
         let tree = ConcreteSyntaxTree::from_document(&document);
         assert_eq!(tree.error_count(), 1);
         assert_eq!(tree.errors[0].kind, CstErrorKind::NestingLimitExceeded);
+        assert!(tree.preserves_document(&document));
+    }
+
+    #[test]
+    fn excessive_recovery_errors_are_bounded() {
+        let source = ")".repeat(1_200);
+        let (document, diagnostics) = SyntaxDocument::parse(&source);
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+        let tree = ConcreteSyntaxTree::from_document(&document);
+        assert_eq!(tree.error_count(), 1_000);
+        assert_eq!(
+            tree.errors.last().unwrap().kind,
+            CstErrorKind::TooManyErrors
+        );
         assert!(tree.preserves_document(&document));
     }
 
