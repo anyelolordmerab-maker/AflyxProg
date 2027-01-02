@@ -1309,11 +1309,11 @@ mod tests {
     fn legacy_diagnostic_adapter_assigns_stable_category_codes() {
         assert_eq!(crate::diagnostics::lexer_diagnostic_code("Cadena sin cerrar"), "LEX0030");
         assert_eq!(
-            super::lexical_diagnostic_code("Dígito o separador no válido para base 16"),
+            crate::diagnostics::lexer_diagnostic_code("Dígito o separador no válido para base 16"),
             "LEX0023"
         );
         assert_eq!(
-            super::lexical_diagnostic_code(
+            crate::diagnostics::lexer_diagnostic_code(
                 "El archivo supera el número máximo de tokens configurado"
             ),
             "LEX0005"
@@ -1327,8 +1327,34 @@ mod tests {
             "PAR0002"
         );
         assert_eq!(
-            super::parser_diagnostic_code("Política numérica duplicada"),
+            crate::diagnostics::parser_diagnostic_code("Política numérica duplicada"),
             "PAR0008"
+        );
+        assert_eq!(
+            crate::diagnostics::lexer_diagnostic_code(
+                "El escape Unicode no representa un escalar Unicode válido"
+            ),
+            "LEX0034"
+        );
+        assert_eq!(
+            crate::diagnostics::lexer_diagnostic_code("Escape no reconocido: \\q"),
+            "LEX0035"
+        );
+        assert_eq!(
+            crate::diagnostics::parser_diagnostic_code(
+                "La cláusula de contrato requiere una expresión"
+            ),
+            "PAR0007"
+        );
+        assert_eq!(
+            crate::diagnostics::parser_diagnostic_code("Sentencia no reconocida: otro"),
+            "PAR0010"
+        );
+        assert_eq!(
+            crate::diagnostics::parser_diagnostic_code(
+                "Contenido inesperado después de la expresión"
+            ),
+            "PAR0011"
         );
     }
 
