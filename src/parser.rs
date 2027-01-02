@@ -147,6 +147,7 @@ impl Parser {
             self.diagnostics.push(diagnostic);
         } else {
             if let Some(last) = self.diagnostics.last_mut() {
+                last.code = Some("PAR0099".into());
                 last.message =
                     "Se omitieron diagnósticos adicionales por el límite configurado".into();
                 last.span = diagnostic.span;
