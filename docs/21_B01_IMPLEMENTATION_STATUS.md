@@ -87,6 +87,8 @@ Esta entrega es la infraestructura lossless necesaria para construir un CST y un
 - Los delimitadores inesperados, incompatibles y ausentes se conservan como errores explícitos con spans y delimitadores esperados/encontrados.
 - La recuperación no elimina el token de cierre problemático: el árbol conserva el token y registra el error por separado.
 - Se añadieron pruebas unitarias para anidamiento, fuente vacía y los tres tipos de recuperación de delimitadores.
+- Se incorporó una comprobación estructural `preserves_document` que verifica que cada token y cada trivia de la entrada aparecen exactamente una vez en el árbol, incluso después de recuperar errores.
+- Los errores se convierten a diagnósticos estructurados estables E0101–E0103; los cierres incompatibles etiquetan también la apertura relacionada y pueden asociarse a `FileId` mediante `SourceDiagnostic`.
 
 ### Límite explícito
 Este CST es una capa estructural de delimitadores, no el CST gramatical completo de Aflyx. Todavía no representa producciones como declaraciones, funciones, tipos, patrones, expresiones ni bloques de layout; tampoco sustituye al parser AST actual. No habilita todavía un formatter canónico. La capa se debe ampliar con nodos gramaticales, recuperación por puntos de sincronización y pruebas golden antes de cerrar B01.4.
