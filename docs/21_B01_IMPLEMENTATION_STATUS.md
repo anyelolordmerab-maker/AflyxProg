@@ -77,6 +77,20 @@
 ### Límite explícito
 Esta entrega es la infraestructura lossless necesaria para construir un CST y un formatter sin pérdida. **No es todavía un CST gramatical ni un formatter**: no reordena ni reimprime sintaxis. El formatter sólo se implementará después de completar la representación de nodos y la preservación de comentarios/directivas en todas las producciones.
 
+
+## B01.4 — CST estructural recuperable (avance)
+
+### Implementado en esta continuación
+- Se añadió `src/cst.rs` y se exportó desde `lib.rs`.
+- `ConcreteSyntaxTree` construye agrupaciones anidadas para paréntesis, corchetes y llaves a partir del documento lossless.
+- Los nodos mantienen referencias a índices de tokens y trivia, en vez de copiar o normalizar el texto fuente.
+- Los delimitadores inesperados, incompatibles y ausentes se conservan como errores explícitos con spans y delimitadores esperados/encontrados.
+- La recuperación no elimina el token de cierre problemático: el árbol conserva el token y registra el error por separado.
+- Se añadieron pruebas unitarias para anidamiento, fuente vacía y los tres tipos de recuperación de delimitadores.
+
+### Límite explícito
+Este CST es una capa estructural de delimitadores, no el CST gramatical completo de Aflyx. Todavía no representa producciones como declaraciones, funciones, tipos, patrones, expresiones ni bloques de layout; tampoco sustituye al parser AST actual. No habilita todavía un formatter canónico. La capa se debe ampliar con nodos gramaticales, recuperación por puntos de sincronización y pruebas golden antes de cerrar B01.4.
+
 ## B01.7 — Corpus y hardening
 
 ### Implementado en esta iteración
