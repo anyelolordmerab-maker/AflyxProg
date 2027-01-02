@@ -71,6 +71,26 @@ pub(crate) fn layout_diagnostic_code(message: &str) -> &'static str {
     }
 }
 
+pub(crate) fn diagnostic_help(code: &str) -> Option<&'static str> {
+    match code {
+        "LEX0030" => Some("Cierra la cadena con una comilla doble."),
+        "LEX0031" => Some("Usa el escape \\n para representar un salto de línea dentro de una cadena."),
+        "LEX0032" => Some("Completa el escape o elimina la barra inversa final."),
+        "LEX0033" => Some("Usa la forma \\u{...} con entre uno y seis dígitos hexadecimales."),
+        "LAY0003" => Some("Sustituye los tabuladores de indentación por espacios ASCII."),
+        "LAY0004" => Some("Alinea este bloque con uno de los niveles de indentación existentes."),
+        "PAR0004" => Some("Añade una expresión válida en la posición indicada."),
+        "PAR0008" => Some("Comprueba las claves y los valores permitidos por la política numerico."),
+        "PAR0009" => Some("Usa identificadores separados por puntos y sin segmentos vacíos."),
+        "FMT0002" => Some("Vuelve a analizar el archivo con el mismo FileId y buffer de fuente."),
+        "FMT0003" => Some("Conserva el tipo y la grafía de cada token al aplicar el formato."),
+        "SYN0001" => Some("Genera los tokens desde el lexer asociado al mismo buffer UTF-8."),
+        "SYN0002" => Some("Incluye exactamente un token EOF de ancho cero al final del stream."),
+        "SYN0003" => Some("Reduce los errores de construcción o aumenta el presupuesto de diagnóstico."),
+        _ => None,
+    }
+}
+
 pub fn semantic_diagnostic_code(message: &str) -> &'static str {
     let normalized = message.to_lowercase();
     if normalized.contains("nombre no definido") || normalized.contains("función no definida") {
