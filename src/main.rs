@@ -215,7 +215,7 @@ fn analyze_source(
             mir: mir.expect("validated MIR must exist"),
         })
     } else {
-        Err(diagnostics)
+        Err(AnalysisError::Semantic(diagnostics))
     }
 }
 
@@ -369,15 +369,12 @@ fn main() {
                 None => fail("No se pudo construir el AST.", 1),
             }
         }
-        Command::Check => match analyze_source(&frontend, &sources, file) {
-            Ok(analyzed) => println!(
+        Command::Check => {
+            let analyzed = analyze_or_exit(&source, &frontend, &sources, file);
+            println!(
                 "Aflyx: sintaxis, semántica, TypeckResults ({} expresiones), HIR, MIR y CFG válidos",
                 analyzed.typeck.expression_count()
-            ),
-            Err(diagnostics) => {
-                print_diagnostics(&source, &diagnostics);
-                process::exit(1);
-            }
+            );
         },
         Command::Run => {
             let analyzed = analyze_or_exit(&source, &frontend, &sources, file);
@@ -405,13 +402,7 @@ fn main() {
             }
         }
         Command::Vc => {
-            let analyzed = match analyze_source(&frontend, &sources, file) {
-                Ok(analyzed) => analyzed,
-                Err(diagnostics) => {
-                    print_diagnostics(&source, &diagnostics);
-                    process::exit(1);
-                }
-            };
+            let analyzed = analyze_or_exit(&source, &frontend, &sources, file);
             let report = match aflyx::mir::vc::generate(&analyzed.mir, 4096) {
                 Ok(report) => report,
                 Err(errors) => fail(format!("MIR inválida al generar VCs: {errors:?}"), 1),
@@ -442,13 +433,7 @@ fn main() {
             println!("Generación completa; ninguna obligación ha sido demostrada.");
         }
         Command::Obj => {
-            let analyzed = match analyze_source(&frontend, &sources, file) {
-                Ok(analyzed) => analyzed,
-                Err(diagnostics) => {
-                    print_diagnostics(&source, &diagnostics);
-                    process::exit(1);
-                }
-            };
+            let analyzed = analyze_or_exit(&source, &frontend, &sources, file);
             let target = if args[3] == "linux-x86_64" {
                 aflyx::backend::target::TargetSpec::linux_x86_64()
             } else if let Some(api) = args[3].strip_prefix("android-aarch64:") {
@@ -487,13 +472,7 @@ fn main() {
             );
         }
         Command::Build => {
-            let analyzed = match analyze_source(&frontend, &sources, file) {
-                Ok(analyzed) => analyzed,
-                Err(diagnostics) => {
-                    print_diagnostics(&source, &diagnostics);
-                    process::exit(1);
-                }
-            };
+            let analyzed = analyze_or_exit(&source, &frontend, &sources, file);
             let target = if args[3] == "linux-x86_64" {
                 aflyx::backend::target::TargetSpec::linux_x86_64()
             } else if let Some(api) = args[3].strip_prefix("android-aarch64:") {
@@ -526,13 +505,7 @@ fn main() {
             );
         }
         Command::Verify => {
-            let analyzed = match analyze_source(&frontend, &sources, file) {
-                Ok(analyzed) => analyzed,
-                Err(diagnostics) => {
-                    print_diagnostics(&source, &diagnostics);
-                    process::exit(1);
-                }
-            };
+            let analyzed = analyze_or_exit(&source, &frontend, &sources, file);
             let vc_report = match aflyx::mir::vc::generate(&analyzed.mir, 4096) {
                 Ok(report) => report,
                 Err(errors) => fail(format!("MIR inválida al generar VCs: {errors:?}"), 1),
