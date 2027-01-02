@@ -205,6 +205,7 @@ fn security_warning_severity(
 
 fn attach_parser_errors(
     tree: &mut ConcreteSyntaxTree,
+    document: &SyntaxDocument,
     diagnostics: &[crate::Diagnostic],
     lexical_diagnostics: &[crate::Diagnostic],
 ) {
@@ -221,12 +222,25 @@ fn attach_parser_errors(
             }
         })
         .collect();
-    tree.grammar.extend(tree.parse_errors.iter().map(|error| CstGrammarNode {
-        kind: CstSyntaxKind::Error,
-        span: error.span,
-        parent: None,
-        first_token: None,
-        last_token: None,
+    tree.grammar.extend(tree.parse_errors.iter().map(|error| {
+        let first = document
+            .tokens()
+            .partition_point(|token| token.span.end <= error.span.start);
+        let last_exclusive = document
+            .tokens()
+            .partition_point(|token| token.span.start < error.span.end);
+        let (first_token, last_token) = if first < last_exclusive {
+            (Some(first), Some(last_exclusive - 1))
+        } else {
+            (None, None)
+        };
+        CstGrammarNode {
+            kind: CstSyntaxKind::Error,
+            span: error.span,
+            parent: None,
+            first_token,
+            last_token,
+        }
     }));
     let first_error = tree.grammar.len() - tree.parse_errors.len();
     for index in first_error..tree.grammar.len() {
@@ -270,7 +284,7 @@ pub fn parse_program_concrete_syntax_with_security_config(
         limits,
     );
     let mut tree = ConcreteSyntaxTree::from_program(&document, &program);
-    attach_parser_errors(&mut tree, &diagnostics, &lexical_diagnostics);
+    attach_parser_errors(&mut tree, &document, &diagnostics, &lexical_diagnostics);
     diagnostics.extend(
         tree.diagnostics()
             .iter()
