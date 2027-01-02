@@ -86,6 +86,20 @@ Referencias:
 - [cargo-fuzz](https://github.com/rust-fuzz/cargo-fuzz).
 - [LLVM libFuzzer](https://llvm.org/docs/LibFuzzer.html).
 
+
+### 1.8 Hallazgos adicionales: CST y seguridad de identificadores (auditoría 2027-01-02)
+
+La documentación de arquitectura de rust-analyzer confirma tres propiedades relevantes para el CST de Aflyx: árbol lossless, ausencia de semántica en la capa sintáctica y recuperación que conserva fragmentos erróneos en vez de abortar el parseo. Su pipeline separa además el flujo de eventos del almacenamiento del árbol. El CST de delimitadores añadido a Aflyx es sólo una primera capa estructural y no alcanza todavía esas propiedades a nivel de gramática; no debe confundirse con el objetivo final.
+
+UTS #39 versión 18.0.0 (revisión 34, 2026-08-27) define el algoritmo de confusables a partir de datos versionados y advierte que los skeletons no son identificadores de visualización ni valores estables entre versiones. Para identificadores de lenguajes de programación recomienda considerar confusabilidad bidi LTR/RTL/FS, y advierte que mixed-script no debe reducirse a una prohibición simplista: las reglas pueden producir falsos positivos. Por ello, Aflyx no implementará un mapa artesanal parcial ni comparará skeletons construidos con NFKC genérico. La implementación debe consumir los datos Unicode oficiales de una versión fijada, seguir el algoritmo normativo y producir advertencias configurables con evidencia reproducible.
+
+**Consecuencia de compatibilidad:** el lockfile actual fija versiones de crates Unicode, pero eso por sí solo no demuestra que XID, NFC, segmentación, anchura y seguridad utilicen la misma versión Unicode. B01.2/B01.3 siguen abiertos hasta registrar y verificar la versión de datos efectiva de cada dependencia, o hasta reemplazarla por tablas generadas y versionadas bajo una política común.
+
+Fuentes:
+- Unicode UTS #39, revisión 34 / Unicode 18.0.0: https://www.unicode.org/reports/tr39/tr39-34.html
+- rust-analyzer, Syntax design: https://github.com/rust-lang/rust-analyzer/blob/master/docs/book/src/contributing/syntax.md
+- rust-analyzer, Architecture: https://rust-analyzer.github.io/book/contributing/architecture.html
+
 ## 2. Decisiones de arquitectura para B01
 
 1. Mantener el núcleo Aflyx en Rust seguro; no introducir `unsafe` propio.
