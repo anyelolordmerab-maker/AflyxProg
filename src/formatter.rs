@@ -422,10 +422,11 @@ pub(crate) fn format_program_with_document(
         return Err(formatted_diagnostics);
     }
     if significant_tokens(source, document) != significant_tokens(&output, &formatted_document) {
-        return Err(vec![Diagnostic {
-            message: "El formatter alteró la grafía o el tipo de un token significativo".into(),
-            span: crate::Span::new(0, source.len()),
-        }]);
+        return Err(vec![Diagnostic::with_code(
+            "FMT0003",
+            "El formatter alteró la grafía o el tipo de un token significativo",
+            crate::Span::new(0, source.len()),
+        )]);
     }
 
     Ok(output)
