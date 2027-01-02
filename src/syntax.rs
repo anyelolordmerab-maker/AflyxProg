@@ -166,7 +166,9 @@ impl SyntaxDocument {
     /// Reconstruct the original input. This is intentionally a lossless
     /// operation, not a formatter: formatting is a separate syntax-aware pass.
     pub fn reconstruct(&self, source: &str) -> Option<String> {
-        if source.len() != self.source_len || fingerprint(source.as_bytes()) != self.source_fingerprint {
+        if source.len() != self.source_len
+            || fingerprint(source.as_bytes()) != self.source_fingerprint
+        {
             return None;
         }
         let mut output = String::with_capacity(self.source_len);
