@@ -124,6 +124,31 @@ pub struct CstGrammarNode {
 /// Lex and build the lossless delimiter CST with default resource limits.
 /// Lexer diagnostics and structural recovery diagnostics share the legacy
 /// frontend diagnostic return type during the staged migration.
+fn security_warning_code(
+    kind: crate::identifier_security::IdentifierSecurityIssueKind,
+) -> (&'static str, &'static str) {
+    use crate::identifier_security::IdentifierSecurityIssueKind as Kind;
+    match kind {
+        Kind::NonAsciiDisallowed => ("SEC0001", "El perfil configurado no permite identificadores no ASCII"),
+        Kind::RestrictedCharacter => ("SEC0002", "Carácter restringido por el perfil de seguridad Unicode"),
+        Kind::MixedScript => ("SEC0003", "El identificador combina scripts Unicode distintos con posibles confusables"),
+        Kind::ConfusableSkeleton => ("SEC0004", "El skeleton UTS #39 difiere de la descomposición canónica"),
+        Kind::TooManyWarnings => ("SEC0005", "Se omitieron advertencias Unicode adicionales por el límite configurado"),
+        Kind::RestrictionLevel => ("SEC0006", "El identificador no alcanza el nivel mínimo de restricción UTS #39 configurado"),
+    }
+}
+
+fn security_warning_severity(
+    kind: crate::identifier_security::IdentifierSecurityIssueKind,
+) -> crate::diagnostics::Severity {
+    use crate::identifier_security::IdentifierSecurityIssueKind as Kind;
+    if matches!(kind, Kind::NonAsciiDisallowed | Kind::RestrictionLevel) {
+        crate::diagnostics::Severity::Error
+    } else {
+        crate::diagnostics::Severity::Warning
+    }
+}
+
 fn lexical_diagnostic_code(message: &str) -> &'static str {
     if message.contains("identificador") && message.contains("tamaño máximo") {
         "LEX0002"
