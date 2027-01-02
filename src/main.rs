@@ -342,7 +342,7 @@ fn main() {
             match frontend.format_file(&sources, file).expect("source exists") {
                 Ok(formatted) => print!("{formatted}"),
                 Err(diagnostics) => {
-                    print_diagnostics(&source, &diagnostics);
+                    print_frontend_diagnostics(&frontend, &sources, &diagnostics);
                     process::exit(1);
                 }
             }
