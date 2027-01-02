@@ -339,7 +339,9 @@ fn main() {
                 print_frontend_diagnostics(&frontend, &sources, &errors);
                 process::exit(1);
             }
-            match frontend.format_file(&sources, file).expect("source exists") {
+            match frontend
+                .format_parsed_file(&sources, file, &parsed)
+                .expect("source exists") {
                 Ok(formatted) => print!("{formatted}"),
                 Err(diagnostics) => {
                     print_frontend_diagnostics(&frontend, &sources, &diagnostics);
