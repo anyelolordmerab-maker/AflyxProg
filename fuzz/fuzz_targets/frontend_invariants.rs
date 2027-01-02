@@ -69,12 +69,19 @@ fuzz_target!(|data: &[u8]| {
         SyntaxDocument::parse_with_limits(source, lexer_limits);
     let lexical_tree = ConcreteSyntaxTree::from_document(&document);
     assert!(lexical_tree.preserves_document(&document));
-    assert!(lexical_tree.errors.iter().all(|error| valid_span(source, error.span)));
-    assert!(lexical_diagnostics.iter().all(|diagnostic| valid_span(source, diagnostic.span)));
+    assert!(lexical_tree
+        .errors
+        .iter()
+        .all(|error| valid_span(source, error.span)));
+    assert!(lexical_diagnostics
+        .iter()
+        .all(|diagnostic| valid_span(source, diagnostic.span)));
 
     let (expression, expression_diagnostics) =
         parse_expression_with_limits(source, lexer_limits, parser_limits);
-    assert!(expression_diagnostics.iter().all(|diagnostic| valid_span(source, diagnostic.span)));
+    assert!(expression_diagnostics
+        .iter()
+        .all(|diagnostic| valid_span(source, diagnostic.span)));
     if let Some(expression) = expression {
         assert!(valid_span(source, expression.span()));
     }
@@ -83,7 +90,9 @@ fuzz_target!(|data: &[u8]| {
         parse_program_concrete_syntax(source, program_limits);
     assert!(program_tree.preserves_document(&program_document));
     assert!(program_tree.grammar_spans_are_valid(&program_document));
-    assert!(program_diagnostics.iter().all(|diagnostic| valid_span(source, diagnostic.span)));
+    assert!(program_diagnostics
+        .iter()
+        .all(|diagnostic| valid_span(source, diagnostic.span)));
     let _ = program;
 
     if let Ok(formatted) = format_program(source, FormatterConfig::default(), program_limits) {
