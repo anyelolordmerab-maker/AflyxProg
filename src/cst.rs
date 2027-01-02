@@ -428,24 +428,13 @@ pub fn parse_program_concrete_syntax_for_file_with_security_config(
 
     let (document, program, tree, _) =
         parse_program_concrete_syntax_with_security_config(source, limits, security_config);
-    let lexical_diagnostics = tree.lexer_diagnostics();
     let mut bag = SourceDiagnosticBag::new();
 
-    for diagnostic in tree.parser_diagnostics() {
-        let code = if lexical_diagnostics.iter().any(|lexical| lexical == diagnostic) {
-            lexical_diagnostic_code(&diagnostic.message)
-        } else if diagnostic.message.to_lowercase().contains("indent")
-            || diagnostic.message.to_lowercase().contains("dedent")
-            || diagnostic.message.contains("sangría")
-        {
-            layout_diagnostic_code(&diagnostic.message)
-        } else {
-            parser_diagnostic_code(&diagnostic.message)
-        };
+    for (diagnostic, parse_error) in tree.parser_diagnostics().iter().zip(tree.parse_errors()) {
         bag.push(SourceDiagnostic::new(
             file,
             StructuredDiagnostic::new(
-                code,
+                parse_error.code.clone(),
                 Severity::Error,
                 diagnostic.message.clone(),
                 diagnostic.span,
@@ -556,24 +545,13 @@ pub fn parse_expression_concrete_syntax_for_file_with_security_config(
         parser_limits,
         security_config,
     );
-    let lexical_diagnostics = tree.lexer_diagnostics();
     let mut bag = SourceDiagnosticBag::new();
 
-    for diagnostic in tree.parser_diagnostics() {
-        let code = if lexical_diagnostics.iter().any(|lexical| lexical == diagnostic) {
-            lexical_diagnostic_code(&diagnostic.message)
-        } else if diagnostic.message.to_lowercase().contains("indent")
-            || diagnostic.message.to_lowercase().contains("dedent")
-            || diagnostic.message.contains("sangría")
-        {
-            layout_diagnostic_code(&diagnostic.message)
-        } else {
-            parser_diagnostic_code(&diagnostic.message)
-        };
+    for (diagnostic, parse_error) in tree.parser_diagnostics().iter().zip(tree.parse_errors()) {
         bag.push(SourceDiagnostic::new(
             file,
             StructuredDiagnostic::new(
-                code,
+                parse_error.code.clone(),
                 Severity::Error,
                 diagnostic.message.clone(),
                 diagnostic.span,
