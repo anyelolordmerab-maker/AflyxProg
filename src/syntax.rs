@@ -297,8 +297,10 @@ impl SyntaxDocument {
     ) -> (Self, Vec<Diagnostic>) {
         let (raw_tokens, diagnostics, security_warnings) =
             Lexer::with_security_config(source, limits, security_config).tokenize_with_security();
-        let mut document = Self::from_tokens(source, raw_tokens);
+        let (mut document, mut construction_diagnostics) =
+            Self::from_tokens_checked(source, raw_tokens);
         document.security_warnings = security_warnings;
+        diagnostics.append(&mut construction_diagnostics);
         (document, diagnostics)
     }
 
@@ -306,9 +308,19 @@ impl SyntaxDocument {
     /// overlapping, out-of-bounds, or non-UTF-8-boundary spans are ignored
     /// rather than being allowed to corrupt source reconstruction.
     pub fn from_tokens(source: &str, raw_tokens: Vec<Token>) -> Self {
+        Self::from_tokens_checked(source, raw_tokens).0
+    }
+
+    /// Build a lossless document and report every malformed token span rather
+    /// than silently accepting a partial source representation.
+    pub fn from_tokens_checked(
+        source: &str,
+        raw_tokens: Vec<Token>,
+    ) -> (Self, Vec<Diagnostic>) {
         let mut tokens = Vec::with_capacity(raw_tokens.len());
         let mut trivia = Vec::new();
         let mut elements = Vec::new();
+        let mut diagnostics = Vec::new();
         let mut cursor = 0usize;
 
         for token in raw_tokens {
@@ -323,6 +335,16 @@ impl SyntaxDocument {
                 || !source.is_char_boundary(span.start)
                 || !source.is_char_boundary(span.end)
             {
+                let reason = if span.start < cursor {
+                    "Los spans de tokens están desordenados o se solapan"
+                } else {
+                    "El span del token está fuera de la fuente o corta un escalar UTF-8"
+                };
+                diagnostics.push(Diagnostic::with_code(
+                    "SYN0001",
+                    reason,
+                    Span::new(cursor, cursor),
+                ));
                 continue;
             }
 
@@ -364,14 +386,17 @@ impl SyntaxDocument {
             elements.push(SyntaxElement::Trivia(index));
         }
 
-        Self {
-            tokens,
-            trivia,
-            elements,
-            source_len: source.len(),
-            source_fingerprint: fingerprint(source.as_bytes()),
-            security_warnings: Vec::new(),
-        }
+        (
+            Self {
+                tokens,
+                trivia,
+                elements,
+                source_len: source.len(),
+                source_fingerprint: fingerprint(source.as_bytes()),
+                security_warnings: Vec::new(),
+            },
+            diagnostics,
+        )
     }
 
     pub fn tokens(&self) -> &[SyntaxToken] {
