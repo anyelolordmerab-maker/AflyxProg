@@ -1,7 +1,7 @@
 # Aflyx v6 — auditoría y arquitectura profesional del frontend
 
 **Propiedad:** Aflyx y sus especificaciones pertenecen al proyecto Aflyx.
-**Estado:** auditoría y arquitectura del frontend. La implementación de SourceFile/SourceMap, FileSpan, diagnósticos estructurados y límites configurables de lexer/parser está en `work/core-professional-foundation`; pendiente de CI integral sobre el SHA final. El frontend completo sigue PARCIAL.
+**Estado (2027-01-02):** auditoría y arquitectura del frontend, actualizada sobre `work/b01-frontend-completion`. SourceMap/FileId, spans multi-coordenada, lexer Unicode 18, CST lossless/gramatical proyectado, diagnósticos estructurados, UTS #39, formatter conservador y `FrontendService` están implementados en esta rama. B01 sigue PARCIAL hasta cerrar cobertura normativa/golden/fuzz, migración completa de emisores legacy y validación consolidada.
 **Autoridad:** `docs/ROADMAP_MASTER.md` define el estado y el orden del trabajo.
 
 ## 1. Objetivo
@@ -71,14 +71,14 @@ La inspección se hizo sobre los archivos del SHA indicado, no sólo sobre nombr
 - Tests para operadores extendidos, notación Unicode, literales malformados y Unicode en identificadores.
 
 **Brechas que impiden llamarlo de nivel líder**
-- XID y NFC ya están implementados en `work/frontend-foundation`, con versiones fijadas en Cargo.toml/lock. Falta fijar explícitamente la versión Unicode exacta publicada por la tabla del crate y definir política de confusables/homoglifos por scripts.
-- El lexer rechaza controles bidi y ZWNJ/ZWJ en identificadores y, desde la iteración B01, también dentro de comentarios; el texto Unicode ordinario de comentarios sigue permitido. El whitespace Unicode fuera de strings se diagnostica. Aún no se calculan confusable skeletons ni se detectan sistemáticamente scripts mezclados, por lo que la política UTS #39 permanece PARCIAL. Los strings permiten expresar caracteres Unicode mediante escapes.
-- El token `String` almacena valor cocinado y su span cubre la grafía original; falta exponer raw spelling, subspans de escapes y mapa de origen para herramientas/fix-its.
+- XID y NFC usan datos Unicode 18.0.0, fijados en Cargo.toml/Cargo.lock y comprobados en compilación junto con normalización, segmentación, anchura, Script_Extensions y UTS #39.
+- El lexer rechaza controles bidi y ZWNJ/ZWJ en identificadores y comentarios; el whitespace Unicode fuera de strings se diagnostica. UTS #39 Unicode 18.0.0 calcula skeletons, detecta caracteres restringidos y candidatos mixed-script confusables, y puede imponer un nivel mínimo de restricción configurable. Las advertencias no alteran identificadores; políticas explícitas como ASCII-only/nivel mínimo producen errores.
+- El token `String` conserva span raw, subspans de escapes y mappings cooked-byte→source-byte; los identificadores NFC tienen mappings normalized-byte→source-grapheme. Las herramientas pueden recuperar rangos originales para selección/fix-its.
 - La gran familia matemática del lexer excede la gramática del parser actual. Un token reconocido no significa que la construcción esté soportada por AST, semántica, MIR o runtime.
-- No hay evidencia en este audit de fuzzing sostenido, propiedades de progreso/terminación ni límites configurables de recursos para fuentes adversarias.
+- Hay límites configurables y corpus deterministas adversarios para lexer/CST/parser/formatter; siguen pendientes campañas sostenidas de fuzzing con minimización reproducible y métricas de progreso/terminación.
 - Debe verificarse la semántica de CRLF, tabulación, EOF, nesting y tokens de error en todo el corpus, no sólo casos aislados.
 
-**Dictamen:** mejorado con XID/NFC y escapes Unicode en esta rama, aún no al nivel de rustc/Clang. Pendientes: raw spans de escapes, Unicode security completa, fuzz/property tests y validación ejecutable del SHA.
+**Dictamen:** el lexer ahora comparte una versión Unicode uniforme y el frontend conserva mappings de transformaciones. No se declara paridad con rustc/Clang: falta fuzzing sostenido, golden corpus exhaustivo y validación ejecutable del SHA.
 
 ### 3.2 Parser — `src/parser.rs` y `src/program.rs`
 
