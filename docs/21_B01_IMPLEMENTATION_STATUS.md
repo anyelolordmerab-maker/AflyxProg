@@ -56,7 +56,7 @@
 - La gramática normativa se actualizó para reflejar la precedencia real y distinguir tokens reservados de producciones aceptadas. `?.`, `...` y las asignaciones compuestas siguen sin ser sintaxis aceptada por el parser hasta integrar AST, semántica y lowering.
 
 - Se integró `src/unicode_security.rs` (módulo `identifier_security`) con UTS #39 Unicode 18: caracteres restringidos conocidos, candidatos mixed-script confusables y skeleton; las advertencias son consultivas y no alteran el identificador original.
-- El lexer separa las advertencias de seguridad de los errores léxicos fatales; `SyntaxDocument` y el CST las conservan, y las entradas file-aware las emiten como SEC0001–SEC0005 con severidad Warning y FileId. `Lexer`, `SyntaxDocument` y las entradas CST aceptan una política por proyecto; `ascii_only` se aplica como Error, mientras que las señales UTS #39 restantes siguen siendo advertencias.
+- El lexer separa las advertencias de seguridad de los errores léxicos fatales; `SyntaxDocument` y el CST las conservan, y las entradas file-aware las emiten como SEC0001–SEC0006 con severidad Warning y FileId. `Lexer`, `SyntaxDocument` y las entradas CST aceptan una política por proyecto; `ascii_only` y el nivel mínimo UTS #39 configurado se aplican como Error; las señales contextuales restantes siguen siendo advertencias.
 - `unicode-security = 0.1.4`, `unicode-script = 0.5.9`, `unicode-segmentation = 1.14.0` y `unicode-width = 0.2.3` están fijados en Cargo.toml/Cargo.lock. `src/unicode_data.rs` impone en compilación que XID, NFC/NFD, segmentación, anchura, Script_Extensions y UTS #39 usan Unicode 18.0.0.
 
 ### Pendiente para cerrar B01.3
