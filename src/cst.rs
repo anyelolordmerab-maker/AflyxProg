@@ -149,6 +149,14 @@ pub struct CstGrammarNode {
     pub kind: CstSyntaxKind,
     pub span: Span,
     pub parent: Option<usize>,
+    pub first_token: Option<usize>,
+    pub last_token: Option<usize>,
+}
+
+impl CstGrammarNode {
+    pub fn token_range(&self) -> Option<std::ops::RangeInclusive<usize>> {
+        Some(self.first_token?..=self.last_token?)
+    }
 }
 
 fn security_warning_code(
@@ -338,6 +346,8 @@ fn attach_parser_errors(
         kind: CstSyntaxKind::Error,
         span: error.span,
         parent: None,
+        first_token: None,
+        last_token: None,
     }));
     let first_error = tree.grammar.len() - tree.parse_errors.len();
     for index in first_error..tree.grammar.len() {
@@ -890,8 +900,21 @@ impl ConcreteSyntaxTree {
 
     pub fn grammar_spans_are_valid(&self, document: &SyntaxDocument) -> bool {
         self.grammar.iter().all(|node| {
-            node.span.start <= node.span.end
-                && node.span.end <= document.source_len()
+            let span_valid = node.span.start <= node.span.end
+                && node.span.end <= document.source_len();
+            let tokens_valid = match (node.first_token, node.last_token) {
+                (Some(first), Some(last)) if first <= last => {
+                    document.tokens().get(first).is_some_and(|token| {
+                        token.span.start >= node.span.start
+                    }) && document.tokens().get(last).is_some_and(|token| {
+                        token.span.end <= node.span.end
+                    })
+                }
+                (None, None) => true,
+                _ => false,
+            };
+            span_valid
+                && tokens_valid
                 && node.parent.is_none_or(|parent| {
                     self.grammar.get(parent).is_some_and(|parent_node| {
                         parent_node.span.start <= node.span.start
@@ -1175,7 +1198,23 @@ impl GrammarBuilder<'_> {
 
     fn push(&mut self, kind: CstSyntaxKind, span: Span, parent: Option<usize>) -> usize {
         let index = self.nodes.len();
-        self.nodes.push(CstGrammarNode { kind, span, parent });
+        let first_token = self.tokens.iter().position(|token| {
+            token.span.start >= span.start
+                && token.span.end <= span.end
+                && token.span.start < token.span.end
+        });
+        let last_token = self.tokens.iter().rposition(|token| {
+            token.span.start >= span.start
+                && token.span.end <= span.end
+                && token.span.start < token.span.end
+        });
+        self.nodes.push(CstGrammarNode {
+            kind,
+            span,
+            parent,
+            first_token,
+            last_token,
+        });
         index
     }
 
