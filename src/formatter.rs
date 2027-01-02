@@ -94,7 +94,8 @@ fn is_binary_operator(kind: &TokenKind) -> bool {
         TokenKind::Plus | TokenKind::Minus | TokenKind::Star | TokenKind::Slash
             | TokenKind::Percent | TokenKind::FloorDivide | TokenKind::PlusEqual
             | TokenKind::MinusEqual | TokenKind::StarEqual | TokenKind::SlashEqual
-            | TokenKind::PercentEqual | TokenKind::FloorDivideEqual | TokenKind::Power
+            | TokenKind::PercentEqual | TokenKind::AmpersandEqual | TokenKind::PipeEqual
+            | TokenKind::CaretEqual | TokenKind::ShiftLeftEqual | TokenKind::ShiftRightEqual | TokenKind::FloorDivideEqual | TokenKind::Power
             | TokenKind::PowerEqual | TokenKind::Ampersand | TokenKind::Pipe
             | TokenKind::Caret | TokenKind::ShiftLeft | TokenKind::ShiftRight
             | TokenKind::Equal | TokenKind::EqualEqual | TokenKind::BangEqual
@@ -159,12 +160,12 @@ fn needs_space(
     if matches!(current.kind, LeftParen) {
         return match &previous.kind {
             Identifier(name) if matches!(name.as_str(), "si" | "mientras" | "retornar" | "requiere" | "garantiza") => true,
-            Identifier(_) | RightParen | RightBracket => false,
+            Identifier(_) | RightParen | RightBracket | LeftParen | LeftBracket | Dot | OptionalDot => false,
             _ => true,
         };
     }
     if matches!(current.kind, LeftBracket) {
-        return !matches!(previous.kind, Identifier(_) | RightParen | RightBracket);
+        return !matches!(previous.kind, Identifier(_) | RightParen | RightBracket | LeftParen | LeftBracket | Dot | OptionalDot);
     }
     if matches!(previous.kind, LeftParen | LeftBracket | LeftBrace | Dot | OptionalDot | DoubleColon) {
         return false;
