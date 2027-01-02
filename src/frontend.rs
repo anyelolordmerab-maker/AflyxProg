@@ -151,6 +151,38 @@ impl FrontendService {
     }
 
     pub fn format_program(&self, source: &str) -> Result<String, Vec<Diagnostic>> {
+        let (_, mut diagnostics) =
+            crate::program::parse_program_with_limits(source, self.config.program);
+        let (document, _) = SyntaxDocument::parse_with_security_config(
+            source,
+            self.config.program.lexer,
+            self.config.identifier_security,
+        );
+        for issue in document.security_warnings() {
+            let message = match issue.kind {
+                crate::identifier_security::IdentifierSecurityIssueKind::NonAsciiDisallowed => {
+                    Some("El perfil configurado no permite identificadores no ASCII")
+                }
+                crate::identifier_security::IdentifierSecurityIssueKind::RestrictionLevel => {
+                    Some("El identificador no alcanza el nivel mínimo de restricción UTS #39 configurado")
+                }
+                _ => None,
+            };
+            if let Some(message) = message {
+                diagnostics.push(Diagnostic {
+                    message: message.to_owned(),
+                    span: issue.span,
+                });
+            }
+        }
+        diagnostics.sort_by(|left, right| {
+            left.span.start.cmp(&right.span.start)
+                .then(left.span.end.cmp(&right.span.end))
+                .then(left.message.cmp(&right.message))
+        });
+        if !diagnostics.is_empty() {
+            return Err(diagnostics);
+        }
         format_program(source, self.config.formatter, self.config.program)
     }
 
@@ -159,21 +191,6 @@ impl FrontendService {
         sources: &SourceMap,
         file: FileId,
     ) -> Option<Result<String, Vec<Diagnostic>>> {
-        let parsed = self.parse_program_file(sources, file)?;
-        let errors: Vec<_> = parsed
-            .diagnostics
-            .iter()
-            .filter(|diagnostic| {
-                diagnostic.diagnostic.severity == crate::diagnostics::Severity::Error
-            })
-            .map(|diagnostic| Diagnostic {
-                message: diagnostic.diagnostic.message.clone(),
-                span: diagnostic.diagnostic.primary_span(),
-            })
-            .collect();
-        if !errors.is_empty() {
-            return Some(Err(errors));
-        }
         Some(self.format_program(sources.file(file)?.text()))
     }
 
