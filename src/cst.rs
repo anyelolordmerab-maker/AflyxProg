@@ -1312,6 +1312,31 @@ mod tests {
     use crate::syntax::SyntaxDocument;
 
     #[test]
+    fn legacy_diagnostic_adapter_assigns_stable_category_codes() {
+        assert_eq!(super::lexical_diagnostic_code("Cadena sin cerrar"), "LEX0030");
+        assert_eq!(
+            super::lexical_diagnostic_code("Dígito o separador no válido para base 16"),
+            "LEX0023"
+        );
+        assert_eq!(
+            super::lexical_diagnostic_code("El archivo supera el número máximo de tokens configurado"),
+            "LEX0005"
+        );
+        assert_eq!(
+            super::layout_diagnostic_code("La indentación debe utilizar espacios, no tabulaciones"),
+            "LAY0003"
+        );
+        assert_eq!(
+            super::parser_diagnostic_code("Se excedió la profundidad máxima de bloques"),
+            "PAR0002"
+        );
+        assert_eq!(
+            super::parser_diagnostic_code("Política numérica duplicada"),
+            "PAR0008"
+        );
+    }
+
+    #[test]
     fn groups_nested_delimiters_without_losing_lexical_elements() {
         let source = "funcion f(x): retornar g([x, (2)])\n";
         let (document, diagnostics) = SyntaxDocument::parse(source);
