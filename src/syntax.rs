@@ -312,7 +312,7 @@ impl SyntaxDocument {
         let mut cursor = 0usize;
 
         for token in raw_tokens {
-            if matches!(token.kind, TokenKind::Eof) {
+            if matches!(&token.kind, TokenKind::Eof) {
                 continue;
             }
 
@@ -508,7 +508,7 @@ mod tests {
             1
         );
         let eof = tokens.last().expect("EOF token");
-        assert!(matches!(eof.kind, TokenKind::Eof));
+        assert!(matches!(&eof.kind, TokenKind::Eof));
         assert_eq!(eof.span, Span::new(source.len(), source.len()));
         assert_eq!(tokens.len(), document.tokens().len() + 1);
     }
