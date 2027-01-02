@@ -79,7 +79,7 @@ pub(crate) fn parser_diagnostic_code(message: &str) -> &'static str {
     } else if message.contains("Se esperaba una expresión") {
         "PAR0004"
     } else if message.contains("contrato")
-        || message.contains("requiere")
+        || message.contains("cláusulas 'requiere'")
         || message.contains("garantiza")
     {
         "PAR0007"
@@ -101,10 +101,16 @@ pub(crate) fn parser_diagnostic_code(message: &str) -> &'static str {
         || message.contains("nombre de efecto")
         || message.contains("cláusula de efectos")
         || message.contains("tipo del parámetro")
+        || message.contains("tipo de retorno")
         || message.contains("cláusula 'necesita'")
         || message.contains("cláusula 'falla'")
     {
         "PAR0006"
+    } else if message.contains("principal")
+        || message.contains("Sentencia no reconocida")
+        || message.contains("no admite argumentos")
+    {
+        "PAR0010"
     } else if message.contains("Declaración")
         || message.contains("Anotación")
         || message.contains("inicializador")
@@ -113,11 +119,6 @@ pub(crate) fn parser_diagnostic_code(message: &str) -> &'static str {
         || message.contains("tipo")
     {
         "PAR0005"
-    } else if message.contains("principal")
-        || message.contains("Sentencia no reconocida")
-        || message.contains("no admite argumentos")
-    {
-        "PAR0010"
     } else if message.starts_with("Se esperaba") || message.starts_with("Falta ") {
         "PAR0001"
     } else if message.contains("Contenido inesperado") {
