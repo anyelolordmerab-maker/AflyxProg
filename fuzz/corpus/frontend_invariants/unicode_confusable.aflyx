@@ -1,0 +1,3 @@
+principal:
+    let pаypаl = 1
+    retornar pаypаl
