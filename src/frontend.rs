@@ -70,7 +70,8 @@ impl FrontendService {
         Self::default()
     }
 
-    pub fn with_config(config: FrontendConfig) -> Self {
+    pub fn with_config(mut config: FrontendConfig) -> Self {
+        config.formatter.tab_width = config.source_map.tab_width.max(1);
         Self { config }
     }
 
@@ -223,6 +224,7 @@ mod tests {
             },
             ..FrontendConfig::default()
         });
+        assert_eq!(service.config().formatter.tab_width, 8);
         let mut sources = service.new_source_map();
         let file = service
             .add_source(
