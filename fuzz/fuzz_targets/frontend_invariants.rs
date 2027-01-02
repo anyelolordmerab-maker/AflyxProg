@@ -3,7 +3,7 @@
 use aflyx::{
     cst::{ConcreteSyntaxTree, parse_program_concrete_syntax},
     formatter::{FormatterConfig, format_program},
-    lexer::LexerLimits,
+    lexer::{LexerLimits, Token, TokenKind},
     parser::{ParserLimits, parse_expression_with_limits},
     program::ProgramLimits,
     syntax::SyntaxDocument,
@@ -41,6 +41,25 @@ fuzz_target!(|data: &[u8]| {
         max_block_depth: 256,
         max_diagnostics: 256,
     };
+
+    let malformed_tokens: Vec<_> = data
+        .chunks(4)
+        .take(1_024)
+        .map(|chunk| {
+            let start = usize::from(chunk[0]) % (source.len() + 1);
+            let end = usize::from(*chunk.get(1).unwrap_or(&chunk[0])) % (source.len() + 1);
+            Token {
+                kind: TokenKind::Identifier("fuzz".into()),
+                span: aflyx::Span::new(start, end),
+            }
+        })
+        .collect();
+    let (checked_document, construction_diagnostics) =
+        SyntaxDocument::from_tokens_checked(source, malformed_tokens);
+    assert_eq!(checked_document.reconstruct(source).as_deref(), Some(source));
+    assert!(construction_diagnostics
+        .iter()
+        .all(|diagnostic| valid_span(source, diagnostic.span)));
 
     let (document, lexical_diagnostics) =
         SyntaxDocument::parse_with_limits(source, lexer_limits);
