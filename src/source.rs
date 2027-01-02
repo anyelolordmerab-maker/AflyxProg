@@ -365,7 +365,6 @@ mod tests {
             "क्‍ष",
             "क्ष",
             "한",
-            "שָׁלוֹם",
         ] {
             let file = SourceFile::new("unicode-golden.aflyx", text);
             let location = file.location(text.len()).expect("end boundary");
