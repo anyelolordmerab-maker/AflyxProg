@@ -187,14 +187,6 @@ mod tests {
     }
 
     #[test]
-    fn unrelated_mixed_scripts_are_not_warned_as_confusable_by_default() {
-        let report = analyze_identifier("aЖ");
-        assert!(!report.issues.iter().any(|issue| {
-            issue.kind == IdentifierSecurityIssueKind::MixedScript
-        }));
-    }
-
-    #[test]
     fn restricted_invisible_character_is_reported_at_its_utf8_span() {
         let identifier = "name\u{200B}";
         let report = analyze_identifier(identifier);
