@@ -1,0 +1,272 @@
+//! Lossless concrete-syntax grouping over the lexical document.
+//!
+//! This layer deliberately does not claim to implement the Aflyx grammar. It
+//! groups balanced delimiters while retaining every token and trivia reference;
+//! grammar productions and semantic AST lowering remain separate concerns.
+
+use crate::{
+    Span,
+    lexer::TokenKind,
+    syntax::{SyntaxDocument, SyntaxElement},
+};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Delimiter {
+    Parenthesis,
+    Bracket,
+    Brace,
+}
+
+impl Delimiter {
+    fn opening(kind: &TokenKind) -> Option<Self> {
+        match kind {
+            TokenKind::LeftParen => Some(Self::Parenthesis),
+            TokenKind::LeftBracket => Some(Self::Bracket),
+            TokenKind::LeftBrace => Some(Self::Brace),
+            _ => None,
+        }
+    }
+
+    fn closing(kind: &TokenKind) -> Option<Self> {
+        match kind {
+            TokenKind::RightParen => Some(Self::Parenthesis),
+            TokenKind::RightBracket => Some(Self::Bracket),
+            TokenKind::RightBrace => Some(Self::Brace),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CstErrorKind {
+    UnexpectedClosingDelimiter,
+    MismatchedClosingDelimiter,
+    MissingClosingDelimiter,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CstError {
+    pub kind: CstErrorKind,
+    pub span: Span,
+    pub expected: Option<Delimiter>,
+    pub found: Option<Delimiter>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CstElement {
+    Token(usize),
+    Trivia(usize),
+    Node(Box<CstNode>),
+    Error(CstError),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CstNodeKind {
+    Root,
+    Delimited {
+        delimiter: Delimiter,
+        closed: bool,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CstNode {
+    pub kind: CstNodeKind,
+    pub span: Span,
+    pub elements: Vec<CstElement>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConcreteSyntaxTree {
+    pub root: CstNode,
+    pub errors: Vec<CstError>,
+}
+
+struct OpenNode {
+    delimiter: Delimiter,
+    start: usize,
+    opener_token: usize,
+    elements: Vec<CstElement>,
+}
+
+impl ConcreteSyntaxTree {
+    /// Build a delimiter-structured CST from a lossless lexical document.
+    /// All source-bearing elements remain references into that document.
+    pub fn from_document(document: &SyntaxDocument) -> Self {
+        let mut root = CstNode {
+            kind: CstNodeKind::Root,
+            span: Span::new(0, document.source_len()),
+            elements: Vec::new(),
+        };
+        let mut stack: Vec<OpenNode> = Vec::new();
+        let mut errors = Vec::new();
+
+        for element in document.elements() {
+            match *element {
+                SyntaxElement::Trivia(index) => {
+                    let target = stack.last_mut();
+                    if let Some(open) = target {
+                        open.elements.push(CstElement::Trivia(index));
+                    } else {
+                        root.elements.push(CstElement::Trivia(index));
+                    }
+                }
+                SyntaxElement::Token(index) => {
+                    let token = &document.tokens()[index];
+                    if let Some(delimiter) = Delimiter::opening(&token.kind) {
+                        stack.push(OpenNode {
+                            delimiter,
+                            start: token.span.start,
+                            opener_token: index,
+                            elements: vec![CstElement::Token(index)],
+                        });
+                        continue;
+                    }
+
+                    if let Some(found) = Delimiter::closing(&token.kind) {
+                        match stack.last() {
+                            Some(open) if open.delimiter == found => {
+                                let open = stack.pop().expect("stack was checked");
+                                let node = CstNode {
+                                    kind: CstNodeKind::Delimited {
+                                        delimiter: open.delimiter,
+                                        closed: true,
+                                    },
+                                    span: Span::new(open.start, token.span.end),
+                                    elements: {
+                                        let mut elements = open.elements;
+                                        elements.push(CstElement::Token(index));
+                                        elements
+                                    },
+                                };
+                                push_node(&mut root, &mut stack, node);
+                            }
+                            Some(open) => {
+                                let error = CstError {
+                                    kind: CstErrorKind::MismatchedClosingDelimiter,
+                                    span: token.span,
+                                    expected: Some(open.delimiter),
+                                    found: Some(found),
+                                };
+                                errors.push(error);
+                                let target = stack.last_mut();
+                                if let Some(open) = target {
+                                    open.elements.push(CstElement::Error(error));
+                                    open.elements.push(CstElement::Token(index));
+                                } else {
+                                    root.elements.push(CstElement::Error(error));
+                                    root.elements.push(CstElement::Token(index));
+                                }
+                            }
+                            None => {
+                                let error = CstError {
+                                    kind: CstErrorKind::UnexpectedClosingDelimiter,
+                                    span: token.span,
+                                    expected: None,
+                                    found: Some(found),
+                                };
+                                errors.push(error);
+                                root.elements.push(CstElement::Error(error));
+                                root.elements.push(CstElement::Token(index));
+                            }
+                        }
+                        continue;
+                    }
+
+                    if let Some(open) = stack.last_mut() {
+                        open.elements.push(CstElement::Token(index));
+                    } else {
+                        root.elements.push(CstElement::Token(index));
+                    }
+                }
+            }
+        }
+
+        while let Some(open) = stack.pop() {
+            let opener_span = document.tokens()[open.opener_token].span;
+            let error = CstError {
+                kind: CstErrorKind::MissingClosingDelimiter,
+                span: opener_span,
+                expected: Some(open.delimiter),
+                found: None,
+            };
+            errors.push(error);
+            let node = CstNode {
+                kind: CstNodeKind::Delimited {
+                    delimiter: open.delimiter,
+                    closed: false,
+                },
+                span: Span::new(open.start, document.source_len()),
+                elements: {
+                    let mut elements = open.elements;
+                    elements.push(CstElement::Error(error));
+                    elements
+                },
+            };
+            push_node(&mut root, &mut stack, node);
+        }
+
+        Self { root, errors }
+    }
+
+    pub fn is_well_delimited(&self) -> bool {
+        self.errors.is_empty()
+    }
+
+    pub fn error_count(&self) -> usize {
+        self.errors.len()
+    }
+}
+
+fn push_node(root: &mut CstNode, stack: &mut [OpenNode], node: CstNode) {
+    if let Some(parent) = stack.last_mut() {
+        parent.elements.push(CstElement::Node(Box::new(node)));
+    } else {
+        root.elements.push(CstElement::Node(Box::new(node)));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{CstElement, CstErrorKind, CstNodeKind, ConcreteSyntaxTree};
+    use crate::syntax::SyntaxDocument;
+
+    #[test]
+    fn groups_nested_delimiters_without_losing_lexical_elements() {
+        let source = "funcion f(x): retornar g([x, (2)])\n";
+        let (document, diagnostics) = SyntaxDocument::parse(source);
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+        let tree = ConcreteSyntaxTree::from_document(&document);
+        assert!(tree.is_well_delimited());
+        assert_eq!(tree.root.span.end, source.len());
+        assert!(tree.root.elements.iter().any(|element| {
+            matches!(element, CstElement::Node(node)
+                if matches!(node.kind, CstNodeKind::Delimited { closed: true, .. }))
+        }));
+    }
+
+    #[test]
+    fn preserves_unexpected_mismatched_and_missing_closers_as_errors() {
+        let (document, _) = SyntaxDocument::parse("([)] }");
+        let tree = ConcreteSyntaxTree::from_document(&document);
+        assert_eq!(tree.error_count(), 3);
+        assert!(tree.errors.iter().any(|error| {
+            error.kind == CstErrorKind::MismatchedClosingDelimiter
+        }));
+        assert!(tree.errors.iter().any(|error| {
+            error.kind == CstErrorKind::UnexpectedClosingDelimiter
+        }));
+        assert!(tree.errors.iter().any(|error| {
+            error.kind == CstErrorKind::MissingClosingDelimiter
+        }));
+    }
+
+    #[test]
+    fn empty_source_has_empty_root() {
+        let (document, diagnostics) = SyntaxDocument::parse("");
+        assert!(diagnostics.is_empty());
+        let tree = ConcreteSyntaxTree::from_document(&document);
+        assert!(tree.is_well_delimited());
+        assert!(tree.root.elements.is_empty());
+    }
+}
