@@ -247,9 +247,9 @@ mod tests {
 
     #[test]
     fn preserves_unexpected_mismatched_and_missing_closers_as_errors() {
-        let (document, _) = SyntaxDocument::parse("([)] }");
+        let (document, _) = SyntaxDocument::parse("([)] } ) } (");
         let tree = ConcreteSyntaxTree::from_document(&document);
-        assert_eq!(tree.error_count(), 3);
+        assert_eq!(tree.error_count(), 4);
         assert!(tree.errors.iter().any(|error| {
             error.kind == CstErrorKind::MismatchedClosingDelimiter
         }));
