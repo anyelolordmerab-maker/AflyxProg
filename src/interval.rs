@@ -1236,8 +1236,6 @@ fn check_expression_divisions(
             {
                 diagnostics.push(crate::Diagnostic {
                    code: None,
-
-                    code: None,
                     message: if operator == "/" {
                         "División por cero demostrada por análisis de intervalos".into()
                     } else {
@@ -1326,8 +1324,6 @@ pub(crate) fn check_unreachable_blocks_with_analyses(
                 if interval_proven && let Some(statement) = block.statements.first() {
                     diagnostics.push(crate::Diagnostic {
                        code: None,
-
-                        code: None,
                         message: "Código inalcanzable demostrado por análisis de intervalos".into(),
                         span: statement_source_span(statement),
                     });
