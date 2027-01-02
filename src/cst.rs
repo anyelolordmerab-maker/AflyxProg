@@ -1476,6 +1476,8 @@ mod tests {
 funcion calcular(x: Entero64) -> Entero64 numerico overflow=checked, precision=64 necesita Fs falla IoError:
     requiere x >= 0
     garantiza resultado >= 0
+    mientras x < 0:
+        romper
     si x > 0:
         retornar x * 2
     sino si x == 0:
@@ -1508,6 +1510,8 @@ principal:
             super::CstSyntaxKind::ThenClause,
             super::CstSyntaxKind::ElseIfClause,
             super::CstSyntaxKind::ElseClause,
+            super::CstSyntaxKind::WhileClause,
+            super::CstSyntaxKind::BreakStatement,
             super::CstSyntaxKind::Principal,
         ] {
             assert!(kinds.contains(&kind), "missing {kind:?}");
