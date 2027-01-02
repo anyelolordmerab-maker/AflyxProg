@@ -682,8 +682,6 @@ fn check_expression_reads(
             if symbol.kind != SymbolKind::Function && !initialized.contains(&id) {
                 diagnostics.push(Diagnostic {
                    code: None,
-
-                    code: None,
                     message: format!("La variable '{name}' se utiliza antes de estar inicializada"),
                     span: *span,
                 });
