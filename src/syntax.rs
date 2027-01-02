@@ -648,6 +648,35 @@ mod tests {
     }
 
     #[test]
+    fn checked_constructor_requires_one_final_eof_sentinel() {
+        let missing = vec![Token {
+            kind: TokenKind::Identifier("x".into()),
+            span: Span::new(0, 1),
+        }];
+        let (_, missing_diagnostics) =
+            SyntaxDocument::from_tokens_checked("x", missing);
+        assert!(missing_diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.code.as_deref() == Some("SYN0002")));
+
+        let misplaced = vec![
+            Token {
+                kind: TokenKind::Eof,
+                span: Span::new(1, 1),
+            },
+            Token {
+                kind: TokenKind::Identifier("x".into()),
+                span: Span::new(0, 1),
+            },
+        ];
+        let (_, misplaced_diagnostics) =
+            SyntaxDocument::from_tokens_checked("x", misplaced);
+        assert!(misplaced_diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.code.as_deref() == Some("SYN0002")));
+    }
+
+    #[test]
     fn reconstruction_rejects_a_different_source_buffer() {
         let (document, _) = SyntaxDocument::parse("principal:");
         assert!(document.reconstruct("principal;").is_none());
