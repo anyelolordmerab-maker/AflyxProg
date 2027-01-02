@@ -125,7 +125,7 @@ Los estados siguientes describen el código y la evidencia vigentes. S1 quedó c
 | ID | Bloque | Estado real | Resultado pendiente para cierre |
 |---|---|---|---|
 | B00 | Arquitectura y especificación | PARCIAL | Resolver contradicciones históricas y mantener este roadmap como única fuente de alcance/estado. |
-| B01 | Lexer, parser y AST | PARCIAL | Gramática completa, recuperación robusta, Unicode y corpus adversarial cerrado. |
+| B01 | Lexer, parser y AST | PARCIAL | Hay SourceMap, lexer Unicode XID/NFC, parser/AST parcial y nueva infraestructura lossless de tokens/trivia (`src/syntax.rs`); faltan CST gramatical completo, UTS #39 versionado, parser integral/recuperación, diagnósticos unificados, formatter canónico, corpus y cierre integrado. Estado detallado: [docs/21_B01_IMPLEMENTATION_STATUS.md](21_B01_IMPLEMENTATION_STATUS.md); investigación: [docs/22_B01_FRONTEND_RESEARCH_AND_EXECUTION.md](22_B01_FRONTEND_RESEARCH_AND_EXECUTION.md). |
 | B02 | Símbolos, scopes y tipos | PARCIAL | Tipos algebraicos, genéricos, traits, inferencia y reglas de coerción completas. |
 | B03 | CFG y análisis de flujo | PARCIAL | Integrar y validar todos los análisis; no confundirlo con ownership. |
 | B04 | HIR y módulos | PARCIAL | Módulos ejecutables, imports, interfaces y resolución reproducible. |
