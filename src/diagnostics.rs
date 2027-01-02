@@ -72,24 +72,25 @@ pub(crate) fn layout_diagnostic_code(message: &str) -> &'static str {
 }
 
 pub fn semantic_diagnostic_code(message: &str) -> &'static str {
-    if message.contains("Nombre no definido") || message.contains("Función no definida") {
+    let normalized = message.to_lowercase();
+    if normalized.contains("nombre no definido") || normalized.contains("función no definida") {
         "SEM0001"
-    } else if message.contains("se utiliza antes de estar inicializada")
-        || message.contains("no está inicializada")
+    } else if normalized.contains("se utiliza antes de estar inicializada")
+        || normalized.contains("no está inicializada")
     {
         "FLOW0001"
-    } else if message.contains("falta la capacidad") || message.contains("efecto") {
+    } else if normalized.contains("falta la capacidad") || normalized.contains("efecto") {
         "EFF0001"
-    } else if message.contains("No se pudo inferir") || message.contains("tipo de retorno") {
+    } else if normalized.contains("no se pudo inferir") || normalized.contains("tipo de retorno") {
         "TYP0002"
-    } else if message.contains("Tipo incompatible")
-        || message.contains("tipos incompatibles")
-        || message.contains("se esperaba el tipo")
+    } else if normalized.contains("tipo incompatible")
+        || normalized.contains("tipos incompatibles")
+        || normalized.contains("se esperaba el tipo")
     {
         "TYP0001"
-    } else if message.contains("overflow")
-        || message.contains("desbordamiento")
-        || message.contains("División por cero")
+    } else if normalized.contains("overflow")
+        || normalized.contains("desbordamiento")
+        || normalized.contains("división por cero")
     {
         "NUM0001"
     } else {
