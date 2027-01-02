@@ -329,9 +329,7 @@ impl ConcreteSyntaxTree {
         self.errors.len()
     }
 
-    /// Convert structural recovery errors into the shared structured diagnostic
-    /// model. The opener is a secondary label when a closer is mismatched.
-    /// Attach the diagnostics to a canonical source identity for multi-file
+    /// Attach diagnostics to a canonical source identity for multi-file
     /// compiler pipelines and renderers.
     pub fn source_diagnostics(
         &self,
@@ -343,6 +341,8 @@ impl ConcreteSyntaxTree {
             .collect()
     }
 
+    /// Convert structural recovery errors into the shared structured diagnostic
+    /// model. The opener is a secondary label when a closer is mismatched.
     pub fn diagnostics(&self) -> Vec<crate::diagnostics::StructuredDiagnostic> {
         use crate::diagnostics::{Severity, StructuredDiagnostic};
 
@@ -455,7 +455,10 @@ mod tests {
         let diagnostics = tree.source_diagnostics(file);
         assert_eq!(diagnostics.len(), 1);
         assert_eq!(diagnostics[0].primary_file_span().file, file);
-        assert!(diagnostics[0].render(&sources).unwrap().contains("broken.aflyx"));
+        assert!(diagnostics[0]
+            .render(&sources)
+            .unwrap()
+            .contains("broken.aflyx"));
     }
 
     #[test]
