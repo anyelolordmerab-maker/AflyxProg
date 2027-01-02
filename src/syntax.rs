@@ -596,10 +596,16 @@ mod tests {
 
     #[test]
     fn checked_constructor_reports_invalid_token_spans() {
-        let tokens = vec![Token {
-            kind: TokenKind::Identifier("x".into()),
-            span: Span::new(1, 2),
-        }];
+        let tokens = vec![
+            Token {
+                kind: TokenKind::Identifier("x".into()),
+                span: Span::new(1, 2),
+            },
+            Token {
+                kind: TokenKind::Eof,
+                span: Span::new(1, 1),
+            },
+        ];
         let (document, diagnostics) = SyntaxDocument::from_tokens_checked("x", tokens);
         assert_eq!(diagnostics.len(), 1);
         assert_eq!(diagnostics[0].code.as_deref(), Some("SYN0001"));
@@ -619,6 +625,10 @@ mod tests {
             },
             Token {
                 kind: TokenKind::Identifier(String::new()),
+                span: Span::new(2, 2),
+            },
+            Token {
+                kind: TokenKind::Eof,
                 span: Span::new(2, 2),
             },
         ];
