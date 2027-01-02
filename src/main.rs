@@ -7,8 +7,8 @@ use aflyx::{
     cfg::build_program,
     contracts::{ContractObligationKind, ContractStatus, verify_contracts},
     hir::lower_program_with_semantic_model_and_typeck,
-    parser::parse_expression,
-    program::parse_program,
+    frontend::FrontendService,
+    source::{FileId, SourceMap},
     semantic::analyze_with_results,
     symbols::resolve,
 };
@@ -18,6 +18,7 @@ const USAGE: &str = "Aflyx compiler
 Uso:
   aflyx --help
   aflyx --version
+  aflyx format <archivo.aflyx>
   aflyx expr <archivo.aflyx>
   aflyx check <archivo.aflyx>
   aflyx run <archivo.aflyx>
@@ -26,7 +27,7 @@ Uso:
   aflyx obj <archivo.aflyx> <linux-x86_64|android-aarch64:API> <salida.o>\n  aflyx build <archivo.aflyx> <linux-x86_64|android-aarch64:API> <salida>
 
 Comandos:
-  expr   Analiza una expresión e imprime su AST.
+  format Formatea un archivo válido y escribe el resultado en stdout.\n  expr   Analiza una expresión e imprime su AST.
   check  Valida sintaxis, semántica y representaciones intermedias.
   run    Ejecuta principal mediante el intérprete MIR seguro.
   verify Verifica contratos; UNKNOWN no se considera éxito.
@@ -78,6 +79,44 @@ fn print_diagnostics(source: &str, diagnostics: &[Diagnostic]) {
     }
 }
 
+fn print_frontend_diagnostics(
+    frontend: &FrontendService,
+    sources: &SourceMap,
+    diagnostics: &[aflyx::diagnostics::SourceDiagnostic],
+) {
+    for diagnostic in diagnostics {
+        if let Some(rendered) = frontend.render_diagnostic(diagnostic, sources) {
+            eprintln!("{rendered}");
+        }
+    }
+}
+
+fn frontend_errors(
+    diagnostics: &[aflyx::diagnostics::SourceDiagnostic],
+) -> Vec<Diagnostic> {
+    diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.diagnostic.severity == aflyx::diagnostics::Severity::Error)
+        .map(|diagnostic| Diagnostic {
+            message: diagnostic.diagnostic.message.clone(),
+            span: diagnostic.diagnostic.primary_span(),
+        })
+        .collect()
+}
+
+fn print_frontend_warnings(
+    frontend: &FrontendService,
+    sources: &SourceMap,
+    diagnostics: &[aflyx::diagnostics::SourceDiagnostic],
+) {
+    let warnings: Vec<_> = diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.diagnostic.severity == aflyx::diagnostics::Severity::Warning)
+        .cloned()
+        .collect();
+    print_frontend_diagnostics(frontend, sources, &warnings);
+}
+
 fn usage() {
     println!("{USAGE}");
 }
@@ -93,11 +132,21 @@ struct AnalyzedProgram {
     mir: aflyx::mir::MirProgram,
 }
 
-fn analyze_source(source: &str) -> Result<AnalyzedProgram, Vec<Diagnostic>> {
-    let (program, parse_diagnostics) = parse_program(source);
+fn analyze_source(
+    source: &str,
+    frontend: &FrontendService,
+    sources: &SourceMap,
+    file: FileId,
+) -> Result<AnalyzedProgram, Vec<Diagnostic>> {
+    let parsed = frontend
+        .parse_program_file(sources, file)
+        .expect("source FileId was created by this frontend");
+    print_frontend_warnings(frontend, sources, &parsed.diagnostics);
+    let parse_diagnostics = frontend_errors(&parsed.diagnostics);
     if !parse_diagnostics.is_empty() {
         return Err(parse_diagnostics);
     }
+    let program = parsed.program;
 
     let resolution = resolve(&program);
     let (semantic_model, mut diagnostics) = analyze_with_results(&program, &resolution);
@@ -200,6 +249,7 @@ fn main() {
 
     #[derive(Clone, Copy)]
     enum Command {
+        Format,
         Expr,
         Check,
         Run,
@@ -209,6 +259,7 @@ fn main() {
         Build,
     }
     let command = match args[1].as_str() {
+        "format" => Command::Format,
         "expr" => Command::Expr,
         "check" => Command::Check,
         "run" => Command::Run,
@@ -248,20 +299,36 @@ fn main() {
 
     let source = fs::read_to_string(path)
         .unwrap_or_else(|error| fail(format!("No se pudo leer '{}': {error}", path.display()), 1));
+    let frontend = FrontendService::new();
+    let mut sources = frontend.new_source_map();
+    let file = frontend
+        .add_source(&mut sources, path.to_string_lossy().to_string(), source.clone())
+        .unwrap_or_else(|| fail("No se pudo registrar el archivo fuente.", 1));
 
     match command {
+        Command::Format => match frontend.format_file(&sources, file).expect("source exists") {
+            Ok(formatted) => print!("{formatted}"),
+            Err(diagnostics) => {
+                print_diagnostics(&source, &diagnostics);
+                process::exit(1);
+            }
+        },
         Command::Expr => {
-            let (expression, diagnostics) = parse_expression(&source);
+            let parsed = frontend
+                .parse_expression_file(&sources, file)
+                .expect("source FileId was created by this frontend");
+            print_frontend_warnings(&frontend, &sources, &parsed.diagnostics);
+            let diagnostics = frontend_errors(&parsed.diagnostics);
             if !diagnostics.is_empty() {
                 print_diagnostics(&source, &diagnostics);
                 process::exit(1);
             }
-            match expression {
+            match parsed.expression {
                 Some(ast) => println!("{ast:#?}"),
                 None => fail("No se pudo construir el AST.", 1),
             }
         }
-        Command::Check => match analyze_source(&source) {
+        Command::Check => match analyze_source(&source, &frontend, &sources, file) {
             Ok(analyzed) => println!(
                 "Aflyx: sintaxis, semántica, TypeckResults ({} expresiones), HIR, MIR y CFG válidos",
                 analyzed.typeck.expression_count()
