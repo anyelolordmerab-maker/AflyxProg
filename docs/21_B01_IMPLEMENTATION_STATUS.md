@@ -99,6 +99,8 @@ Este CST es una capa estructural de delimitadores, no el CST gramatical completo
 
 ### Implementado en esta iteración
 - Prueba generativa determinista con entradas Unicode adversarias que comprueba un único EOF, spans dentro de fuente y alineados a límites UTF-8, terminación sobre el corpus generado y presupuesto de diagnósticos.
+- Corpus determinista de 512 secuencias de delimitadores que comprueba preservación exacta de referencias lexicales y spans válidos.
+- Pruebas adversarias del CST para profundidad de 300 delimitadores (límite 256), 1.200 cierres inesperados (límite 1.000 diagnósticos), delimitadores dentro de strings/comentarios y recuperación de cierres incompatibles.
 - Escape Unicode largo de string cubierto contra el límite de token; el lexer ya no copia los dígitos del escape a un String temporal antes de validar su longitud.
 
 ### Pendiente para cerrar B01.7
