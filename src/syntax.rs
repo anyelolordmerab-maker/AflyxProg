@@ -9,6 +9,25 @@
 use unicode_normalization::UnicodeNormalization;
 use unicode_segmentation::UnicodeSegmentation;
 
+const MAX_SYNTAX_DIAGNOSTICS: usize = 256;
+
+fn push_bounded_diagnostic(diagnostics: &mut Vec<Diagnostic>, diagnostic: Diagnostic) {
+    if diagnostics.len() < MAX_SYNTAX_DIAGNOSTICS {
+        diagnostics.push(diagnostic);
+    } else if diagnostics
+        .last()
+        .is_none_or(|last| last.code.as_deref() != Some("SYN0003"))
+    {
+        if let Some(last) = diagnostics.last_mut() {
+            *last = Diagnostic::with_code(
+                "SYN0003",
+                "Se omitieron errores adicionales de construcción del documento sintáctico",
+                last.span,
+            );
+        }
+    }
+}
+
 use crate::{
     Diagnostic, Span,
     lexer::{Lexer, LexerLimits, Token, TokenKind},
@@ -298,7 +317,9 @@ impl SyntaxDocument {
         let (mut document, mut construction_diagnostics) =
             Self::from_tokens_checked(source, raw_tokens);
         document.security_warnings = security_warnings;
-        diagnostics.append(&mut construction_diagnostics);
+        for diagnostic in construction_diagnostics {
+            push_bounded_diagnostic(&mut diagnostics, diagnostic);
+        }
         (document, diagnostics)
     }
 
@@ -325,21 +346,27 @@ impl SyntaxDocument {
         for token in raw_tokens {
             if matches!(&token.kind, TokenKind::Eof) {
                 if eof_seen || token.span != Span::new(source.len(), source.len()) {
-                    diagnostics.push(Diagnostic::with_code(
-                        "SYN0002",
-                        "El stream léxico debe contener un único EOF al final de la fuente",
-                        Span::new(cursor, cursor),
-                    ));
+                    push_bounded_diagnostic(
+                        &mut diagnostics,
+                        Diagnostic::with_code(
+                            "SYN0002",
+                            "El stream léxico debe contener un único EOF al final de la fuente",
+                            Span::new(cursor, cursor),
+                        ),
+                    );
                 }
                 eof_seen = true;
                 continue;
             }
             if eof_seen {
-                diagnostics.push(Diagnostic::with_code(
-                    "SYN0002",
-                    "Se encontró un token significativo después del EOF",
-                    Span::new(cursor, cursor),
-                ));
+                push_bounded_diagnostic(
+                    &mut diagnostics,
+                    Diagnostic::with_code(
+                        "SYN0002",
+                        "Se encontró un token significativo después del EOF",
+                        Span::new(cursor, cursor),
+                    ),
+                );
                 continue;
             }
 
@@ -357,11 +384,10 @@ impl SyntaxDocument {
                 } else {
                     "El span del token está fuera de la fuente o corta un escalar UTF-8"
                 };
-                diagnostics.push(Diagnostic::with_code(
-                    "SYN0001",
-                    reason,
-                    Span::new(cursor, cursor),
-                ));
+                push_bounded_diagnostic(
+                    &mut diagnostics,
+                    Diagnostic::with_code("SYN0001", reason, Span::new(cursor, cursor)),
+                );
                 continue;
             }
 
@@ -396,11 +422,14 @@ impl SyntaxDocument {
         }
 
         if !eof_seen {
-            diagnostics.push(Diagnostic::with_code(
-                "SYN0002",
-                "El stream léxico no contiene el EOF obligatorio",
-                Span::new(cursor, cursor),
-            ));
+            push_bounded_diagnostic(
+                &mut diagnostics,
+                Diagnostic::with_code(
+                    "SYN0002",
+                    "El stream léxico no contiene el EOF obligatorio",
+                    Span::new(cursor, cursor),
+                ),
+            );
         }
 
         if cursor < source.len() {
