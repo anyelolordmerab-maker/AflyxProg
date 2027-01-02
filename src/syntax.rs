@@ -36,7 +36,6 @@ impl SyntaxToken {
             .map(|mapping| mapping.source_span)
     }
 
-
     pub fn source_span_for_normalized_offset(&self, offset: usize) -> Option<Span> {
         self.normalized_mappings
             .iter()
@@ -144,7 +143,6 @@ fn fingerprint(bytes: &[u8]) -> u64 {
     }
     hash
 }
-
 
 fn identifier_normalization_mappings(
     source: &str,
