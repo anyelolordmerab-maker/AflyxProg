@@ -7,6 +7,7 @@ use aflyx::{
 };
 
 const VALID: &str = include_str!("../fuzz/corpus/frontend_invariants/valid_minimal.aflyx");
+const VALID_FORMATTED_GOLDEN: &str = include_str!("corpus/frontend/valid_minimal.formatted.golden");
 const UNICODE: &str = include_str!("../fuzz/corpus/frontend_invariants/unicode_nfc.aflyx");
 const COMMENTS: &str = include_str!("../fuzz/corpus/frontend_invariants/nested_comments.aflyx");
 const BAD_STRING: &str = include_str!("../fuzz/corpus/frontend_invariants/malformed_string.aflyx");
@@ -39,6 +40,7 @@ fn valid_program_has_grammar_nodes_and_stable_formatter_output() {
         .expect("valid fixture");
     let twice = format_program(&once, FormatterConfig::default(), ProgramLimits::default())
         .expect("formatted fixture");
+    assert_eq!(once, VALID_FORMATTED_GOLDEN);
     assert_eq!(once, twice);
 }
 
