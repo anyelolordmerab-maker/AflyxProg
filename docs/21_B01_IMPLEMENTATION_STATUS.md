@@ -57,7 +57,7 @@
 
 - Se integró `src/unicode_security.rs` (módulo `identifier_security`) con UTS #39 Unicode 18: caracteres restringidos conocidos, candidatos mixed-script confusables y skeleton; las advertencias son consultivas y no alteran el identificador original.
 - El lexer separa las advertencias de seguridad de los errores léxicos fatales; `SyntaxDocument` y el CST las conservan, y las entradas file-aware las emiten como SEC0001–SEC0006 con severidad Warning y FileId. `Lexer`, `SyntaxDocument` y las entradas CST aceptan una política por proyecto; `ascii_only` y el nivel mínimo UTS #39 configurado se aplican como Error; las señales contextuales restantes siguen siendo advertencias.
-- `unicode-security = 0.1.4`, `unicode-script = 0.5.9`, `unicode-segmentation = 1.14.0` y `unicode-width = 0.2.3` están fijados en Cargo.toml/Cargo.lock. `src/unicode_data.rs` impone en compilación que XID, NFC/NFD, segmentación, anchura, Script_Extensions y UTS #39 usan Unicode 18.0.0.
+- `unicode-security = 0.1.4`, `unicode-script = 0.5.9`, `unicode-segmentation = 1.14.0` y `unicode-width = 0.2.3` están fijados en Cargo.toml/Cargo.lock. Los hallazgos por identificador tienen un presupuesto configurable y un marcador explícito de truncamiento para acotar entradas adversarias. `src/unicode_data.rs` impone en compilación que XID, NFC/NFD, segmentación, anchura, Script_Extensions y UTS #39 usan Unicode 18.0.0.
 
 ### Pendiente para cerrar B01.3
 - UTS #39 ya integrado como advertencias contextuales. Se añadió el caso whole-script confusable `ѕсоре` de UTS #39, además del caso mixed-script `pаypal`; la cobertura exhaustiva de `confusables.txt`, `IdentifierStatus.txt`, bidi y mixed-script para Unicode 18 sigue pendiente.
