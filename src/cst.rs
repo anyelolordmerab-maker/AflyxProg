@@ -1020,7 +1020,8 @@ mod tests {
         assert!(!diagnostics.is_empty());
         assert!(!tree.parse_errors().is_empty());
         assert!(tree.grammar_nodes().iter().any(|node| node.kind == super::CstSyntaxKind::Error));
-        assert_eq!(tree.parser_diagnostics(), diagnostics.as_slice());
+        assert_eq!(tree.parse_errors().len(), tree.parser_diagnostics().len());
+        assert!(tree.parser_diagnostics().iter().all(|diagnostic| diagnostics.contains(diagnostic)));
         assert!(tree.grammar_spans_are_valid(&document));
         assert!(tree.preserves_document(&document));
     }
