@@ -4,6 +4,8 @@
 **Base técnica:** HEAD validado del PR #17, `f9185024dbfc475908b82f8a218ce6101185ed70`.  
 **Estado global:** B01 sigue PARCIAL. Este documento registra cambios de implementación y no sustituye la especificación normativa B01.1.
 
+**Investigación técnica y plan de cierre:** [docs/22_B01_FRONTEND_RESEARCH_AND_EXECUTION.md](22_B01_FRONTEND_RESEARCH_AND_EXECUTION.md).
+
 ## B01.2 — Modelo de fuentes y coordenadas
 
 ### Implementado en esta iteración
