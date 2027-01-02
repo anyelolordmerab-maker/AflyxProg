@@ -351,8 +351,10 @@ pub fn parse_program_concrete_syntax_for_file_with_security_config(
             diagnostic.message.clone(),
             diagnostic.span,
         );
-        let structured = crate::diagnostics::diagnostic_help(&parse_error.code)
-            .map_or(structured.clone(), |help| structured.help(help));
+        let structured = match crate::diagnostics::diagnostic_help(&parse_error.code) {
+            Some(help) => structured.help(help),
+            None => structured,
+        };
         bag.push(SourceDiagnostic::new(file, structured));
     }
     for issue in tree.security_warnings() {
