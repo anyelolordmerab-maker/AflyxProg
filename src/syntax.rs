@@ -673,6 +673,27 @@ mod tests {
     }
 
     #[test]
+    fn checked_constructor_bounds_diagnostics_for_adversarial_token_streams() {
+        let mut tokens = vec![
+            Token {
+                kind: TokenKind::Identifier("x".into()),
+                span: Span::new(1, 2),
+            };
+            1_200
+        ];
+        tokens.push(Token {
+            kind: TokenKind::Eof,
+            span: Span::new(1, 1),
+        });
+        let (_, diagnostics) = SyntaxDocument::from_tokens_checked("x", tokens);
+        assert_eq!(diagnostics.len(), super::MAX_SYNTAX_DIAGNOSTICS);
+        assert_eq!(
+            diagnostics.last().and_then(|diagnostic| diagnostic.code.as_deref()),
+            Some("SYN0003")
+        );
+    }
+
+    #[test]
     fn checked_constructor_requires_one_final_eof_sentinel() {
         let missing = vec![Token {
             kind: TokenKind::Identifier("x".into()),
