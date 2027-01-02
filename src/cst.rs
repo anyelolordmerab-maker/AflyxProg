@@ -1198,16 +1198,17 @@ impl GrammarBuilder<'_> {
 
     fn push(&mut self, kind: CstSyntaxKind, span: Span, parent: Option<usize>) -> usize {
         let index = self.nodes.len();
-        let first_token = self.tokens.iter().position(|token| {
-            token.span.start >= span.start
-                && token.span.end <= span.end
-                && token.span.start < token.span.end
-        });
-        let last_token = self.tokens.iter().rposition(|token| {
-            token.span.start >= span.start
-                && token.span.end <= span.end
-                && token.span.start < token.span.end
-        });
+        let first_index = self
+            .tokens
+            .partition_point(|token| token.span.end <= span.start);
+        let last_exclusive = self
+            .tokens
+            .partition_point(|token| token.span.start < span.end);
+        let (first_token, last_token) = if first_index < last_exclusive {
+            (Some(first_index), Some(last_exclusive - 1))
+        } else {
+            (None, None)
+        };
         self.nodes.push(CstGrammarNode {
             kind,
             span,
