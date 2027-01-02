@@ -252,7 +252,7 @@ impl FrontendService {
                 bag.push(SourceDiagnostic::new(
                     file,
                     StructuredDiagnostic::new(
-                        "FMT0001",
+                        diagnostic.code.unwrap_or_else(|| "FMT0001".to_owned()),
                         Severity::Error,
                         diagnostic.message,
                         diagnostic.span,
