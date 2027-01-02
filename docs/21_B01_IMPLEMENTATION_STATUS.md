@@ -166,3 +166,15 @@ La proyección gramatical refleja únicamente las producciones que el AST actual
 - Unicode UAX #29 — Unicode Text Segmentation: https://www.unicode.org/reports/tr29/
 - Rust compiler diagnostics architecture: https://rustc-dev-guide.rust-lang.org/diagnostics.html
 
+
+
+### Códigos estables del frontend
+
+La emisión de diagnósticos léxicos y sintácticos ahora asigna códigos estables en el punto de origen, no únicamente durante el renderizado. Los diagnósticos heredados conservan su mensaje y span y llevan un código opcional para facilitar la migración compatible. Las categorías actuales son:
+
+- `LEX`: caracteres, identificadores, literales, escapes y comentarios.
+- `LAY`: indentación y estructura de bloques.
+- `PAR`: expresiones, declaraciones, cabeceras, módulos y sentencias.
+- `FMT`: entrada inválida del formatter o documento CST asociado a otro archivo.
+
+El adaptador CST preserva esos códigos al crear errores asociados a `FileId`; el CLI utiliza el renderizador de diagnósticos de fuente para los errores del frontend. Los errores semánticos heredados aún no se presentan como una taxonomía completa de B01: su migración debe coordinarse con el modelo semántico de B02 para no fijar códigos prematuros o incompatibles.
