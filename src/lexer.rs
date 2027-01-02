@@ -1128,6 +1128,14 @@ impl<'a> Lexer<'a> {
 #[cfg(test)]
 mod block_comment_tests {
     #[test]
+    fn lexical_errors_emit_stable_codes() {
+        let diagnostics = Lexer::new("\"cadena sin cerrar").tokenize().1;
+        assert!(diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.code.as_deref() == Some("LEX0030")));
+    }
+
+    #[test]
     fn exposes_uts39_warnings_separately_from_fatal_lexical_diagnostics() {
         let (tokens, diagnostics, warnings) =
             super::Lexer::new("pаypal").tokenize_with_security();
