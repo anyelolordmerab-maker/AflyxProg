@@ -148,6 +148,7 @@ pub struct Lexer<'a> {
     diagnostics_truncated: bool,
     security_warnings: Vec<crate::identifier_security::IdentifierSecurityIssue>,
     security_warnings_truncated: bool,
+    security_config: crate::identifier_security::IdentifierSecurityConfig,
 }
 
 impl<'a> Lexer<'a> {
@@ -156,6 +157,18 @@ impl<'a> Lexer<'a> {
     }
 
     pub fn with_limits(source: &'a str, limits: LexerLimits) -> Self {
+        Self::with_security_config(
+            source,
+            limits,
+            crate::identifier_security::IdentifierSecurityConfig::default(),
+        )
+    }
+
+    pub fn with_security_config(
+        source: &'a str,
+        limits: LexerLimits,
+        security_config: crate::identifier_security::IdentifierSecurityConfig,
+    ) -> Self {
         Self {
             source,
             position: 0,
@@ -165,6 +178,7 @@ impl<'a> Lexer<'a> {
             diagnostics_truncated: false,
             security_warnings: Vec::new(),
             security_warnings_truncated: false,
+            security_config,
         }
     }
 
@@ -339,7 +353,7 @@ impl<'a> Lexer<'a> {
         // point at the exact original UTF-8 spelling in the source file.
         let original = &self.source[start..self.position];
         if !original.is_ascii() {
-            for mut issue in crate::identifier_security::analyze_identifier(original).issues {
+            for mut issue in crate::identifier_security::analyze_identifier_with_config(original, self.security_config).issues {
                 issue.span = Span::new(start + issue.span.start, start + issue.span.end);
                 if self.security_warnings.len() < self.limits.max_diagnostics {
                     self.security_warnings.push(issue);
