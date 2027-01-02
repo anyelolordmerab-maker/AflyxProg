@@ -416,8 +416,6 @@ pub(crate) fn inferred_return_types(
 fn diagnostic(diagnostics: &mut Vec<Diagnostic>, message: impl Into<String>, span: Span) {
     diagnostics.push(Diagnostic {
        code: None,
-
-        code: None,
         message: message.into(),
         span,
     });
