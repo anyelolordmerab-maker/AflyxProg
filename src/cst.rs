@@ -1118,7 +1118,7 @@ mod tests {
     fn grammar_cst_covers_module_function_signature_effects_and_contracts() {
         let source = r#"modulo demo
 
-funcion calcular(x: Entero64) -> Entero64 necesita Fs falla IoError:
+funcion calcular(x: Entero64) -> Entero64 numerico overflow=checked, precision=64 necesita Fs falla IoError:
     requiere x >= 0
     garantiza resultado >= 0
     si x > 0:
@@ -1142,6 +1142,7 @@ principal:
             super::CstSyntaxKind::TypeName,
             super::CstSyntaxKind::ReturnType,
             super::CstSyntaxKind::EffectName,
+            super::CstSyntaxKind::NumericClause,
             super::CstSyntaxKind::RequiresClause,
             super::CstSyntaxKind::GuaranteesClause,
             super::CstSyntaxKind::ThenClause,
