@@ -1392,6 +1392,7 @@ pub(crate) fn parse_program_with_tokens(
     if diagnostics.len() > limits.max_diagnostics {
         diagnostics.truncate(limits.max_diagnostics);
         if let Some(last) = diagnostics.last_mut() {
+            last.code = Some("FRN0001".into());
             last.message = "Se omitieron diagnósticos adicionales por el límite configurado".into();
         }
     }
