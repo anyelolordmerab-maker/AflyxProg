@@ -1,0 +1,137 @@
+# B01 — Investigación técnica y plan de cierre del frontend
+
+**Rama de trabajo:** `work/b01-frontend-completion`  
+**Base auditada:** `e5df21c55e7895fe74f2114f017fe9b9ead47c8d`  
+**Estado:** investigación de diseño; no implica que los componentes descritos estén implementados ni validados.  
+**Autoridad de alcance y estado:** [ROADMAP_MASTER.md](ROADMAP_MASTER.md).
+
+Este documento traduce referencias primarias de Unicode y arquitecturas de compiladores a decisiones y entregables verificables para B01. No sustituye la especificación normativa B01.1 ni el registro de implementación B01.
+
+## 1. Hallazgos de investigación
+
+### 1.1 Separar lexing, parsing y lowering
+
+El diseño de rustc separa el lexer, el parser y el AST; los spans conectan nodos con el texto fuente. El lowering posterior transforma el AST a HIR, donde se formalizan construcciones y se habilita el análisis semántico. Aflyx debe mantener esa separación: el lexer no decide semántica; el parser no resuelve tipos; el formatter no debe reconstruir el código desde HIR.
+
+Referencias:
+- Rust Compiler Development Guide, [Lexing and parsing](https://rustc-dev-guide.rust-lang.org/the-parser.html).
+- Rust Compiler Development Guide, [Compiler overview](https://rustc-dev-guide.rust-lang.org/overview.html).
+
+### 1.2 Unicode: perfil explícito y versionado
+
+La regla recomendada para identificadores de programación es usar `XID_Start` y `XID_Continue`, con un perfil del lenguaje documentado. Aflyx conserva identidad sensible a mayúsculas y compara identificadores después de NFC; no debe aplicar NFKC silenciosamente porque puede colapsar distinciones de compatibilidad que el lenguaje no ha decidido eliminar.
+
+La versión Unicode debe ser una decisión reproducible que cubra conjuntamente:
+- propiedades XID;
+- normalización NFC;
+- propiedades de scripts y Script_Extensions;
+- datos de confusables y estado/tipo de identificador de UTS #39;
+- segmentación de grafemas UAX #29;
+- anchura terminal, con política explícita para caracteres ambiguos y tab stops.
+
+No basta con fijar una versión de una dependencia si otras dependencias cargan tablas Unicode de versiones diferentes. El cierre exige identificar la versión efectiva de cada tabla y verificarla en CI.
+
+Referencias:
+- [UAX #31, revisión 44 — Unicode 17](https://www.unicode.org/reports/tr31/tr31-44.html).
+- [UAX #15 — Unicode Normalization Forms](https://www.unicode.org/reports/tr15/).
+- [UAX #29 — Unicode Text Segmentation](https://www.unicode.org/reports/tr29/).
+- [UTS #39 — Unicode Security Mechanisms](https://www.unicode.org/reports/tr39/).
+- [UTS #55 — Unicode Source Code Handling](https://www.unicode.org/reports/tr55/).
+
+### 1.3 Seguridad de identificadores sin falsos positivos globales
+
+UTS #39 aporta datos y algoritmos para skeletons de confusables, scripts y restricciones. La detección de mixed-script no debe implementarse como prohibición ciega de todo identificador con más de un script: Common e Inherited y las combinaciones legítimas requieren resolución contextual. Aflyx debe separar:
+1. validez léxica XID;
+2. identidad canónica NFC;
+3. advertencias de seguridad (confusable, mixed-script, default-ignorable);
+4. política configurable de severidad para proyecto/editor/CI.
+
+Los skeletons y diagnósticos deben registrar la versión UTS #39. Al actualizar tablas, se deben regenerar snapshots y revisar cambios de resultados, porque los datos de confusables pueden cambiar entre versiones.
+
+### 1.4 Parser resiliente y sintaxis recuperable
+
+rust-analyzer adopta un parser que no falla globalmente: devuelve árbol más errores, conserva tokens/trivia y representa regiones inválidas con nodos de error. Esta arquitectura permite que editor, formatter y herramientas continúen trabajando sobre archivos incompletos.
+
+Para Aflyx, el objetivo es un CST lossless y semánticamente neutral, seguido por una vista AST tipada:
+- conservar todos los tokens, comentarios, espacios y spans;
+- insertar nodos ausentes/error sin inventar texto fuente;
+- sincronizar recuperación en límites definidos por la gramática (separadores, cierre de bloque, declaración siguiente);
+- limitar profundidad, cantidad de nodos, tokens, diagnósticos y memoria;
+- mantener determinismo y progreso: cada recuperación consume entrada o termina.
+
+La gramática debe ser fuente única de precedencia, asociatividad y producciones. Cada token reconocido debe clasificarse como aceptado, reservado o inválido; reconocer un operador no lo habilita por accidente.
+
+Referencia:
+- rust-analyzer, [Syntax design](https://github.com/rust-lang/rust-analyzer/blob/master/docs/book/src/contributing/syntax.md).
+- rust-analyzer, [Architecture](https://rust-analyzer.github.io/book/contributing/architecture.html).
+
+### 1.5 Diagnósticos
+
+El modelo de rustc muestra por qué un diagnóstico útil necesita severidad, código estable, span principal, labels secundarios, notas y ayudas. Aflyx ya tiene una base estructurada, pero B01 debe terminar la migración del pipeline: lexer, parser, parser de programas, SourceMap y CLI deben producir/consumir el mismo tipo fuente de diagnóstico. Los spans secundarios entre archivos requieren identidad FileId, no offsets desnudos.
+
+Referencia:
+- Rust Compiler Development Guide, [Errors and lints](https://rustc-dev-guide.rust-lang.org/diagnostics.html).
+
+### 1.6 Formatter
+
+El formatter debe operar sobre sintaxis aceptada y preservar comentarios/directivas/trivia relevantes. Para código válido, el objetivo es una salida canónica determinista e idempotente: `format(format(source)) == format(source)`. Para código inválido, debe conservar texto y errores de forma segura, o rechazar el formateo con diagnóstico sin destruir contenido.
+
+No se debe construir el formatter concatenando fragmentos del AST semántico: eso pierde comentarios, paréntesis deliberados, separadores y regiones no parseadas. La estrategia recomendada es CST/trivia + reglas de impresión por nodo, con ancho de línea, indentación y estilo explícitos.
+
+### 1.7 Fuzzing y corpus
+
+Las pruebas deterministas/property-based forman parte de la suite normal. El fuzzing guiado por cobertura debe ser una capa adicional con corpus semilla versionado, casos minimizados y reproducción de cada fallo como regresión. `cargo-fuzz` usa libFuzzer y normalmente requiere nightly y soporte LLVM; por tanto, no debe convertirse en dependencia obligatoria de cada PR ni bloquear Android/Bionic.
+
+Referencias:
+- [cargo-fuzz](https://github.com/rust-fuzz/cargo-fuzz).
+- [LLVM libFuzzer](https://llvm.org/docs/LibFuzzer.html).
+
+## 2. Decisiones de arquitectura para B01
+
+1. Mantener el núcleo Aflyx en Rust seguro; no introducir `unsafe` propio.
+2. Mantener spans UTF-8 por bytes como coordenada canónica; convertir a escalar, UTF-16 y display column sólo en fronteras.
+3. Definir un `UnicodeProfile` central versionado y evitar que cada módulo elija su versión Unicode.
+4. Mantener NFC para identidad de identificadores y UTS #39 como análisis de seguridad contextual, no como normalización de identidad.
+5. Separar CST lossless, AST semánticamente neutral y lowering posterior a HIR.
+6. Centralizar precedencia/associatividad y generar pruebas de cada par de operadores adyacentes.
+7. Definir sincronización de parser por categorías gramaticales; evitar recuperación genérica que consuma hasta EOF.
+8. Migrar todos los diagnósticos a `SourceDiagnostic` con `FileId` y labels con identidad de archivo.
+9. Implementar formatter sobre CST y exigir idempotencia, conservación de comentarios y estabilidad de errores.
+10. Mantener fuzzing nocturno/manual o en job dedicado; no duplicar el coste de cada validación de aceptación.
+
+## 3. Orden de ejecución y gates de cierre
+
+| Orden | Subbloque | Entregables de implementación | Gate de aceptación |
+|---|---|---|---|
+| 1 | B01.2 SourceMap/Unicode | Perfil Unicode versionado, coordenadas y renderers unificados | Golden multilingüe; spans válidos; CR/LF; graphemes, tabs, CJK, ZWJ y flags |
+| 2 | B01.3 Lexer | Tabla token/gramática, escapes y subspans, UTS #39, límites | Corpus léxico; progreso/EOF; propiedades; confusables y mixed-script |
+| 3 | B01.4 CST/AST/parser | Todas las producciones normativas, árboles lossless, recuperación | Golden CST/AST; errores múltiples; precedencia/associatividad exhaustivas |
+| 4 | B01.5 Diagnósticos | Migración completa a FileId/FileSpan, labels multiarchivo | Golden CLI/JSON; orden/deduplicación; fixits y spans |
+| 5 | B01.6 Formatter | Impresor canónico CST, configuración estable | Idempotencia, preservación de comentarios, parse-format-parse |
+| 6 | B01.7 Hardening | Property tests, fuzz targets, corpus persistente minimizado | Reproducción determinista, límites de recursos, cero panic/loop en corpus |
+| 7 | B01.8 Integración | CLI/editor/gramática/docs coherentes | Ninguna sintaxis anunciada sin parseo/lowering real; inventario cerrado |
+
+No declarar B01 completo hasta integrar todos los gates obligatorios en un candidato único y validarlo en un SHA exacto.
+
+## 4. Diseño de la validación final optimizada
+
+La validación final debe ser una sola ejecución sobre un SHA inmutable y ejecutar trabajos independientes en paralelo sólo cuando no compitan por recursos excesivos:
+- Linux: formato, Clippy estricto, compilación de targets de prueba, suite completa sin fail-fast, build release, smoke de CLI/formatter/parser y diff check.
+- Android: `aarch64-linux-android` cross-check Bionic.
+- Artefactos: binario Linux, informes de pruebas, SHA probado y resumen por gate.
+- Fuzzing: corpus de regresión determinista dentro de CI; fuzzing prolongado separado y no obligatorio para cada cambio.
+
+Optimización concreta a evaluar antes de abrir el gate:
+- evitar recompilar targets redundantes entre Clippy, build de tests y test cuando Cargo ya puede reutilizar artefactos;
+- usar cachés separadas y correctamente versionadas por target/toolchain/lockfile;
+- no compilar Android más de una vez;
+- mantener sólo jobs necesarios, sin matrices redundantes;
+- no usar `cancel-in-progress` para cancelar una validación consolidada;
+- no ejecutar workflows por pushes intermedios durante B01.
+
+La configuración actual de CI contiene una comprobación de whitespace que falló en el run #1065 por un espacio final en `docs/20_B01_1_LANGUAGE_DESIGN.md`; esa corrección pertenece a la rama documental correspondiente y no se debe atribuir a B01 ni alterar PR protegidas desde la rama de implementación.
+
+## 5. Criterio de honestidad del producto
+
+B01 sólo completa el frontend. Un lenguaje que genera ejecutables requiere además tipos/HIR/MIR verificadas, lowering, backend/ABI/relocations, runtime, linker, biblioteca estándar, CLI build/run y pruebas de ejecución en targets declarados. La validación Android por cross-compilation no demuestra que un ejecutable Aflyx corra nativamente en Termux/Bionic.
+
