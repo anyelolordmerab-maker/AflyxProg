@@ -352,6 +352,31 @@ mod tests {
     }
 
     #[test]
+    fn formats_unary_prefix_after_return_keyword_without_splitting_operator() {
+        let source = "principal:\n    retornar -x\n";
+        let formatted = format_program(
+            source,
+            FormatterConfig::default(),
+            ProgramLimits::default(),
+        )
+        .expect("valid program");
+        assert_eq!(formatted, "principal:\n    retornar -x\n");
+    }
+
+    #[test]
+    fn preserves_multiline_block_comment_bytes() {
+        let source = "principal:\n    /* keep  this\n       comment */\n    retornar 1\n";
+        let formatted = format_program(
+            source,
+            FormatterConfig::default(),
+            ProgramLimits::default(),
+        )
+        .expect("valid program");
+        assert!(formatted.contains("/* keep  this\n"));
+        assert!(formatted.contains("       comment */"));
+    }
+
+    #[test]
     fn invalid_program_is_not_rewritten() {
         let source = "principal:\n    retornar (1 +\n";
         let diagnostics = format_program(
