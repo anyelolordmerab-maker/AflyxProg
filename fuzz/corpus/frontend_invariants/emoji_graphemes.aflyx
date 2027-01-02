@@ -1,0 +1,4 @@
+# 🇫🇷 👨‍👩‍👧‍👦 👍🏽
+principal:
+    let texto = "é 🏳️‍🌈"
+    retornar texto
