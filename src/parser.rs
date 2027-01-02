@@ -426,6 +426,15 @@ mod extended_operator_tests {
     use crate::lexer::LexerLimits;
 
     #[test]
+    fn parser_errors_emit_stable_codes() {
+        let (_, diagnostics) = super::parse_expression("si");
+        assert!(!diagnostics.is_empty());
+        assert!(diagnostics
+            .iter()
+            .all(|diagnostic| diagnostic.code.as_deref().is_some()));
+    }
+
+    #[test]
     fn deterministic_adversarial_expression_corpus_never_emits_invalid_spans() {
         const ALPHABET: &[char] = &[
             'a', 'Z', '0', '1', '(', ')', '[', ']', '+', '-', '*', '/', '=', '<',
