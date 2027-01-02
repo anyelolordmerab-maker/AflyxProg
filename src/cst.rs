@@ -106,7 +106,7 @@ pub struct CstParseError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CstSyntaxKind {
     ModuleDeclaration, Function, Parameter, EffectName, ReturnType, TypeName,
-    RequiresClause, GuaranteesClause, NumericClause, ThenClause, ElseIfClause, ElseClause,
+    RequiresClause, GuaranteesClause, NumericClause, NumericSetting, ThenClause, ElseIfClause, ElseClause,
     Principal, Block, LetStatement, DeclareStatement, ReturnStatement,
     BreakStatement, ContinueStatement, AssignStatement, IfStatement, WhileStatement,
     NumberExpression, StringExpression, BooleanExpression, NameExpression,
@@ -696,7 +696,10 @@ impl ConcreteSyntaxTree {
                         }
                     }
                     if let Some(numeric_span) = builder.numeric_clause_span(header_span) {
-                        builder.push(CstSyntaxKind::NumericClause, numeric_span, Some(parent));
+                        let numeric_clause = builder.push(CstSyntaxKind::NumericClause, numeric_span, Some(parent));
+                        for setting_span in builder.numeric_setting_spans(numeric_span) {
+                            builder.push(CstSyntaxKind::NumericSetting, setting_span, Some(numeric_clause));
+                        }
                     }
                     for effect in function.required_capabilities.iter().chain(&function.possible_failures) {
                         builder.push(CstSyntaxKind::EffectName, effect.span, Some(parent));
@@ -952,6 +955,43 @@ impl GrammarBuilder<'_> {
         Some(Span::new(start.span.start, end))
     }
 
+
+    fn numeric_setting_spans(&self, within: Span) -> Vec<Span> {
+        let tokens: Vec<_> = self.tokens.iter().filter(|token| {
+            token.span.start >= within.start
+                && token.span.end <= within.end
+                && !matches!(token.kind, TokenKind::Newline)
+        }).collect();
+        let mut spans = Vec::new();
+        let mut index = 1usize;
+        while index + 1 < tokens.len() {
+            if matches!(tokens[index].kind, TokenKind::Identifier(_))
+                && matches!(tokens[index + 1].kind, TokenKind::Equal)
+            {
+                let start = tokens[index].span.start;
+                let mut end_index = index + 2;
+                while end_index < tokens.len() {
+                    if matches!(tokens[end_index].kind, TokenKind::Comma) {
+                        break;
+                    }
+                    if end_index + 1 < tokens.len()
+                        && matches!(tokens[end_index].kind, TokenKind::Identifier(_))
+                        && matches!(tokens[end_index + 1].kind, TokenKind::Equal)
+                    {
+                        break;
+                    }
+                    end_index += 1;
+                }
+                let end = tokens[end_index.saturating_sub(1)].span.end;
+                spans.push(Span::new(start, end));
+                index = end_index.max(index + 2);
+            } else {
+                index += 1;
+            }
+        }
+        spans
+    }
+
     fn contract_clause_span(&self, expression: Span, keyword: &str) -> Option<Span> {
         let marker = self.tokens.iter().rev().find(|token| {
             token.span.end <= expression.start
@@ -1143,6 +1183,7 @@ principal:
             super::CstSyntaxKind::ReturnType,
             super::CstSyntaxKind::EffectName,
             super::CstSyntaxKind::NumericClause,
+            super::CstSyntaxKind::NumericSetting,
             super::CstSyntaxKind::RequiresClause,
             super::CstSyntaxKind::GuaranteesClause,
             super::CstSyntaxKind::ThenClause,
