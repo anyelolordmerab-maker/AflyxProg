@@ -453,6 +453,21 @@ mod tests {
     }
 
     #[test]
+    fn deterministic_program_corpus_is_idempotent() {
+        let config = FormatterConfig::default();
+        for value in 0..256u32 {
+            let source = format!(
+                "principal:\n    let resultado={value} + 1   \n    retornar resultado  \n"
+            );
+            let once = format_program(&source, config, ProgramLimits::default())
+                .expect("generated source is valid");
+            let twice = format_program(&once, config, ProgramLimits::default())
+                .expect("formatted source remains valid");
+            assert_eq!(once, twice, "value={value}");
+        }
+    }
+
+    #[test]
     fn empty_source_stays_empty() {
         assert_eq!(
             format_program(
