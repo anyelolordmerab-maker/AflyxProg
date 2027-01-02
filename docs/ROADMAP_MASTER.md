@@ -125,7 +125,7 @@ Los estados siguientes describen el código y la evidencia vigentes. S1 quedó c
 | ID | Bloque | Estado real | Resultado pendiente para cierre |
 |---|---|---|---|
 | B00 | Arquitectura y especificación | PARCIAL | Resolver contradicciones históricas y mantener este roadmap como única fuente de alcance/estado. |
-| B01 | Lexer, parser y AST | PARCIAL | Hay SourceMap, lexer Unicode XID/NFC, parser/AST parcial y nueva infraestructura lossless de tokens/trivia (`src/syntax.rs`); faltan CST gramatical completo, UTS #39 versionado, parser integral/recuperación, diagnósticos unificados, formatter canónico, corpus y cierre integrado. Estado detallado: [docs/21_B01_IMPLEMENTATION_STATUS.md](21_B01_IMPLEMENTATION_STATUS.md); investigación: [docs/22_B01_FRONTEND_RESEARCH_AND_EXECUTION.md](22_B01_FRONTEND_RESEARCH_AND_EXECUTION.md). |
+| B01 | Lexer, parser y AST | PARCIAL | Hay SourceMap, lexer Unicode XID/NFC, parser/AST parcial y modelo lossless de tokens/trivia (`src/syntax.rs`) más agrupación estructural de delimitadores con errores explícitos (`src/cst.rs`); faltan CST gramatical completo, UTS #39 versionado, parser integral/recuperación, diagnósticos unificados, formatter canónico, corpus y cierre integrado. Estado detallado: [docs/21_B01_IMPLEMENTATION_STATUS.md](21_B01_IMPLEMENTATION_STATUS.md); investigación: [docs/22_B01_FRONTEND_RESEARCH_AND_EXECUTION.md](22_B01_FRONTEND_RESEARCH_AND_EXECUTION.md). |
 | B02 | Símbolos, scopes y tipos | PARCIAL | Tipos algebraicos, genéricos, traits, inferencia y reglas de coerción completas. |
 | B03 | CFG y análisis de flujo | PARCIAL | Integrar y validar todos los análisis; no confundirlo con ownership. |
 | B04 | HIR y módulos | PARCIAL | Módulos ejecutables, imports, interfaces y resolución reproducible. |
@@ -154,8 +154,8 @@ Los estados siguientes describen el código y la evidencia vigentes. S1 quedó c
 | Bloque | Subbloque | Estado real | Evidencia / límite |
 |---|---|---|---|
 | B01 | Lexer, tokens y spans | PARCIAL | XID/NFC, spans UTF-8 y límites configurables de tokens/literales añadidos en `work/core-professional-foundation`; pendiente CI y corpus exhaustivo/adversarial. |
-| B01 | Parser/AST de expresiones y programas | PARCIAL | Límites configurables de profundidad/diagnósticos y recuperación multi-error añadidos; gramática y AST siguen siendo un subconjunto. |
-| B01 | Recuperación y diagnósticos | PARCIAL | SourceMap/FileSpan, columnas UTF-8/escalar/UTF-16 y API estructurada con códigos/labels/notes/help/fix-its añadidas; emisores legacy y catálogo estable pendientes. |
+| B01 | Parser/AST de expresiones y programas | PARCIAL | Límites configurables y AST de subconjunto; CST lossless y agrupación de delimitadores añadidos, pero todavía no hay nodos de producciones gramaticales ni recuperación integral. |
+| B01 | Recuperación y diagnósticos | PARCIAL | SourceMap/FileSpan, API estructurada y diagnósticos CST E0101–E0103 con label secundario y FileId; integración con parser gramatical, emisores legacy y catálogo estable pendientes. |
 | B01 | Unicode, formatter e idempotencia | PARCIAL | XID/NFC y rechazo de controles invisibles existentes; UTS #39 confusables/mixed-script, display width y formatter idempotente pendientes. |
 | B02 | Resolución de nombres/SymbolId/scopes | PARCIAL | Migración principal a `SymbolId` integrada y validada en PR #15/CI #950 y CI #951; quedan módulos, namespaces, visibilidad avanzada y genéricos. `dataflow::analyze` conserva una API name-keyed histórica; el pipeline usa variantes por símbolo. |
 | B02 | Tipos primitivos y numéricos | PARCIAL (S1 numérica validada) | Tipos algebraicos, genéricos, traits, inferencia y reglas de coerción completas. |
