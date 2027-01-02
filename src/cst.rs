@@ -1473,6 +1473,36 @@ principal:
     }
 
     #[test]
+    fn grammar_projection_covers_every_supported_statement_and_expression_kind() {
+        let source = "funcion flujo(x: Entero):\n    var pendiente: Entero\n    let texto = \"hola\"\n    var contador: Entero = 0\n    contador = contador + x\n    si verdadero:\n        romper\n    sino:\n        continuar\n    mientras falso:\n        retornar -contador\nprincipal:\n    let resultado = flujo(1)\n";
+        let (document, _, tree, diagnostics) =
+            super::parse_program_concrete_syntax(source, crate::program::ProgramLimits::default());
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+        let kinds: Vec<_> = tree.grammar_nodes().iter().map(|node| node.kind).collect();
+        for kind in [
+            super::CstSyntaxKind::DeclareStatement,
+            super::CstSyntaxKind::LetStatement,
+            super::CstSyntaxKind::AssignStatement,
+            super::CstSyntaxKind::IfStatement,
+            super::CstSyntaxKind::WhileStatement,
+            super::CstSyntaxKind::ReturnStatement,
+            super::CstSyntaxKind::BreakStatement,
+            super::CstSyntaxKind::ContinueStatement,
+            super::CstSyntaxKind::NumberExpression,
+            super::CstSyntaxKind::StringExpression,
+            super::CstSyntaxKind::BooleanExpression,
+            super::CstSyntaxKind::NameExpression,
+            super::CstSyntaxKind::CallExpression,
+            super::CstSyntaxKind::UnaryExpression,
+            super::CstSyntaxKind::BinaryExpression,
+        ] {
+            assert!(kinds.contains(&kind), "missing {kind:?}");
+        }
+        assert!(tree.grammar_spans_are_valid(&document));
+        assert!(tree.preserves_document(&document));
+    }
+
+    #[test]
     fn expression_cst_contains_nested_expression_productions() {
         let source = "suma(1 + 2, -3)";
         let (document, expression, tree, diagnostics) = super::parse_expression_concrete_syntax(
