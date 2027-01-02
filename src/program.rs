@@ -1368,9 +1368,19 @@ pub fn parse_program_with_limits(
     source: &str,
     limits: ProgramLimits,
 ) -> (Program, Vec<Diagnostic>) {
-    let (tokens, mut diagnostics) = Lexer::with_limits(source, limits.lexer).tokenize();
-    let (tokens, layout_diagnostics) = apply_layout(source, tokens);
+    let (tokens, diagnostics) = Lexer::with_limits(source, limits.lexer).tokenize();
+    parse_program_with_tokens(source, tokens, diagnostics, limits)
+}
 
+/// Parse tokens produced by the shared lossless source model without lexing the
+/// source a second time.
+pub fn parse_program_with_tokens(
+    source: &str,
+    tokens: Vec<Token>,
+    mut diagnostics: Vec<Diagnostic>,
+    limits: ProgramLimits,
+) -> (Program, Vec<Diagnostic>) {
+    let (tokens, layout_diagnostics) = apply_layout(source, tokens);
     diagnostics.extend(layout_diagnostics);
     if diagnostics.len() > limits.max_diagnostics {
         diagnostics.truncate(limits.max_diagnostics);
