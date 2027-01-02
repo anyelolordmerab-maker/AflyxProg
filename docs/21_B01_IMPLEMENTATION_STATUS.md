@@ -100,7 +100,7 @@ La infraestructura lossless se mantiene como capa de origen del CST y formatter.
 ### Proyección gramatical incorporada
 - `CstSyntaxKind` y `CstGrammarNode` representan módulo/nombre cualificado, funciones, parámetros/tipos, tipo de retorno, efectos, cláusulas numéricas y settings, contratos `requiere`/`garantiza`, principal, bloques, ramas `si`/`sino si`/`sino`, sentencias y expresiones del AST aceptado por el parser, con spans, rangos de tokens concretos y relación explícita de padre.
 - `from_program` y `from_expression` proyectan el AST en nodos de gramática sin duplicar la propiedad de tokens/trivia del árbol lossless.
-- `parse_program_concrete_syntax` y `parse_expression_concrete_syntax` devuelven documento lossless, AST, CST y diagnósticos; el CST conserva también los diagnósticos del parser como nodos Error con códigos/span, separados de los errores estructurales de delimitadores.
+- `parse_program_concrete_syntax` y `parse_expression_concrete_syntax` devuelven documento lossless, AST, CST y diagnósticos; el CST conserva también los diagnósticos del parser como nodos Error con códigos/span y rangos de tokens cuando el span no es vacío, separados de los errores estructurales de delimitadores.
 - `grammar_spans_are_valid` verifica rangos, rangos de tokens y contención padre-hijo; hay regresiones que cubren todas las clases de sentencia/expresión del subconjunto normativo, cláusulas de control, programas, expresiones y sintaxis malformada.
 
 ### Límite explícito
