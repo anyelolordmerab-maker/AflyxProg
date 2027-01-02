@@ -682,6 +682,8 @@ mod tests {
         assert!(tree.grammar_nodes().iter().all(|node| {
             node.parent.is_none_or(|parent| parent < tree.grammar_nodes().len())
         }));
+        assert!(tree.grammar_spans_are_valid(&document));
+        assert!(tree.parser_diagnostics().is_empty());
         assert_eq!(program.items.len(), 2);
     }
 
@@ -699,6 +701,21 @@ mod tests {
         assert!(tree.grammar_nodes().iter().any(|node| node.kind == super::CstSyntaxKind::CallExpression));
         assert!(tree.grammar_nodes().iter().any(|node| node.kind == super::CstSyntaxKind::UnaryExpression));
         assert!(tree.grammar_nodes().iter().any(|node| node.kind == super::CstSyntaxKind::BinaryExpression));
+        assert!(tree.grammar_spans_are_valid(&document));
+        assert!(tree.parser_diagnostics().is_empty());
+    }
+
+    #[test]
+    fn malformed_program_cst_retains_parser_diagnostics() {
+        let source = "principal:\n    retornar (1 +\n";
+        let (document, _, tree, diagnostics) = super::parse_program_concrete_syntax(
+            source,
+            crate::program::ProgramLimits::default(),
+        );
+        assert!(!diagnostics.is_empty());
+        assert_eq!(tree.parser_diagnostics(), diagnostics.as_slice());
+        assert!(tree.grammar_spans_are_valid(&document));
+        assert!(tree.preserves_document(&document));
     }
 
     #[test]
