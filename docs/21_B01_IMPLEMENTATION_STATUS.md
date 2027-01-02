@@ -146,7 +146,7 @@ La proyección gramatical refleja únicamente las producciones que el AST actual
 
 ## B01.5 — Diagnósticos
 
-**Estado:** PARCIAL. La base PR #17 aporta códigos, severidad, labels, notes, help, sugerencias y orden determinista. CLI y renderer estructurado ya usan coordenadas visuales/grapheme-aware. Se añadió una envoltura SourceDiagnostic con FileId/FileSpan, renderizado mediante SourceMap y orden/deduplicación deterministas por archivo; falta migrar el pipeline real y los diagnósticos legacy, añadir labels secundarios entre archivos y snapshots golden multilingües.
+**Estado:** IMPLEMENTACIÓN INTEGRADA; aceptación pendiente de la validación consolidada. El lexer, parser y layout emiten códigos estables en origen; el CST conserva los códigos al asociar errores con FileId. Los diagnósticos semánticos heredados se convierten en categorías SEM/TYP/FLOW/EFF/NUM al cruzar el límite CLI y se renderizan mediante SourceMap, al igual que los errores léxicos/sintácticos. El renderer conserva severidad, span, labels, notas, ayudas y sugerencias del modelo estructurado. La CLI ya no mantiene un segundo renderer de coordenadas. Se añadieron pruebas de catálogo y conversión legacy. La cobertura de labels secundarios entre archivos y snapshots completos de cada clase de diagnóstico debe quedar incluida en la aceptación del frontend multiarchivo.
 
 ## B01.8 — Integración y aceptación
 
@@ -175,6 +175,7 @@ La emisión de diagnósticos léxicos y sintácticos ahora asigna códigos estab
 - `LEX`: caracteres, identificadores, literales, escapes y comentarios.
 - `LAY`: indentación y estructura de bloques.
 - `PAR`: expresiones, declaraciones, cabeceras, módulos y sentencias.
+- `SEM`, `TYP`, `FLOW`, `EFF` y `NUM`: errores semánticos, tipado, inicialización, capacidades y análisis numérico.
 - `FMT`: entrada inválida del formatter o documento CST asociado a otro archivo.
 
 El adaptador CST preserva esos códigos al crear errores asociados a `FileId`; el CLI utiliza el renderizador de diagnósticos de fuente para los errores del frontend. Los errores semánticos heredados aún no se presentan como una taxonomía completa de B01: su migración debe coordinarse con el modelo semántico de B02 para no fijar códigos prematuros o incompatibles.
