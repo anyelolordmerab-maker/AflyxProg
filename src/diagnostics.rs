@@ -71,7 +71,7 @@ pub(crate) fn layout_diagnostic_code(message: &str) -> &'static str {
     }
 }
 
-pub(crate) fn diagnostic_help(code: &str) -> Option<&'static str> {
+pub fn diagnostic_help(code: &str) -> Option<&'static str> {
     match code {
         "LEX0030" => Some("Cierra la cadena con una comilla doble."),
         "LEX0031" => Some("Usa el escape \\n para representar un salto de línea dentro de una cadena."),
@@ -87,6 +87,12 @@ pub(crate) fn diagnostic_help(code: &str) -> Option<&'static str> {
         "SYN0001" => Some("Genera los tokens desde el lexer asociado al mismo buffer UTF-8."),
         "SYN0002" => Some("Incluye exactamente un token EOF de ancho cero al final del stream."),
         "SYN0003" => Some("Reduce los errores de construcción o aumenta el presupuesto de diagnóstico."),
+        "SEM0001" => Some("Comprueba la grafía del nombre y declara o importa el símbolo antes de usarlo."),
+        "FLOW0001" => Some("Asigna un valor en todos los caminos antes de leer la variable."),
+        "EFF0001" => Some("Declara la capacidad requerida en la función llamadora o elimina el efecto innecesario."),
+        "TYP0001" => Some("Alinea los tipos de la expresión con la anotación o convierte el valor explícitamente."),
+        "TYP0002" => Some("Añade una anotación de tipo de retorno para resolver la inferencia."),
+        "NUM0001" => Some("Comprueba los límites numéricos y protege las operaciones parciales."),
         _ => None,
     }
 }
