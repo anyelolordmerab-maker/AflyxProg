@@ -280,7 +280,7 @@ pub fn format_program(
         }
     }
 
-    if config.ensure_final_newline && !output.is_empty() && !output.ends_with(ending) {
+    if config.ensure_final_newline && !source.is_empty() {
         output.push_str(ending);
     }
 
