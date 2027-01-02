@@ -196,6 +196,20 @@ Un gate sólo puede marcarse PASS con evidencia del SHA exacto.
 No se añadirán features de sintaxis que no tengan AST, reglas semánticas, lowering, verifier, pruebas y documentación.
 
 
+## 7. Actualización de implementación B01 (2027-01-02)
+
+Esta sección prevalece sobre los estados históricos anteriores cuando exista contradicción. La implementación actual está en `work/b01-frontend-completion`; no se ejecutaron builds, tests ni workflows durante el desarrollo.
+
+- **Source model:** `SourceMapConfig` configura tab stops de proyecto; FileId/FileSpan mantienen identidad multiarchivo y se exponen coordenadas byte, scalar, UTF-16, grapheme y display.
+- **Unicode:** las tablas XID, NFC/NFD, segmentation, display width, Script_Extensions y UTS #39 están fijadas a Unicode 18.0.0. `unicode_data.rs` las verifica en compilación y test. La versión de datos forma parte del contrato.
+- **Lexer/syntax:** `SyntaxDocument` conserva tokens y trivia para reconstrucción exacta. `SyntaxToken` expone escapes y mappings de strings e identificadores NFC. UTS #39 emite advertencias y errores configurables separadamente de los errores léxicos.
+- **CST/parser:** el CST estructural recupera delimitadores con límites de profundidad/diagnósticos. La proyección gramatical representa el subconjunto normativo actual (módulo, función, parámetros/tipos, efectos, contratos, cláusulas numéricas, control de flujo, sentencias y expresiones); los errores del parser se conservan como nodos Error. No se afirma que el CST cubra futuras construcciones aún fuera de `02_LANGUAGE_GRAMMAR.md`.
+- **Diagnostics:** códigos de categorías LEX/LAY/PAR/SEC y E0101–E0105, severidad, FileId, labels, ayuda y orden determinista están disponibles. La conversión de algunos emisores legacy aún clasifica por mensaje y debe migrarse a códigos emitidos directamente por cada fase.
+- **Formatter:** conserva comentarios y literales, normaliza espacios, operadores, indentación de bloques, line endings y newline final; rechaza programas inválidos y tiene pruebas de idempotencia. La impresión por nodo CST y reglas completas de ancho de línea/directivas siguen fuera del alcance implementado.
+- **Frontend service:** `FrontendService` comparte configuración de SourceMap, parser, límites, Unicode policy y formatter; CLI `check`, `expr` y `format` ya consumen ese servicio.
+- **Hardening:** hay corpus deterministas para 512 streams CST, 512 expresiones adversarias y 256 programas del formatter; faltan snapshots golden por producción, property/fuzz sostenido y reducción de casos.
+- **Estado de aceptación:** B01.1 documentalmente cerrado; B01.2–B01.7 contienen trabajo implementado y brechas concretas; B01.8 ya tiene servicio unificado y CLI conectada, pero aceptación final requiere cerrar esas brechas y ejecutar una sola validación consolidada sobre SHA inmutable.
+
 ## 8. Source map, diagnósticos y límites del frontend
 
 La implementación y los límites medibles se documentan en [20_FRONTEND_SOURCE_AND_DIAGNOSTICS.md](20_FRONTEND_SOURCE_AND_DIAGNOSTICS.md). Los spans siguen siendo bytes UTF-8; SourceMap expone columnas UTF-8, escalares y UTF-16 y añade FileSpan. El índice de líneas reconoce LF, CRLF y CR aislado sin reescribir el texto fuente. Los diagnósticos estructurados coexisten con el tipo legacy durante la migración. Lexer, parser de expresiones y parser de programas tienen límites configurables de tokens, literales, diagnósticos y profundidad. Esto fortalece la robustez, pero no cierra el catálogo de errores, UTS #39 confusables, la gramática completa ni el frontend profesional.
