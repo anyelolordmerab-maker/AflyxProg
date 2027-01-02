@@ -187,7 +187,7 @@ mod tests {
 
     #[test]
     fn mixed_script_and_confusable_identifier_are_advisory_findings() {
-        let identifier = "pаypal"; // Cyrillic small a between Latin letters.
+        let identifier = "pаypаl"; // UTS #39 mixed-script confusable example.
         let report = analyze_identifier(identifier);
         assert!(report.issues.iter().any(|issue| {
             issue.kind == IdentifierSecurityIssueKind::MixedScript
