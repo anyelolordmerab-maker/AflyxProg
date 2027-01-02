@@ -196,9 +196,31 @@ impl FrontendService {
         sources: &SourceMap,
         file: FileId,
     ) -> Option<Result<String, Vec<SourceDiagnostic>>> {
-        use crate::diagnostics::{Severity, SourceDiagnosticBag, StructuredDiagnostic};
-
         let parsed = self.parse_program_file(sources, file)?;
+        self.format_parsed_file(sources, file, &parsed)
+    }
+
+    pub fn format_parsed_file(
+        &self,
+        sources: &SourceMap,
+        file: FileId,
+        parsed: &ProgramFrontendResult,
+    ) -> Option<Result<String, Vec<SourceDiagnostic>>> {
+        use crate::diagnostics::{Severity, SourceDiagnostic, SourceDiagnosticBag, StructuredDiagnostic};
+
+        let source = sources.file(file)?.text();
+        if parsed.document.reconstruct(source).is_none() {
+            return Some(Err(vec![SourceDiagnostic::new(
+                file,
+                StructuredDiagnostic::new(
+                    "FMT0002",
+                    Severity::Error,
+                    "El documento CST pertenece a otro buffer de fuente",
+                    crate::Span::new(0, source.len()),
+                ),
+            )]));
+        }
+
         let errors: Vec<_> = parsed
             .diagnostics
             .iter()
@@ -210,7 +232,7 @@ impl FrontendService {
         }
 
         let formatted = format_program_with_document(
-            sources.file(file)?.text(),
+            source,
             &parsed.document,
             self.config.formatter,
             self.config.program,
