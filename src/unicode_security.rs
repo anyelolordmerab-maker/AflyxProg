@@ -187,6 +187,21 @@ mod tests {
     }
 
     #[test]
+    fn whole_script_confusable_is_detected_without_mislabeling_it_mixed_script() {
+        // UTS #39 uses the Cyrillic spelling of "scope" as a whole-script
+        // confusable example; the source itself remains single-script.
+        let report = analyze_identifier("ѕсоре");
+        assert!(report.is_single_script);
+        assert_eq!(report.skeleton, "scope");
+        assert!(report.issues.iter().any(|issue| {
+            issue.kind == IdentifierSecurityIssueKind::ConfusableSkeleton
+        }));
+        assert!(!report.issues.iter().any(|issue| {
+            issue.kind == IdentifierSecurityIssueKind::MixedScript
+        }));
+    }
+
+    #[test]
     fn restricted_invisible_character_is_reported_at_its_utf8_span() {
         let identifier = "name\u{200B}";
         let report = analyze_identifier(identifier);
