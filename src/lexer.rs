@@ -210,10 +210,13 @@ impl<'a> Lexer<'a> {
         if self.limits.max_diagnostics == 0 || self.diagnostics_truncated {
             return;
         }
-        let diagnostic = Diagnostic {
-            message: message.into(),
-            span: Span::new(start, self.position.max(start)),
-        };
+        let message = message.into();
+        let code = crate::diagnostics::lexer_diagnostic_code(&message);
+        let diagnostic = Diagnostic::with_code(
+            code,
+            message,
+            Span::new(start, self.position.max(start)),
+        );
         if self.diagnostics.len() < self.limits.max_diagnostics {
             self.diagnostics.push(diagnostic);
         } else {
