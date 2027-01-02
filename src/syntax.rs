@@ -68,8 +68,20 @@ impl SyntaxDocument {
         source: &str,
         limits: LexerLimits,
     ) -> (Self, Vec<Diagnostic>) {
+        Self::parse_with_security_config(
+            source,
+            limits,
+            crate::identifier_security::IdentifierSecurityConfig::default(),
+        )
+    }
+
+    pub fn parse_with_security_config(
+        source: &str,
+        limits: LexerLimits,
+        security_config: crate::identifier_security::IdentifierSecurityConfig,
+    ) -> (Self, Vec<Diagnostic>) {
         let (raw_tokens, diagnostics, security_warnings) =
-            Lexer::with_limits(source, limits).tokenize_with_security();
+            Lexer::with_security_config(source, limits, security_config).tokenize_with_security();
         let mut document = Self::from_tokens(source, raw_tokens);
         document.security_warnings = security_warnings;
         (document, diagnostics)
