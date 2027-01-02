@@ -199,9 +199,12 @@ mod tests {
                 "principal:\n    let pаypal=1\n    retornar pаypal\n",
             )
             .expect("file id");
+        let tab_file = service
+            .add_source(&mut sources, "tabs.txt", "a\tb")
+            .expect("tab file id");
         let location = sources.location(crate::source::FileSpan::new(
-            file,
-            crate::Span::new(4, 5),
+            tab_file,
+            crate::Span::new(2, 3),
         )).expect("source location");
         assert_eq!(location.display_column, 9);
 
