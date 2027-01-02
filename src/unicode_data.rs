@@ -28,6 +28,15 @@ pub const UNICODE_DATA_VERSIONS: UnicodeDataVersions = UnicodeDataVersions {
     security_profile: unicode_security::UNICODE_VERSION,
 };
 
+const _: () = {
+    assert!(UNICODE_DATA_VERSIONS.xid == (18, 0, 0), "XID tables changed: review Unicode policy");
+    assert!(UNICODE_DATA_VERSIONS.normalization == (18, 0, 0), "normalization tables changed");
+    assert!(UNICODE_DATA_VERSIONS.segmentation == (18, 0, 0), "segmentation tables changed");
+    assert!(UNICODE_DATA_VERSIONS.display_width == (18, 0, 0), "width tables changed");
+    assert!(UNICODE_DATA_VERSIONS.script_extensions == (18, 0, 0), "script tables changed");
+    assert!(UNICODE_DATA_VERSIONS.security_profile == (18, 0, 0), "UTS39 tables changed");
+};
+
 impl UnicodeDataVersions {
     pub fn is_uniform(self) -> bool {
         self.xid == self.normalization
