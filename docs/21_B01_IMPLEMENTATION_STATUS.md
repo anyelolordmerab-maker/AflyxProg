@@ -169,9 +169,9 @@ La proyección gramatical refleja únicamente las producciones que el AST actual
 
 La emisión de diagnósticos léxicos y sintácticos ahora asigna códigos estables en el punto de origen, no únicamente durante el renderizado. Los diagnósticos heredados conservan su mensaje y span y llevan un código opcional para facilitar la migración compatible. Las categorías actuales son:
 
-- `LEX`: caracteres, identificadores, literales, escapes y comentarios.
+- `LEX`: caracteres, identificadores, literales, escapes y comentarios; `LEX0099` indica truncamiento del presupuesto léxico.
 - `LAY`: indentación y estructura de bloques.
-- `PAR`: expresiones, declaraciones, cabeceras, módulos y sentencias.
+- `PAR`: expresiones, declaraciones, cabeceras, módulos y sentencias; `PAR0099` indica truncamiento del parser y `FRN0001` del agregado frontend.
 - `SEM`, `TYP`, `FLOW`, `EFF` y `NUM`: errores semánticos, tipado, inicialización, capacidades y análisis numérico.
 - `FMT`: entrada inválida del formatter, documento CST asociado a otro archivo o alteración de tokens significativos (`FMT0001`–`FMT0003`).
 
