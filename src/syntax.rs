@@ -474,6 +474,10 @@ impl SyntaxDocument {
 #[cfg(test)]
 mod tests {
     use super::{SyntaxDocument, SyntaxElement};
+    use crate::{
+        Span,
+        lexer::{Token, TokenKind},
+    };
 
     #[test]
     fn reconstruction_preserves_comments_whitespace_and_line_endings_byte_for_byte() {
@@ -529,7 +533,7 @@ mod tests {
         assert!(diagnostics.is_empty());
         let tokens = document.parser_tokens();
         assert_eq!(
-            tokens.iter().filter(|token| matches!(token.kind, TokenKind::Eof)).count(),
+            tokens.iter().filter(|token| matches!(&token.kind, TokenKind::Eof)).count(),
             1
         );
         let eof = tokens.last().expect("EOF token");
@@ -567,6 +571,18 @@ mod tests {
         assert!(diagnostics.is_empty());
         assert!(document.is_empty());
         assert_eq!(document.reconstruct("").as_deref(), Some(""));
+    }
+
+    #[test]
+    fn checked_constructor_reports_invalid_token_spans() {
+        let tokens = vec![Token {
+            kind: TokenKind::Identifier("x".into()),
+            span: Span::new(1, 2),
+        }];
+        let (document, diagnostics) = SyntaxDocument::from_tokens_checked("x", tokens);
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].code.as_deref(), Some("SYN0001"));
+        assert_eq!(document.reconstruct("x").as_deref(), Some("x"));
     }
 
     #[test]
