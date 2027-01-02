@@ -46,6 +46,7 @@ impl Default for FrontendConfig {
 
 #[derive(Debug, Clone)]
 pub struct ProgramFrontendResult {
+    pub file: FileId,
     pub document: SyntaxDocument,
     pub program: Program,
     pub cst: ConcreteSyntaxTree,
@@ -54,6 +55,7 @@ pub struct ProgramFrontendResult {
 
 #[derive(Debug, Clone)]
 pub struct ExpressionFrontendResult {
+    pub file: FileId,
     pub document: SyntaxDocument,
     pub expression: Option<Expr>,
     pub cst: ConcreteSyntaxTree,
@@ -105,6 +107,7 @@ impl FrontendService {
                 self.config.identifier_security,
             );
         ProgramFrontendResult {
+            file,
             document,
             program,
             cst,
@@ -135,6 +138,7 @@ impl FrontendService {
                 self.config.identifier_security,
             );
         ExpressionFrontendResult {
+            file,
             document,
             expression,
             cst,
@@ -209,7 +213,7 @@ impl FrontendService {
         use crate::diagnostics::{Severity, SourceDiagnostic, SourceDiagnosticBag, StructuredDiagnostic};
 
         let source = sources.file(file)?.text();
-        if parsed.document.reconstruct(source).is_none() {
+        if parsed.file != file || parsed.document.reconstruct(source).is_none() {
             return Some(Err(vec![SourceDiagnostic::new(
                 file,
                 StructuredDiagnostic::new(
