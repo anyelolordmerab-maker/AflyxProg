@@ -1532,6 +1532,18 @@ mod parser_recovery_tests {
     use super::{Item, parse_program};
 
     #[test]
+    fn program_parser_uses_stable_code_when_diagnostics_are_truncated() {
+        let limits = super::ProgramLimits {
+            max_diagnostics: 1,
+            ..super::ProgramLimits::default()
+        };
+        let source = "principal:\n    let =\n    let =\n    let =\n";
+        let (_, diagnostics) = super::parse_program_with_limits(source, limits);
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].code.as_deref(), Some("PAR0099"));
+    }
+
+    #[test]
     fn program_limits_bound_block_depth_and_diagnostic_volume() {
         use super::{ProgramLimits, parse_program_with_limits};
         use crate::lexer::LexerLimits;
