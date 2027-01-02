@@ -202,14 +202,37 @@ impl SourceFile {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SourceMapConfig {
+    pub tab_width: usize,
+}
+
+impl Default for SourceMapConfig {
+    fn default() -> Self {
+        Self { tab_width: 4 }
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct SourceMap {
     files: Vec<SourceFile>,
+    config: SourceMapConfig,
 }
 
 impl SourceMap {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub fn new_with_config(config: SourceMapConfig) -> Self {
+        Self {
+            files: Vec::new(),
+            config,
+        }
+    }
+
+    pub fn config(&self) -> SourceMapConfig {
+        self.config
     }
 
     pub fn add(&mut self, file: SourceFile) -> Option<FileId> {
@@ -231,7 +254,7 @@ impl SourceMap {
     }
 
     pub fn location(&self, span: FileSpan) -> Option<SourceLocation> {
-        self.location_with_tab_width(span, 4)
+        self.location_with_tab_width(span, self.config.tab_width)
     }
 
     pub fn location_with_tab_width(
@@ -256,6 +279,15 @@ impl SourceMap {
 mod tests {
     use super::{SourceFile, SourceMap};
     use crate::Span;
+
+    #[test]
+    fn source_map_config_is_applied_by_default_location_queries() {
+        let mut sources = SourceMap::new_with_config(super::SourceMapConfig { tab_width: 8 });
+        let file = sources.add_source("tabs.aflyx", "a\tb").expect("source");
+        let span = super::FileSpan::new(file, Span::new(2, 3));
+        assert_eq!(sources.location(span).unwrap().display_column, 9);
+        assert_eq!(sources.config().tab_width, 8);
+    }
 
     #[test]
     fn maps_utf8_scalar_and_utf16_columns_without_changing_byte_spans() {
