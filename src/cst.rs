@@ -105,7 +105,8 @@ pub struct CstParseError {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CstSyntaxKind {
-    Function, Parameter, EffectName, Principal, Block, LetStatement, DeclareStatement, ReturnStatement,
+    ModuleDeclaration, Function, Parameter, EffectName, ReturnType, TypeName,
+    RequiresClause, GuaranteesClause, NumericClause, Principal, Block, LetStatement, DeclareStatement, ReturnStatement,
     BreakStatement, ContinueStatement, AssignStatement, IfStatement, WhileStatement,
     NumberExpression, StringExpression, BooleanExpression, NameExpression,
     CallExpression, UnaryExpression, BinaryExpression, Error,
@@ -670,20 +671,47 @@ impl ConcreteSyntaxTree {
         program: &crate::program::Program,
     ) -> Self {
         let mut tree = Self::from_document(document);
-        let mut builder = GrammarBuilder { nodes: Vec::new() };
+        let mut builder = GrammarBuilder { nodes: Vec::new(), tokens: document.tokens() };
+        builder.module(program.module.as_deref());
         for item in &program.items {
             match item {
                 crate::program::Item::Function(function) => {
                     let parent = builder.push(CstSyntaxKind::Function, function.span, None);
                     for parameter in &function.parameters {
-                        builder.push(CstSyntaxKind::Parameter, parameter.span, Some(parent));
+                        let parameter_node = builder.push(CstSyntaxKind::Parameter, parameter.span, Some(parent));
+                        if let Some(type_span) = builder.type_span_after_colon(parameter.span) {
+                            builder.push(CstSyntaxKind::TypeName, type_span, Some(parameter_node));
+                        }
+                    }
+                    if function.return_type.is_some() {
+                        if let Some(return_span) = builder.span_after_token(function.span, |kind| {
+                            matches!(kind, TokenKind::Arrow)
+                        }) {
+                            builder.push(CstSyntaxKind::ReturnType, return_span, Some(parent));
+                        }
+                    }
+                    if let Some(numeric_span) = builder.numeric_clause_span(function.span) {
+                        builder.push(CstSyntaxKind::NumericClause, numeric_span, Some(parent));
                     }
                     for effect in function.required_capabilities.iter().chain(&function.possible_failures) {
                         builder.push(CstSyntaxKind::EffectName, effect.span, Some(parent));
                     }
                     builder.block(&function.body, Some(parent));
-                    for expression in function.preconditions.iter().chain(&function.postconditions) {
-                        builder.expression(expression, Some(parent));
+                    for expression in &function.preconditions {
+                        if let Some(clause_span) = builder.contract_clause_span(expression.span, "requiere") {
+                            let clause = builder.push(CstSyntaxKind::RequiresClause, clause_span, Some(parent));
+                            builder.expression(expression, Some(clause));
+                        } else {
+                            builder.expression(expression, Some(parent));
+                        }
+                    }
+                    for expression in &function.postconditions {
+                        if let Some(clause_span) = builder.contract_clause_span(expression.span, "garantiza") {
+                            let clause = builder.push(CstSyntaxKind::GuaranteesClause, clause_span, Some(parent));
+                            builder.expression(expression, Some(clause));
+                        } else {
+                            builder.expression(expression, Some(parent));
+                        }
                     }
                 }
                 crate::program::Item::Principal(block) => {
@@ -701,7 +729,7 @@ impl ConcreteSyntaxTree {
         expression: Option<&crate::parser::Expr>,
     ) -> Self {
         let mut tree = Self::from_document(document);
-        let mut builder = GrammarBuilder { nodes: Vec::new() };
+        let mut builder = GrammarBuilder { nodes: Vec::new(), tokens: document.tokens() };
         if let Some(expression) = expression {
             builder.expression(expression, None);
         }
@@ -847,11 +875,86 @@ impl ConcreteSyntaxTree {
     }
 }
 
-struct GrammarBuilder {
+struct GrammarBuilder<'a> {
     nodes: Vec<CstGrammarNode>,
+    tokens: &'a [crate::syntax::SyntaxToken],
 }
 
-impl GrammarBuilder {
+impl GrammarBuilder<'_> {
+
+    fn module(&mut self, module_name: Option<&str>) {
+        if module_name.is_none() {
+            return;
+        }
+        let Some(start) = self.tokens.iter().position(|token| {
+            matches!(&token.kind, TokenKind::Identifier(name) if name == "modulo")
+        }) else {
+            return;
+        };
+        let end = self.tokens[start + 1..]
+            .iter()
+            .take_while(|token| !matches!(token.kind, TokenKind::Newline))
+            .last()
+            .map_or(self.tokens[start].span.end, |token| token.span.end);
+        self.push(
+            CstSyntaxKind::ModuleDeclaration,
+            Span::new(self.tokens[start].span.start, end),
+            None,
+        );
+    }
+
+    fn type_span_after_colon(&self, within: Span) -> Option<Span> {
+        let colon = self.tokens.iter().find(|token| {
+            token.span.start >= within.start
+                && token.span.end <= within.end
+                && matches!(token.kind, TokenKind::Colon)
+        })?;
+        self.tokens.iter().find(|token| {
+            token.span.start >= colon.span.end
+                && token.span.end <= within.end
+                && matches!(token.kind, TokenKind::Identifier(_))
+        }).map(|token| token.span)
+    }
+
+    fn span_after_token(
+        &self,
+        within: Span,
+        predicate: impl Fn(&TokenKind) -> bool,
+    ) -> Option<Span> {
+        let marker = self.tokens.iter().find(|token| {
+            token.span.start >= within.start
+                && token.span.end <= within.end
+                && predicate(&token.kind)
+        })?;
+        self.tokens.iter().find(|token| {
+            token.span.start >= marker.span.end
+                && token.span.end <= within.end
+                && matches!(token.kind, TokenKind::Identifier(_))
+        }).map(|token| token.span)
+    }
+
+    fn numeric_clause_span(&self, within: Span) -> Option<Span> {
+        let start = self.tokens.iter().find(|token| {
+            token.span.start >= within.start
+                && token.span.end <= within.end
+                && matches!(&token.kind, TokenKind::Identifier(name) if name == "numerico")
+        })?;
+        let end = self.tokens.iter()
+            .skip_while(|token| token.span.start < start.span.end)
+            .take_while(|token| !matches!(token.kind, TokenKind::Newline))
+            .last()
+            .map_or(start.span.end, |token| token.span.end);
+        Some(Span::new(start.span.start, end))
+    }
+
+    fn contract_clause_span(&self, expression: Span, keyword: &str) -> Option<Span> {
+        let marker = self.tokens.iter().rev().find(|token| {
+            token.span.end <= expression.start
+                && matches!(&token.kind, TokenKind::Identifier(name) if name == keyword)
+        })?;
+        Some(Span::new(marker.span.start, expression.end))
+    }
+
     fn push(&mut self, kind: CstSyntaxKind, span: Span, parent: Option<usize>) -> usize {
         let index = self.nodes.len();
         self.nodes.push(CstGrammarNode { kind, span, parent });
@@ -879,7 +982,20 @@ impl GrammarBuilder {
         };
         let index = self.push(kind, span, parent);
         match statement {
-            Statement::Let { value, .. } | Statement::Assign { value, .. } => self.expression(value, Some(index)),
+            Statement::Let { value, type_name, .. } => {
+                if type_name.is_some() {
+                    if let Some(type_span) = self.type_span_after_colon(statement_span(statement)) {
+                        self.push(CstSyntaxKind::TypeName, type_span, Some(index));
+                    }
+                }
+                self.expression(value, Some(index));
+            }
+            Statement::Declare { type_name: _, .. } => {
+                if let Some(type_span) = self.type_span_after_colon(statement_span(statement)) {
+                    self.push(CstSyntaxKind::TypeName, type_span, Some(index));
+                }
+            }
+            Statement::Assign { value, .. } => self.expression(value, Some(index)),
             Statement::Return { value, .. } => {
                 if let Some(value) = value { self.expression(value, Some(index)); }
             }
@@ -896,7 +1012,7 @@ impl GrammarBuilder {
                 self.expression(condition, Some(index));
                 self.block(body, Some(index));
             }
-            Statement::Declare { .. } | Statement::Break { .. } | Statement::Continue { .. } => {}
+            Statement::Break { .. } | Statement::Continue { .. } => {}
         }
     }
 
@@ -943,6 +1059,19 @@ fn record_error(errors: &mut Vec<CstError>, error: CstError, truncated: &mut boo
             };
         }
         *truncated = true;
+    }
+}
+
+fn statement_span(statement: &crate::program::Statement) -> Span {
+    match statement {
+        crate::program::Statement::Let { span, .. }
+        | crate::program::Statement::Declare { span, .. }
+        | crate::program::Statement::Return { span, .. }
+        | crate::program::Statement::Assign { span, .. }
+        | crate::program::Statement::If { span, .. }
+        | crate::program::Statement::While { span, .. } => *span,
+        crate::program::Statement::Break { span }
+        | crate::program::Statement::Continue { span } => *span,
     }
 }
 
