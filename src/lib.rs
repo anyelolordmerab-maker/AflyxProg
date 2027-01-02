@@ -4,6 +4,7 @@ pub mod diagnostics;
 pub mod lexer;
 pub mod parser;
 pub mod source;
+pub mod syntax;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Span {
