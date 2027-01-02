@@ -365,7 +365,8 @@ impl<'a> Lexer<'a> {
                 } else if !self.security_warnings_truncated && self.limits.max_diagnostics > 0 {
                     if let Some(last) = self.security_warnings.last_mut() {
                         *last = crate::identifier_security::IdentifierSecurityIssue {
-                            kind: crate::identifier_security::IdentifierSecurityIssueKind::TooManyWarnings,
+                            kind:
+                                crate::identifier_security::IdentifierSecurityIssueKind::TooManyWarnings,
                             span: Span::new(start, self.position),
                             character: None,
                         };
@@ -1128,7 +1129,10 @@ mod block_comment_tests {
         let (tokens, diagnostics, warnings) =
             super::Lexer::new("pаypal").tokenize_with_security();
         assert!(diagnostics.is_empty());
-        assert!(matches!(tokens.first().map(|token| &token.kind), Some(super::TokenKind::Identifier(_))));
+        assert!(matches!(
+            tokens.first().map(|token| &token.kind),
+            Some(super::TokenKind::Identifier(_))
+        ));
         assert!(warnings.iter().any(|issue| {
             issue.kind == crate::identifier_security::IdentifierSecurityIssueKind::MixedScript
         }));
@@ -1171,7 +1175,10 @@ mod block_comment_tests {
             3
         );
         assert!(matches!(
-            tokens.iter().find(|token| matches!(token.kind, TokenKind::Identifier(_))).map(|token| &token.kind),
+            tokens
+                .iter()
+                .find(|token| matches!(token.kind, TokenKind::Identifier(_)))
+                .map(|token| &token.kind),
             Some(TokenKind::Identifier(name)) if name == "x"
         ));
     }
@@ -1743,7 +1750,9 @@ mod tests {
             kinds("1..4 1..=4 1.25 ..."),
             vec![
                 TokenKind::Number("1".into()), TokenKind::Range, TokenKind::Number("4".into()),
-                TokenKind::Number("1".into()), TokenKind::RangeInclusive, TokenKind::Number("4".into()),
+                TokenKind::Number("1".into()),
+                TokenKind::RangeInclusive,
+                TokenKind::Number("4".into()),
                 TokenKind::Number("1.25".into()), TokenKind::Ellipsis, TokenKind::Eof,
             ]
         );
