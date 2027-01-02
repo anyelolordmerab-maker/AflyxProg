@@ -1,7 +1,7 @@
 //! Structured diagnostics layered over the legacy compiler diagnostic API.
 //!
-//! The legacy `Diagnostic { message, span }` remains source-compatible while
-//! frontend stages migrate to stable codes, severities, secondary labels,
+//! The legacy `Diagnostic` remains the compact phase-local carrier and now
+//! transports an optional stable code while frontend stages migrate to severities, secondary labels,
 //! notes, and machine-applicable suggestions.
 
 use crate::{
