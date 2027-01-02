@@ -90,6 +90,22 @@ pub struct CstNode {
 pub struct ConcreteSyntaxTree {
     pub root: CstNode,
     pub errors: Vec<CstError>,
+    pub grammar: Vec<CstGrammarNode>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CstSyntaxKind {
+    Function, Principal, Block, LetStatement, DeclareStatement, ReturnStatement,
+    BreakStatement, ContinueStatement, AssignStatement, IfStatement, WhileStatement,
+    NumberExpression, StringExpression, BooleanExpression, NameExpression,
+    CallExpression, UnaryExpression, BinaryExpression,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CstGrammarNode {
+    pub kind: CstSyntaxKind,
+    pub span: Span,
+    pub parent: Option<usize>,
 }
 
 /// Lex and build the lossless delimiter CST with default resource limits.
@@ -153,6 +169,38 @@ pub fn parse_concrete_syntax_with_limits(
             .then(left.message.cmp(&right.message))
     });
     (document, tree, diagnostics)
+}
+
+pub fn parse_program_concrete_syntax(
+    source: &str,
+    limits: crate::program::ProgramLimits,
+) -> (
+    SyntaxDocument,
+    crate::program::Program,
+    ConcreteSyntaxTree,
+    Vec<crate::Diagnostic>,
+) {
+    let (document, _) = SyntaxDocument::parse_with_limits(source, limits.lexer);
+    let (program, diagnostics) = crate::program::parse_program_with_limits(source, limits);
+    let tree = ConcreteSyntaxTree::from_program(&document, &program);
+    (document, program, tree, diagnostics)
+}
+
+pub fn parse_expression_concrete_syntax(
+    source: &str,
+    lexer_limits: crate::lexer::LexerLimits,
+    parser_limits: crate::parser::ParserLimits,
+) -> (
+    SyntaxDocument,
+    Option<crate::parser::Expr>,
+    ConcreteSyntaxTree,
+    Vec<crate::Diagnostic>,
+) {
+    let (document, _) = SyntaxDocument::parse_with_limits(source, lexer_limits);
+    let (expression, diagnostics) =
+        crate::parser::parse_expression_with_limits(source, lexer_limits, parser_limits);
+    let tree = ConcreteSyntaxTree::from_expression(&document, expression.as_ref());
+    (document, expression, tree, diagnostics)
 }
 
 struct OpenNode {
@@ -320,7 +368,49 @@ impl ConcreteSyntaxTree {
             push_node(&mut root, &mut stack, node);
         }
 
-        Self { root, errors }
+        Self { root, errors, grammar: Vec::new() }
+    }
+
+    pub fn from_program(
+        document: &SyntaxDocument,
+        program: &crate::program::Program,
+    ) -> Self {
+        let mut tree = Self::from_document(document);
+        let mut builder = GrammarBuilder { nodes: Vec::new() };
+        for item in &program.items {
+            match item {
+                crate::program::Item::Function(function) => {
+                    let parent = builder.push(CstSyntaxKind::Function, function.span, None);
+                    builder.block(&function.body, Some(parent));
+                    for expression in function.preconditions.iter().chain(&function.postconditions) {
+                        builder.expression(expression, Some(parent));
+                    }
+                }
+                crate::program::Item::Principal(block) => {
+                    let parent = builder.push(CstSyntaxKind::Principal, block.span, None);
+                    builder.block(block, Some(parent));
+                }
+            }
+        }
+        tree.grammar = builder.nodes;
+        tree
+    }
+
+    pub fn from_expression(
+        document: &SyntaxDocument,
+        expression: Option<&crate::parser::Expr>,
+    ) -> Self {
+        let mut tree = Self::from_document(document);
+        let mut builder = GrammarBuilder { nodes: Vec::new() };
+        if let Some(expression) = expression {
+            builder.expression(expression, None);
+        }
+        tree.grammar = builder.nodes;
+        tree
+    }
+
+    pub fn grammar_nodes(&self) -> &[CstGrammarNode] {
+        &self.grammar
     }
 
     pub fn is_well_delimited(&self) -> bool {
@@ -429,6 +519,86 @@ impl ConcreteSyntaxTree {
                 }
             })
             .collect()
+    }
+}
+
+struct GrammarBuilder {
+    nodes: Vec<CstGrammarNode>,
+}
+
+impl GrammarBuilder {
+    fn push(&mut self, kind: CstSyntaxKind, span: Span, parent: Option<usize>) -> usize {
+        let index = self.nodes.len();
+        self.nodes.push(CstGrammarNode { kind, span, parent });
+        index
+    }
+
+    fn block(&mut self, block: &crate::program::Block, parent: Option<usize>) {
+        let index = self.push(CstSyntaxKind::Block, block.span, parent);
+        for statement in &block.statements {
+            self.statement(statement, Some(index));
+        }
+    }
+
+    fn statement(&mut self, statement: &crate::program::Statement, parent: Option<usize>) {
+        use crate::program::Statement;
+        let (kind, span) = match statement {
+            Statement::Let { span, .. } => (CstSyntaxKind::LetStatement, *span),
+            Statement::Declare { span, .. } => (CstSyntaxKind::DeclareStatement, *span),
+            Statement::Return { span, .. } => (CstSyntaxKind::ReturnStatement, *span),
+            Statement::Break { span } => (CstSyntaxKind::BreakStatement, *span),
+            Statement::Continue { span } => (CstSyntaxKind::ContinueStatement, *span),
+            Statement::Assign { span, .. } => (CstSyntaxKind::AssignStatement, *span),
+            Statement::If { span, .. } => (CstSyntaxKind::IfStatement, *span),
+            Statement::While { span, .. } => (CstSyntaxKind::WhileStatement, *span),
+        };
+        let index = self.push(kind, span, parent);
+        match statement {
+            Statement::Let { value, .. } | Statement::Assign { value, .. } => self.expression(value, Some(index)),
+            Statement::Return { value, .. } => {
+                if let Some(value) = value { self.expression(value, Some(index)); }
+            }
+            Statement::If { condition, then_branch, else_branch, else_if_branches, .. } => {
+                self.expression(condition, Some(index));
+                self.block(then_branch, Some(index));
+                for (condition, block) in else_if_branches {
+                    self.expression(condition, Some(index));
+                    self.block(block, Some(index));
+                }
+                if let Some(block) = else_branch { self.block(block, Some(index)); }
+            }
+            Statement::While { condition, body, .. } => {
+                self.expression(condition, Some(index));
+                self.block(body, Some(index));
+            }
+            Statement::Declare { .. } | Statement::Break { .. } | Statement::Continue { .. } => {}
+        }
+    }
+
+    fn expression(&mut self, expression: &crate::parser::Expr, parent: Option<usize>) {
+        use crate::parser::Expr;
+        let (kind, span) = match expression {
+            Expr::Number(_, span) => (CstSyntaxKind::NumberExpression, *span),
+            Expr::String(_, span) => (CstSyntaxKind::StringExpression, *span),
+            Expr::Bool(_, span) => (CstSyntaxKind::BooleanExpression, *span),
+            Expr::Name(_, span) => (CstSyntaxKind::NameExpression, *span),
+            Expr::Call { span, .. } => (CstSyntaxKind::CallExpression, *span),
+            Expr::Unary { span, .. } => (CstSyntaxKind::UnaryExpression, *span),
+            Expr::Binary { span, .. } => (CstSyntaxKind::BinaryExpression, *span),
+        };
+        let index = self.push(kind, span, parent);
+        match expression {
+            Expr::Call { callee, arguments, .. } => {
+                self.expression(callee, Some(index));
+                for argument in arguments { self.expression(argument, Some(index)); }
+            }
+            Expr::Unary { operand, .. } => self.expression(operand, Some(index)),
+            Expr::Binary { left, right, .. } => {
+                self.expression(left, Some(index));
+                self.expression(right, Some(index));
+            }
+            Expr::Number(..) | Expr::String(..) | Expr::Bool(..) | Expr::Name(..) => {}
+        }
     }
 }
 
