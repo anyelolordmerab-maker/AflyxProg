@@ -8,8 +8,10 @@
 
 use unicode_normalization::UnicodeNormalization;
 use unicode_security::{
-    is_potential_mixed_script_confusable_char, GeneralSecurityProfile, MixedScript, skeleton,
+    is_potential_mixed_script_confusable_char, GeneralSecurityProfile, MixedScript,
+    RestrictionLevelDetection, skeleton,
 };
+pub use unicode_security::RestrictionLevel;
 
 use crate::Span;
 
@@ -23,6 +25,8 @@ pub struct IdentifierSecurityConfig {
     pub check_restricted_characters: bool,
     pub warn_mixed_script: bool,
     pub warn_confusable_skeleton: bool,
+    /// If set, identifiers below this UTS #39 restriction level are errors.
+    pub minimum_restriction_level: Option<RestrictionLevel>,
 }
 
 impl Default for IdentifierSecurityConfig {
@@ -32,6 +36,7 @@ impl Default for IdentifierSecurityConfig {
             check_restricted_characters: true,
             warn_mixed_script: true,
             warn_confusable_skeleton: true,
+            minimum_restriction_level: None,
         }
     }
 }
@@ -52,6 +57,7 @@ pub enum IdentifierSecurityIssueKind {
     MixedScript,
     ConfusableSkeleton,
     TooManyWarnings,
+    RestrictionLevel,
 }
 
 /// UTS #39 analysis result for one source identifier.
@@ -61,6 +67,7 @@ pub struct IdentifierSecurityReport {
     /// UTS #39 skeleton, for comparison only and never for display or identity.
     pub skeleton: String,
     pub is_single_script: bool,
+    pub restriction_level: RestrictionLevel,
     pub security_unicode_version: (u64, u64, u64),
 }
 
@@ -100,6 +107,16 @@ pub fn analyze_identifier_with_config(
     }
 
     let is_single_script = identifier.is_empty() || identifier.is_single_script();
+    let restriction_level = identifier.detect_restriction_level();
+    if let Some(minimum) = config.minimum_restriction_level {
+        if !identifier.check_restriction_level(minimum) {
+            issues.push(IdentifierSecurityIssue {
+                kind: IdentifierSecurityIssueKind::RestrictionLevel,
+                span: Span::new(0, identifier.len()),
+                character: None,
+            });
+        }
+    }
     let has_mixed_script_confusable = identifier.chars().any(|character| {
         character.identifier_allowed() && is_potential_mixed_script_confusable_char(character)
     });
@@ -136,6 +153,7 @@ pub fn analyze_identifier_with_config(
         issues,
         skeleton,
         is_single_script,
+        restriction_level,
         security_unicode_version: SECURITY_UNICODE_VERSION,
     }
 }
@@ -143,7 +161,7 @@ pub fn analyze_identifier_with_config(
 #[cfg(test)]
 mod tests {
     use super::{
-        IdentifierSecurityConfig, IdentifierSecurityIssueKind, analyze_identifier,
+        IdentifierSecurityConfig, IdentifierSecurityIssueKind, RestrictionLevel, analyze_identifier,
         analyze_identifier_with_config,
     };
 
@@ -188,6 +206,18 @@ mod tests {
         assert_eq!(issue.span.start, 4);
         assert_eq!(issue.span.end, identifier.len());
         assert_eq!(issue.character, Some('\u{200B}'));
+    }
+
+    #[test]
+    fn configured_minimum_restriction_level_is_enforced_explicitly() {
+        let config = IdentifierSecurityConfig {
+            minimum_restriction_level: Some(RestrictionLevel::HighlyRestrictive),
+            ..IdentifierSecurityConfig::default()
+        };
+        let report = super::analyze_identifier_with_config("pаypal", config);
+        assert!(report.issues.iter().any(|issue| {
+            issue.kind == IdentifierSecurityIssueKind::RestrictionLevel
+        }));
     }
 
     #[test]
