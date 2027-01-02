@@ -962,7 +962,6 @@ impl GrammarBuilder<'_> {
         }
     }
 
-
     fn identifier_after_keyword(&self, within: Span, keyword: &str) -> Option<Span> {
         let marker = self.tokens.iter().find(|token| {
             token.span.start >= within.start
@@ -1050,7 +1049,6 @@ impl GrammarBuilder<'_> {
             .map_or(start.span.end, |token| token.span.end);
         Some(Span::new(start.span.start, end))
     }
-
 
     fn numeric_setting_spans(&self, within: Span) -> Vec<Span> {
         let tokens: Vec<_> = self.tokens.iter().filter(|token| {
