@@ -110,7 +110,9 @@ fn print_frontend_warnings(
 ) {
     let warnings: Vec<_> = diagnostics
         .iter()
-        .filter(|diagnostic| diagnostic.diagnostic.severity == aflyx::diagnostics::Severity::Warning)
+        .filter(|diagnostic| {
+            diagnostic.diagnostic.severity == aflyx::diagnostics::Severity::Warning
+        })
         .cloned()
         .collect();
     print_frontend_diagnostics(frontend, sources, &warnings);
