@@ -453,7 +453,10 @@ mod tests {
         let (document, diagnostics) = SyntaxDocument::parse(source);
         assert!(diagnostics.is_empty(), "{diagnostics:#?}");
         let identifier = document.tokens().first().expect("identifier");
-        assert!(matches!(&identifier.kind, crate::lexer::TokenKind::Identifier(name) if name == "café"));
+        assert!(matches!(
+            &identifier.kind,
+            crate::lexer::TokenKind::Identifier(name) if name == "café"
+        ));
         assert_eq!(&source[identifier.span.start..identifier.span.end], "cafe\u{301}");
         assert_eq!(document.reconstruct(source).as_deref(), Some(source));
     }
