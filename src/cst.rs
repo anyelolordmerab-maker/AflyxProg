@@ -650,6 +650,38 @@ mod tests {
     }
 
     #[test]
+    fn program_cst_contains_nested_grammar_productions_with_parent_links() {
+        let source = "funcion suma(x: Entero):\n    si x > 0:\n        retornar x + 1\nprincipal:\n    let y = suma(2)\n";
+        let (document, program, tree, diagnostics) =
+            super::parse_program_concrete_syntax(source, crate::program::ProgramLimits::default());
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+        assert!(tree.preserves_document(&document));
+        assert!(tree.grammar_nodes().iter().any(|node| node.kind == super::CstSyntaxKind::Function));
+        assert!(tree.grammar_nodes().iter().any(|node| node.kind == super::CstSyntaxKind::IfStatement));
+        assert!(tree.grammar_nodes().iter().any(|node| node.kind == super::CstSyntaxKind::BinaryExpression));
+        assert!(tree.grammar_nodes().iter().all(|node| {
+            node.parent.is_none_or(|parent| parent < tree.grammar_nodes().len())
+        }));
+        assert_eq!(program.items.len(), 2);
+    }
+
+    #[test]
+    fn expression_cst_contains_nested_expression_productions() {
+        let source = "suma(1 + 2, -3)";
+        let (document, expression, tree, diagnostics) = super::parse_expression_concrete_syntax(
+            source,
+            crate::lexer::LexerLimits::default(),
+            crate::parser::ParserLimits::default(),
+        );
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+        assert!(expression.is_some());
+        assert!(tree.preserves_document(&document));
+        assert!(tree.grammar_nodes().iter().any(|node| node.kind == super::CstSyntaxKind::CallExpression));
+        assert!(tree.grammar_nodes().iter().any(|node| node.kind == super::CstSyntaxKind::UnaryExpression));
+        assert!(tree.grammar_nodes().iter().any(|node| node.kind == super::CstSyntaxKind::BinaryExpression));
+    }
+
+    #[test]
     fn delimiters_inside_strings_and_comments_are_not_structural_tokens() {
         let source = "let texto = \"([{}])\" # ] } )\n/* ) ] } */ retornar f([1])";
         let (document, diagnostics) = SyntaxDocument::parse(source);
