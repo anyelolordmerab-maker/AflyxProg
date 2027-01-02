@@ -441,6 +441,16 @@ mod tests {
     }
 
     #[test]
+    fn delimiters_inside_strings_and_comments_are_not_structural_tokens() {
+        let source = "let texto = \"([{}])\" # ] } )\n/* ) ] } */ retornar f([1])";
+        let (document, diagnostics) = SyntaxDocument::parse(source);
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+        let tree = ConcreteSyntaxTree::from_document(&document);
+        assert!(tree.is_well_delimited(), "{:#?}", tree.errors);
+        assert!(tree.preserves_document(&document));
+    }
+
+    #[test]
     fn preserves_unexpected_mismatched_and_missing_closers_as_errors() {
         let (document, _) = SyntaxDocument::parse("([)] } ) } (");
         let tree = ConcreteSyntaxTree::from_document(&document);
