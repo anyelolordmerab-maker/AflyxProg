@@ -16,7 +16,7 @@
 - El índice de líneas reconoce LF, CRLF y CR aislado.
 - CRLF cuenta como un único terminador lógico.
 - Se añadió cobertura de regresión para archivos con terminadores mixtos y línea final vacía.
-- Se añadieron columnas de grafema extendido (UAX #29) y anchura visual de terminal.
+- Se añadieron columnas de grafema extendido (UAX #29) y anchura visual de terminal, con golden cases adicionales para secuencias regionales, tonos de piel, ZWJ, keycaps y conjuncts índicos.
 - La anchura visual se calcula con tablas Unicode sobre grafemas; el tab stop es configurable y por defecto usa cuatro columnas.
 - La expansión de tabs, la medición de anchura y el posicionamiento del caret comparten una única implementación en SourceFile.
 - La CLI y el renderer de diagnósticos estructurados comparten esa política; la anchura ambigua sigue la tabla predeterminada de unicode-width y no pretende modelar preferencias particulares de cada emulador.
@@ -77,9 +77,9 @@
 - El documento conserva tokens significativos y todos los intervalos intermedios de trivia directamente sobre el buffer fuente original.
 - Los comentarios de línea y bloque se preservan como trivia sin duplicar ni reescribir su contenido; los saltos de línea que el lexer emite dentro de comentarios mantienen su posición y bytes originales.
 - Los payloads normalizados NFC de identificadores se mantienen separados del spelling raw recuperable mediante spans.
-- El constructor valida orden, límites, límites UTF-8 y solapamientos de spans antes de incorporarlos.
+- El constructor validado comprueba orden, límites, límites UTF-8 y solapamientos de spans; ahora emite `SYN0001` en vez de descartar silenciosamente tokens inválidos. La API compatible `from_tokens` delega en la construcción validada y el pipeline normal propaga esos diagnósticos.
 - La reconstrucción exige el mismo tamaño de buffer y concatena los slices originales; por diseño, no normaliza ni reinterpreta el archivo.
-- Se añadió una suite unitaria para reconstrucción exacta, comentarios anidados, directivas, CRLF/CR/LF, identificadores descompuestos y cobertura contigua de bytes.
+- Se añadió una suite unitaria para reconstrucción exacta, comentarios anidados, directivas, CRLF/CR/LF, identificadores descompuestos, cobertura contigua de bytes, EOF único y spans de tokens malformados.
 - El módulo se expone desde `lib.rs`.
 
 ### Límite explícito
