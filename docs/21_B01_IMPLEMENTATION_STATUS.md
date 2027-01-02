@@ -137,7 +137,7 @@ La proyección gramatical refleja únicamente las producciones que el AST actual
 - `format_program` valida primero el programa; si el parser rechaza el código, devuelve diagnósticos y no modifica la entrada.
 - El formatter normaliza LF/CRLF/CR, tabulación inicial, profundidad de indentación por bloques, espacios finales, espacios entre tokens y newline final configurable.
 - Mantiene intactos los lexemas, el spelling Unicode, el contenido de strings y comentarios de línea. Las líneas que contienen comentarios de bloque se conservan conservadoramente para no desplazar ni reubicar comentarios.
-- Se añadió configuración explícita de tab stop y terminadores, más pruebas de idempotencia, comentarios, literales, operadores, llamadas, expresiones unarias y rechazo de programas inválidos.
+- Se añadió configuración explícita de tab stop y terminadores, más pruebas de idempotencia, comentarios, literales, operadores, llamadas, expresiones unarias, preservación de identificadores descompuestos, y rechazo de programas inválidos. Un golden recorre los cinco ejemplos versionados del repositorio y exige que sean formateables e idempotentes.
 - Alcance deliberado: el formatter no reescribe ni reordena expresiones, declaraciones o comentarios; es un formatter de estilo léxico conservador, no una impresora de AST completa. Su aceptación exige ampliar snapshots para toda la gramática admitida.
 
 - Se integró `src/unicode_security.rs` (módulo `identifier_security`) con UTS #39: caracteres restringidos conocidos, candidatos mixed-script confusables y skeleton de confusables; las advertencias son consultivas y no alteran el identificador original.
