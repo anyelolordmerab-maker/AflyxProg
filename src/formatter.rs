@@ -25,6 +25,7 @@ pub enum LineEnding {
 pub struct FormatterConfig {
     /// Tab stop used to convert leading tabs into display-equivalent spaces.
     pub tab_width: usize,
+    pub indent_width: usize,
     pub line_ending: LineEnding,
     pub ensure_final_newline: bool,
 }
@@ -33,6 +34,7 @@ impl Default for FormatterConfig {
     fn default() -> Self {
         Self {
             tab_width: 4,
+            indent_width: 4,
             line_ending: LineEnding::Lf,
             ensure_final_newline: true,
         }
@@ -184,12 +186,56 @@ fn needs_space(
     }
     true
 }
+
+fn line_has_tokens(
+    line_offset: usize,
+    line: &str,
+    tokens: &[SyntaxToken],
+) -> bool {
+    let line_end = line_offset + line.len();
+    tokens.iter().any(|token| {
+        token.span.start >= line_offset
+            && token.span.end <= line_end
+            && !matches!(token.kind, TokenKind::Newline | TokenKind::Indent | TokenKind::Dedent)
+    })
+}
+
+fn indentation_depths(
+    lines: &[(usize, &str)],
+    tokens: &[SyntaxToken],
+    tab_width: usize,
+) -> Vec<usize> {
+    let mut levels = vec![0usize];
+    let mut depths = Vec::with_capacity(lines.len());
+    for (offset, line) in lines {
+        if line_has_tokens(*offset, line, tokens) {
+            let prefix_len = line
+                .char_indices()
+                .take_while(|(_, ch)| *ch == ' ' || *ch == '\t')
+                .map(|(byte, ch)| byte + ch.len_utf8())
+                .last()
+                .unwrap_or(0);
+            let width = leading_width(&line[..prefix_len], tab_width);
+            if width > *levels.last().unwrap_or(&0) {
+                levels.push(width);
+            } else {
+                while levels.len() > 1 && width < *levels.last().unwrap_or(&0) {
+                    levels.pop();
+                }
+            }
+        }
+        depths.push(levels.len().saturating_sub(1));
+    }
+    depths
+}
+
 fn format_line(
     source: &str,
     line_offset: usize,
     line: &str,
     tokens: &[SyntaxToken],
     config: FormatterConfig,
+    indent_depth: usize,
 ) -> String {
     let prefix_len = line
         .char_indices()
@@ -199,10 +245,11 @@ fn format_line(
         .unwrap_or(0);
     let prefix = &line[..prefix_len];
     let body = &line[prefix_len..];
-    let indent = " ".repeat(leading_width(prefix, config.tab_width));
+    let original_indent = " ".repeat(leading_width(prefix, config.tab_width));
+    let canonical_indent = " ".repeat(indent_depth.saturating_mul(config.indent_width.max(1)));
     let line_end = line_offset + line.len();
     if body.contains("/*") || body.contains("*/") {
-        return format!("{}{}", indent, body.trim_end_matches(|ch| ch == ' ' || ch == '\t'));
+        return format!("{}{}", original_indent, body.trim_end_matches(|ch| ch == ' ' || ch == '\t'));
     }
     let line_tokens: Vec<_> = tokens
         .iter()
@@ -214,10 +261,10 @@ fn format_line(
         .collect();
 
     if line_tokens.is_empty() {
-        return format!("{indent}{}", body.trim_end_matches(|ch| ch == ' ' || ch == '\t'));
+        return format!("{}{}", original_indent, body.trim_end_matches(|ch| ch == ' ' || ch == '\t'));
     }
 
-    let mut formatted = indent;
+    let mut formatted = canonical_indent;
     let mut previous: Option<&SyntaxToken> = None;
     for (index, token) in line_tokens.iter().enumerate() {
         if let Some(previous_token) = previous {
@@ -225,7 +272,7 @@ fn format_line(
             if gap.contains("/*") || gap.contains("*/") {
                 return format!(
                     "{}{}",
-                    " ".repeat(leading_width(prefix, config.tab_width)),
+                    original_indent,
                     body.trim_end_matches(|ch| ch == ' ' || ch == '\t')
                 );
             }
@@ -245,7 +292,7 @@ fn format_line(
         } else if trailing.contains("/*") || trailing.contains("*/") {
             return format!(
                 "{}{}",
-                " ".repeat(leading_width(prefix, config.tab_width)),
+                original_indent,
                 body.trim_end_matches(|ch| ch == ' ' || ch == '\t')
             );
         }
@@ -274,8 +321,9 @@ pub fn format_program(
     let ending = line_ending_text(config.line_ending);
     let mut output = String::with_capacity(source.len());
     let lines = line_ranges(source);
+    let depths = indentation_depths(&lines, document.tokens(), config.tab_width);
     for (index, (offset, line)) in lines.iter().enumerate() {
-        output.push_str(&format_line(source, *offset, line, document.tokens(), config));
+        output.push_str(&format_line(source, *offset, line, document.tokens(), config, depths[index]));
         if index + 1 < lines.len() {
             output.push_str(ending);
         }
