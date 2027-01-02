@@ -61,6 +61,22 @@
 - Corpus léxico completo, pruebas property/fuzz y verificación de progreso/span/EOF bajo entradas adversarias.
 - Alinear tokens con gramática y parser: reconocer un token no implica que la sintaxis esté soportada.
 
+
+## B01.4 — Modelo lossless de sintaxis (fundación para CST y formatter)
+
+### Implementado en esta continuación
+- Se añadió `src/syntax.rs` con `SyntaxDocument`, `SyntaxToken`, `Trivia` y `SyntaxElement`.
+- El documento conserva tokens significativos y todos los intervalos intermedios de trivia directamente sobre el buffer fuente original.
+- Los comentarios de línea y bloque se preservan como trivia sin duplicar ni reescribir su contenido; los saltos de línea que el lexer emite dentro de comentarios mantienen su posición y bytes originales.
+- Los payloads normalizados NFC de identificadores se mantienen separados del spelling raw recuperable mediante spans.
+- El constructor valida orden, límites, límites UTF-8 y solapamientos de spans antes de incorporarlos.
+- La reconstrucción exige el mismo tamaño de buffer y concatena los slices originales; por diseño, no normaliza ni reinterpreta el archivo.
+- Se añadió una suite unitaria para reconstrucción exacta, comentarios anidados, directivas, CRLF/CR/LF, identificadores descompuestos y cobertura contigua de bytes.
+- El módulo se expone desde `lib.rs`.
+
+### Límite explícito
+Esta entrega es la infraestructura lossless necesaria para construir un CST y un formatter sin pérdida. **No es todavía un CST gramatical ni un formatter**: no reordena ni reimprime sintaxis. El formatter sólo se implementará después de completar la representación de nodos y la preservación de comentarios/directivas en todas las producciones.
+
 ## B01.7 — Corpus y hardening
 
 ### Implementado en esta iteración
