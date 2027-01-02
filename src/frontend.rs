@@ -159,6 +159,21 @@ impl FrontendService {
         sources: &SourceMap,
         file: FileId,
     ) -> Option<Result<String, Vec<Diagnostic>>> {
+        let parsed = self.parse_program_file(sources, file)?;
+        let errors: Vec<_> = parsed
+            .diagnostics
+            .iter()
+            .filter(|diagnostic| {
+                diagnostic.diagnostic.severity == crate::diagnostics::Severity::Error
+            })
+            .map(|diagnostic| Diagnostic {
+                message: diagnostic.diagnostic.message.clone(),
+                span: diagnostic.diagnostic.primary_span(),
+            })
+            .collect();
+        if !errors.is_empty() {
+            return Some(Err(errors));
+        }
         Some(self.format_program(sources.file(file)?.text()))
     }
 
