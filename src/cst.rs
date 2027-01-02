@@ -1449,7 +1449,8 @@ principal:
             assert_eq!(&source[token.span.start..token.span.end], keyword);
         }
         assert!(tree.grammar_nodes().iter().all(|node| {
-            node.kind == super::CstSyntaxKind::Error || node.token_range().is_some()
+            (node.kind == super::CstSyntaxKind::Error && node.span.start == node.span.end)
+                || node.token_range().is_some()
         }));
         assert!(tree
             .root
@@ -1514,7 +1515,8 @@ principal:
         }
         assert!(tree.grammar_spans_are_valid(&document));
         assert!(tree.grammar_nodes().iter().all(|node| {
-            node.kind == super::CstSyntaxKind::Error || node.token_range().is_some()
+            (node.kind == super::CstSyntaxKind::Error && node.span.start == node.span.end)
+                || node.token_range().is_some()
         }));
         assert!(tree.preserves_document(&document));
     }
