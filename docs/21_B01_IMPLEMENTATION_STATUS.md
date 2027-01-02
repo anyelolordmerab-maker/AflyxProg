@@ -129,6 +129,9 @@ La proyección gramatical refleja únicamente las producciones que el AST actual
 - Se añadió configuración explícita de tab stop y terminadores, más pruebas de idempotencia, comentarios, literales, operadores, llamadas, expresiones unarias y rechazo de programas inválidos.
 - Alcance deliberado: el formatter no reescribe ni reordena expresiones, declaraciones o comentarios; es un formatter de estilo léxico conservador, no una impresora de AST completa. Su aceptación exige ampliar snapshots para toda la gramática admitida.
 
+- Se integró `src/identifier_security.rs` con UTS #39: caracteres restringidos conocidos, mezcla de scripts y skeleton de confusables; las advertencias son consultivas y no alteran el identificador original.
+- Se fijaron `unicode-security = 0.1.3` y `unicode-script = 0.5.9` en Cargo.toml/Cargo.lock. `src/unicode_data.rs` expone las versiones de las tablas por separado para hacer visible el desfase entre UTS #39 16.0 y otros datos Unicode 17/18.
+
 ## B01.5 — Diagnósticos
 
 **Estado:** PARCIAL. La base PR #17 aporta códigos, severidad, labels, notes, help, sugerencias y orden determinista. CLI y renderer estructurado ya usan coordenadas visuales/grapheme-aware. Se añadió una envoltura SourceDiagnostic con FileId/FileSpan, renderizado mediante SourceMap y orden/deduplicación deterministas por archivo; falta migrar el pipeline real y los diagnósticos legacy, añadir labels secundarios entre archivos y snapshots golden multilingües.
