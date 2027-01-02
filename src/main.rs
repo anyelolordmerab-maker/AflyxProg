@@ -201,6 +201,7 @@ fn analyze_source(
         for graph in build_program(&program) {
             if let Err(errors) = graph.validate() {
                 diagnostics.extend(errors.into_iter().map(|error| Diagnostic {
+                    code: None,
                     message: format!("CFG inválido: {error:?}"),
                     span: aflyx::Span::new(0, 0),
                 }));
