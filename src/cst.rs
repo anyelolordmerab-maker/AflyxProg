@@ -42,6 +42,7 @@ pub enum CstErrorKind {
     UnexpectedClosingDelimiter,
     MismatchedClosingDelimiter,
     MissingClosingDelimiter,
+    NestingLimitExceeded,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -125,8 +126,36 @@ impl ConcreteSyntaxTree {
         };
         let mut stack: Vec<OpenNode> = Vec::new();
         let mut errors = Vec::new();
+        let mut suppressed_depth = 0usize;
+        const MAX_CST_DEPTH: usize = 256;
 
         for element in document.elements() {
+            if suppressed_depth > 0 {
+                match *element {
+                    SyntaxElement::Trivia(index) => {
+                        if let Some(open) = stack.last_mut() {
+                            open.elements.push(CstElement::Trivia(index));
+                        } else {
+                            root.elements.push(CstElement::Trivia(index));
+                        }
+                    }
+                    SyntaxElement::Token(index) => {
+                        let kind = &document.tokens()[index].kind;
+                        if Delimiter::opening(kind).is_some() {
+                            suppressed_depth = suppressed_depth.saturating_add(1);
+                        } else if Delimiter::closing(kind).is_some() {
+                            suppressed_depth = suppressed_depth.saturating_sub(1);
+                        }
+                        if let Some(open) = stack.last_mut() {
+                            open.elements.push(CstElement::Token(index));
+                        } else {
+                            root.elements.push(CstElement::Token(index));
+                        }
+                    }
+                }
+                continue;
+            }
+
             match *element {
                 SyntaxElement::Trivia(index) => {
                     let target = stack.last_mut();
@@ -139,12 +168,31 @@ impl ConcreteSyntaxTree {
                 SyntaxElement::Token(index) => {
                     let token = &document.tokens()[index];
                     if let Some(delimiter) = Delimiter::opening(&token.kind) {
-                        stack.push(OpenNode {
-                            delimiter,
-                            start: token.span.start,
-                            opener_token: index,
-                            elements: vec![CstElement::Token(index)],
-                        });
+                        if stack.len() >= MAX_CST_DEPTH {
+                            let error = CstError {
+                                kind: CstErrorKind::NestingLimitExceeded,
+                                span: token.span,
+                                expected: Some(delimiter),
+                                found: None,
+                                related_span: None,
+                            };
+                            errors.push(error);
+                            if let Some(open) = stack.last_mut() {
+                                open.elements.push(CstElement::Error(error));
+                                open.elements.push(CstElement::Token(index));
+                            } else {
+                                root.elements.push(CstElement::Error(error));
+                                root.elements.push(CstElement::Token(index));
+                            }
+                            suppressed_depth = 1;
+                        } else {
+                            stack.push(OpenNode {
+                                delimiter,
+                                start: token.span.start,
+                                opener_token: index,
+                                elements: vec![CstElement::Token(index)],
+                            });
+                        }
                         continue;
                     }
 
@@ -314,6 +362,10 @@ impl ConcreteSyntaxTree {
                         "E0103",
                         "Falta el delimitador de cierre",
                     ),
+                    CstErrorKind::NestingLimitExceeded => (
+                        "E0104",
+                        "La profundidad de delimitadores supera el límite del CST",
+                    ),
                 };
                 let diagnostic = StructuredDiagnostic::new(
                     code,
@@ -404,6 +456,17 @@ mod tests {
         assert_eq!(diagnostics.len(), 1);
         assert_eq!(diagnostics[0].primary_file_span().file, file);
         assert!(diagnostics[0].render(&sources).unwrap().contains("broken.aflyx"));
+    }
+
+    #[test]
+    fn excessive_delimiter_depth_is_bounded_and_lossless() {
+        let source = format!("{}{}", "(".repeat(300), ")".repeat(300));
+        let (document, diagnostics) = SyntaxDocument::parse(&source);
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+        let tree = ConcreteSyntaxTree::from_document(&document);
+        assert_eq!(tree.error_count(), 1);
+        assert_eq!(tree.errors[0].kind, CstErrorKind::NestingLimitExceeded);
+        assert!(tree.preserves_document(&document));
     }
 
     #[test]
