@@ -198,7 +198,7 @@ fn lexical_diagnostic_code(message: &str) -> &'static str {
         "LEX0002"
     } else if message.contains("tamaño máximo") {
         "LEX0003"
-    } else if message.contains("tokens del archivo") || message.contains("cantidad máxima de tokens") {
+    } else if message.contains("número máximo de tokens") || message.contains("cantidad máxima de tokens") {
         "LEX0005"
     } else if message.contains("Comentario de bloque sin cerrar") {
         "LEX0010"
@@ -210,7 +210,7 @@ fn lexical_diagnostic_code(message: &str) -> &'static str {
         "LEX0021"
     } else if message.contains("Exponente numérico sin dígitos") {
         "LEX0022"
-    } else if message.contains("Dígito no válido") || message.contains("sufijo decimal no válido") {
+    } else if message.contains("Dígito o separador no válido") || message.contains("sufijo decimal no válido") {
         "LEX0023"
     } else if message.contains("Cadena sin cerrar") {
         "LEX0030"
@@ -276,6 +276,9 @@ fn parser_diagnostic_code(message: &str) -> &'static str {
         || message.contains("nombre del efecto")
         || message.contains("cláusula 'necesita'")
         || message.contains("cláusula 'falla'")
+        || message.contains("nombre de efecto")
+        || message.contains("cláusula de efectos")
+        || message.contains("tipo del parámetro")
     {
         "PAR0006"
     } else if message.contains("Declaración")
