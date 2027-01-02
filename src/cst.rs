@@ -949,7 +949,10 @@ impl GrammarBuilder<'_> {
         })?;
         let end = self.tokens.iter()
             .skip_while(|token| token.span.start < start.span.end)
-            .take_while(|token| !matches!(token.kind, TokenKind::Newline))
+            .take_while(|token| {
+                !matches!(token.kind, TokenKind::Newline | TokenKind::Colon)
+                    && !matches!(&token.kind, TokenKind::Identifier(name) if matches!(name.as_str(), "necesita" | "falla"))
+            })
             .last()
             .map_or(start.span.end, |token| token.span.end);
         Some(Span::new(start.span.start, end))
@@ -971,7 +974,7 @@ impl GrammarBuilder<'_> {
                 let start = tokens[index].span.start;
                 let mut end_index = index + 2;
                 while end_index < tokens.len() {
-                    if matches!(tokens[end_index].kind, TokenKind::Comma) {
+                    if matches!(tokens[end_index].kind, TokenKind::Comma | TokenKind::Colon) {
                         break;
                     }
                     if end_index + 1 < tokens.len()
