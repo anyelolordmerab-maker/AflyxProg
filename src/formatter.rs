@@ -107,12 +107,12 @@ pub fn format_program(
     for (index, line) in lines.iter().enumerate() {
         let prefix_len = line
             .char_indices()
-            .take_while(|(_, character)| matches!(character, ' ' | '\t'))
+            .take_while(|(_, character)| *character == ' ' || *character == '\t')
             .map(|(offset, character)| offset + character.len_utf8())
             .last()
             .unwrap_or(0);
         let prefix = &line[..prefix_len];
-        let body = line[prefix_len..].trim_end_matches([' ', '\t']);
+        let body = line[prefix_len..].trim_end_matches(|character| character == ' ' || character == '\t');
         if !body.is_empty() {
             output.push_str(&" ".repeat(leading_width(prefix, config.tab_width)));
             output.push_str(body);
@@ -123,18 +123,8 @@ pub fn format_program(
         }
     }
 
-    let source_has_final_newline = source.ends_with('\n') || source.ends_with('\r');
-    if config.ensure_final_newline && !output.is_empty() && !source_has_final_newline {
+    if config.ensure_final_newline && !output.is_empty() && !output.ends_with(ending) {
         output.push_str(ending);
-    }
-    if !config.ensure_final_newline && source_has_final_newline {
-        while output.ends_with('\n') || output.ends_with('\r') {
-            if config.line_ending == LineEnding::CrLf && output.ends_with("\r\n") {
-                output.truncate(output.len() - 2);
-            } else {
-                output.pop();
-            }
-        }
     }
 
     // The formatter is required to be idempotent and semantics-preserving for
