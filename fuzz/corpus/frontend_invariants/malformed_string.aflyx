@@ -1,0 +1,3 @@
+principal:
+    let texto = "unterminated
+    retornar 1
