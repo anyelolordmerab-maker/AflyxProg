@@ -9,6 +9,11 @@
 use unicode_normalization::UnicodeNormalization;
 use unicode_segmentation::UnicodeSegmentation;
 
+use crate::{
+    Diagnostic, Span,
+    lexer::{Lexer, LexerLimits, Token, TokenKind},
+};
+
 const MAX_SYNTAX_DIAGNOSTICS: usize = 256;
 
 fn push_bounded_diagnostic(diagnostics: &mut Vec<Diagnostic>, diagnostic: Diagnostic) {
@@ -27,11 +32,6 @@ fn push_bounded_diagnostic(diagnostics: &mut Vec<Diagnostic>, diagnostic: Diagno
         }
     }
 }
-
-use crate::{
-    Diagnostic, Span,
-    lexer::{Lexer, LexerLimits, Token, TokenKind},
-};
 
 /// A source-backed significant token. The token's semantic payload is kept
 /// separately from its original spelling so NFC-normalized identifiers never
