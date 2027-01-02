@@ -99,6 +99,7 @@ pub struct SyntaxSubspan {
 pub enum CookedMappingKind {
     SourceText,
     Escape,
+    Normalization,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
