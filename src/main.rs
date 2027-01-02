@@ -36,52 +36,6 @@ Comandos:
 
 Los archivos fuente deben utilizar la extensión .aflyx.";
 
-fn expand_tabs(text: &str) -> String {
-    aflyx::source::SourceFile::expand_tabs(text, 4)
-}
-
-fn print_diagnostics(source: &str, diagnostics: &[Diagnostic]) {
-    let source_file = aflyx::source::SourceFile::new("<input>", source);
-    for diagnostic in diagnostics {
-        let span = source_file.clamp_span(diagnostic.span);
-        let Some(location) = source_file.location(span.start) else {
-            continue;
-        };
-        let line = location.line;
-        let line_text = source_file.line_text(line).unwrap_or("");
-        let line_start = source_file.line_start(line).unwrap_or(0);
-        let column = location.display_column;
-        let marked = source_file
-            .slice(span)
-            .unwrap_or("")
-            .split(['\n', '\r'])
-            .next()
-            .unwrap_or("");
-        let underline_width = aflyx::source::SourceFile::display_width(
-            marked,
-            column.saturating_sub(1),
-            4,
-        )
-        .max(1);
-        let line_number_width = line.to_string().len();
-        let underline = format!("^{}", "~".repeat(underline_width.saturating_sub(1)));
-
-        if let Some(code) = diagnostic.code.as_deref() {
-            eprintln!("error[{code}][{line}:{column}]: {}", diagnostic.message);
-        } else {
-            eprintln!("error[{line}:{column}]: {}", diagnostic.message);
-        }
-        eprintln!(" {:>line_number_width$} |", "");
-        eprintln!("{line:>line_number_width$} | {}", expand_tabs(line_text));
-        eprintln!(
-            " {:>line_number_width$} | {}{}",
-            "",
-            " ".repeat(location.display_column.saturating_sub(1)),
-            underline
-        );
-    }
-}
-
 fn print_frontend_diagnostics(
     frontend: &FrontendService,
     sources: &SourceMap,
@@ -225,7 +179,6 @@ fn analyze_source(
 }
 
 fn analyze_or_exit(
-    source: &str,
     frontend: &FrontendService,
     sources: &SourceMap,
     file: FileId,
@@ -396,7 +349,7 @@ fn main() {
             }
         }
         Command::Check => {
-            let analyzed = analyze_or_exit(&source, &frontend, &sources, file);
+            let analyzed = analyze_or_exit(&frontend, &sources, file);
             println!(
                 "Aflyx: sintaxis, semántica, TypeckResults ({} expresiones), HIR, MIR y CFG válidos",
                 analyzed.typeck.expression_count()
