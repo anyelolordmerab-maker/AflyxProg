@@ -373,14 +373,7 @@ pub fn parse_program_concrete_syntax_with_security_config(
 ) {
     let (document, lexical_diagnostics) =
         SyntaxDocument::parse_with_security_config(source, limits.lexer, security_config);
-    let tokens = document
-        .tokens()
-        .iter()
-        .map(|token| crate::lexer::Token {
-            kind: token.kind.clone(),
-            span: token.span,
-        })
-        .collect();
+    let tokens = document.parser_tokens();
     let (program, mut diagnostics) = crate::program::parse_program_with_tokens(
         source,
         tokens,
@@ -511,9 +504,10 @@ pub fn parse_expression_concrete_syntax_with_security_config(
             span: token.span,
         })
         .collect();
-    let (expression, mut diagnostics) =
+    let (expression, parser_diagnostics) =
         crate::parser::parse_expression_with_tokens(tokens, parser_limits);
-    diagnostics.splice(0..0, lexical_diagnostics.clone());
+    let mut diagnostics = lexical_diagnostics.clone();
+    diagnostics.extend(parser_diagnostics);
     let mut tree = ConcreteSyntaxTree::from_expression(&document, expression.as_ref());
     attach_parser_errors(&mut tree, &diagnostics, &lexical_diagnostics);
     diagnostics.extend(
