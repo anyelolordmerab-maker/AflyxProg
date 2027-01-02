@@ -4,7 +4,6 @@ use aflyx::{
         parse_program_concrete_syntax_for_file,
     },
     formatter::{FormatterConfig, format_program},
-    lexer::LexerLimits,
     program::ProgramLimits,
     source::SourceMap,
     syntax::SyntaxDocument,
@@ -38,7 +37,10 @@ fn valid_program_has_grammar_nodes_and_stable_formatter_output() {
     assert!(tree.preserves_document(&document));
     assert!(tree.grammar_spans_are_valid(&document));
     assert!(!program.items.is_empty());
-    assert!(tree.grammar_nodes().iter().any(|node| node.kind == CstSyntaxKind::Principal));
+    assert!(tree
+        .grammar_nodes()
+        .iter()
+        .any(|node| node.kind == CstSyntaxKind::Principal));
 
     let once = format_program(VALID, FormatterConfig::default(), ProgramLimits::default())
         .expect("valid fixture");
@@ -72,7 +74,7 @@ fn nested_comment_fixture_remains_lossless_and_valid() {
 #[test]
 fn malformed_fixtures_recover_without_invalid_spans() {
     for source in [BAD_STRING, BAD_LAYOUT] {
-        let (document, diagnostics) =
+        let (document, _, tree, diagnostics) =
             parse_program_concrete_syntax(source, ProgramLimits::default());
         assert!(!diagnostics.is_empty());
         assert!(diagnostics.iter().all(|diagnostic| {
@@ -81,7 +83,6 @@ fn malformed_fixtures_recover_without_invalid_spans() {
                 && source.is_char_boundary(diagnostic.span.start)
                 && source.is_char_boundary(diagnostic.span.end)
         }));
-        let (_, _, tree, _) = parse_program_concrete_syntax(source, ProgramLimits::default());
         assert!(tree.preserves_document(&document));
         assert!(tree.grammar_spans_are_valid(&document));
     }
