@@ -47,33 +47,6 @@ fn line_ending_text(ending: LineEnding) -> &'static str {
     }
 }
 
-fn source_lines(source: &str) -> Vec<&str> {
-    let bytes = source.as_bytes();
-    let mut lines = Vec::new();
-    let mut start = 0usize;
-    let mut cursor = 0usize;
-
-    while cursor < bytes.len() {
-        match bytes[cursor] {
-            b'\n' | b'\r' => {
-                lines.push(&source[start..cursor]);
-                if bytes[cursor] == b'\r' && bytes.get(cursor + 1) == Some(&b'\n') {
-                    cursor += 2;
-                } else {
-                    cursor += 1;
-                }
-                start = cursor;
-            }
-            _ => cursor += 1,
-        }
-    }
-
-    if start < source.len() {
-        lines.push(&source[start..]);
-    }
-    lines
-}
-
 fn leading_width(prefix: &str, tab_width: usize) -> usize {
     let tab_width = tab_width.max(1);
     let mut column = 0usize;
@@ -136,10 +109,49 @@ fn is_binary_operator(kind: &TokenKind) -> bool {
     )
 }
 
-fn needs_space(previous: &SyntaxToken, current: &SyntaxToken, index: usize, tokens: &[SyntaxToken]) -> bool {
+fn is_unary_operator(tokens: &[&SyntaxToken], index: usize) -> bool {
+    if index >= tokens.len() {
+        return false;
+    }
+    if !matches!(tokens[index].kind, TokenKind::Minus | TokenKind::Bang) {
+        return false;
+    }
+    if index == 0 {
+        return true;
+    }
+    matches!(
+        tokens[index - 1].kind,
+        TokenKind::LeftParen
+            | TokenKind::LeftBracket
+            | TokenKind::Comma
+            | TokenKind::Colon
+            | TokenKind::Equal
+            | TokenKind::Plus
+            | TokenKind::Minus
+            | TokenKind::Star
+            | TokenKind::Slash
+            | TokenKind::Percent
+            | TokenKind::FloorDivide
+            | TokenKind::Power
+            | TokenKind::Bang
+            | TokenKind::And
+            | TokenKind::Or
+            | TokenKind::Arrow
+    )
+}
+
+fn needs_space(
+    previous: &SyntaxToken,
+    current: &SyntaxToken,
+    index: usize,
+    tokens: &[&SyntaxToken],
+) -> bool {
     use TokenKind::*;
     if matches!(current.kind, RightParen | RightBracket | RightBrace | Comma | Dot | OptionalDot | DoubleColon | Colon | Semicolon) {
         return false;
+    }
+    if matches!(current.kind, LeftParen) || matches!(current.kind, LeftBracket) {
+        return !matches!(previous.kind, Identifier(_) | RightParen | RightBracket);
     }
     if matches!(previous.kind, LeftParen | LeftBracket | LeftBrace | Dot | OptionalDot | DoubleColon) {
         return false;
@@ -147,27 +159,17 @@ fn needs_space(previous: &SyntaxToken, current: &SyntaxToken, index: usize, toke
     if matches!(previous.kind, Comma | Colon | Semicolon) {
         return true;
     }
-    if is_binary_operator(&previous.kind) || is_binary_operator(&current.kind) {
-        if matches!(current.kind, Minus | Bang) {
-            return true;
-        }
-        return true;
-    }
-    if matches!(current.kind, Bang | Tilde) {
+    if is_unary_operator(tokens, index) {
         return !matches!(previous.kind, LeftParen | LeftBracket | Dot | OptionalDot);
     }
-    if matches!(current.kind, Minus) {
-        let unary = index == 1
-            || matches!(
-                tokens[index - 2].kind,
-                Plus | Minus | Star | Slash | Percent | Equal | EqualEqual | Comma
-                    | LeftParen | LeftBracket | Colon | Arrow
-            );
-        return !unary;
+    if is_unary_operator(tokens, index - 1) {
+        return false;
+    }
+    if is_binary_operator(&previous.kind) || is_binary_operator(&current.kind) {
+        return true;
     }
     true
 }
-
 fn format_line(
     source: &str,
     line_offset: usize,
@@ -185,6 +187,9 @@ fn format_line(
     let body = &line[prefix_len..];
     let indent = " ".repeat(leading_width(prefix, config.tab_width));
     let line_end = line_offset + line.len();
+    if body.contains("/*") || body.contains("*/") {
+        return format!("{}{}", indent, body.trim_end_matches(|ch| ch == ' ' || ch == '\\t'));
+    }
     let line_tokens: Vec<_> = tokens
         .iter()
         .filter(|token| {
@@ -210,7 +215,7 @@ fn format_line(
                     body.trim_end_matches(|ch| ch == ' ' || ch == '\t')
                 );
             }
-            if needs_space(previous_token, token, index, &line_tokens.iter().map(|t| (*t).clone()).collect::<Vec<_>>()) {
+            if needs_space(previous_token, token, index, &line_tokens) {
                 formatted.push(' ');
             }
         }
