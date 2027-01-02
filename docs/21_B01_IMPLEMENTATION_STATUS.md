@@ -63,7 +63,7 @@
 - UTS #39 ya integrado como advertencias contextuales; quedan por ampliar fixtures oficiales de confusables, bidi y mixed-script para toda la tabla Unicode 18.
 - La matriz XID/NFC/segmentación/anchura/Script_Extensions/UTS #39 está fijada en Unicode 18.0.0 y comprobada mediante aserciones de compilación.
 - Cada token expone su spelling raw a través del span original; identificadores NFC y strings cocinados conservan acceso al texto exacto de entrada.
-- `SyntaxToken` conserva subspans de cada escape de string y mapas cooked-byte→source-byte para texto directo y escapes (`\\n`, `\\xNN`, `\\u{...}`); el mapa fino de normalización NFC de identificadores y de otras transformaciones numéricas sigue pendiente.
+- `SyntaxToken` conserva subspans de cada escape de string y mapas cooked-byte→source-byte para texto directo y escapes (`\\n`, `\\xNN`, `\\u{...}`); los mapas cooked-byte→source-byte de strings y NFC-byte→source-grapheme de identificadores están disponibles; las transformaciones numéricas con múltiples representaciones aún deben añadir mappings propios.
 - Auditar todas las clases de formato/default-ignorable y comentarios multilínea cuando se definan.
 - Se rechazan separadores `_` adyacentes a punto decimal, exponente y sufijos; los separadores entre dígitos siguen permitidos.
 - Corpus léxico completo, pruebas property/fuzz y verificación de progreso/span/EOF bajo entradas adversarias.
