@@ -140,10 +140,9 @@ impl Parser {
         if self.limits.max_diagnostics == 0 || self.diagnostics_truncated {
             return;
         }
-        let diagnostic = Diagnostic {
-            message: message.into(),
-            span,
-        };
+        let message = message.into();
+        let code = crate::diagnostics::parser_diagnostic_code(&message);
+        let diagnostic = Diagnostic::with_code(code, message, span);
         if self.diagnostics.len() < self.limits.max_diagnostics {
             self.diagnostics.push(diagnostic);
         } else {
