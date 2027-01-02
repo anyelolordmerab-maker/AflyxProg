@@ -477,6 +477,29 @@ mod tests {
     }
 
     #[test]
+    fn identifier_nfc_mapping_points_normalized_bytes_back_to_original_graphemes() {
+        let source = "cafe\u{301}";
+        let (document, diagnostics) = SyntaxDocument::parse(source);
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+        let token = document.tokens().iter().find(|token| {
+            matches!(&token.kind, TokenKind::Identifier(value) if value == "café")
+        }).expect("normalized identifier");
+        assert_eq!(token.normalized_mappings.len(), 4);
+        assert_eq!(
+            token.source_span_for_normalized_offset(3),
+            Some(Span::new(3, source.len()))
+        );
+        assert_eq!(
+            token.source_span_for_normalized_range(Span::new(3, 5)),
+            Some(Span::new(3, source.len()))
+        );
+        assert_eq!(
+            token.normalized_mappings[3].kind,
+            CookedMappingKind::Normalization
+        );
+    }
+
+    #[test]
     fn empty_source_has_a_valid_empty_lossless_document() {
         let (document, diagnostics) = SyntaxDocument::parse("");
         assert!(diagnostics.is_empty());
