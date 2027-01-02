@@ -361,6 +361,21 @@ mod tests {
     }
 
     #[test]
+    fn canonicalizes_indentation_from_block_structure() {
+        let source = "principal:\n   let x=1\n   retornar x\n";
+        let formatted = format_program(
+            source,
+            FormatterConfig::default(),
+            ProgramLimits::default(),
+        )
+        .expect("valid program");
+        assert_eq!(
+            formatted,
+            "principal:\n    let x = 1\n    retornar x\n"
+        );
+    }
+
+    #[test]
     fn preserves_comments_and_token_spelling() {
         let source = "# encabezado  \nprincipal:\n    let nombre = \"á\" # comentario  \n    retornar nombre\n";
         let formatted = format_program(
