@@ -590,6 +590,29 @@ mod tests {
     }
 
     #[test]
+    fn checked_constructor_rejects_overlapping_and_empty_significant_tokens() {
+        let tokens = vec![
+            Token {
+                kind: TokenKind::Identifier("ab".into()),
+                span: Span::new(0, 2),
+            },
+            Token {
+                kind: TokenKind::Identifier("b".into()),
+                span: Span::new(1, 2),
+            },
+            Token {
+                kind: TokenKind::Identifier(String::new()),
+                span: Span::new(2, 2),
+            },
+        ];
+        let (_, diagnostics) = SyntaxDocument::from_tokens_checked("ab", tokens);
+        assert_eq!(diagnostics.len(), 2);
+        assert!(diagnostics
+            .iter()
+            .all(|diagnostic| diagnostic.code.as_deref() == Some("SYN0001")));
+    }
+
+    #[test]
     fn reconstruction_rejects_a_different_source_buffer() {
         let (document, _) = SyntaxDocument::parse("principal:");
         assert!(document.reconstruct("principal;").is_none());
