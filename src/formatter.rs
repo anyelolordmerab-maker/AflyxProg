@@ -232,7 +232,7 @@ fn format_line(
                 formatted.push(' ');
             }
         }
-        formatted.push_str(token.raw_text(source).unwrap_or(""));
+        formatted.push_str(source.get(token.span.start..token.span.end).unwrap_or(""));
         previous = Some(token);
     }
 
