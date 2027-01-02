@@ -68,6 +68,7 @@ pub enum CstElement {
     Token(usize),
     Trivia(usize),
     Node(Box<CstNode>),
+    GrammarNode(usize),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -323,6 +324,10 @@ fn attach_parser_errors(
         span: error.span,
         parent: None,
     }));
+    let first_error = tree.grammar.len() - tree.parse_errors.len();
+    for index in first_error..tree.grammar.len() {
+        tree.root.elements.push(CstElement::GrammarNode(index));
+    }
 }
 
 pub fn parse_program_concrete_syntax(
@@ -742,6 +747,11 @@ impl ConcreteSyntaxTree {
             builder.expression(expression, None);
         }
         tree.grammar = builder.nodes;
+        for (index, node) in tree.grammar.iter().enumerate() {
+            if node.parent.is_none() {
+                tree.root.elements.push(CstElement::GrammarNode(index));
+            }
+        }
         tree
     }
 
@@ -802,6 +812,7 @@ impl ConcreteSyntaxTree {
                     CstElement::Node(child) => {
                         visit(child, token_counts, trivia_counts);
                     }
+                    CstElement::GrammarNode(_) => {}
                 }
             }
         }
