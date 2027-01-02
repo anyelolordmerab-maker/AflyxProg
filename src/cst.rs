@@ -106,13 +106,41 @@ pub struct CstParseError {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CstSyntaxKind {
-    ModuleDeclaration, QualifiedName, Function, FunctionName, Parameter, ParameterName,
-    VariableName, EffectName, ReturnType, TypeName,
-    RequiresClause, GuaranteesClause, NumericClause, NumericSetting, ThenClause, ElseIfClause, ElseClause,
-    Principal, Block, LetStatement, DeclareStatement, ReturnStatement,
-    BreakStatement, ContinueStatement, AssignStatement, IfStatement, WhileStatement,
-    NumberExpression, StringExpression, BooleanExpression, NameExpression,
-    CallExpression, UnaryExpression, BinaryExpression, Error,
+    ModuleDeclaration,
+    QualifiedName,
+    Function,
+    FunctionName,
+    Parameter,
+    ParameterName,
+    VariableName,
+    EffectName,
+    ReturnType,
+    TypeName,
+    RequiresClause,
+    GuaranteesClause,
+    NumericClause,
+    NumericSetting,
+    ThenClause,
+    ElseIfClause,
+    ElseClause,
+    Principal,
+    Block,
+    LetStatement,
+    DeclareStatement,
+    ReturnStatement,
+    BreakStatement,
+    ContinueStatement,
+    AssignStatement,
+    IfStatement,
+    WhileStatement,
+    NumberExpression,
+    StringExpression,
+    BooleanExpression,
+    NameExpression,
+    CallExpression,
+    UnaryExpression,
+    BinaryExpression,
+    Error,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -122,20 +150,35 @@ pub struct CstGrammarNode {
     pub parent: Option<usize>,
 }
 
-/// Lex and build the lossless delimiter CST with default resource limits.
-/// Lexer diagnostics and structural recovery diagnostics share the legacy
-/// frontend diagnostic return type during the staged migration.
 fn security_warning_code(
     kind: crate::identifier_security::IdentifierSecurityIssueKind,
 ) -> (&'static str, &'static str) {
     use crate::identifier_security::IdentifierSecurityIssueKind as Kind;
     match kind {
-        Kind::NonAsciiDisallowed => ("SEC0001", "El perfil configurado no permite identificadores no ASCII"),
-        Kind::RestrictedCharacter => ("SEC0002", "Carácter restringido por el perfil de seguridad Unicode"),
-        Kind::MixedScript => ("SEC0003", "El identificador combina scripts Unicode distintos con posibles confusables"),
-        Kind::ConfusableSkeleton => ("SEC0004", "El skeleton UTS #39 difiere de la descomposición canónica"),
-        Kind::TooManyWarnings => ("SEC0005", "Se omitieron advertencias Unicode adicionales por el límite configurado"),
-        Kind::RestrictionLevel => ("SEC0006", "El identificador no alcanza el nivel mínimo de restricción UTS #39 configurado"),
+        Kind::NonAsciiDisallowed => (
+            "SEC0001",
+            "El perfil configurado no permite identificadores no ASCII",
+        ),
+        Kind::RestrictedCharacter => (
+            "SEC0002",
+            "Carácter restringido por el perfil de seguridad Unicode",
+        ),
+        Kind::MixedScript => (
+            "SEC0003",
+            "El identificador combina scripts Unicode distintos con posibles confusables",
+        ),
+        Kind::ConfusableSkeleton => (
+            "SEC0004",
+            "El skeleton UTS #39 difiere de la descomposición canónica",
+        ),
+        Kind::TooManyWarnings => (
+            "SEC0005",
+            "Se omitieron advertencias Unicode adicionales por el límite configurado",
+        ),
+        Kind::RestrictionLevel => (
+            "SEC0006",
+            "El identificador no alcanza el nivel mínimo de restricción UTS #39 configurado",
+        ),
     }
 }
 
@@ -169,7 +212,10 @@ fn lexical_diagnostic_code(message: &str) -> &'static str {
         "LEX0031"
     } else if message.contains("Escape incompleto") {
         "LEX0032"
-    } else if message.contains("control") || message.contains("invisible") || message.contains("bidireccional") {
+    } else if message.contains("control")
+        || message.contains("invisible")
+        || message.contains("bidireccional")
+    {
         "LEX0040"
     } else {
         "LEX0001"
@@ -200,6 +246,9 @@ fn parser_diagnostic_code(message: &str) -> &'static str {
     }
 }
 
+/// Lex and build the lossless delimiter CST with default resource limits.
+/// Lexer diagnostics and structural recovery diagnostics share the legacy
+/// frontend diagnostic return type during the staged migration.
 pub fn parse_concrete_syntax(
     source: &str,
 ) -> (SyntaxDocument, ConcreteSyntaxTree, Vec<crate::Diagnostic>) {
@@ -417,7 +466,12 @@ pub fn parse_program_concrete_syntax_for_file_with_security_config(
         };
         bag.push(SourceDiagnostic::new(
             file,
-            StructuredDiagnostic::new(code, Severity::Error, diagnostic.message.clone(), diagnostic.span),
+            StructuredDiagnostic::new(
+                code,
+                Severity::Error,
+                diagnostic.message.clone(),
+                diagnostic.span,
+            ),
         ));
     }
     for issue in tree.security_warnings() {
@@ -746,13 +800,20 @@ impl ConcreteSyntaxTree {
                         function.span.start,
                         function.body.span.start.min(function.span.end),
                     );
-                    if let Some(name_span) = builder.identifier_after_keyword(header_span, "funcion") {
+                    if let Some(name_span) =
+                        builder.identifier_after_keyword(header_span, "funcion")
+                    {
                         builder.push(CstSyntaxKind::FunctionName, name_span, Some(parent));
                     }
                     for parameter in &function.parameters {
-                        let parameter_node = builder.push(CstSyntaxKind::Parameter, parameter.span, Some(parent));
+                        let parameter_node =
+                            builder.push(CstSyntaxKind::Parameter, parameter.span, Some(parent));
                         if let Some(name_span) = builder.first_identifier(parameter.span) {
-                            builder.push(CstSyntaxKind::ParameterName, name_span, Some(parameter_node));
+                            builder.push(
+                                CstSyntaxKind::ParameterName,
+                                name_span,
+                                Some(parameter_node),
+                            );
                         }
                         if let Some(type_span) = builder.type_span_after_colon(parameter.span) {
                             builder.push(CstSyntaxKind::TypeName, type_span, Some(parameter_node));
@@ -766,26 +827,41 @@ impl ConcreteSyntaxTree {
                         }
                     }
                     if let Some(numeric_span) = builder.numeric_clause_span(header_span) {
-                        let numeric_clause = builder.push(CstSyntaxKind::NumericClause, numeric_span, Some(parent));
+                        let numeric_clause =
+                            builder.push(CstSyntaxKind::NumericClause, numeric_span, Some(parent));
                         for setting_span in builder.numeric_setting_spans(numeric_span) {
-                            builder.push(CstSyntaxKind::NumericSetting, setting_span, Some(numeric_clause));
+                            builder.push(
+                                CstSyntaxKind::NumericSetting,
+                                setting_span,
+                                Some(numeric_clause),
+                            );
                         }
                     }
-                    for effect in function.required_capabilities.iter().chain(&function.possible_failures) {
+                    for effect in function
+                        .required_capabilities
+                        .iter()
+                        .chain(&function.possible_failures)
+                    {
                         builder.push(CstSyntaxKind::EffectName, effect.span, Some(parent));
                     }
                     builder.block(&function.body, Some(parent));
                     for expression in &function.preconditions {
-                        if let Some(clause_span) = builder.contract_clause_span(expression.span(), "requiere") {
-                            let clause = builder.push(CstSyntaxKind::RequiresClause, clause_span, Some(parent));
+                        if let Some(clause_span) =
+                            builder.contract_clause_span(expression.span(), "requiere")
+                        {
+                            let clause =
+                                builder.push(CstSyntaxKind::RequiresClause, clause_span, Some(parent));
                             builder.expression(expression, Some(clause));
                         } else {
                             builder.expression(expression, Some(parent));
                         }
                     }
                     for expression in &function.postconditions {
-                        if let Some(clause_span) = builder.contract_clause_span(expression.span(), "garantiza") {
-                            let clause = builder.push(CstSyntaxKind::GuaranteesClause, clause_span, Some(parent));
+                        if let Some(clause_span) =
+                            builder.contract_clause_span(expression.span(), "garantiza")
+                        {
+                            let clause =
+                                builder.push(CstSyntaxKind::GuaranteesClause, clause_span, Some(parent));
                             builder.expression(expression, Some(clause));
                         } else {
                             builder.expression(expression, Some(parent));
@@ -1056,7 +1132,10 @@ impl GrammarBuilder<'_> {
             .skip_while(|token| token.span.start < start.span.end)
             .take_while(|token| {
                 !matches!(token.kind, TokenKind::Newline | TokenKind::Colon)
-                    && !matches!(&token.kind, TokenKind::Identifier(name) if matches!(name.as_str(), "necesita" | "falla"))
+                    && !matches!(
+                        &token.kind,
+                        TokenKind::Identifier(name) if matches!(name.as_str(), "necesita" | "falla")
+                    )
             })
             .last()
             .map_or(start.span.end, |token| token.span.end);
@@ -1136,8 +1215,10 @@ impl GrammarBuilder<'_> {
         let index = self.push(kind, span, parent);
         match statement {
             Statement::Let { value, type_name, .. } => {
-                if let Some(name_span) = self.identifier_after_keyword(statement_span(statement), "let")
-                    .or_else(|| self.identifier_after_keyword(statement_span(statement), "var"))
+                let statement_span = statement_span(statement);
+                if let Some(name_span) = self
+                    .identifier_after_keyword(statement_span, "let")
+                    .or_else(|| self.identifier_after_keyword(statement_span, "var"))
                 {
                     self.push(CstSyntaxKind::VariableName, name_span, Some(index));
                 }
@@ -1149,7 +1230,9 @@ impl GrammarBuilder<'_> {
                 self.expression(value, Some(index));
             }
             Statement::Declare { type_name: _, .. } => {
-                if let Some(name_span) = self.identifier_after_keyword(statement_span(statement), "declarar") {
+                if let Some(name_span) =
+                    self.identifier_after_keyword(statement_span(statement), "declarar")
+                {
                     self.push(CstSyntaxKind::VariableName, name_span, Some(index));
                 }
                 if let Some(type_span) = self.type_span_after_colon(statement_span(statement)) {
@@ -1167,7 +1250,8 @@ impl GrammarBuilder<'_> {
             }
             Statement::If { condition, then_branch, else_branch, else_if_branches, .. } => {
                 self.expression(condition, Some(index));
-                let then_clause = self.push(CstSyntaxKind::ThenClause, then_branch.span, Some(index));
+                let then_clause =
+                    self.push(CstSyntaxKind::ThenClause, then_branch.span, Some(index));
                 self.block(then_branch, Some(then_clause));
                 for (condition, block) in else_if_branches {
                     let clause_span = Span::new(condition.span().start, block.span.end);
@@ -1319,7 +1403,11 @@ principal:
             assert!(kinds.contains(&kind), "missing {kind:?}");
         }
         assert!(tree.grammar_spans_are_valid(&document));
-        assert!(tree.root.elements.iter().any(|element| matches!(element, super::CstElement::GrammarNode(_))));
+        assert!(tree
+            .root
+            .elements
+            .iter()
+            .any(|element| matches!(element, super::CstElement::GrammarNode(_))));
         assert!(tree.preserves_document(&document));
     }
 
@@ -1370,7 +1458,10 @@ principal:
         assert!(!tree.parse_errors().is_empty());
         assert!(tree.grammar_nodes().iter().any(|node| node.kind == super::CstSyntaxKind::Error));
         assert_eq!(tree.parse_errors().len(), tree.parser_diagnostics().len());
-        assert!(tree.parser_diagnostics().iter().all(|diagnostic| diagnostics.contains(diagnostic)));
+        assert!(tree
+            .parser_diagnostics()
+            .iter()
+            .all(|diagnostic| diagnostics.contains(diagnostic)));
         assert!(tree.grammar_spans_are_valid(&document));
         assert!(tree.preserves_document(&document));
     }
@@ -1457,7 +1548,18 @@ principal:
         assert!(!diagnostics.is_empty());
         assert!(diagnostics.iter().all(|diagnostic| diagnostic.file == file));
         assert!(diagnostics.iter().all(|diagnostic| {
-            matches!(diagnostic.diagnostic.code.as_str(), "LEX0001" | "LAY0001" | "PAR0001" | "E0101" | "E0102" | "E0103" | "E0104" | "E0105" | "SEC0006")
+            matches!(
+                diagnostic.diagnostic.code.as_str(),
+                "LEX0001"
+                    | "LAY0001"
+                    | "PAR0001"
+                    | "E0101"
+                    | "E0102"
+                    | "E0103"
+                    | "E0104"
+                    | "E0105"
+                    | "SEC0006"
+            )
         }));
     }
 
