@@ -427,7 +427,7 @@ mod extended_operator_tests {
 
     #[test]
     fn parser_errors_emit_stable_codes() {
-        let (_, diagnostics) = super::parse_expression("si");
+        let (_, diagnostics) = super::parse_expression("");
         assert!(!diagnostics.is_empty());
         assert!(diagnostics
             .iter()
