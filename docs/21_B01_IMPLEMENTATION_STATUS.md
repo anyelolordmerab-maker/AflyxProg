@@ -93,7 +93,7 @@ La infraestructura lossless se mantiene como capa de origen del CST y formatter.
 - Se añadieron pruebas unitarias para anidamiento, fuente vacía y los tres tipos de recuperación de delimitadores.
 - Se incorporó una comprobación estructural `preserves_document` que verifica que cada token y cada trivia de la entrada aparecen exactamente una vez en el árbol, incluso después de recuperar errores.
 - Se expusieron `parse_concrete_syntax` y `parse_concrete_syntax_with_limits` como entradas públicas para combinar lexing, CST y diagnósticos estructurales acotados.
-- Se añadió `parse_concrete_syntax_for_file`, que unifica los diagnósticos legacy del lexer (código transitorio LEX0001) y los diagnósticos CST con identidad `FileId`, deduplicación y orden determinista por archivo/span; el catálogo individual del lexer sigue pendiente de migración a códigos específicos.
+- Se añadió `parse_concrete_syntax_for_file`, que unifica los diagnósticos del lexer (códigos LEX específicos) y los diagnósticos CST con identidad `FileId`, deduplicación y orden determinista por archivo/span.
 - La construcción limita el anidamiento del árbol a 256 niveles; al excederlo, registra E0104 y conserva los tokens restantes sin crear recursión adicional. El catálogo de errores CST se limita a 1.000 entradas; al excederlo, E0105 sustituye la última entrada para indicar truncamiento sin crecimiento ilimitado de diagnósticos. Los errores se mantienen en el catálogo del árbol y no duplicados en cada nodo, para acotar memoria.
 - Los errores se convierten a diagnósticos estructurados estables E0101–E0103; los cierres incompatibles etiquetan también la apertura relacionada y pueden asociarse a `FileId` mediante `SourceDiagnostic`.
 
