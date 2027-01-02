@@ -149,7 +149,7 @@ La proyección gramatical refleja únicamente las producciones que el AST actual
 
 ## B01.8 — Integración y aceptación
 
-**Estado:** PARCIAL. Se añadió `FrontendService` y `FrontendConfig`, que unifican SourceMap, lexer, parser, CST, diagnósticos, seguridad Unicode y formatter bajo una política de proyecto. El servicio crea SourceMap configurado, añade fuentes, analiza programas/expresiones por FileId, formatea archivos y renderiza diagnósticos con la misma configuración. Aún falta conectar las entradas reales del compilador/CLI/IDE a este servicio, cerrar los contratos pendientes de B01.2–B01.7 y ejecutar la única validación consolidada sobre un SHA inmutable. No se ejecutan validaciones intermedias.
+**Estado:** PARCIAL. Se añadió `FrontendService` y `FrontendConfig`, que unifican SourceMap, lexer, parser, CST, diagnósticos, seguridad Unicode y formatter bajo una política de proyecto. El servicio crea SourceMap configurado, añade fuentes, analiza programas/expresiones por FileId, formatea archivos y renderiza diagnósticos con la misma configuración. El CLI ya consume el servicio en `check`, `expr` y `format`; aún falta conectar las entradas de compilación/IDE y demás herramientas, cerrar los contratos pendientes de B01.2–B01.7 y ejecutar la única validación consolidada sobre un SHA inmutable. No se ejecutan validaciones intermedias.
 
 ## Política de validación durante B01
 
