@@ -207,7 +207,7 @@ Esta sección prevalece sobre los estados históricos anteriores cuando exista c
 - **Diagnostics:** códigos de categorías LEX/LAY/PAR/SEC y E0101–E0105, severidad, FileId, labels, ayuda y orden determinista están disponibles. La conversión de algunos emisores legacy aún clasifica por mensaje y debe migrarse a códigos emitidos directamente por cada fase.
 - **Formatter:** conserva comentarios y literales, normaliza espacios, operadores, indentación de bloques, line endings y newline final; rechaza programas inválidos y tiene pruebas de idempotencia. La impresión por nodo CST y reglas completas de ancho de línea/directivas siguen fuera del alcance implementado.
 - **Frontend service:** `FrontendService` comparte configuración de SourceMap, parser, límites, Unicode policy y formatter; CLI `check`, `expr` y `format` ya consumen ese servicio.
-- **Hardening:** hay corpus deterministas para 512 streams CST, 512 expresiones adversarias y 256 programas del formatter; faltan snapshots golden por producción, property/fuzz sostenido y reducción de casos.
+- **Hardening:** hay corpus deterministas para 512 streams CST, 512 expresiones adversarias y 256 programas del formatter; se añadió `fuzz/frontend_invariants` con corpus semilla; faltan campañas fuzz ejecutadas/reproducibles, property testing dedicado, golden snapshots y reducción de casos.
 - **Estado de aceptación:** B01.1 documentalmente cerrado; B01.2–B01.7 contienen trabajo implementado y brechas concretas; B01.8 ya tiene servicio unificado y CLI conectada, pero aceptación final requiere cerrar esas brechas y ejecutar una sola validación consolidada sobre SHA inmutable.
 
 ## 8. Source map, diagnósticos y límites del frontend
