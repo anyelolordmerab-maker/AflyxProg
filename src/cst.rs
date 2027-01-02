@@ -186,10 +186,16 @@ pub fn parse_concrete_syntax_for_file_with_security_config(
                 "SEC0005",
                 "Se omitieron advertencias Unicode adicionales por el límite configurado",
             ),
+            crate::identifier_security::IdentifierSecurityIssueKind::RestrictionLevel => (
+                "SEC0006",
+                "El identificador no alcanza el nivel mínimo de restricción UTS #39 configurado",
+            ),
         };
-        let severity = if issue.kind
-            == crate::identifier_security::IdentifierSecurityIssueKind::NonAsciiDisallowed
-        {
+        let severity = if matches!(
+            issue.kind,
+            crate::identifier_security::IdentifierSecurityIssueKind::NonAsciiDisallowed
+                | crate::identifier_security::IdentifierSecurityIssueKind::RestrictionLevel
+        ) {
             Severity::Error
         } else {
             Severity::Warning
