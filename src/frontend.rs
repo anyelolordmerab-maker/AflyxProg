@@ -291,6 +291,24 @@ mod tests {
     }
 
     #[test]
+    fn formatter_file_errors_keep_their_source_identity() {
+        let service = FrontendService::new();
+        let mut sources = service.new_source_map();
+        let file = service
+            .add_source(&mut sources, "broken.aflyx", "principal:\n    let x = \"open\n")
+            .expect("file id");
+        let diagnostics = service
+            .format_file(&sources, file)
+            .expect("file")
+            .expect_err("invalid program must not be formatted");
+        assert!(!diagnostics.is_empty());
+        assert!(diagnostics.iter().all(|diagnostic| diagnostic.file == file));
+        assert!(diagnostics.iter().any(|diagnostic| {
+            diagnostic.diagnostic.code == "LEX0031"
+        }));
+    }
+
+    #[test]
     fn project_can_enforce_ascii_and_expression_file_identity() {
         let service = FrontendService::with_config(FrontendConfig {
             identifier_security: IdentifierSecurityConfig {
