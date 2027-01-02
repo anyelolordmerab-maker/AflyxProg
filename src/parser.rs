@@ -414,7 +414,7 @@ pub fn parse_expression_with_limits(
 }
 
 /// Parse a pre-tokenized source stream produced by the shared frontend model.
-pub fn parse_expression_with_tokens(
+pub(crate) fn parse_expression_with_tokens(
     tokens: Vec<Token>,
     parser_limits: ParserLimits,
 ) -> (Option<Expr>, Vec<Diagnostic>) {
