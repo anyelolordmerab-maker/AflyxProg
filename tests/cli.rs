@@ -80,6 +80,7 @@ fn check_rejects_semantic_errors_with_nonzero_exit() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("Nombre no definido"));
     assert!(stderr.contains("error[SEM0001]"));
+    assert!(stderr.contains("Comprueba la grafía"));
 }
 
 #[test]
