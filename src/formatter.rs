@@ -1,11 +1,11 @@
 //! Conservative, lossless-aware source formatter for the currently supported
 //! indentation-based program grammar.
 //!
-//! The formatter normalizes indentation whitespace, trailing horizontal
-//! whitespace, blank-line whitespace, line endings, and final-newline policy.
-//! It deliberately preserves token spelling, comments, directives, and all
-//! interior spacing; expression-level pretty printing is a separate future
-//! style layer and must not be inferred from the semantic AST.
+//! The formatter normalizes indentation whitespace, token spacing, trailing
+//! horizontal whitespace, blank-line whitespace, line endings, and final-newline
+//! policy. It preserves token spelling, string contents, and comments; lines
+//! containing block comments are conservatively retained to avoid relocating
+//! comment text.
 
 use crate::{
     Diagnostic,
@@ -106,6 +106,7 @@ fn is_binary_operator(kind: &TokenKind) -> bool {
             | TokenKind::Intersection | TokenKind::Subset | TokenKind::SubsetEqual
             | TokenKind::TensorProduct | TokenKind::DirectSum | TokenKind::InnerProduct
             | TokenKind::Divides | TokenKind::PlusMinus | TokenKind::MinusPlus
+            | TokenKind::In | TokenKind::NotIn | TokenKind::Range | TokenKind::RangeInclusive
     )
 }
 
@@ -113,10 +114,15 @@ fn is_unary_operator(tokens: &[&SyntaxToken], index: usize) -> bool {
     if index >= tokens.len() {
         return false;
     }
-    if !matches!(tokens[index].kind, TokenKind::Minus | TokenKind::Bang | TokenKind::Tilde) {
+    if !matches!(tokens[index].kind, TokenKind::Minus | TokenKind::Bang | TokenKind::Tilde | TokenKind::SquareRoot) {
         return false;
     }
     if index == 0 {
+        return true;
+    }
+    if matches!(&tokens[index - 1].kind, TokenKind::Identifier(name)
+        if matches!(name.as_str(), "retornar" | "si" | "mientras" | "let" | "var" | "requiere" | "garantiza"))
+    {
         return true;
     }
     matches!(
@@ -247,7 +253,7 @@ fn format_line(
 }
 
 /// Format a syntactically valid Aflyx program without rewriting token or
-/// comment contents. Invalid programs are returned unchanged as diagnostics.
+/// comment contents. Invalid programs are returned as diagnostics.
 pub fn format_program(
     source: &str,
     config: FormatterConfig,
