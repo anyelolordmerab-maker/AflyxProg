@@ -415,7 +415,64 @@ pub fn parse_expression_with_limits(
 
 #[cfg(test)]
 mod extended_operator_tests {
-    use super::{Expr, parse_expression};
+    use super::{Expr, ParserLimits, parse_expression, parse_expression_with_limits};
+    use crate::lexer::LexerLimits;
+
+    #[test]
+    fn deterministic_adversarial_expression_corpus_never_emits_invalid_spans() {
+        const ALPHABET: &[char] = &[
+            'a', 'Z', '0', '1', '(', ')', '[', ']', '+', '-', '*', '/', '=', '<',
+            '>', ',', ':', ' ', '\n', '\r', 'á', 'λ', '漢', '😀', '\u{200B}',
+        ];
+        let mut state = 0x7f4a_7c15_u32;
+        let lexer_limits = LexerLimits::default();
+        let parser_limits = ParserLimits {
+            max_expression_depth: 64,
+            max_diagnostics: 128,
+        };
+
+        for case in 0..512 {
+            let mut source = String::new();
+            for _ in 0..96 {
+                state ^= state << 13;
+                state ^= state >> 17;
+                state ^= state << 5;
+                source.push(ALPHABET[(state as usize) % ALPHABET.len()]);
+            }
+
+            let (expression, diagnostics) =
+                parse_expression_with_limits(&source, lexer_limits, parser_limits);
+            assert!(diagnostics.len() <= parser_limits.max_diagnostics, "case={case}");
+            for diagnostic in diagnostics {
+                assert!(diagnostic.span.start <= diagnostic.span.end, "case={case}");
+                assert!(diagnostic.span.end <= source.len(), "case={case}");
+                assert!(source.is_char_boundary(diagnostic.span.start), "case={case}");
+                assert!(source.is_char_boundary(diagnostic.span.end), "case={case}");
+            }
+            if let Some(expression) = expression {
+                fn check(expression: &Expr, source: &str, case: usize) {
+                    let span = expression.span();
+                    assert!(span.start <= span.end, "case={case}");
+                    assert!(span.end <= source.len(), "case={case}");
+                    assert!(source.is_char_boundary(span.start), "case={case}");
+                    assert!(source.is_char_boundary(span.end), "case={case}");
+                    match expression {
+                        Expr::Call { callee, arguments, .. } => {
+                            check(callee, source, case);
+                            for argument in arguments { check(argument, source, case); }
+                        }
+                        Expr::Unary { operand, .. } => check(operand, source, case),
+                        Expr::Binary { left, right, .. } => {
+                            check(left, source, case);
+                            check(right, source, case);
+                        }
+                        Expr::Number(..) | Expr::String(..) | Expr::Bool(..) | Expr::Name(..) => {}
+                    }
+                }
+                check(&expression, &source, case);
+            }
+        }
+    }
 
     #[test]
     fn null_coalescing_is_parsed_as_a_right_associative_fallback_operator() {
