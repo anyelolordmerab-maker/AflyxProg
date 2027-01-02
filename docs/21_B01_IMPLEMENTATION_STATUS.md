@@ -115,7 +115,7 @@ La proyección gramatical refleja únicamente las producciones que el AST actual
 ### Implementado en esta iteración
 - Prueba generativa determinista con entradas Unicode adversarias que comprueba un único EOF, spans dentro de fuente y alineados a límites UTF-8, terminación sobre el corpus generado y presupuesto de diagnósticos.
 - Corpus determinista de 512 secuencias de delimitadores que comprueba preservación exacta de referencias lexicales y spans válidos.
-- Corpus determinista de 512 expresiones adversarias Unicode que comprueba no-panic, presupuesto de diagnósticos y spans de AST/diagnósticos dentro de límites UTF-8.
+- Corpus determinista de 512 expresiones adversarias Unicode que comprueba no-panic, presupuesto de diagnósticos y spans de AST/diagnósticos dentro de límites UTF-8. El target `cargo-fuzz` también genera streams de tokens malformados y comprueba reconstrucción y spans de error.
 - Corpus de 256 programas generados para idempotencia del formatter.
 - Suite de integración `tests/frontend_golden.rs` con fixtures válidos/invalidos, golden exacto del formatter y diagnóstico file-aware con código estable.
 - Pruebas adversarias del CST para profundidad de 300 delimitadores (límite 256), 1.200 cierres inesperados (límite 1.000 diagnósticos), delimitadores dentro de strings/comentarios y recuperación de cierres incompatibles.
