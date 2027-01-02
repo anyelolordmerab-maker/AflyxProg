@@ -26,6 +26,7 @@ impl Span {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Diagnostic {
+    /// Stable machine-readable diagnostic code, when assigned by a frontend stage.
     pub code: Option<String>,
     pub message: String,
     pub span: Span,
