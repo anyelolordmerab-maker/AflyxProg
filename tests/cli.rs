@@ -79,7 +79,7 @@ fn check_rejects_semantic_errors_with_nonzero_exit() {
     assert_eq!(output.status.code(), Some(1));
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("Nombre no definido"));
-    assert!(stderr.contains("error[2:"));
+    assert!(stderr.contains("error[SEM0001]"));
 }
 
 #[test]
@@ -220,7 +220,8 @@ fn cli_diagnostics_include_source_excerpt_and_precise_caret() {
     let path = fixture.path().to_str().expect("UTF-8 temp path");
     let output = run(&["check", path]);
     let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("error[2:17]"), "{stderr}");
+    assert!(stderr.contains("error[SEM0001]"), "{stderr}");
+    assert!(stderr.contains(":2:17"), "{stderr}");
     assert!(stderr.contains("let valor = desconocido"), "{stderr}");
     assert!(stderr.contains("^~~~~~~~~~~"), "{stderr}");
 }
@@ -231,7 +232,8 @@ fn cli_diagnostic_columns_count_unicode_characters_not_utf8_bytes() {
     let path = fixture.path().to_str().expect("UTF-8 temp path");
     let output = run(&["check", path]);
     let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("error[2:13]"), "{stderr}");
+    assert!(stderr.contains("error[SEM0001]"), "{stderr}");
+    assert!(stderr.contains(":2:13"), "{stderr}");
     assert!(stderr.contains("let ñ = desconocido"), "{stderr}");
     assert!(stderr.contains("^~~~~~~~~~~"), "{stderr}");
 }
