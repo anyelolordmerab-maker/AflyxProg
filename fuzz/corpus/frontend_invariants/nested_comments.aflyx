@@ -1,0 +1,4 @@
+/* outer /* nested */ done */
+principal:
+    # comment with bidi-looking text stays data
+    retornar 1
