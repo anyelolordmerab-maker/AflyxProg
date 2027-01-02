@@ -322,6 +322,19 @@ mod tests {
     }
 
     #[test]
+    fn parser_codes_survive_file_aware_frontend_adapter() {
+        let service = FrontendService::new();
+        let mut sources = service.new_source_map();
+        let file = service
+            .add_source(&mut sources, "parser-error.aflyx", "principal:\n    let x =\n")
+            .expect("file id");
+        let parsed = service.parse_program_file(&sources, file).expect("parsed");
+        assert!(parsed.diagnostics.iter().any(|diagnostic| {
+            diagnostic.file == file && diagnostic.diagnostic.code == "PAR0004"
+        }));
+    }
+
+    #[test]
     fn formatter_file_errors_keep_their_source_identity() {
         let service = FrontendService::new();
         let mut sources = service.new_source_map();
