@@ -97,7 +97,11 @@ fn is_binary_operator(kind: &TokenKind) -> bool {
             | TokenKind::Percent | TokenKind::FloorDivide | TokenKind::PlusEqual
             | TokenKind::MinusEqual | TokenKind::StarEqual | TokenKind::SlashEqual
             | TokenKind::PercentEqual | TokenKind::AmpersandEqual | TokenKind::PipeEqual
-            | TokenKind::CaretEqual | TokenKind::ShiftLeftEqual | TokenKind::ShiftRightEqual | TokenKind::FloorDivideEqual | TokenKind::Power
+            | TokenKind::CaretEqual
+            | TokenKind::ShiftLeftEqual
+            | TokenKind::ShiftRightEqual
+            | TokenKind::FloorDivideEqual
+            | TokenKind::Power
             | TokenKind::PowerEqual | TokenKind::Ampersand | TokenKind::Pipe
             | TokenKind::Caret | TokenKind::ShiftLeft | TokenKind::ShiftRight
             | TokenKind::Equal | TokenKind::EqualEqual | TokenKind::BangEqual
@@ -117,14 +121,20 @@ fn is_unary_operator(tokens: &[&SyntaxToken], index: usize) -> bool {
     if index >= tokens.len() {
         return false;
     }
-    if !matches!(tokens[index].kind, TokenKind::Minus | TokenKind::Bang | TokenKind::Tilde | TokenKind::SquareRoot) {
+    if !matches!(
+        tokens[index].kind,
+        TokenKind::Minus | TokenKind::Bang | TokenKind::Tilde | TokenKind::SquareRoot
+    ) {
         return false;
     }
     if index == 0 {
         return true;
     }
     if matches!(&tokens[index - 1].kind, TokenKind::Identifier(name)
-        if matches!(name.as_str(), "retornar" | "si" | "mientras" | "let" | "var" | "requiere" | "garantiza"))
+        if matches!(
+            name.as_str(),
+            "retornar" | "si" | "mientras" | "let" | "var" | "requiere" | "garantiza"
+        ))
     {
         return true;
     }
@@ -156,27 +166,66 @@ fn needs_space(
     tokens: &[&SyntaxToken],
 ) -> bool {
     use TokenKind::*;
-    if matches!(current.kind, RightParen | RightBracket | RightBrace | Comma | Dot | OptionalDot | DoubleColon | Colon | Semicolon) {
+    if matches!(
+        current.kind,
+        RightParen
+            | RightBracket
+            | RightBrace
+            | Comma
+            | Dot
+            | OptionalDot
+            | DoubleColon
+            | Colon
+            | Semicolon
+    ) {
         return false;
     }
     if matches!(current.kind, LeftParen) {
         return match &previous.kind {
-            Identifier(name) if matches!(name.as_str(), "si" | "mientras" | "retornar" | "requiere" | "garantiza") => true,
-            Identifier(_) | RightParen | RightBracket | LeftParen | LeftBracket | Dot | OptionalDot => false,
+            Identifier(name)
+                if matches!(
+                    name.as_str(),
+                    "si" | "mientras" | "retornar" | "requiere" | "garantiza"
+                ) =>
+            {
+                true
+            }
+            Identifier(_)
+            | RightParen
+            | RightBracket
+            | LeftParen
+            | LeftBracket
+            | Dot
+            | OptionalDot => false,
             _ => true,
         };
     }
     if matches!(current.kind, LeftBracket) {
-        return !matches!(previous.kind, Identifier(_) | RightParen | RightBracket | LeftParen | LeftBracket | Dot | OptionalDot);
+        return !matches!(
+            previous.kind,
+            Identifier(_)
+                | RightParen
+                | RightBracket
+                | LeftParen
+                | LeftBracket
+                | Dot
+                | OptionalDot
+        );
     }
-    if matches!(previous.kind, LeftParen | LeftBracket | LeftBrace | Dot | OptionalDot | DoubleColon) {
+    if matches!(
+        previous.kind,
+        LeftParen | LeftBracket | LeftBrace | Dot | OptionalDot | DoubleColon
+    ) {
         return false;
     }
     if matches!(previous.kind, Comma | Colon | Semicolon) {
         return true;
     }
     if is_unary_operator(tokens, index) {
-        return !matches!(previous.kind, LeftParen | LeftBracket | Dot | OptionalDot);
+        return !matches!(
+            previous.kind,
+            LeftParen | LeftBracket | Dot | OptionalDot
+        );
     }
     if is_unary_operator(tokens, index - 1) {
         return false;
@@ -187,11 +236,7 @@ fn needs_space(
     true
 }
 
-fn line_has_tokens(
-    line_offset: usize,
-    line: &str,
-    tokens: &[SyntaxToken],
-) -> bool {
+fn line_has_tokens(line_offset: usize, line: &str, tokens: &[SyntaxToken]) -> bool {
     let line_end = line_offset + line.len();
     tokens.iter().any(|token| {
         token.span.start >= line_offset
@@ -252,7 +297,11 @@ fn format_line(
         return String::new();
     }
     if body.contains("/*") || body.contains("*/") {
-        return format!("{}{}", original_indent, body.trim_end_matches(|ch| ch == ' ' || ch == '\t'));
+        return format!(
+            "{}{}",
+            original_indent,
+            body.trim_end_matches(|ch| ch == ' ' || ch == '\t')
+        );
     }
     let line_tokens: Vec<_> = tokens
         .iter()
@@ -331,7 +380,14 @@ pub fn format_program(
     let lines = line_ranges(source);
     let depths = indentation_depths(&lines, document.tokens(), config.tab_width);
     for (index, (offset, line)) in lines.iter().enumerate() {
-        output.push_str(&format_line(source, *offset, line, document.tokens(), config, depths[index]));
+        output.push_str(&format_line(
+            source,
+            *offset,
+            line,
+            document.tokens(),
+            config,
+            depths[index],
+        ));
         if index + 1 < lines.len() {
             output.push_str(ending);
         }
