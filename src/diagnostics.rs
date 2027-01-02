@@ -242,10 +242,10 @@ impl StructuredDiagnostic {
 
     pub fn to_legacy(&self) -> LegacyDiagnostic {
         LegacyDiagnostic {
+            code: Some(self.code.clone()),
             message: format!(
-                "{}[{}]: {}",
+                "{}: {}",
                 self.severity.as_str(),
-                self.code,
                 self.message
             ),
             span: self.primary_span(),
