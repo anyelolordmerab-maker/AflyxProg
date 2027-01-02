@@ -96,7 +96,7 @@ pub struct ConcreteSyntaxTree {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CstSyntaxKind {
-    Function, Principal, Block, LetStatement, DeclareStatement, ReturnStatement,
+    Function, Parameter, EffectName, Principal, Block, LetStatement, DeclareStatement, ReturnStatement,
     BreakStatement, ContinueStatement, AssignStatement, IfStatement, WhileStatement,
     NumberExpression, StringExpression, BooleanExpression, NameExpression,
     CallExpression, UnaryExpression, BinaryExpression,
@@ -384,6 +384,12 @@ impl ConcreteSyntaxTree {
             match item {
                 crate::program::Item::Function(function) => {
                     let parent = builder.push(CstSyntaxKind::Function, function.span, None);
+                    for parameter in &function.parameters {
+                        builder.push(CstSyntaxKind::Parameter, parameter.span, Some(parent));
+                    }
+                    for effect in function.required_capabilities.iter().chain(&function.possible_failures) {
+                        builder.push(CstSyntaxKind::EffectName, effect.span, Some(parent));
+                    }
                     builder.block(&function.body, Some(parent));
                     for expression in function.preconditions.iter().chain(&function.postconditions) {
                         builder.expression(expression, Some(parent));
