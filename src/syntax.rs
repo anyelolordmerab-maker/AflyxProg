@@ -312,15 +312,16 @@ impl SyntaxDocument {
         limits: LexerLimits,
         security_config: crate::identifier_security::IdentifierSecurityConfig,
     ) -> (Self, Vec<Diagnostic>) {
-        let (raw_tokens, mut diagnostics, security_warnings) =
+        let (raw_tokens, diagnostics, security_warnings) =
             Lexer::with_security_config(source, limits, security_config).tokenize_with_security();
-        let (mut document, mut construction_diagnostics) =
+        let (mut document, construction_diagnostics) =
             Self::from_tokens_checked(source, raw_tokens);
         document.security_warnings = security_warnings;
-        for diagnostic in construction_diagnostics {
-            push_bounded_diagnostic(&mut diagnostics, diagnostic);
+        let mut bounded_diagnostics = Vec::new();
+        for diagnostic in diagnostics.into_iter().chain(construction_diagnostics) {
+            push_bounded_diagnostic(&mut bounded_diagnostics, diagnostic);
         }
-        (document, diagnostics)
+        (document, bounded_diagnostics)
     }
 
     /// Compatibility constructor for trusted lexer output.
