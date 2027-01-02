@@ -217,6 +217,42 @@ impl ConcreteSyntaxTree {
         self.errors.is_empty()
     }
 
+    /// Verify that the tree references every lexical token and trivia item
+    /// exactly once. This catches accidental loss or duplication during
+    /// delimiter recovery without needing to copy source text into the tree.
+    pub fn preserves_document(&self, document: &SyntaxDocument) -> bool {
+        fn visit(
+            node: &CstNode,
+            token_counts: &mut [usize],
+            trivia_counts: &mut [usize],
+        ) {
+            for element in &node.elements {
+                match element {
+                    CstElement::Token(index) => {
+                        if let Some(count) = token_counts.get_mut(*index) {
+                            *count += 1;
+                        }
+                    }
+                    CstElement::Trivia(index) => {
+                        if let Some(count) = trivia_counts.get_mut(*index) {
+                            *count += 1;
+                        }
+                    }
+                    CstElement::Node(child) => {
+                        visit(child, token_counts, trivia_counts);
+                    }
+                    CstElement::Error(_) => {}
+                }
+            }
+        }
+
+        let mut token_counts = vec![0usize; document.tokens().len()];
+        let mut trivia_counts = vec![0usize; document.trivia().len()];
+        visit(&self.root, &mut token_counts, &mut trivia_counts);
+        token_counts.iter().all(|count| *count == 1)
+            && trivia_counts.iter().all(|count| *count == 1)
+    }
+
     pub fn error_count(&self) -> usize {
         self.errors.len()
     }
@@ -291,6 +327,7 @@ mod tests {
         assert!(diagnostics.is_empty(), "{diagnostics:#?}");
         let tree = ConcreteSyntaxTree::from_document(&document);
         assert!(tree.is_well_delimited());
+        assert!(tree.preserves_document(&document));
         assert_eq!(tree.root.span.end, source.len());
         assert!(tree.root.elements.iter().any(|element| {
             matches!(element, CstElement::Node(node)
@@ -303,6 +340,7 @@ mod tests {
         let (document, _) = SyntaxDocument::parse("([)] } ) } (");
         let tree = ConcreteSyntaxTree::from_document(&document);
         assert_eq!(tree.error_count(), 4);
+        assert!(tree.preserves_document(&document));
         assert!(tree.errors.iter().any(|error| {
             error.kind == CstErrorKind::MismatchedClosingDelimiter
         }));
@@ -340,6 +378,7 @@ mod tests {
         assert!(diagnostics.is_empty());
         let tree = ConcreteSyntaxTree::from_document(&document);
         assert!(tree.is_well_delimited());
+        assert!(tree.preserves_document(&document));
         assert!(tree.root.elements.is_empty());
     }
 }
