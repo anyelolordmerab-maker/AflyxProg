@@ -1468,7 +1468,10 @@ principal:
             .grammar_nodes()
             .iter()
             .any(|node| node.kind == super::CstSyntaxKind::UnaryExpression));
-        assert!(tree.grammar_nodes().iter().any(|node| node.kind == super::CstSyntaxKind::BinaryExpression));
+        assert!(tree
+            .grammar_nodes()
+            .iter()
+            .any(|node| node.kind == super::CstSyntaxKind::BinaryExpression));
         assert!(tree.grammar_spans_are_valid(&document));
         assert!(tree.parser_diagnostics().is_empty());
     }
