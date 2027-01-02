@@ -53,6 +53,7 @@ impl Diagnostic {
         }
     }
 }
+
 pub mod program;
 
 pub mod autodiff;
