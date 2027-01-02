@@ -43,6 +43,7 @@ pub struct SyntaxDocument {
     elements: Vec<SyntaxElement>,
     source_len: usize,
     source_fingerprint: u64,
+    security_warnings: Vec<crate::identifier_security::IdentifierSecurityIssue>,
 }
 
 // Stable non-cryptographic fingerprint used only to reject accidental use
@@ -67,8 +68,11 @@ impl SyntaxDocument {
         source: &str,
         limits: LexerLimits,
     ) -> (Self, Vec<Diagnostic>) {
-        let (raw_tokens, diagnostics) = Lexer::with_limits(source, limits).tokenize();
-        (Self::from_tokens(source, raw_tokens), diagnostics)
+        let (raw_tokens, diagnostics, security_warnings) =
+            Lexer::with_limits(source, limits).tokenize_with_security();
+        let mut document = Self::from_tokens(source, raw_tokens);
+        document.security_warnings = security_warnings;
+        (document, diagnostics)
     }
 
     /// Build a lossless document from an existing lexer stream. Invalid,
@@ -126,6 +130,7 @@ impl SyntaxDocument {
             elements,
             source_len: source.len(),
             source_fingerprint: fingerprint(source.as_bytes()),
+            security_warnings: Vec::new(),
         }
     }
 
@@ -143,6 +148,10 @@ impl SyntaxDocument {
 
     pub fn source_len(&self) -> usize {
         self.source_len
+    }
+
+    pub fn security_warnings(&self) -> &[crate::identifier_security::IdentifierSecurityIssue] {
+        &self.security_warnings
     }
 
     pub fn is_empty(&self) -> bool {
