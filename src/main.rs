@@ -66,7 +66,11 @@ fn print_diagnostics(source: &str, diagnostics: &[Diagnostic]) {
         let line_number_width = line.to_string().len();
         let underline = format!("^{}", "~".repeat(underline_width.saturating_sub(1)));
 
-        eprintln!("error[{line}:{column}]: {}", diagnostic.message);
+        if let Some(code) = diagnostic.code.as_deref() {
+            eprintln!("error[{code}][{line}:{column}]: {}", diagnostic.message);
+        } else {
+            eprintln!("error[{line}:{column}]: {}", diagnostic.message);
+        }
         eprintln!(" {:>line_number_width$} |", "");
         eprintln!("{line:>line_number_width$} | {}", expand_tabs(line_text));
         eprintln!(
