@@ -378,6 +378,24 @@ impl SyntaxDocument {
         &self.tokens
     }
 
+    /// Return parser-ready tokens, including the zero-width EOF sentinel that
+    /// the lossless source model intentionally omits from its source elements.
+    pub fn parser_tokens(&self) -> Vec<Token> {
+        let mut tokens: Vec<_> = self
+            .tokens
+            .iter()
+            .map(|token| Token {
+                kind: token.kind.clone(),
+                span: token.span,
+            })
+            .collect();
+        tokens.push(Token {
+            kind: TokenKind::Eof,
+            span: Span::new(self.source_len, self.source_len),
+        });
+        tokens
+    }
+
     pub fn trivia(&self) -> &[Trivia] {
         &self.trivia
     }
@@ -477,6 +495,22 @@ mod tests {
             previous_end = span.end;
         }
         assert_eq!(previous_end, source.len());
+    }
+
+    #[test]
+    fn parser_token_view_adds_exactly_one_zero_width_eof() {
+        let source = "valor + 1";
+        let (document, diagnostics) = SyntaxDocument::parse(source);
+        assert!(diagnostics.is_empty());
+        let tokens = document.parser_tokens();
+        assert_eq!(
+            tokens.iter().filter(|token| matches!(token.kind, TokenKind::Eof)).count(),
+            1
+        );
+        let eof = tokens.last().expect("EOF token");
+        assert!(matches!(eof.kind, TokenKind::Eof));
+        assert_eq!(eof.span, Span::new(source.len(), source.len()));
+        assert_eq!(tokens.len(), document.tokens().len() + 1);
     }
 
     #[test]
