@@ -356,7 +356,7 @@ fn main() {
             );
         },
         Command::Run => {
-            let analyzed = analyze_or_exit(&source, &frontend, &sources, file);
+            let analyzed = analyze_or_exit(&frontend, &sources, file);
             match aflyx::mir::execute::execute_detailed(
                 &analyzed.mir,
                 "__aflyx_principal",
@@ -381,7 +381,7 @@ fn main() {
             }
         }
         Command::Vc => {
-            let analyzed = analyze_or_exit(&source, &frontend, &sources, file);
+            let analyzed = analyze_or_exit(&frontend, &sources, file);
             let report = match aflyx::mir::vc::generate(&analyzed.mir, 4096) {
                 Ok(report) => report,
                 Err(errors) => fail(format!("MIR inválida al generar VCs: {errors:?}"), 1),
@@ -412,7 +412,7 @@ fn main() {
             println!("Generación completa; ninguna obligación ha sido demostrada.");
         }
         Command::Obj => {
-            let analyzed = analyze_or_exit(&source, &frontend, &sources, file);
+            let analyzed = analyze_or_exit(&frontend, &sources, file);
             let target = if args[3] == "linux-x86_64" {
                 aflyx::backend::target::TargetSpec::linux_x86_64()
             } else if let Some(api) = args[3].strip_prefix("android-aarch64:") {
@@ -451,7 +451,7 @@ fn main() {
             );
         }
         Command::Build => {
-            let analyzed = analyze_or_exit(&source, &frontend, &sources, file);
+            let analyzed = analyze_or_exit(&frontend, &sources, file);
             let target = if args[3] == "linux-x86_64" {
                 aflyx::backend::target::TargetSpec::linux_x86_64()
             } else if let Some(api) = args[3].strip_prefix("android-aarch64:") {
@@ -484,7 +484,7 @@ fn main() {
             );
         }
         Command::Verify => {
-            let analyzed = analyze_or_exit(&source, &frontend, &sources, file);
+            let analyzed = analyze_or_exit(&frontend, &sources, file);
             let vc_report = match aflyx::mir::vc::generate(&analyzed.mir, 4096) {
                 Ok(report) => report,
                 Err(errors) => fail(format!("MIR inválida al generar VCs: {errors:?}"), 1),
