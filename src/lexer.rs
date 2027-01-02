@@ -1129,6 +1129,18 @@ impl<'a> Lexer<'a> {
 #[cfg(test)]
 mod block_comment_tests {
     #[test]
+    fn lexer_diagnostic_truncation_uses_a_stable_marker_code() {
+        let limits = super::LexerLimits {
+            max_tokens: 32,
+            max_token_bytes: 32,
+            max_diagnostics: 1,
+        };
+        let (_, diagnostics) = Lexer::with_limits("\u{0001} \u{0002} \u{0003}", limits).tokenize();
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].code.as_deref(), Some("LEX0099"));
+    }
+
+    #[test]
     fn lexical_errors_emit_stable_codes() {
         let diagnostics = Lexer::new("\"cadena sin cerrar").tokenize().1;
         assert!(diagnostics
