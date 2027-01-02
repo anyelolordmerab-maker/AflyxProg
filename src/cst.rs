@@ -113,6 +113,56 @@ pub struct CstGrammarNode {
 /// Lex and build the lossless delimiter CST with default resource limits.
 /// Lexer diagnostics and structural recovery diagnostics share the legacy
 /// frontend diagnostic return type during the staged migration.
+fn lexical_diagnostic_code(message: &str) -> &'static str {
+    if message.contains("identificador") && message.contains("tamaño máximo") {
+        "LEX0002"
+    } else if message.contains("tamaño máximo") {
+        "LEX0003"
+    } else if message.contains("Comentario de bloque sin cerrar") {
+        "LEX0010"
+    } else if message.contains("Literal entero sin dígitos") {
+        "LEX0020"
+    } else if message.contains("Separadores numéricos mal colocados") {
+        "LEX0021"
+    } else if message.contains("Exponente numérico sin dígitos") {
+        "LEX0022"
+    } else if message.contains("Cadena sin cerrar") {
+        "LEX0030"
+    } else if message.contains("Salto de línea dentro de una cadena") {
+        "LEX0031"
+    } else if message.contains("Escape incompleto") {
+        "LEX0032"
+    } else if message.contains("control") || message.contains("invisible") || message.contains("bidireccional") {
+        "LEX0040"
+    } else {
+        "LEX0001"
+    }
+}
+
+fn layout_diagnostic_code(message: &str) -> &'static str {
+    if message.contains("Dedent") || message.contains("dedent") {
+        "LAY0001"
+    } else if message.contains("indent") || message.contains("sangría") {
+        "LAY0002"
+    } else {
+        "LAY0099"
+    }
+}
+
+fn parser_diagnostic_code(message: &str) -> &'static str {
+    if message.contains("profundidad") {
+        "PAR0002"
+    } else if message.contains("no se pueden encadenar") {
+        "PAR0003"
+    } else if message.contains("Se esperaba una expresión") {
+        "PAR0004"
+    } else if message.starts_with("Se esperaba") || message.starts_with("Falta ") {
+        "PAR0001"
+    } else {
+        "PAR0099"
+    }
+}
+
 pub fn parse_concrete_syntax(
     source: &str,
 ) -> (SyntaxDocument, ConcreteSyntaxTree, Vec<crate::Diagnostic>) {
@@ -156,8 +206,9 @@ pub fn parse_concrete_syntax_for_file_with_security_config(
     let tree = ConcreteSyntaxTree::from_document(&document);
     let mut bag = crate::diagnostics::SourceDiagnosticBag::new();
     for diagnostic in lexical_diagnostics {
+        let code = lexical_diagnostic_code(&diagnostic.message);
         let structured = StructuredDiagnostic::new(
-            "LEX0001",
+            code,
             Severity::Error,
             diagnostic.message,
             diagnostic.span,
@@ -314,13 +365,14 @@ pub fn parse_program_concrete_syntax_for_file_with_security_config(
 
     for diagnostic in tree.parser_diagnostics() {
         let code = if lexical_diagnostics.iter().any(|lexical| lexical == diagnostic) {
-            "LEX0001"
+            lexical_diagnostic_code(&diagnostic.message)
         } else if diagnostic.message.to_lowercase().contains("indent")
             || diagnostic.message.to_lowercase().contains("dedent")
+            || diagnostic.message.contains("sangría")
         {
-            "LAY0001"
+            layout_diagnostic_code(&diagnostic.message)
         } else {
-            "PAR0001"
+            parser_diagnostic_code(&diagnostic.message)
         };
         bag.push(SourceDiagnostic::new(
             file,
