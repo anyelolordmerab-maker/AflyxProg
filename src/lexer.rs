@@ -146,6 +146,8 @@ pub struct Lexer<'a> {
     diagnostics: Vec<Diagnostic>,
     limits: LexerLimits,
     diagnostics_truncated: bool,
+    security_warnings: Vec<crate::identifier_security::IdentifierSecurityIssue>,
+    security_warnings_truncated: bool,
 }
 
 impl<'a> Lexer<'a> {
@@ -161,6 +163,8 @@ impl<'a> Lexer<'a> {
             diagnostics: Vec::new(),
             limits,
             diagnostics_truncated: false,
+            security_warnings: Vec::new(),
+            security_warnings_truncated: false,
         }
     }
 
@@ -333,7 +337,26 @@ impl<'a> Lexer<'a> {
 
         // Aflyx compares identifiers by their NFC form while spans continue to
         // point at the exact original UTF-8 spelling in the source file.
-        let normalized: String = self.source[start..self.position].nfc().collect();
+        let original = &self.source[start..self.position];
+        if !original.is_ascii() {
+            for mut issue in crate::identifier_security::analyze_identifier(original).issues {
+                issue.span = Span::new(start + issue.span.start, start + issue.span.end);
+                if self.security_warnings.len() < self.limits.max_diagnostics {
+                    self.security_warnings.push(issue);
+                } else if !self.security_warnings_truncated && self.limits.max_diagnostics > 0 {
+                    if let Some(last) = self.security_warnings.last_mut() {
+                        *last = crate::identifier_security::IdentifierSecurityIssue {
+                            kind: crate::identifier_security::IdentifierSecurityIssueKind::TooManyWarnings,
+                            span: Span::new(start, self.position),
+                            character: None,
+                        };
+                    }
+                    self.security_warnings_truncated = true;
+                }
+            }
+        }
+
+        let normalized: String = original.nfc().collect();
         let kind = match normalized.as_str() {
             "verdadero" => TokenKind::True,
             "falso" => TokenKind::False,
@@ -594,7 +617,20 @@ impl<'a> Lexer<'a> {
         }
     }
 
-    pub fn tokenize(mut self) -> (Vec<Token>, Vec<Diagnostic>) {
+    pub fn tokenize(self) -> (Vec<Token>, Vec<Diagnostic>) {
+        let (tokens, diagnostics, _) = self.tokenize_with_security();
+        (tokens, diagnostics)
+    }
+
+    /// Tokenize while returning UTS #39 identifier warnings separately from
+    /// fatal lexer diagnostics. Warnings never alter token identity or spelling.
+    pub fn tokenize_with_security(
+        mut self,
+    ) -> (
+        Vec<Token>,
+        Vec<Diagnostic>,
+        Vec<crate::identifier_security::IdentifierSecurityIssue>,
+    ) {
         while let Some(ch) = self.peek() {
             if self.tokens.len() >= self.limits.max_tokens && !matches!(ch, ' ' | '\t' | '\r' | '#')
             {
@@ -994,7 +1030,7 @@ impl<'a> Lexer<'a> {
             span: Span::new(self.position, self.position),
         });
 
-        (self.tokens, self.diagnostics)
+        (self.tokens, self.diagnostics, self.security_warnings)
     }
 }
 
