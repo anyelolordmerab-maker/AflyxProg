@@ -10,6 +10,7 @@ pub mod formatter;
 #[path = "unicode_security.rs"]
 pub mod identifier_security;
 pub mod unicode_data;
+pub mod frontend;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Span {
