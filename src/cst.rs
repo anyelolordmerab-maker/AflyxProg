@@ -683,14 +683,18 @@ impl ConcreteSyntaxTree {
                             builder.push(CstSyntaxKind::TypeName, type_span, Some(parameter_node));
                         }
                     }
+                    let header_span = Span::new(
+                        function.span.start,
+                        function.body.span.start.min(function.span.end),
+                    );
                     if function.return_type.is_some() {
-                        if let Some(return_span) = builder.span_after_token(function.span, |kind| {
+                        if let Some(return_span) = builder.span_after_token(header_span, |kind| {
                             matches!(kind, TokenKind::Arrow)
                         }) {
                             builder.push(CstSyntaxKind::ReturnType, return_span, Some(parent));
                         }
                     }
-                    if let Some(numeric_span) = builder.numeric_clause_span(function.span) {
+                    if let Some(numeric_span) = builder.numeric_clause_span(header_span) {
                         builder.push(CstSyntaxKind::NumericClause, numeric_span, Some(parent));
                     }
                     for effect in function.required_capabilities.iter().chain(&function.possible_failures) {
