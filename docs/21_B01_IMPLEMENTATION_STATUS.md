@@ -63,7 +63,7 @@
 - UTS #39 ya integrado como advertencias contextuales; quedan por ampliar fixtures oficiales de confusables, bidi y mixed-script para toda la tabla Unicode 18.
 - La matriz XID/NFC/segmentación/anchura/Script_Extensions/UTS #39 está fijada en Unicode 18.0.0 y comprobada mediante aserciones de compilación.
 - Cada token expone su spelling raw a través del span original; identificadores NFC y strings cocinados conservan acceso al texto exacto de entrada.
-- Siguen pendientes los subspans de escapes y el mapa de origen detallado para cada transformación.
+- `SyntaxToken` conserva subspans de cada escape de string y mapas cooked-byte→source-byte para texto directo y escapes (`\\n`, `\\xNN`, `\\u{...}`); el mapa fino de normalización NFC de identificadores y de otras transformaciones numéricas sigue pendiente.
 - Auditar todas las clases de formato/default-ignorable y comentarios multilínea cuando se definan.
 - Se rechazan separadores `_` adyacentes a punto decimal, exponente y sufijos; los separadores entre dígitos siguen permitidos.
 - Corpus léxico completo, pruebas property/fuzz y verificación de progreso/span/EOF bajo entradas adversarias.
@@ -104,7 +104,7 @@ La infraestructura lossless se mantiene como capa de origen del CST y formatter.
 ### Proyección gramatical incorporada
 - `CstSyntaxKind` y `CstGrammarNode` representan funciones, principal, bloques, sentencias y expresiones del AST aceptado por el parser, con spans y relación explícita de padre.
 - `from_program` y `from_expression` proyectan el AST en nodos de gramática sin duplicar la propiedad de tokens/trivia del árbol lossless.
-- `parse_program_concrete_syntax` y `parse_expression_concrete_syntax` devuelven documento lossless, AST, CST y diagnósticos; el CST conserva también los diagnósticos del parser.
+- `parse_program_concrete_syntax` y `parse_expression_concrete_syntax` devuelven documento lossless, AST, CST y diagnósticos; el CST conserva también los diagnósticos del parser como nodos Error con códigos/span, separados de los errores estructurales de delimitadores.
 - `grammar_spans_are_valid` verifica rangos y contención padre-hijo; hay regresiones para programas, expresiones y sintaxis malformada.
 
 ### Límite explícito
@@ -115,6 +115,8 @@ La proyección gramatical refleja únicamente las producciones que el AST actual
 ### Implementado en esta iteración
 - Prueba generativa determinista con entradas Unicode adversarias que comprueba un único EOF, spans dentro de fuente y alineados a límites UTF-8, terminación sobre el corpus generado y presupuesto de diagnósticos.
 - Corpus determinista de 512 secuencias de delimitadores que comprueba preservación exacta de referencias lexicales y spans válidos.
+- Corpus determinista de 512 expresiones adversarias Unicode que comprueba no-panic, presupuesto de diagnósticos y spans de AST/diagnósticos dentro de límites UTF-8.
+- Corpus de 256 programas generados para idempotencia del formatter.
 - Pruebas adversarias del CST para profundidad de 300 delimitadores (límite 256), 1.200 cierres inesperados (límite 1.000 diagnósticos), delimitadores dentro de strings/comentarios y recuperación de cierres incompatibles.
 - Escape Unicode largo de string cubierto contra el límite de token; el lexer ya no copia los dígitos del escape a un String temporal antes de validar su longitud.
 
@@ -132,7 +134,7 @@ La proyección gramatical refleja únicamente las producciones que el AST actual
 
 - Se añadió `src/formatter.rs` y se exportó desde `lib.rs`.
 - `format_program` valida primero el programa; si el parser rechaza el código, devuelve diagnósticos y no modifica la entrada.
-- El formatter normaliza LF/CRLF/CR, tabulación inicial, espacios finales, espacios entre tokens y newline final configurable.
+- El formatter normaliza LF/CRLF/CR, tabulación inicial, profundidad de indentación por bloques, espacios finales, espacios entre tokens y newline final configurable.
 - Mantiene intactos los lexemas, el spelling Unicode, el contenido de strings y comentarios de línea. Las líneas que contienen comentarios de bloque se conservan conservadoramente para no desplazar ni reubicar comentarios.
 - Se añadió configuración explícita de tab stop y terminadores, más pruebas de idempotencia, comentarios, literales, operadores, llamadas, expresiones unarias y rechazo de programas inválidos.
 - Alcance deliberado: el formatter no reescribe ni reordena expresiones, declaraciones o comentarios; es un formatter de estilo léxico conservador, no una impresora de AST completa. Su aceptación exige ampliar snapshots para toda la gramática admitida.
