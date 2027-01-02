@@ -59,12 +59,12 @@ mod tests {
 
     #[test]
     fn unicode_data_versions_match_the_reviewed_lockfile_policy() {
-        assert_eq!(UNICODE_DATA_VERSIONS.security_profile, (16, 0, 0));
+        assert_eq!(UNICODE_DATA_VERSIONS.security_profile, (18, 0, 0));
         assert_eq!(UNICODE_DATA_VERSIONS.script_extensions, (18, 0, 0));
         assert_eq!(UNICODE_DATA_VERSIONS.normalization, (18, 0, 0));
-        assert_eq!(UNICODE_DATA_VERSIONS.segmentation, (17, 0, 0));
-        assert_eq!(UNICODE_DATA_VERSIONS.display_width, (17, 0, 0));
+        assert_eq!(UNICODE_DATA_VERSIONS.segmentation, (18, 0, 0));
+        assert_eq!(UNICODE_DATA_VERSIONS.display_width, (18, 0, 0));
         assert_eq!(UNICODE_DATA_VERSIONS.xid, (18, 0, 0));
-        assert!(!UNICODE_DATA_VERSIONS.is_uniform());
+        assert!(UNICODE_DATA_VERSIONS.is_uniform());
     }
 }
