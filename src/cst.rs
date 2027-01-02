@@ -131,9 +131,28 @@ pub fn parse_concrete_syntax_for_file(
     ConcreteSyntaxTree,
     Vec<crate::diagnostics::SourceDiagnostic>,
 ) {
+    parse_concrete_syntax_for_file_with_security_config(
+        source,
+        file,
+        limits,
+        crate::identifier_security::IdentifierSecurityConfig::default(),
+    )
+}
+
+pub fn parse_concrete_syntax_for_file_with_security_config(
+    source: &str,
+    file: crate::source::FileId,
+    limits: crate::lexer::LexerLimits,
+    security_config: crate::identifier_security::IdentifierSecurityConfig,
+) -> (
+    SyntaxDocument,
+    ConcreteSyntaxTree,
+    Vec<crate::diagnostics::SourceDiagnostic>,
+) {
     use crate::diagnostics::{Severity, SourceDiagnostic, StructuredDiagnostic};
 
-    let (document, lexical_diagnostics) = SyntaxDocument::parse_with_limits(source, limits);
+    let (document, lexical_diagnostics) =
+        SyntaxDocument::parse_with_security_config(source, limits, security_config);
     let tree = ConcreteSyntaxTree::from_document(&document);
     let mut bag = crate::diagnostics::SourceDiagnosticBag::new();
     for diagnostic in lexical_diagnostics {
@@ -168,12 +187,14 @@ pub fn parse_concrete_syntax_for_file(
                 "Se omitieron advertencias Unicode adicionales por el límite configurado",
             ),
         };
-        let diagnostic = StructuredDiagnostic::new(
-            code,
-            Severity::Warning,
-            message,
-            issue.span,
-        );
+        let severity = if issue.kind
+            == crate::identifier_security::IdentifierSecurityIssueKind::NonAsciiDisallowed
+        {
+            Severity::Error
+        } else {
+            Severity::Warning
+        };
+        let diagnostic = StructuredDiagnostic::new(code, severity, message, issue.span);
         bag.push(SourceDiagnostic::new(file, diagnostic));
     }
     for diagnostic in tree.source_diagnostics(file) {
@@ -213,7 +234,25 @@ pub fn parse_program_concrete_syntax(
     ConcreteSyntaxTree,
     Vec<crate::Diagnostic>,
 ) {
-    let (document, _) = SyntaxDocument::parse_with_limits(source, limits.lexer);
+    parse_program_concrete_syntax_with_security_config(
+        source,
+        limits,
+        crate::identifier_security::IdentifierSecurityConfig::default(),
+    )
+}
+
+pub fn parse_program_concrete_syntax_with_security_config(
+    source: &str,
+    limits: crate::program::ProgramLimits,
+    security_config: crate::identifier_security::IdentifierSecurityConfig,
+) -> (
+    SyntaxDocument,
+    crate::program::Program,
+    ConcreteSyntaxTree,
+    Vec<crate::Diagnostic>,
+) {
+    let (document, _) =
+        SyntaxDocument::parse_with_security_config(source, limits.lexer, security_config);
     let (program, diagnostics) = crate::program::parse_program_with_limits(source, limits);
     let mut tree = ConcreteSyntaxTree::from_program(&document, &program);
     tree.parser_diagnostics = diagnostics.clone();
@@ -240,10 +279,31 @@ pub fn parse_program_concrete_syntax_for_file(
     ConcreteSyntaxTree,
     Vec<crate::diagnostics::SourceDiagnostic>,
 ) {
+    parse_program_concrete_syntax_for_file_with_security_config(
+        source,
+        file,
+        limits,
+        crate::identifier_security::IdentifierSecurityConfig::default(),
+    )
+}
+
+pub fn parse_program_concrete_syntax_for_file_with_security_config(
+    source: &str,
+    file: crate::source::FileId,
+    limits: crate::program::ProgramLimits,
+    security_config: crate::identifier_security::IdentifierSecurityConfig,
+) -> (
+    SyntaxDocument,
+    crate::program::Program,
+    ConcreteSyntaxTree,
+    Vec<crate::diagnostics::SourceDiagnostic>,
+) {
     use crate::diagnostics::{Severity, SourceDiagnostic, SourceDiagnosticBag, StructuredDiagnostic};
 
-    let (document, program, tree, _) = parse_program_concrete_syntax(source, limits);
-    let ( _, lexical_diagnostics) = SyntaxDocument::parse_with_limits(source, limits.lexer);
+    let (document, program, tree, _) =
+        parse_program_concrete_syntax_with_security_config(source, limits, security_config);
+    let (_, lexical_diagnostics) =
+        SyntaxDocument::parse_with_security_config(source, limits.lexer, security_config);
     let mut bag = SourceDiagnosticBag::new();
 
     for diagnostic in tree.parser_diagnostics() {
@@ -284,12 +344,14 @@ pub fn parse_program_concrete_syntax_for_file(
                 "Se omitieron advertencias Unicode adicionales por el límite configurado",
             ),
         };
-        let diagnostic = StructuredDiagnostic::new(
-            code,
-            Severity::Warning,
-            message,
-            issue.span,
-        );
+        let severity = if issue.kind
+            == crate::identifier_security::IdentifierSecurityIssueKind::NonAsciiDisallowed
+        {
+            Severity::Error
+        } else {
+            Severity::Warning
+        };
+        let diagnostic = StructuredDiagnostic::new(code, severity, message, issue.span);
         bag.push(SourceDiagnostic::new(file, diagnostic));
     }
     for diagnostic in tree.source_diagnostics(file) {
