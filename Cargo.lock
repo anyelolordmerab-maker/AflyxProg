@@ -13,6 +13,7 @@ dependencies = [
  "unicode-normalization",
  "unicode-segmentation",
  "unicode-security",
+ "unicode-script",
  "unicode-width",
 ]
 
