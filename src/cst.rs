@@ -349,11 +349,11 @@ pub fn parse_program_concrete_syntax_with_security_config(
     ConcreteSyntaxTree,
     Vec<crate::Diagnostic>,
 ) {
-    let (document, _) =
+    let (document, lexical_diagnostics) =
         SyntaxDocument::parse_with_security_config(source, limits.lexer, security_config);
-    let (program, diagnostics) = crate::program::parse_program_with_limits(source, limits);
+    let (program, mut diagnostics) = crate::program::parse_program_with_limits(source, limits);
     let mut tree = ConcreteSyntaxTree::from_program(&document, &program);
-    tree.parser_diagnostics = diagnostics.clone();
+    attach_parser_errors(&mut tree, &diagnostics, &lexical_diagnostics);
     diagnostics.extend(
         tree.diagnostics()
             .iter()
@@ -472,11 +472,11 @@ pub fn parse_expression_concrete_syntax(
     ConcreteSyntaxTree,
     Vec<crate::Diagnostic>,
 ) {
-    let (document, _) = SyntaxDocument::parse_with_limits(source, lexer_limits);
-    let (expression, diagnostics) =
+    let (document, lexical_diagnostics) = SyntaxDocument::parse_with_limits(source, lexer_limits);
+    let (expression, mut diagnostics) =
         crate::parser::parse_expression_with_limits(source, lexer_limits, parser_limits);
     let mut tree = ConcreteSyntaxTree::from_expression(&document, expression.as_ref());
-    tree.parser_diagnostics = diagnostics.clone();
+    attach_parser_errors(&mut tree, &diagnostics, &lexical_diagnostics);
     diagnostics.extend(
         tree.diagnostics()
             .iter()
