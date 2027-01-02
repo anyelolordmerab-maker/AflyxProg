@@ -60,7 +60,7 @@
 - `unicode-security = 0.1.4`, `unicode-script = 0.5.9`, `unicode-segmentation = 1.14.0` y `unicode-width = 0.2.3` están fijados en Cargo.toml/Cargo.lock. `src/unicode_data.rs` impone en compilación que XID, NFC/NFD, segmentación, anchura, Script_Extensions y UTS #39 usan Unicode 18.0.0.
 
 ### Pendiente para cerrar B01.3
-- UTS #39 ya integrado como advertencias contextuales; quedan por ampliar fixtures oficiales de confusables, bidi y mixed-script para toda la tabla Unicode 18.
+- UTS #39 ya integrado como advertencias contextuales. Se añadió el caso whole-script confusable `ѕсоре` de UTS #39, además del caso mixed-script `pаypal`; la cobertura exhaustiva de `confusables.txt`, `IdentifierStatus.txt`, bidi y mixed-script para Unicode 18 sigue pendiente.
 - La matriz XID/NFC/segmentación/anchura/Script_Extensions/UTS #39 está fijada en Unicode 18.0.0 y comprobada mediante aserciones de compilación.
 - Cada token expone su spelling raw a través del span original; identificadores NFC y strings cocinados conservan acceso al texto exacto de entrada.
 - `SyntaxToken` conserva subspans de cada escape de string y mapas cooked-byte→source-byte para texto directo y escapes (`\\n`, `\\xNN`, `\\u{...}`); los mapas cooked-byte→source-byte de strings y NFC-byte→source-grapheme de identificadores están disponibles; las transformaciones numéricas con múltiples representaciones aún deben añadir mappings propios.
@@ -163,6 +163,7 @@ La proyección gramatical refleja únicamente las producciones que el AST actual
 
 - Unicode UAX #31 — Unicode Identifier and Pattern Syntax: https://www.unicode.org/reports/tr31/
 - Unicode UTS #39 — Unicode Security Mechanisms: https://www.unicode.org/reports/tr39/
+- Unicode 18.0.0 security data (confusables, IdentifierStatus, IdentifierType): https://www.unicode.org/Public/18.0.0/security/
 - Unicode UAX #29 — Unicode Text Segmentation: https://www.unicode.org/reports/tr29/
 - Rust compiler diagnostics architecture: https://rustc-dev-guide.rust-lang.org/diagnostics.html
 
