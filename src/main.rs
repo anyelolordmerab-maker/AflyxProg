@@ -90,19 +90,6 @@ fn print_frontend_diagnostics(
     }
 }
 
-fn frontend_errors(
-    diagnostics: &[aflyx::diagnostics::SourceDiagnostic],
-) -> Vec<Diagnostic> {
-    diagnostics
-        .iter()
-        .filter(|diagnostic| diagnostic.diagnostic.severity == aflyx::diagnostics::Severity::Error)
-        .map(|diagnostic| Diagnostic {
-            message: diagnostic.diagnostic.message.clone(),
-            span: diagnostic.diagnostic.primary_span(),
-        })
-        .collect()
-}
-
 fn print_frontend_warnings(
     frontend: &FrontendService,
     sources: &SourceMap,
@@ -133,18 +120,30 @@ struct AnalyzedProgram {
     mir: aflyx::mir::MirProgram,
 }
 
+enum AnalysisError {
+    Frontend(Vec<aflyx::diagnostics::SourceDiagnostic>),
+    Semantic(Vec<Diagnostic>),
+}
+
 fn analyze_source(
     frontend: &FrontendService,
     sources: &SourceMap,
     file: FileId,
-) -> Result<AnalyzedProgram, Vec<Diagnostic>> {
+) -> Result<AnalyzedProgram, AnalysisError> {
     let parsed = frontend
         .parse_program_file(sources, file)
         .expect("source FileId was created by this frontend");
     print_frontend_warnings(frontend, sources, &parsed.diagnostics);
-    let parse_diagnostics = frontend_errors(&parsed.diagnostics);
-    if !parse_diagnostics.is_empty() {
-        return Err(parse_diagnostics);
+    let frontend_errors: Vec<_> = parsed
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| {
+            diagnostic.diagnostic.severity == aflyx::diagnostics::Severity::Error
+        })
+        .cloned()
+        .collect();
+    if !frontend_errors.is_empty() {
+        return Err(AnalysisError::Frontend(frontend_errors));
     }
     let program = parsed.program;
 
@@ -217,6 +216,25 @@ fn analyze_source(
         })
     } else {
         Err(diagnostics)
+    }
+}
+
+fn analyze_or_exit(
+    source: &str,
+    frontend: &FrontendService,
+    sources: &SourceMap,
+    file: FileId,
+) -> AnalyzedProgram {
+    match analyze_source(frontend, sources, file) {
+        Ok(analyzed) => analyzed,
+        Err(AnalysisError::Frontend(diagnostics)) => {
+            print_frontend_diagnostics(frontend, sources, &diagnostics);
+            process::exit(1);
+        }
+        Err(AnalysisError::Semantic(diagnostics)) => {
+            print_diagnostics(source, &diagnostics);
+            process::exit(1);
+        }
     }
 }
 
@@ -309,9 +327,16 @@ fn main() {
         Command::Format => {
             let parsed = frontend.parse_program_file(&sources, file).expect("source exists");
             print_frontend_warnings(&frontend, &sources, &parsed.diagnostics);
-            let errors = frontend_errors(&parsed.diagnostics);
+            let errors: Vec<_> = parsed
+                .diagnostics
+                .iter()
+                .filter(|diagnostic| {
+                    diagnostic.diagnostic.severity == aflyx::diagnostics::Severity::Error
+                })
+                .cloned()
+                .collect();
             if !errors.is_empty() {
-                print_diagnostics(&source, &errors);
+                print_frontend_diagnostics(&frontend, &sources, &errors);
                 process::exit(1);
             }
             match frontend.format_file(&sources, file).expect("source exists") {
@@ -327,9 +352,16 @@ fn main() {
                 .parse_expression_file(&sources, file)
                 .expect("source FileId was created by this frontend");
             print_frontend_warnings(&frontend, &sources, &parsed.diagnostics);
-            let diagnostics = frontend_errors(&parsed.diagnostics);
-            if !diagnostics.is_empty() {
-                print_diagnostics(&source, &diagnostics);
+            let errors: Vec<_> = parsed
+                .diagnostics
+                .iter()
+                .filter(|diagnostic| {
+                    diagnostic.diagnostic.severity == aflyx::diagnostics::Severity::Error
+                })
+                .cloned()
+                .collect();
+            if !errors.is_empty() {
+                print_frontend_diagnostics(&frontend, &sources, &errors);
                 process::exit(1);
             }
             match parsed.expression {
@@ -348,13 +380,7 @@ fn main() {
             }
         },
         Command::Run => {
-            let analyzed = match analyze_source(&frontend, &sources, file) {
-                Ok(analyzed) => analyzed,
-                Err(diagnostics) => {
-                    print_diagnostics(&source, &diagnostics);
-                    process::exit(1);
-                }
-            };
+            let analyzed = analyze_or_exit(&source, &frontend, &sources, file);
             match aflyx::mir::execute::execute_detailed(
                 &analyzed.mir,
                 "__aflyx_principal",
