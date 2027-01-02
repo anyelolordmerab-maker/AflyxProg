@@ -13,5 +13,5 @@ cargo fuzz run frontend_invariants -- -max_len=65536 -timeout=10
 
 The target checks lexer/CST losslessness, UTF-8 span validity, bounded parser
 behavior, grammar-node span containment, and formatter idempotence for every
-valid UTF-8 input. Seed the corpus with the valid and invalid examples under
-`tests/corpus/frontend` when that corpus is available.
+valid UTF-8 input. The checked-in seed corpus is in `fuzz/corpus/frontend_invariants` and includes
+valid programs, malformed strings/layout/delimiters, nested comments and NFC identifiers.
