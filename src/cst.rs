@@ -92,6 +92,7 @@ pub struct ConcreteSyntaxTree {
     pub errors: Vec<CstError>,
     pub grammar: Vec<CstGrammarNode>,
     pub parser_diagnostics: Vec<crate::Diagnostic>,
+    pub security_warnings: Vec<crate::identifier_security::IdentifierSecurityIssue>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -143,6 +144,37 @@ pub fn parse_concrete_syntax_for_file(
             diagnostic.span,
         );
         bag.push(SourceDiagnostic::new(file, structured));
+    }
+    for issue in tree.security_warnings() {
+        let (code, message) = match issue.kind {
+            crate::identifier_security::IdentifierSecurityIssueKind::NonAsciiDisallowed => (
+                "SEC0001",
+                "El perfil configurado no permite identificadores no ASCII",
+            ),
+            crate::identifier_security::IdentifierSecurityIssueKind::RestrictedCharacter => (
+                "SEC0002",
+                "Carácter restringido por el perfil de seguridad Unicode",
+            ),
+            crate::identifier_security::IdentifierSecurityIssueKind::MixedScript => (
+                "SEC0003",
+                "El identificador combina scripts Unicode distintos",
+            ),
+            crate::identifier_security::IdentifierSecurityIssueKind::ConfusableSkeleton => (
+                "SEC0004",
+                "El skeleton UTS #39 difiere de la descomposición canónica",
+            ),
+            crate::identifier_security::IdentifierSecurityIssueKind::TooManyWarnings => (
+                "SEC0005",
+                "Se omitieron advertencias Unicode adicionales por el límite configurado",
+            ),
+        };
+        let diagnostic = StructuredDiagnostic::new(
+            code,
+            Severity::Warning,
+            message,
+            issue.span,
+        );
+        bag.push(SourceDiagnostic::new(file, diagnostic));
     }
     for diagnostic in tree.source_diagnostics(file) {
         bag.push(diagnostic);
@@ -228,6 +260,37 @@ pub fn parse_program_concrete_syntax_for_file(
             file,
             StructuredDiagnostic::new(code, Severity::Error, diagnostic.message.clone(), diagnostic.span),
         ));
+    }
+    for issue in tree.security_warnings() {
+        let (code, message) = match issue.kind {
+            crate::identifier_security::IdentifierSecurityIssueKind::NonAsciiDisallowed => (
+                "SEC0001",
+                "El perfil configurado no permite identificadores no ASCII",
+            ),
+            crate::identifier_security::IdentifierSecurityIssueKind::RestrictedCharacter => (
+                "SEC0002",
+                "Carácter restringido por el perfil de seguridad Unicode",
+            ),
+            crate::identifier_security::IdentifierSecurityIssueKind::MixedScript => (
+                "SEC0003",
+                "El identificador combina scripts Unicode distintos",
+            ),
+            crate::identifier_security::IdentifierSecurityIssueKind::ConfusableSkeleton => (
+                "SEC0004",
+                "El skeleton UTS #39 difiere de la descomposición canónica",
+            ),
+            crate::identifier_security::IdentifierSecurityIssueKind::TooManyWarnings => (
+                "SEC0005",
+                "Se omitieron advertencias Unicode adicionales por el límite configurado",
+            ),
+        };
+        let diagnostic = StructuredDiagnostic::new(
+            code,
+            Severity::Warning,
+            message,
+            issue.span,
+        );
+        bag.push(SourceDiagnostic::new(file, diagnostic));
     }
     for diagnostic in tree.source_diagnostics(file) {
         bag.push(diagnostic);
@@ -429,7 +492,13 @@ impl ConcreteSyntaxTree {
             push_node(&mut root, &mut stack, node);
         }
 
-        Self { root, errors, grammar: Vec::new(), parser_diagnostics: Vec::new() }
+        Self {
+            root,
+            errors,
+            grammar: Vec::new(),
+            parser_diagnostics: Vec::new(),
+            security_warnings: document.security_warnings().to_vec(),
+        }
     }
 
     pub fn from_program(
@@ -482,6 +551,10 @@ impl ConcreteSyntaxTree {
 
     pub fn parser_diagnostics(&self) -> &[crate::Diagnostic] {
         &self.parser_diagnostics
+    }
+
+    pub fn security_warnings(&self) -> &[crate::identifier_security::IdentifierSecurityIssue] {
+        &self.security_warnings
     }
 
     pub fn grammar_spans_are_valid(&self, document: &SyntaxDocument) -> bool {
@@ -866,6 +939,28 @@ mod tests {
         assert!(diagnostics.iter().all(|diagnostic| {
             matches!(diagnostic.diagnostic.code.as_str(), "LEX0001" | "LAY0001" | "PAR0001" | "E0101" | "E0102" | "E0103" | "E0104" | "E0105")
         }));
+    }
+
+    #[test]
+    fn unicode_security_warnings_flow_into_file_diagnostics_without_becoming_errors() {
+        let source = "principal:\n    let pаypal = 1\n";
+        let mut sources = crate::source::SourceMap::new();
+        let file = sources.add_source("unicode.aflyx", source).expect("source");
+        let (_, _, tree, diagnostics) = super::parse_program_concrete_syntax_for_file(
+            source,
+            file,
+            crate::program::ProgramLimits::default(),
+        );
+        assert!(!tree.security_warnings().is_empty());
+        assert!(diagnostics.iter().any(|diagnostic| {
+            diagnostic.diagnostic.code == "SEC0003"
+                && diagnostic.diagnostic.severity == crate::diagnostics::Severity::Warning
+        }));
+        assert!(diagnostics.iter().any(|diagnostic| {
+            diagnostic.diagnostic.code == "SEC0004"
+                && diagnostic.diagnostic.severity == crate::diagnostics::Severity::Warning
+        }));
+        assert!(diagnostics.iter().all(|diagnostic| diagnostic.file == file));
     }
 
     #[test]
