@@ -479,7 +479,27 @@ pub fn parse_expression_concrete_syntax(
     ConcreteSyntaxTree,
     Vec<crate::Diagnostic>,
 ) {
-    let (document, lexical_diagnostics) = SyntaxDocument::parse_with_limits(source, lexer_limits);
+    parse_expression_concrete_syntax_with_security_config(
+        source,
+        lexer_limits,
+        parser_limits,
+        crate::identifier_security::IdentifierSecurityConfig::default(),
+    )
+}
+
+pub fn parse_expression_concrete_syntax_with_security_config(
+    source: &str,
+    lexer_limits: crate::lexer::LexerLimits,
+    parser_limits: crate::parser::ParserLimits,
+    security_config: crate::identifier_security::IdentifierSecurityConfig,
+) -> (
+    SyntaxDocument,
+    Option<crate::parser::Expr>,
+    ConcreteSyntaxTree,
+    Vec<crate::Diagnostic>,
+) {
+    let (document, lexical_diagnostics) =
+        SyntaxDocument::parse_with_security_config(source, lexer_limits, security_config);
     let (expression, mut diagnostics) =
         crate::parser::parse_expression_with_limits(source, lexer_limits, parser_limits);
     let mut tree = ConcreteSyntaxTree::from_expression(&document, expression.as_ref());
@@ -495,6 +515,81 @@ pub fn parse_expression_concrete_syntax(
             .then(left.message.cmp(&right.message))
     });
     (document, expression, tree, diagnostics)
+}
+
+pub fn parse_expression_concrete_syntax_for_file(
+    source: &str,
+    file: crate::source::FileId,
+    lexer_limits: crate::lexer::LexerLimits,
+    parser_limits: crate::parser::ParserLimits,
+) -> (
+    SyntaxDocument,
+    Option<crate::parser::Expr>,
+    ConcreteSyntaxTree,
+    Vec<crate::diagnostics::SourceDiagnostic>,
+) {
+    parse_expression_concrete_syntax_for_file_with_security_config(
+        source,
+        file,
+        lexer_limits,
+        parser_limits,
+        crate::identifier_security::IdentifierSecurityConfig::default(),
+    )
+}
+
+pub fn parse_expression_concrete_syntax_for_file_with_security_config(
+    source: &str,
+    file: crate::source::FileId,
+    lexer_limits: crate::lexer::LexerLimits,
+    parser_limits: crate::parser::ParserLimits,
+    security_config: crate::identifier_security::IdentifierSecurityConfig,
+) -> (
+    SyntaxDocument,
+    Option<crate::parser::Expr>,
+    ConcreteSyntaxTree,
+    Vec<crate::diagnostics::SourceDiagnostic>,
+) {
+    use crate::diagnostics::{Severity, SourceDiagnostic, SourceDiagnosticBag, StructuredDiagnostic};
+
+    let (document, expression, tree, _) = parse_expression_concrete_syntax_with_security_config(
+        source,
+        lexer_limits,
+        parser_limits,
+        security_config,
+    );
+    let (_, lexical_diagnostics) =
+        SyntaxDocument::parse_with_security_config(source, lexer_limits, security_config);
+    let mut bag = SourceDiagnosticBag::new();
+
+    for diagnostic in tree.parser_diagnostics() {
+        let code = if lexical_diagnostics.iter().any(|lexical| lexical == diagnostic) {
+            lexical_diagnostic_code(&diagnostic.message)
+        } else if diagnostic.message.to_lowercase().contains("indent")
+            || diagnostic.message.to_lowercase().contains("dedent")
+            || diagnostic.message.contains("sangría")
+        {
+            layout_diagnostic_code(&diagnostic.message)
+        } else {
+            parser_diagnostic_code(&diagnostic.message)
+        };
+        bag.push(SourceDiagnostic::new(
+            file,
+            StructuredDiagnostic::new(code, Severity::Error, diagnostic.message.clone(), diagnostic.span),
+        ));
+    }
+    for issue in tree.security_warnings() {
+        let (code, message) = security_warning_code(issue.kind);
+        let severity = security_warning_severity(issue.kind);
+        bag.push(SourceDiagnostic::new(
+            file,
+            StructuredDiagnostic::new(code, severity, message, issue.span),
+        ));
+    }
+    for diagnostic in tree.source_diagnostics(file) {
+        bag.push(diagnostic);
+    }
+
+    (document, expression, tree, bag.into_sorted())
 }
 
 struct OpenNode {
