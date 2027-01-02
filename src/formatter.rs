@@ -495,6 +495,22 @@ mod tests {
     }
 
     #[test]
+    fn preserves_decomposed_identifier_spelling_during_formatting() {
+        let identifier = "cafe\u{301}";
+        let source = format!(
+            "principal:\n    let {identifier}=1\n    retornar {identifier}\n"
+        );
+        let formatted = format_program(
+            &source,
+            FormatterConfig::default(),
+            ProgramLimits::default(),
+        )
+        .expect("valid normalized identifier program");
+        assert!(formatted.contains(identifier));
+        assert!(!formatted.contains("let café"));
+    }
+
+    #[test]
     fn output_is_idempotent() {
         let source = "principal:\r    let x=1   \r    retornar x";
         let config = FormatterConfig {
