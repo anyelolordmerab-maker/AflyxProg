@@ -83,6 +83,30 @@ pub struct ConcreteSyntaxTree {
     pub errors: Vec<CstError>,
 }
 
+/// Lex and build the lossless delimiter CST with default resource limits.
+/// Lexer diagnostics and structural recovery diagnostics share the legacy
+/// frontend diagnostic return type during the staged migration.
+pub fn parse_concrete_syntax(
+    source: &str,
+) -> (SyntaxDocument, ConcreteSyntaxTree, Vec<crate::Diagnostic>) {
+    parse_concrete_syntax_with_limits(source, crate::lexer::LexerLimits::default())
+}
+
+/// Bounded entry point for editor/server callers processing untrusted buffers.
+pub fn parse_concrete_syntax_with_limits(
+    source: &str,
+    limits: crate::lexer::LexerLimits,
+) -> (SyntaxDocument, ConcreteSyntaxTree, Vec<crate::Diagnostic>) {
+    let (document, mut diagnostics) = SyntaxDocument::parse_with_limits(source, limits);
+    let tree = ConcreteSyntaxTree::from_document(&document);
+    diagnostics.extend(
+        tree.diagnostics()
+            .iter()
+            .map(crate::diagnostics::StructuredDiagnostic::to_legacy),
+    );
+    (document, tree, diagnostics)
+}
+
 struct OpenNode {
     delimiter: Delimiter,
     start: usize,
@@ -357,6 +381,16 @@ mod tests {
         }));
         assert!(diagnostics.iter().any(|diagnostic| {
             diagnostic.code == "E0102" && diagnostic.labels.len() == 2
+        }));
+    }
+
+    #[test]
+    fn bounded_frontend_entry_point_combines_lexical_and_cst_diagnostics() {
+        let (_, tree, diagnostics) = super::parse_concrete_syntax("([)]");
+        assert!(!tree.is_well_delimited());
+        assert_eq!(diagnostics.len(), tree.error_count());
+        assert!(diagnostics.iter().all(|diagnostic| {
+            diagnostic.message.starts_with("error[E010")
         }));
     }
 
