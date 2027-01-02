@@ -220,7 +220,7 @@ impl ConcreteSyntaxTree {
                             let error = CstError {
                                 kind: CstErrorKind::NestingLimitExceeded,
                                 span: token.span,
-                                expected: Some(delimiter),
+                                expected: None,
                                 found: None,
                                 related_span: None,
                             };
