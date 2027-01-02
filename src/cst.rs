@@ -123,6 +123,7 @@ pub enum CstSyntaxKind {
     NumericSetting,
     ThenClause,
     ElseIfClause,
+    WhileClause,
     ElseClause,
     Principal,
     Block,
@@ -1105,6 +1106,23 @@ impl GrammarBuilder<'_> {
         }).map(|token| token.span)
     }
 
+    fn keyword_before(
+        &self,
+        before: usize,
+        within: Span,
+        keyword: &str,
+    ) -> Option<Span> {
+        self.tokens
+            .iter()
+            .rev()
+            .find(|token| {
+                token.span.start >= within.start
+                    && token.span.end <= before
+                    && matches!(&token.kind, TokenKind::Identifier(name) if name == keyword)
+            })
+            .map(|token| token.span)
+    }
+
     fn type_span_after_colon(&self, within: Span) -> Option<Span> {
         let colon = self.tokens.iter().find(|token| {
             token.span.start >= within.start
@@ -1278,25 +1296,60 @@ impl GrammarBuilder<'_> {
             Statement::Return { value, .. } => {
                 if let Some(value) = value { self.expression(value, Some(index)); }
             }
-            Statement::If { condition, then_branch, else_branch, else_if_branches, .. } => {
-                self.expression(condition, Some(index));
-                let then_clause =
-                    self.push(CstSyntaxKind::ThenClause, then_branch.span, Some(index));
+            Statement::If {
+                condition,
+                then_branch,
+                else_branch,
+                else_if_branches,
+                ..
+            } => {
+                let span = statement_span(statement);
+                let condition_span = condition.span();
+                let then_start = self
+                    .keyword_before(condition_span.start, span, "si")
+                    .map_or(condition_span.start, |keyword| keyword.start);
+                let then_clause = self.push(
+                    CstSyntaxKind::ThenClause,
+                    Span::new(then_start, then_branch.span.end),
+                    Some(index),
+                );
+                self.expression(condition, Some(then_clause));
                 self.block(then_branch, Some(then_clause));
+
                 for (condition, block) in else_if_branches {
-                    let clause_span = Span::new(condition.span().start, block.span.end);
-                    let clause = self.push(CstSyntaxKind::ElseIfClause, clause_span, Some(index));
+                    let condition_span = condition.span();
+                    let clause_start = self
+                        .keyword_before(condition_span.start, span, "sino")
+                        .map_or(condition_span.start, |keyword| keyword.start);
+                    let clause_span = Span::new(clause_start, block.span.end);
+                    let clause =
+                        self.push(CstSyntaxKind::ElseIfClause, clause_span, Some(index));
                     self.expression(condition, Some(clause));
                     self.block(block, Some(clause));
                 }
                 if let Some(block) = else_branch {
-                    let clause = self.push(CstSyntaxKind::ElseClause, block.span, Some(index));
+                    let clause_start = self
+                        .keyword_before(block.span.start, span, "sino")
+                        .map_or(block.span.start, |keyword| keyword.start);
+                    let clause_span = Span::new(clause_start, block.span.end);
+                    let clause =
+                        self.push(CstSyntaxKind::ElseClause, clause_span, Some(index));
                     self.block(block, Some(clause));
                 }
             }
             Statement::While { condition, body, .. } => {
-                self.expression(condition, Some(index));
-                self.block(body, Some(index));
+                let span = statement_span(statement);
+                let condition_span = condition.span();
+                let clause_start = self
+                    .keyword_before(condition_span.start, span, "mientras")
+                    .map_or(condition_span.start, |keyword| keyword.start);
+                let clause = self.push(
+                    CstSyntaxKind::WhileClause,
+                    Span::new(clause_start, body.span.end),
+                    Some(index),
+                );
+                self.expression(condition, Some(clause));
+                self.block(body, Some(clause));
             }
             Statement::Break { .. } | Statement::Continue { .. } => {}
         }
