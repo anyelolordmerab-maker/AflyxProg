@@ -28,6 +28,7 @@ Los códigos son identificadores estables para tooling, tests, IDE y CI. El text
 | LEX0035 | Error | Escape no reconocido |
 | LEX0040 | Error | Control invisible o bidireccional prohibido |
 | LEX0041 | Error | Espacio Unicode no permitido fuera de literales |
+| LEX0099 | Error | Diagnósticos léxicos truncados por el límite configurado |
 
 ## Layout
 
@@ -54,7 +55,34 @@ Los códigos son identificadores estables para tooling, tests, IDE y CI. El text
 | PAR0009 | Error | Declaración o nombre de módulo inválido |
 | PAR0010 | Error | Sentencia o declaración principal inválida |
 | PAR0011 | Error | Contenido inesperado después de una expresión |
+| PAR0099 | Error | Diagnósticos de parser truncados o error no clasificado |
 | PAR0099 | Error | Error de parser no clasificado específicamente |
+
+## Modelo de fuente y stream sintáctico
+
+| Código | Severidad | Significado |
+|---|---|---|
+| SYN0001 | Error | Span de token vacío, desordenado, solapado, fuera de rango o no alineado a UTF-8 |
+| SYN0002 | Error | Stream léxico sin un único EOF final |
+| SYN0003 | Error | Diagnósticos de construcción del documento sintáctico truncados |
+
+## Frontend agregado
+
+| Código | Severidad | Significado |
+|---|---|---|
+| FRN0001 | Error | Diagnósticos agregados de lexer/layout/parser truncados por el límite frontend |
+
+## Semántica, tipado y flujo
+
+| Código | Severidad | Significado |
+|---|---|---|
+| SEM0001 | Error | Nombre o función no definido |
+| SEM0099 | Error | Error semántico legacy no clasificado |
+| TYP0001 | Error | Tipos incompatibles |
+| TYP0002 | Error | Tipo o retorno no inferible |
+| FLOW0001 | Error | Lectura antes de inicialización |
+| EFF0001 | Error | Capacidad/efecto requerido no satisfecho |
+| NUM0001 | Error | Operación numérica parcial o fuera de rango |
 
 ## CST y recuperación
 
@@ -92,4 +120,4 @@ Los códigos son identificadores estables para tooling, tests, IDE y CI. El text
 3. Los diagnósticos file-aware deben conservar `FileId`, span primario y labels secundarios.
 4. Los warnings UTS #39 no se convierten en errores salvo que una política explícita del proyecto lo solicite.
 5. Los fallos encontrados por fuzzing/golden tests se convierten en regresiones con código, fuente y span reproducibles.
-6. Los códigos PAR/LEX se asignan en las fábricas de error de su fase; la migración futura reemplazará la clasificación central por códigos explícitos en cada producción/callsite.
+6. Los códigos LEX/PAR/LAY se asignan al emitir el diagnóstico mediante el catálogo central; la migración futura puede reemplazar la clasificación de mensajes por enums/códigos explícitos en cada producción/callsite.
