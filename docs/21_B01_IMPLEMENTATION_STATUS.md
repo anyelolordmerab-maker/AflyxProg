@@ -6,6 +6,10 @@
 
 **Investigación técnica y plan de cierre:** [docs/22_B01_FRONTEND_RESEARCH_AND_EXECUTION.md](22_B01_FRONTEND_RESEARCH_AND_EXECUTION.md).
 
+## B01.1 — Diseño normativo
+
+**Estado:** CERRADO DOCUMENTALMENTE. La especificación maestra, las decisiones arquitectónicas y la gramática normativa están registradas en `docs/00_MASTER_SPEC.md`, `docs/02_LANGUAGE_GRAMMAR.md` y los documentos enlazados desde el roadmap. Cualquier divergencia descubierta durante el parser debe resolverse actualizando primero la gramática normativa, no mediante comportamiento implícito del lexer.
+
 ## B01.2 — Modelo de fuentes y coordenadas
 
 ### Implementado en esta iteración
@@ -26,7 +30,7 @@
 ### Pendiente para cerrar B01.2
 - Exponer la política de tabulación/anchura como configuración de proyecto y de cliente LSP, no sólo como parámetro de API.
 - Pruebas golden multilingües adicionales y validación del comportamiento de secuencias emoji complejas y terminales con distintas políticas de anchura.
-- Versión Unicode explícita y coherente entre propiedades XID, normalización, segmentación y anchura.
+- La versión Unicode de todas las tablas activas está fijada y comprobada en compilación como 18.0.0.
 - Pruebas golden multilingües para combining marks, emoji ZWJ, flags, CJK, tabs y CR/LF.
 - Integración de la coordenada visual en todos los renderers de diagnósticos de IDE/LSP/JSON; CLI y renderer estructurado ya comparten la política.
 
@@ -51,8 +55,12 @@
 - El parser incorpora `??` como operador binario de coalescencia, con precedencia inferior a `o`/`||` y asociatividad por la derecha; se añadieron pruebas de forma del AST.
 - La gramática normativa se actualizó para reflejar la precedencia real y distinguir tokens reservados de producciones aceptadas. `?.`, `...` y las asignaciones compuestas siguen sin ser sintaxis aceptada por el parser hasta integrar AST, semántica y lowering.
 
+- Se integró `src/unicode_security.rs` (módulo `identifier_security`) con UTS #39 Unicode 18: caracteres restringidos conocidos, candidatos mixed-script confusables y skeleton; las advertencias son consultivas y no alteran el identificador original.
+- El lexer separa las advertencias de seguridad de los errores léxicos fatales; `SyntaxDocument` y el CST las conservan, y las entradas file-aware las emiten como SEC0001–SEC0005 con severidad Warning y FileId. `Lexer`, `SyntaxDocument` y las entradas CST aceptan una política por proyecto; `ascii_only` se aplica como Error, mientras que las señales UTS #39 restantes siguen siendo advertencias.
+- `unicode-security = 0.1.4`, `unicode-script = 0.5.9`, `unicode-segmentation = 1.14.0` y `unicode-width = 0.2.3` están fijados en Cargo.toml/Cargo.lock. `src/unicode_data.rs` impone en compilación que XID, NFC/NFD, segmentación, anchura, Script_Extensions y UTS #39 usan Unicode 18.0.0.
+
 ### Pendiente para cerrar B01.3
-- Aplicar un perfil UTS #39 versionado: skeletons de confusables, detección de mixed-script y restricción contextual.
+- UTS #39 ya integrado como advertencias contextuales; quedan por ampliar fixtures oficiales de confusables, bidi y mixed-script para toda la tabla Unicode 18.
 - Fijar y exponer la versión Unicode exacta de las tablas XID/NFC/seguridad.
 - Cada token expone su spelling raw a través del span original; identificadores NFC y strings cocinados conservan acceso al texto exacto de entrada.
 - Siguen pendientes los subspans de escapes y el mapa de origen detallado para cada transformación.
@@ -62,7 +70,7 @@
 - Alinear tokens con gramática y parser: reconocer un token no implica que la sintaxis esté soportada.
 
 
-## B01.4 — Modelo lossless de sintaxis (fundación para CST y formatter)
+## B01.4 — CST/parser/AST: modelo lossless y estructura sintáctica
 
 ### Implementado en esta continuación
 - Se añadió `src/syntax.rs` con `SyntaxDocument`, `SyntaxToken`, `Trivia` y `SyntaxElement`.
@@ -78,7 +86,7 @@
 La infraestructura lossless se mantiene como capa de origen del CST y formatter. Se conserva la distinción entre spelling original y payload normalizado; la reconstrucción exacta sigue siendo una operación separada del formateo.
 
 
-## B01.4 — CST estructural y proyección gramatical
+### CST estructural y proyección gramatical
 
 ### Implementado en esta continuación
 - Se añadió `src/cst.rs` y se exportó desde `lib.rs`.
@@ -112,10 +120,10 @@ La proyección gramatical refleja únicamente las producciones que el AST actual
 
 ### Pendiente para cerrar B01.7
 - Fuzzing continuo con cargo-fuzz/libFuzzer y corpus persistente minimizado.
-- Propiedades para parser/AST, límites de profundidad, recuperación y estabilidad de diagnósticos.
+- Corpus determinista del parser/AST (512 entradas adversarias), límites de profundidad, recuperación y spans UTF-8; siguen pendientes property/fuzzing dedicado y snapshots golden.
 - Corpus golden multiversión para Unicode, literales, comentarios, CR/LF y errores combinados.
 
-## B01.4 — Parser y AST
+### Estado del parser y AST
 
 **Estado:** PARCIAL. Además de los cambios previos, `??` ya tiene producción de expresión binaria, precedencia explícita y asociatividad derecha. El AST completo de tipos, colecciones, acceso/indexación, patrones, lambdas, asignaciones compuestas y declaraciones sigue pendiente. Se corrigió la integración de terminadores LF/CRLF/CR entre lexer, cálculo de líneas e indentación del parser de programas. Se añadió rechazo de comparaciones encadenadas, conforme a la decisión de no-asociatividad, con aceptación de comparaciones separadas por operadores lógicos. La gramática completa, AST de todas las producciones, recuperación por categorías y golden tests siguen pendientes.
 
@@ -137,11 +145,15 @@ La proyección gramatical refleja únicamente las producciones que el AST actual
 
 **Estado:** PARCIAL. La base PR #17 aporta códigos, severidad, labels, notes, help, sugerencias y orden determinista. CLI y renderer estructurado ya usan coordenadas visuales/grapheme-aware. Se añadió una envoltura SourceDiagnostic con FileId/FileSpan, renderizado mediante SourceMap y orden/deduplicación deterministas por archivo; falta migrar el pipeline real y los diagnósticos legacy, añadir labels secundarios entre archivos y snapshots golden multilingües.
 
+## B01.8 — Integración y aceptación
+
+**Estado:** PENDIENTE. Los módulos de SourceMap, lexer, SyntaxDocument, CST, diagnósticos, formatter y seguridad Unicode están exportados, pero aún falta demostrar la integración de extremo a extremo desde las entradas reales del compilador/CLI/IDE, verificar que todos consumen la misma instancia/política de fuentes y diagnósticos, cerrar los contratos de los subbloques anteriores y ejecutar la única validación consolidada sobre un SHA inmutable. No se ejecutan validaciones intermedias.
+
 ## Política de validación durante B01
 
 - No ejecutar builds, tests, benchmarks ni workflows durante la implementación de subbloques.
 - La revisión de código y documentación se realiza estáticamente sobre GitHub.
-- La validación ejecutable se reserva para una única ejecución consolidada cuando B01.1–B01.7 estén integrados y el candidato B01 esté completo.
+- La validación ejecutable se reserva para una única ejecución consolidada cuando B01.1–B01.8 estén integrados y el candidato B01 esté completo.
 - No se declara cerrado ningún subbloque sólo por añadir estructuras o tests; el cierre exige revisar su contrato completo y sus brechas.
 
 ## Referencias normativas y técnicas
