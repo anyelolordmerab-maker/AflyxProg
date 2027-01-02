@@ -50,6 +50,7 @@ pub struct CstError {
     pub span: Span,
     pub expected: Option<Delimiter>,
     pub found: Option<Delimiter>,
+    pub related_span: Option<Span>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -147,6 +148,7 @@ impl ConcreteSyntaxTree {
                                     span: token.span,
                                     expected: Some(open.delimiter),
                                     found: Some(found),
+                                    related_span: Some(document.tokens()[open.opener_token].span),
                                 };
                                 errors.push(error);
                                 let target = stack.last_mut();
@@ -164,6 +166,7 @@ impl ConcreteSyntaxTree {
                                     span: token.span,
                                     expected: None,
                                     found: Some(found),
+                                    related_span: None,
                                 };
                                 errors.push(error);
                                 root.elements.push(CstElement::Error(error));
@@ -189,6 +192,7 @@ impl ConcreteSyntaxTree {
                 span: opener_span,
                 expected: Some(open.delimiter),
                 found: None,
+                related_span: None,
             };
             errors.push(error);
             let node = CstNode {
@@ -215,6 +219,43 @@ impl ConcreteSyntaxTree {
 
     pub fn error_count(&self) -> usize {
         self.errors.len()
+    }
+
+    /// Convert structural recovery errors into the shared structured diagnostic
+    /// model. The opener is a secondary label when a closer is mismatched.
+    pub fn diagnostics(&self) -> Vec<crate::diagnostics::StructuredDiagnostic> {
+        use crate::diagnostics::{Severity, StructuredDiagnostic};
+
+        self.errors
+            .iter()
+            .map(|error| {
+                let (code, message) = match error.kind {
+                    CstErrorKind::UnexpectedClosingDelimiter => (
+                        "E0101",
+                        "Delimitador de cierre sin apertura correspondiente",
+                    ),
+                    CstErrorKind::MismatchedClosingDelimiter => (
+                        "E0102",
+                        "El delimitador de cierre no coincide con la apertura",
+                    ),
+                    CstErrorKind::MissingClosingDelimiter => (
+                        "E0103",
+                        "Falta el delimitador de cierre",
+                    ),
+                };
+                let diagnostic = StructuredDiagnostic::new(
+                    code,
+                    Severity::Error,
+                    message,
+                    error.span,
+                );
+                if let Some(related) = error.related_span {
+                    diagnostic.label(related, "delimitador de apertura relacionado")
+                } else {
+                    diagnostic
+                }
+            })
+            .collect()
     }
 }
 
@@ -259,6 +300,10 @@ mod tests {
         assert!(tree.errors.iter().any(|error| {
             error.kind == CstErrorKind::MissingClosingDelimiter
         }));
+        let diagnostics = tree.diagnostics();
+        assert_eq!(diagnostics.len(), 4);
+        assert!(diagnostics.iter().all(|diagnostic| diagnostic.severity == crate::diagnostics::Severity::Error));
+        assert!(diagnostics.iter().any(|diagnostic| diagnostic.code == "E0102" && diagnostic.labels.len() == 2));
     }
 
     #[test]
