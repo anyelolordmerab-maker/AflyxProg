@@ -219,15 +219,17 @@ impl FrontendService {
 
         let source = sources.file(file)?.text();
         if parsed.file != file || parsed.document.reconstruct(source).is_none() {
-            return Some(Err(vec![SourceDiagnostic::new(
-                file,
-                StructuredDiagnostic::new(
-                    "FMT0002",
-                    Severity::Error,
-                    "El documento CST pertenece a otro buffer de fuente",
-                    crate::Span::new(0, source.len()),
-                ),
-            )]));
+            let diagnostic = StructuredDiagnostic::new(
+                "FMT0002",
+                Severity::Error,
+                "El documento CST pertenece a otro buffer de fuente",
+                crate::Span::new(0, source.len()),
+            );
+            let diagnostic = match crate::diagnostics::diagnostic_help("FMT0002") {
+                Some(help) => diagnostic.help(help),
+                None => diagnostic,
+            };
+            return Some(Err(vec![SourceDiagnostic::new(file, diagnostic)]));
         }
 
         let errors: Vec<_> = parsed
@@ -249,15 +251,18 @@ impl FrontendService {
         Some(formatted.map_err(|diagnostics| {
             let mut bag = SourceDiagnosticBag::new();
             for diagnostic in diagnostics {
-                bag.push(SourceDiagnostic::new(
-                    file,
-                    StructuredDiagnostic::new(
-                        diagnostic.code.unwrap_or_else(|| "FMT0001".to_owned()),
-                        Severity::Error,
-                        diagnostic.message,
-                        diagnostic.span,
-                    ),
-                ));
+                let code = diagnostic.code.unwrap_or_else(|| "FMT0001".to_owned());
+                let structured = StructuredDiagnostic::new(
+                    code.clone(),
+                    Severity::Error,
+                    diagnostic.message,
+                    diagnostic.span,
+                );
+                let structured = match crate::diagnostics::diagnostic_help(&code) {
+                    Some(help) => structured.help(help),
+                    None => structured,
+                };
+                bag.push(SourceDiagnostic::new(file, structured));
             }
             bag.into_sorted()
         }))
