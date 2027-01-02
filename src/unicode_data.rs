@@ -1,8 +1,9 @@
 //! Explicit manifest of the Unicode data releases linked by Aflyx.
 //!
-//! The language does not pretend that all Unicode properties are from one
-//! release. Each upstream crate has its own generated data version. This
-//! manifest makes that skew inspectable and testable.
+//! All frontend properties are pinned to Unicode 18.0.0. Compile-time
+//! assertions prevent an upstream dependency update from silently mixing
+//! Unicode releases across identifiers, normalization, segmentation, width,
+//! Script_Extensions and security analysis.
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct UnicodeDataVersions {
@@ -29,12 +30,30 @@ pub const UNICODE_DATA_VERSIONS: UnicodeDataVersions = UnicodeDataVersions {
 };
 
 const _: () = {
-    assert!(UNICODE_DATA_VERSIONS.xid == (18, 0, 0), "XID tables changed: review Unicode policy");
-    assert!(UNICODE_DATA_VERSIONS.normalization == (18, 0, 0), "normalization tables changed");
-    assert!(UNICODE_DATA_VERSIONS.segmentation == (18, 0, 0), "segmentation tables changed");
-    assert!(UNICODE_DATA_VERSIONS.display_width == (18, 0, 0), "width tables changed");
-    assert!(UNICODE_DATA_VERSIONS.script_extensions == (18, 0, 0), "script tables changed");
-    assert!(UNICODE_DATA_VERSIONS.security_profile == (18, 0, 0), "UTS39 tables changed");
+    assert!(
+        UNICODE_DATA_VERSIONS.xid == (18, 0, 0),
+        "XID tables changed: review Unicode policy"
+    );
+    assert!(
+        UNICODE_DATA_VERSIONS.normalization == (18, 0, 0),
+        "normalization tables changed"
+    );
+    assert!(
+        UNICODE_DATA_VERSIONS.segmentation == (18, 0, 0),
+        "segmentation tables changed"
+    );
+    assert!(
+        UNICODE_DATA_VERSIONS.display_width == (18, 0, 0),
+        "width tables changed"
+    );
+    assert!(
+        UNICODE_DATA_VERSIONS.script_extensions == (18, 0, 0),
+        "script tables changed"
+    );
+    assert!(
+        UNICODE_DATA_VERSIONS.security_profile == (18, 0, 0),
+        "UTS39 tables changed"
+    );
 };
 
 impl UnicodeDataVersions {
