@@ -53,6 +53,10 @@ fuzz_target!(|data: &[u8]| {
                 span: aflyx::Span::new(start, end),
             }
         })
+        .chain(std::iter::once(Token {
+            kind: TokenKind::Eof,
+            span: aflyx::Span::new(source.len(), source.len()),
+        }))
         .collect();
     let (checked_document, construction_diagnostics) =
         SyntaxDocument::from_tokens_checked(source, malformed_tokens);
