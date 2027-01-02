@@ -1026,6 +1026,29 @@ mod tests {
     }
 
     #[test]
+    fn project_ascii_only_policy_is_configurable_and_enforced_as_error() {
+        let source = "principal:\n    let café = 1\n";
+        let mut sources = crate::source::SourceMap::new();
+        let file = sources.add_source("ascii.aflyx", source).expect("source");
+        let policy = crate::identifier_security::IdentifierSecurityConfig {
+            ascii_only: true,
+            ..crate::identifier_security::IdentifierSecurityConfig::default()
+        };
+        let (_, _, tree, diagnostics) =
+            super::parse_program_concrete_syntax_for_file_with_security_config(
+                source,
+                file,
+                crate::program::ProgramLimits::default(),
+                policy,
+            );
+        assert!(!tree.security_warnings().is_empty());
+        assert!(diagnostics.iter().any(|diagnostic| {
+            diagnostic.diagnostic.code == "SEC0001"
+                && diagnostic.diagnostic.severity == crate::diagnostics::Severity::Error
+        }));
+    }
+
+    #[test]
     fn diagnostics_retain_file_identity_for_multi_file_reporting() {
         let (document, _) = SyntaxDocument::parse("]");
         let tree = ConcreteSyntaxTree::from_document(&document);
