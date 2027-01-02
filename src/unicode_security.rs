@@ -25,6 +25,8 @@ pub struct IdentifierSecurityConfig {
     pub check_restricted_characters: bool,
     pub warn_mixed_script: bool,
     pub warn_confusable_skeleton: bool,
+    /// Maximum number of findings retained for one identifier, including a truncation marker.
+    pub max_issues: usize,
     /// If set, identifiers below this UTS #39 restriction level are errors.
     pub minimum_restriction_level: Option<RestrictionLevel>,
 }
@@ -36,6 +38,7 @@ impl Default for IdentifierSecurityConfig {
             check_restricted_characters: true,
             warn_mixed_script: true,
             warn_confusable_skeleton: true,
+            max_issues: 64,
             minimum_restriction_level: None,
         }
     }
@@ -148,6 +151,15 @@ pub fn analyze_identifier_with_config(
             .then(left.span.end.cmp(&right.span.end))
             .then((left.kind as u8).cmp(&(right.kind as u8)))
     });
+    let issue_limit = config.max_issues.max(1);
+    if issues.len() > issue_limit {
+        issues.truncate(issue_limit - 1);
+        issues.push(IdentifierSecurityIssue {
+            kind: IdentifierSecurityIssueKind::TooManyWarnings,
+            span: Span::new(0, identifier.len()),
+            character: None,
+        });
+    }
 
     IdentifierSecurityReport {
         issues,
@@ -249,6 +261,23 @@ mod tests {
         assert!(!report.issues.iter().any(|issue| {
             issue.kind == IdentifierSecurityIssueKind::ConfusableSkeleton
         }));
+    }
+
+    #[test]
+    fn security_findings_are_bounded_for_adversarial_identifiers() {
+        let identifier = "\u{200B}".repeat(1_000);
+        let report = analyze_identifier_with_config(
+            &identifier,
+            IdentifierSecurityConfig {
+                max_issues: 4,
+                ..IdentifierSecurityConfig::default()
+            },
+        );
+        assert_eq!(report.issues.len(), 4);
+        assert_eq!(
+            report.issues.last().expect("truncation marker").kind,
+            IdentifierSecurityIssueKind::TooManyWarnings
+        );
     }
 
     #[test]
