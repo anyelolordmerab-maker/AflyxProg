@@ -113,7 +113,7 @@ fn is_unary_operator(tokens: &[&SyntaxToken], index: usize) -> bool {
     if index >= tokens.len() {
         return false;
     }
-    if !matches!(tokens[index].kind, TokenKind::Minus | TokenKind::Bang) {
+    if !matches!(tokens[index].kind, TokenKind::Minus | TokenKind::Bang | TokenKind::Tilde) {
         return false;
     }
     if index == 0 {
@@ -150,7 +150,14 @@ fn needs_space(
     if matches!(current.kind, RightParen | RightBracket | RightBrace | Comma | Dot | OptionalDot | DoubleColon | Colon | Semicolon) {
         return false;
     }
-    if matches!(current.kind, LeftParen) || matches!(current.kind, LeftBracket) {
+    if matches!(current.kind, LeftParen) {
+        return match &previous.kind {
+            Identifier(name) if matches!(name.as_str(), "si" | "mientras" | "retornar" | "requiere" | "garantiza") => true,
+            Identifier(_) | RightParen | RightBracket => false,
+            _ => true,
+        };
+    }
+    if matches!(current.kind, LeftBracket) {
         return !matches!(previous.kind, Identifier(_) | RightParen | RightBracket);
     }
     if matches!(previous.kind, LeftParen | LeftBracket | LeftBrace | Dot | OptionalDot | DoubleColon) {
