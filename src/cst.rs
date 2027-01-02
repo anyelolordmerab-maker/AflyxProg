@@ -394,7 +394,7 @@ pub fn parse_expression_concrete_syntax_with_security_config(
     let mut diagnostics = lexical_diagnostics.clone();
     diagnostics.extend(parser_diagnostics);
     let mut tree = ConcreteSyntaxTree::from_expression(&document, expression.as_ref());
-    attach_parser_errors(&mut tree, &diagnostics, &lexical_diagnostics);
+    attach_parser_errors(&mut tree, &document, &diagnostics, &lexical_diagnostics);
     diagnostics.extend(
         tree.diagnostics()
             .iter()
