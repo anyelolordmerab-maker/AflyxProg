@@ -7,7 +7,8 @@ pub mod source;
 pub mod syntax;
 pub mod cst;
 pub mod formatter;
-pub mod unicode_security;
+#[path = "unicode_security.rs"]
+pub mod identifier_security;
 pub mod unicode_data;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
