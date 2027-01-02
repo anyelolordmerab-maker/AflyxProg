@@ -222,7 +222,7 @@ fn attach_parser_errors(
             }
         })
         .collect();
-    tree.grammar.extend(tree.parse_errors.iter().map(|error| {
+    for error in &tree.parse_errors {
         let first = document
             .tokens()
             .partition_point(|token| token.span.end <= error.span.start);
@@ -234,17 +234,26 @@ fn attach_parser_errors(
         } else {
             (None, None)
         };
-        CstGrammarNode {
+        let parent = tree
+            .grammar
+            .iter()
+            .enumerate()
+            .filter(|(_, node)| {
+                node.span.start <= error.span.start && error.span.end <= node.span.end
+            })
+            .min_by_key(|(_, node)| node.span.end.saturating_sub(node.span.start))
+            .map(|(index, _)| index);
+        let index = tree.grammar.len();
+        tree.grammar.push(CstGrammarNode {
             kind: CstSyntaxKind::Error,
             span: error.span,
-            parent: None,
+            parent,
             first_token,
             last_token,
+        });
+        if parent.is_none() {
+            tree.root.elements.push(CstElement::GrammarNode(index));
         }
-    }));
-    let first_error = tree.grammar.len() - tree.parse_errors.len();
-    for index in first_error..tree.grammar.len() {
-        tree.root.elements.push(CstElement::GrammarNode(index));
     }
 }
 
