@@ -408,7 +408,7 @@ mod tests {
 
     #[test]
     fn generated_delimiter_streams_preserve_all_lexical_elements() {
-        const ALPHABET: &[u8] = b"()[]{} abc\\n";
+        const ALPHABET: &[u8] = b"()[]{} abc\n";
         let mut state = 0x9e37_79b9_u32;
 
         for _case in 0..512 {
