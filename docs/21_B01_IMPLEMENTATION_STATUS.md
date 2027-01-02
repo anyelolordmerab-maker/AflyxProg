@@ -89,6 +89,7 @@ Esta entrega es la infraestructura lossless necesaria para construir un CST y un
 - Se añadieron pruebas unitarias para anidamiento, fuente vacía y los tres tipos de recuperación de delimitadores.
 - Se incorporó una comprobación estructural `preserves_document` que verifica que cada token y cada trivia de la entrada aparecen exactamente una vez en el árbol, incluso después de recuperar errores.
 - Se expusieron `parse_concrete_syntax` y `parse_concrete_syntax_with_limits` como entradas públicas para combinar lexing, CST y diagnósticos estructurales acotados.
+- La construcción limita el anidamiento del árbol a 256 niveles; al excederlo, registra E0104 y conserva los tokens restantes sin crear recursión adicional.
 - Los errores se convierten a diagnósticos estructurados estables E0101–E0103; los cierres incompatibles etiquetan también la apertura relacionada y pueden asociarse a `FileId` mediante `SourceDiagnostic`.
 
 ### Límite explícito
