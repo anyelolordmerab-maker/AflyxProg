@@ -101,6 +101,38 @@ pub fn parse_concrete_syntax(
     parse_concrete_syntax_with_limits(source, crate::lexer::LexerLimits::default())
 }
 
+/// File-aware frontend entry point. Legacy lexer diagnostics receive the
+/// transitional LEX0001 code; structural CST diagnostics already have stable
+/// dedicated codes. This keeps FileId identity intact during migration.
+pub fn parse_concrete_syntax_for_file(
+    source: &str,
+    file: crate::source::FileId,
+    limits: crate::lexer::LexerLimits,
+) -> (
+    SyntaxDocument,
+    ConcreteSyntaxTree,
+    Vec<crate::diagnostics::SourceDiagnostic>,
+) {
+    use crate::diagnostics::{Severity, SourceDiagnostic, StructuredDiagnostic};
+
+    let (document, lexical_diagnostics) = SyntaxDocument::parse_with_limits(source, limits);
+    let tree = ConcreteSyntaxTree::from_document(&document);
+    let mut diagnostics: Vec<_> = lexical_diagnostics
+        .into_iter()
+        .map(|diagnostic| {
+            let structured = StructuredDiagnostic::new(
+                "LEX0001",
+                Severity::Error,
+                diagnostic.message,
+                diagnostic.span,
+            );
+            SourceDiagnostic::new(file, structured)
+        })
+        .collect();
+    diagnostics.extend(tree.source_diagnostics(file));
+    (document, tree, diagnostics)
+}
+
 /// Bounded entry point for editor/server callers processing untrusted buffers.
 pub fn parse_concrete_syntax_with_limits(
     source: &str,
@@ -482,6 +514,25 @@ mod tests {
         assert_eq!(diagnostics.len(), tree.error_count());
         assert!(diagnostics.iter().all(|diagnostic| {
             diagnostic.message.starts_with("error[E010")
+        }));
+    }
+
+    #[test]
+    fn file_aware_entry_point_unifies_lexer_and_cst_diagnostics() {
+        let mut sources = crate::source::SourceMap::new();
+        let file = sources.add_source("invalid.aflyx", "$]").expect("source");
+        let (_, _, diagnostics) = super::parse_concrete_syntax_for_file(
+            "$]",
+            file,
+            crate::lexer::LexerLimits::default(),
+        );
+        assert_eq!(diagnostics.len(), 2);
+        assert!(diagnostics.iter().all(|diagnostic| diagnostic.file == file));
+        assert!(diagnostics.iter().any(|diagnostic| {
+            diagnostic.diagnostic.code == "LEX0001"
+        }));
+        assert!(diagnostics.iter().any(|diagnostic| {
+            diagnostic.diagnostic.code == "E0101"
         }));
     }
 
