@@ -86,7 +86,6 @@ impl SyntaxToken {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SyntaxSubspanKind {
     Escape,
-    Normalization,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
