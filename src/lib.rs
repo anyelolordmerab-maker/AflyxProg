@@ -26,8 +26,31 @@ impl Span {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Diagnostic {
+    pub code: Option<String>,
     pub message: String,
     pub span: Span,
+}
+
+impl Diagnostic {
+    pub fn new(message: impl Into<String>, span: Span) -> Self {
+        Self {
+            code: None,
+            message: message.into(),
+            span,
+        }
+    }
+
+    pub fn with_code(
+        code: impl Into<String>,
+        message: impl Into<String>,
+        span: Span,
+    ) -> Self {
+        Self {
+            code: Some(code.into()),
+            message: message.into(),
+            span,
+        }
+    }
 }
 pub mod program;
 
