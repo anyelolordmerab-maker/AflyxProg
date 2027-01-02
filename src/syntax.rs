@@ -324,9 +324,18 @@ impl SyntaxDocument {
         let mut elements = Vec::new();
         let mut diagnostics = Vec::new();
         let mut cursor = 0usize;
+        let mut eof_seen = false;
 
         for token in raw_tokens {
             if matches!(&token.kind, TokenKind::Eof) {
+                if eof_seen || token.span != Span::new(source.len(), source.len()) {
+                    diagnostics.push(Diagnostic::with_code(
+                        "SYN0002",
+                        "El stream léxico debe contener un único EOF al final de la fuente",
+                        Span::new(cursor, cursor),
+                    ));
+                }
+                eof_seen = true;
                 continue;
             }
 
@@ -380,6 +389,14 @@ impl SyntaxDocument {
             });
             elements.push(SyntaxElement::Token(index));
             cursor = span.end;
+        }
+
+        if !eof_seen {
+            diagnostics.push(Diagnostic::with_code(
+                "SYN0002",
+                "El stream léxico no contiene el EOF obligatorio",
+                Span::new(cursor, cursor),
+            ));
         }
 
         if cursor < source.len() {
