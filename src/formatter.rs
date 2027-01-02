@@ -421,9 +421,9 @@ pub(crate) fn format_program_with_document(
     if !formatted_diagnostics.is_empty() {
         return Err(formatted_diagnostics);
     }
-    if significant_token_kinds(document) != significant_token_kinds(&formatted_document) {
+    if significant_tokens(source, document) != significant_tokens(&output, &formatted_document) {
         return Err(vec![Diagnostic {
-            message: "El formatter alteró tokens significativos del programa".into(),
+            message: "El formatter alteró la grafía o el tipo de un token significativo".into(),
             span: crate::Span::new(0, source.len()),
         }]);
     }
@@ -431,12 +431,21 @@ pub(crate) fn format_program_with_document(
     Ok(output)
 }
 
-fn significant_token_kinds(document: &SyntaxDocument) -> Vec<TokenKind> {
+fn significant_tokens(
+    source: &str,
+    document: &SyntaxDocument,
+) -> Vec<(TokenKind, String)> {
     document
         .tokens()
         .iter()
         .filter(|token| !matches!(token.kind, TokenKind::Newline))
-        .map(|token| token.kind.clone())
+        .map(|token| {
+            let spelling = source
+                .get(token.span.start..token.span.end)
+                .unwrap_or_default()
+                .to_owned();
+            (token.kind.clone(), spelling)
+        })
         .collect()
 }
 
