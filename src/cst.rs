@@ -1298,8 +1298,12 @@ principal:
         let kinds: Vec<_> = tree.grammar_nodes().iter().map(|node| node.kind).collect();
         for kind in [
             super::CstSyntaxKind::ModuleDeclaration,
+            super::CstSyntaxKind::QualifiedName,
             super::CstSyntaxKind::Function,
+            super::CstSyntaxKind::FunctionName,
             super::CstSyntaxKind::Parameter,
+            super::CstSyntaxKind::ParameterName,
+            super::CstSyntaxKind::VariableName,
             super::CstSyntaxKind::TypeName,
             super::CstSyntaxKind::ReturnType,
             super::CstSyntaxKind::EffectName,
