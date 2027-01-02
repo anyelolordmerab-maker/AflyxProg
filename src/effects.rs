@@ -17,7 +17,7 @@ struct EffectSignature {
 }
 
 fn diagnostic(diagnostics: &mut Vec<Diagnostic>, message: String, span: Span) {
-    diagnostics.push(Diagnostic { message, span });
+    diagnostics.push(Diagnostic { code: None, message, span });
 }
 
 fn collect_effect_names(
