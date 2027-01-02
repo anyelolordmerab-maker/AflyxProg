@@ -50,7 +50,6 @@ fn print_diagnostics(source: &str, diagnostics: &[Diagnostic]) {
         let line = location.line;
         let line_text = source_file.line_text(line).unwrap_or("");
         let line_start = source_file.line_start(line).unwrap_or(0);
-        let before = source_file.text().get(line_start..span.start).unwrap_or("");
         let column = location.display_column;
         let marked = source_file
             .slice(span)
