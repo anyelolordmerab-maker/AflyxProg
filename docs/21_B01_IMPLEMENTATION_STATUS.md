@@ -29,9 +29,8 @@
 
 ### Pendiente para cerrar B01.2
 - `SourceMapConfig` expone el tab stop como configuración de proyecto y los renderers de `SourceDiagnostic` lo consumen por defecto; queda propagar la configuración de cliente LSP cuando exista ese frontend.
-- Pruebas golden multilingües adicionales y validación del comportamiento de secuencias emoji complejas y terminales con distintas políticas de anchura.
-- La versión Unicode de todas las tablas activas está fijada y comprobada en compilación como 18.0.0.
-- Pruebas golden multilingües para combining marks, emoji ZWJ, flags, CJK, tabs y CR/LF.
+- Ampliar el corpus golden con más casos de scripts complejos y validar terminales que adopten políticas de anchura distintas de unicode-width.
+- La versión Unicode de todas las tablas activas está fijada y comprobada en compilación como 18.0.0; ya hay goldens para combining marks, emoji ZWJ, flags, tonos de piel, keycaps, CJK, Hangul, conjuncts índicos, tabs y CR/LF.
 - Integración de la coordenada visual en todos los renderers de diagnósticos de IDE/LSP/JSON; CLI y renderer estructurado ya comparten la política.
 
 ## B01.3 — Lexer
