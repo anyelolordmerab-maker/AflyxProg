@@ -139,7 +139,7 @@ La proyección gramatical refleja únicamente las producciones que el AST actual
 
 - Se integró `src/unicode_security.rs` (módulo `identifier_security`) con UTS #39: caracteres restringidos conocidos, candidatos mixed-script confusables y skeleton de confusables; las advertencias son consultivas y no alteran el identificador original.
 - El lexer ahora separa las advertencias de seguridad de los errores léxicos fatales; `SyntaxDocument` y el CST las conservan, y las entradas file-aware las emiten como SEC0001–SEC0005 con severidad Warning y FileId. `Lexer`, `SyntaxDocument` y las entradas CST aceptan una política por proyecto; `ascii_only` se aplica como Error, mientras que las señales UTS #39 restantes siguen siendo advertencias. La regla mixed-script exige además que UTS #39 identifique un carácter como candidato a confusión, para no marcar toda mezcla legítima de scripts.
-- Se fijaron `unicode-security = 0.1.4` y `unicode-script = 0.5.9` en Cargo.toml/Cargo.lock. `src/unicode_data.rs` expone las versiones de las tablas por separado para hacer visible el desfase entre UTS #39 16.0 y otros datos Unicode 17/18.
+- Se fijaron `unicode-security = 0.1.4` y `unicode-script = 0.5.9` en Cargo.toml/Cargo.lock. `src/unicode_data.rs` expone y verifica en compilación la versión común Unicode 18.0.0 para XID, normalización, segmentación, anchura, Script_Extensions y UTS #39.
 
 ## B01.5 — Diagnósticos
 
