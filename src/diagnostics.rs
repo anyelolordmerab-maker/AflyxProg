@@ -615,6 +615,30 @@ mod tests {
     }
 
     #[test]
+    fn semantic_diagnostic_catalog_is_stable_for_common_frontend_failures() {
+        assert_eq!(
+            super::semantic_diagnostic_code("Nombre no definido 'x'"),
+            "SEM0001"
+        );
+        assert_eq!(
+            super::semantic_diagnostic_code("La variable se utiliza antes de estar inicializada"),
+            "FLOW0001"
+        );
+        assert_eq!(
+            super::semantic_diagnostic_code("falta la capacidad 'Fs'"),
+            "EFF0001"
+        );
+        assert_eq!(
+            super::semantic_diagnostic_code("No se pudo inferir el tipo de retorno"),
+            "TYP0002"
+        );
+        assert_eq!(
+            super::semantic_diagnostic_code("Tipo incompatible"),
+            "TYP0001"
+        );
+    }
+
+    #[test]
     fn structured_to_legacy_conversion_preserves_stable_code() {
         let diagnostic = super::StructuredDiagnostic::new(
             "LEX0030",
