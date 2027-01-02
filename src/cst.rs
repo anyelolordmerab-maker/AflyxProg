@@ -345,15 +345,15 @@ pub fn parse_program_concrete_syntax_for_file_with_security_config(
     let mut bag = SourceDiagnosticBag::new();
 
     for (diagnostic, parse_error) in tree.parser_diagnostics().iter().zip(tree.parse_errors()) {
-        bag.push(SourceDiagnostic::new(
-            file,
-            StructuredDiagnostic::new(
-                parse_error.code.clone(),
-                Severity::Error,
-                diagnostic.message.clone(),
-                diagnostic.span,
-            ),
-        ));
+        let structured = StructuredDiagnostic::new(
+            parse_error.code.clone(),
+            Severity::Error,
+            diagnostic.message.clone(),
+            diagnostic.span,
+        );
+        let structured = crate::diagnostics::diagnostic_help(&parse_error.code)
+            .map_or(structured.clone(), |help| structured.help(help));
+        bag.push(SourceDiagnostic::new(file, structured));
     }
     for issue in tree.security_warnings() {
         let (code, message) = security_warning_code(issue.kind);
