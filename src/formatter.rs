@@ -10,6 +10,8 @@
 use crate::{
     Diagnostic,
     program::{ProgramLimits, parse_program_with_limits},
+    lexer::{TokenKind},
+    syntax::{SyntaxDocument, SyntaxToken},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -88,6 +90,150 @@ fn leading_width(prefix: &str, tab_width: usize) -> usize {
     column
 }
 
+
+fn line_ranges(source: &str) -> Vec<(usize, &str)> {
+    let bytes = source.as_bytes();
+    let mut lines = Vec::new();
+    let mut start = 0usize;
+    let mut cursor = 0usize;
+    while cursor < bytes.len() {
+        if matches!(bytes[cursor], b'\n' | b'\r') {
+            lines.push((start, &source[start..cursor]));
+            if bytes[cursor] == b'\r' && bytes.get(cursor + 1) == Some(&b'\n') {
+                cursor += 2;
+            } else {
+                cursor += 1;
+            }
+            start = cursor;
+        } else {
+            cursor += 1;
+        }
+    }
+    if start < source.len() {
+        lines.push((start, &source[start..]));
+    }
+    lines
+}
+
+fn is_binary_operator(kind: &TokenKind) -> bool {
+    matches!(
+        kind,
+        TokenKind::Plus | TokenKind::Minus | TokenKind::Star | TokenKind::Slash
+            | TokenKind::Percent | TokenKind::FloorDivide | TokenKind::PlusEqual
+            | TokenKind::MinusEqual | TokenKind::StarEqual | TokenKind::SlashEqual
+            | TokenKind::PercentEqual | TokenKind::FloorDivideEqual | TokenKind::Power
+            | TokenKind::PowerEqual | TokenKind::Ampersand | TokenKind::Pipe
+            | TokenKind::Caret | TokenKind::ShiftLeft | TokenKind::ShiftRight
+            | TokenKind::Equal | TokenKind::EqualEqual | TokenKind::BangEqual
+            | TokenKind::Less | TokenKind::LessEqual | TokenKind::Greater
+            | TokenKind::GreaterEqual | TokenKind::Arrow | TokenKind::FatArrow
+            | TokenKind::NullCoalesce | TokenKind::And | TokenKind::Or
+            | TokenKind::Implies | TokenKind::Iff | TokenKind::ApproxEqual
+            | TokenKind::Equivalent | TokenKind::Proportional | TokenKind::Union
+            | TokenKind::Intersection | TokenKind::Subset | TokenKind::SubsetEqual
+            | TokenKind::TensorProduct | TokenKind::DirectSum | TokenKind::InnerProduct
+            | TokenKind::Divides | TokenKind::PlusMinus | TokenKind::MinusPlus
+    )
+}
+
+fn needs_space(previous: &SyntaxToken, current: &SyntaxToken, index: usize, tokens: &[SyntaxToken]) -> bool {
+    use TokenKind::*;
+    if matches!(current.kind, RightParen | RightBracket | RightBrace | Comma | Dot | OptionalDot | DoubleColon | Colon | Semicolon) {
+        return false;
+    }
+    if matches!(previous.kind, LeftParen | LeftBracket | LeftBrace | Dot | OptionalDot | DoubleColon) {
+        return false;
+    }
+    if matches!(previous.kind, Comma | Colon | Semicolon) {
+        return true;
+    }
+    if is_binary_operator(&previous.kind) || is_binary_operator(&current.kind) {
+        if matches!(current.kind, Minus | Bang) {
+            return true;
+        }
+        return true;
+    }
+    if matches!(current.kind, Bang | Tilde) {
+        return !matches!(previous.kind, LeftParen | LeftBracket | Dot | OptionalDot);
+    }
+    if matches!(current.kind, Minus) {
+        let unary = index == 1
+            || matches!(
+                tokens[index - 2].kind,
+                Plus | Minus | Star | Slash | Percent | Equal | EqualEqual | Comma
+                    | LeftParen | LeftBracket | Colon | Arrow
+            );
+        return !unary;
+    }
+    true
+}
+
+fn format_line(
+    source: &str,
+    line_offset: usize,
+    line: &str,
+    tokens: &[SyntaxToken],
+    config: FormatterConfig,
+) -> String {
+    let prefix_len = line
+        .char_indices()
+        .take_while(|(_, character)| *character == ' ' || *character == '\t')
+        .map(|(offset, character)| offset + character.len_utf8())
+        .last()
+        .unwrap_or(0);
+    let prefix = &line[..prefix_len];
+    let body = &line[prefix_len..];
+    let indent = " ".repeat(leading_width(prefix, config.tab_width));
+    let line_end = line_offset + line.len();
+    let line_tokens: Vec<_> = tokens
+        .iter()
+        .filter(|token| {
+            token.span.start >= line_offset
+                && token.span.end <= line_end
+                && !matches!(token.kind, TokenKind::Newline | TokenKind::Indent | TokenKind::Dedent)
+        })
+        .collect();
+
+    if line_tokens.is_empty() {
+        return format!("{indent}{}", body.trim_end_matches(|ch| ch == ' ' || ch == '\t'));
+    }
+
+    let mut formatted = indent;
+    let mut previous: Option<&SyntaxToken> = None;
+    for (index, token) in line_tokens.iter().enumerate() {
+        if let Some(previous_token) = previous {
+            let gap = source.get(previous_token.span.end..token.span.start).unwrap_or("");
+            if gap.contains("/*") || gap.contains("*/") {
+                return format!(
+                    "{}{}",
+                    " ".repeat(leading_width(prefix, config.tab_width)),
+                    body.trim_end_matches(|ch| ch == ' ' || ch == '\t')
+                );
+            }
+            if needs_space(previous_token, token, index, &line_tokens.iter().map(|t| (*t).clone()).collect::<Vec<_>>()) {
+                formatted.push(' ');
+            }
+        }
+        formatted.push_str(token.raw_text(source).unwrap_or(""));
+        previous = Some(token);
+    }
+
+    if let Some(last) = previous {
+        let trailing = source.get(last.span.end..line_end).unwrap_or("");
+        if let Some(comment) = trailing.find('#') {
+            formatted.push(' ');
+            formatted.push_str(trailing[comment..].trim_end_matches(|ch| ch == ' ' || ch == '\t'));
+        } else if trailing.contains("/*") || trailing.contains("*/") {
+            return format!(
+                "{}{}",
+                " ".repeat(leading_width(prefix, config.tab_width)),
+                body.trim_end_matches(|ch| ch == ' ' || ch == '\t')
+            );
+        }
+    }
+    formatted
+}
+
 /// Format a syntactically valid Aflyx program without rewriting token or
 /// comment contents. Invalid programs are returned unchanged as diagnostics.
 pub fn format_program(
@@ -100,25 +246,18 @@ pub fn format_program(
         return Err(diagnostics);
     }
 
+    let (document, lexical_diagnostics) =
+        SyntaxDocument::parse_with_limits(source, limits.lexer);
+    if !lexical_diagnostics.is_empty() {
+        return Err(lexical_diagnostics);
+    }
+
     let ending = line_ending_text(config.line_ending);
     let mut output = String::with_capacity(source.len());
-    let lines = source_lines(source);
-
-    for (index, line) in lines.iter().enumerate() {
-        let prefix_len = line
-            .char_indices()
-            .take_while(|(_, character)| *character == ' ' || *character == '\t')
-            .map(|(offset, character)| offset + character.len_utf8())
-            .last()
-            .unwrap_or(0);
-        let prefix = &line[..prefix_len];
-        let body = line[prefix_len..].trim_end_matches(|character| character == ' ' || character == '\t');
-        if !body.is_empty() {
-            output.push_str(&" ".repeat(leading_width(prefix, config.tab_width)));
-            output.push_str(body);
-        }
-        let has_next_line = index + 1 < lines.len();
-        if has_next_line {
+    let lines = line_ranges(source);
+    for (index, (offset, line)) in lines.iter().enumerate() {
+        output.push_str(&format_line(source, *offset, line, document.tokens(), config));
+        if index + 1 < lines.len() {
             output.push_str(ending);
         }
     }
