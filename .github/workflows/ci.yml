@@ -65,6 +65,16 @@ jobs:
         if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
         run: cargo fmt --all -- --check
 
+      - name: Format isolated fuzz package
+        id: fuzz_format
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
+        run: cargo fmt --manifest-path fuzz/Cargo.toml -- --check
+
+      - name: Compile isolated fuzz target
+        id: fuzz_build
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
+        run: cargo check --manifest-path fuzz/Cargo.toml
+
       - name: Clippy (warnings are errors)
         id: clippy
         if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
@@ -154,6 +164,8 @@ jobs:
             echo "|---|---|"
             echo "| Exact tested SHA | ${{ steps.revision.outcome }} |"
             echo "| Format | ${{ steps.format.outcome }} |"
+            echo "| Fuzz format | ${{ steps.fuzz_format.outcome }} |"
+            echo "| Fuzz target build | ${{ steps.fuzz_build.outcome }} |"
             echo "| Clippy | ${{ steps.clippy.outcome }} |"
             echo "| Test-target build | ${{ steps.test_build.outcome }} |"
             echo "| Tests | ${{ steps.tests.outcome }} |"
