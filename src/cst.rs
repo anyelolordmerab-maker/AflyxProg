@@ -1108,6 +1108,42 @@ mod tests {
     }
 
     #[test]
+    fn grammar_cst_covers_module_function_signature_effects_and_contracts() {
+        let source = r#"modulo demo
+
+funcion calcular(x: Entero64) -> Entero64 necesita Fs falla IoError:
+    requiere x >= 0
+    garantiza resultado >= 0
+    si x > 0:
+        retornar x * 2
+    sino:
+        retornar 0
+
+principal:
+    let valor = calcular(4)
+"#;
+        let (document, _, tree, diagnostics) =
+            super::parse_program_concrete_syntax(source, crate::program::ProgramLimits::default());
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+        let kinds: Vec<_> = tree.grammar_nodes().iter().map(|node| node.kind).collect();
+        for kind in [
+            super::CstSyntaxKind::ModuleDeclaration,
+            super::CstSyntaxKind::Function,
+            super::CstSyntaxKind::Parameter,
+            super::CstSyntaxKind::TypeName,
+            super::CstSyntaxKind::ReturnType,
+            super::CstSyntaxKind::EffectName,
+            super::CstSyntaxKind::RequiresClause,
+            super::CstSyntaxKind::GuaranteesClause,
+            super::CstSyntaxKind::Principal,
+        ] {
+            assert!(kinds.contains(&kind), "missing {kind:?}");
+        }
+        assert!(tree.grammar_spans_are_valid(&document));
+        assert!(tree.preserves_document(&document));
+    }
+
+    #[test]
     fn program_cst_contains_nested_grammar_productions_with_parent_links() {
         let source = "funcion suma(x: Entero):\n    si x > 0:\n        retornar x + 1\nprincipal:\n    let y = suma(2)\n";
         let (document, program, tree, diagnostics) =
