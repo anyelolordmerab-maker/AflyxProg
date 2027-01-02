@@ -151,7 +151,9 @@ impl SyntaxDocument {
 
     /// Return the exact source slice for a token or trivia item.
     pub fn text<'a>(&self, source: &'a str, element: SyntaxElement) -> Option<&'a str> {
-        if source.len() != self.source_len || fingerprint(source.as_bytes()) != self.source_fingerprint {
+        if source.len() != self.source_len
+            || fingerprint(source.as_bytes()) != self.source_fingerprint
+        {
             return None;
         }
         let span = match element {
