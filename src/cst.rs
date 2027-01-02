@@ -1344,7 +1344,9 @@ mod tests {
             "LEX0005"
         );
         assert_eq!(
-            crate::diagnostics::layout_diagnostic_code("La indentación debe utilizar espacios, no tabulaciones"),
+            crate::diagnostics::layout_diagnostic_code(
+                "La indentación debe utilizar espacios, no tabulaciones",
+            ),
             "LAY0003"
         );
         assert_eq!(
