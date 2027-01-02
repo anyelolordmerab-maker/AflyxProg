@@ -24,7 +24,7 @@ fn assert_lossless(source: &str) {
     assert!(diagnostics.is_empty(), "{diagnostics:#?}");
     let tree = ConcreteSyntaxTree::from_document(&document);
     assert!(tree.preserves_document(&document));
-    assert!(document.reconstruct(source).is_some());
+    assert_eq!(document.reconstruct(source).as_deref(), Some(source));
     assert!(tree.errors.iter().all(|error| {
         error.span.start <= error.span.end && error.span.end <= source.len()
     }));
