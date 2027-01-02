@@ -73,17 +73,14 @@ jobs:
       - name: Compile isolated fuzz target
         id: fuzz_build
         if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
+        env:
+          CARGO_TARGET_DIR: target
         run: cargo check --manifest-path fuzz/Cargo.toml
 
       - name: Clippy (warnings are errors)
         id: clippy
         if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
         run: cargo clippy --all-targets --locked --keep-going -- -D warnings
-
-      - name: Compile every test target (collect all build errors)
-        id: test_build
-        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
-        run: cargo build --tests --locked --keep-going
 
       - name: Tests (collect all failures)
         id: tests
@@ -167,7 +164,6 @@ jobs:
             echo "| Fuzz format | ${{ steps.fuzz_format.outcome }} |"
             echo "| Fuzz target build | ${{ steps.fuzz_build.outcome }} |"
             echo "| Clippy | ${{ steps.clippy.outcome }} |"
-            echo "| Test-target build | ${{ steps.test_build.outcome }} |"
             echo "| Tests | ${{ steps.tests.outcome }} |"
             echo "| Release build | ${{ steps.build.outcome }} |"
             echo "| CLI smoke | ${{ steps.smoke.outcome }} |"
