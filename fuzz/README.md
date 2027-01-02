@@ -16,4 +16,4 @@ behavior, grammar-node span containment, malformed token streams (including
 out-of-order, overlapping, empty, and missing-EOF cases), and formatter
 idempotence for every valid UTF-8 input. Invalid UTF-8 byte sequences are
 rejected at the source boundary rather than passed to parser stages. The checked-in seed corpus is in `fuzz/corpus/frontend_invariants` and includes
-valid programs, malformed strings/layout/delimiters, nested comments and NFC identifiers.
+valid programs, malformed strings/layout/delimiters, nested comments, NFC identifiers, mixed-script confusables, bidi controls, emoji graphemes and mixed line endings.
