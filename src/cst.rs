@@ -268,10 +268,7 @@ impl ConcreteSyntaxTree {
                     closed: false,
                 },
                 span: Span::new(open.start, document.source_len()),
-                elements: {
-                    let mut elements = open.elements;
-                    elements
-                },
+                elements: open.elements,
             };
             push_node(&mut root, &mut stack, node);
         }
