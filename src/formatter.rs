@@ -65,7 +65,6 @@ fn leading_width(prefix: &str, tab_width: usize) -> usize {
     column
 }
 
-
 fn line_ranges(source: &str) -> Vec<(usize, &str)> {
     let bytes = source.as_bytes();
     let mut lines = Vec::new();
