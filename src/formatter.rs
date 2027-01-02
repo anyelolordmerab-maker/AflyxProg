@@ -9,8 +9,8 @@
 
 use crate::{
     Diagnostic,
-    program::{ProgramLimits, parse_program_with_limits},
-    lexer::{TokenKind},
+    program::{ProgramLimits, parse_program_with_tokens},
+    lexer::TokenKind,
     syntax::{SyntaxDocument, SyntaxToken},
 };
 
@@ -366,7 +366,7 @@ pub fn format_program(
 ) -> Result<String, Vec<Diagnostic>> {
     let (document, lexical_diagnostics) =
         SyntaxDocument::parse_with_limits(source, limits.lexer);
-    let (_, diagnostics) = crate::program::parse_program_with_tokens(
+    let (_, diagnostics) = parse_program_with_tokens(
         source,
         document.parser_tokens(),
         lexical_diagnostics,
@@ -408,14 +408,36 @@ pub(crate) fn format_program_with_document(
         output.push_str(ending);
     }
 
-    // The formatter is required to be idempotent and semantics-preserving for
-    // this normalization profile. Refuse an output that the parser rejects.
-    let (_, formatted_diagnostics) = parse_program_with_limits(&output, limits);
+    // The formatter must preserve every non-layout token and produce a
+    // program accepted by the same parser limits.
+    let (formatted_document, lexical_diagnostics) =
+        SyntaxDocument::parse_with_limits(&output, limits.lexer);
+    let (_, formatted_diagnostics) = parse_program_with_tokens(
+        &output,
+        formatted_document.parser_tokens(),
+        lexical_diagnostics,
+        limits,
+    );
     if !formatted_diagnostics.is_empty() {
         return Err(formatted_diagnostics);
     }
+    if significant_token_kinds(document) != significant_token_kinds(&formatted_document) {
+        return Err(vec![Diagnostic {
+            message: "El formatter alteró tokens significativos del programa".into(),
+            span: crate::Span::new(0, source.len()),
+        }]);
+    }
 
     Ok(output)
+}
+
+fn significant_token_kinds(document: &SyntaxDocument) -> Vec<TokenKind> {
+    document
+        .tokens()
+        .iter()
+        .filter(|token| !matches!(token.kind, TokenKind::Newline))
+        .map(|token| token.kind.clone())
+        .collect()
 }
 
 #[cfg(test)]
