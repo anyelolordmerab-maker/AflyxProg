@@ -944,14 +944,15 @@ Cada subbloque debe entregar: (a) especificación normativa, (b) código integra
 - Dependencias: ninguna. Cierre: decisiones consistentes, documentos sin estados contradictorios.
 
 ### B01 — Frontend
-- B01.1 Lexer: UTF-8, spans, tokens, comentarios, escapes, números, radix, sufijos y errores sin panic.
-- B01.2 Parser: gramática, precedencia, asociatividad, declaraciones, funciones, tipos, módulos, pattern matching y recuperación.
-- B01.3 AST: nodos exhaustivos, invariantes, spans y versionado.
-- B01.4 Diagnósticos: códigos, severidad, etiquetas, sugerencias y errores secundarios.
-- B01.5 Unicode: identificadores, normalización, confusables y política ASCII inicial explícita.
-- B01.6 Formatter: estilo canónico, comentarios, idempotencia y round-trip.
-- B01.7 Corpus válido/inválido/adversarial y fuzz.
-- Dependencias: B00. Cierre: gramática publicada, diagnósticos estables, sin panic por entrada arbitraria.
+- B01.1 Diseño normativo: especificación del lenguaje, decisiones arquitectónicas, gramática normativa, tokens y reglas de compatibilidad. Estado documental cerrado.
+- B01.2 Modelo de fuentes: SourceMap/FileId, spans UTF-8, coordenadas byte/escalar/UTF-16/grafema/terminal, Unicode 18.0.0 uniforme y configuración de tab stops.
+- B01.3 Lexer: tokens, trivia, comentarios anidados, escapes/subspans, literales numéricos, XID/NFC, seguridad UTS #39, límites de recursos y errores recuperables.
+- B01.4 CST/parser/AST: CST lossless y gramatical, parser completo respecto de la gramática normativa, precedencia/asociatividad, spans, nodos de error y recuperación best-effort; AST completo/versionado derivado del CST.
+- B01.5 Diagnósticos: códigos estables por categoría, severidad, FileId, labels secundarios, notes/help, sugerencias/fix-its y renderers coherentes.
+- B01.6 Formatter: reglas de estilo versionadas, impresión por nodo CST, comentarios/directivas/trivia, ancho de línea, idempotencia y round-trip.
+- B01.7 Hardening: corpus golden válido/inválido/adversarial, property tests, fuzzing, minimización reproducible y garantías de no-panic/recursos.
+- B01.8 Integración y aceptación: CLI/editor/compilador conectados al mismo frontend, documentación/roadmap sincronizados y validación consolidada única sobre SHA inmutable.
+- Dependencias: B00. Cierre: gramática publicada y completa, diagnósticos estables, sin panic ni pérdida de fuente ante entradas arbitrarias, formatter round-trip/idempotente y compatibilidad en targets declarados.
 
 ### B02 — Tipos y semántica
 - B02.1 Símbolos/IDs/scopes, shadowing, imports y visibilidad.
