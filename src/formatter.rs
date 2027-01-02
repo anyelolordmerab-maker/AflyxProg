@@ -331,6 +331,21 @@ mod tests {
     }
 
     #[test]
+    fn canonicalizes_operator_and_call_spacing_without_changing_literals() {
+        let source = "funcion suma(x: Entero):\n    retornar x+1\nprincipal:\n    let y=suma(-3)\n";
+        let formatted = format_program(
+            source,
+            FormatterConfig::default(),
+            ProgramLimits::default(),
+        )
+        .expect("valid program");
+        assert_eq!(
+            formatted,
+            "funcion suma(x: Entero):\n    retornar x + 1\nprincipal:\n    let y = suma(-3)\n"
+        );
+    }
+
+    #[test]
     fn invalid_program_is_not_rewritten() {
         let source = "principal:\n    retornar (1 +\n";
         let diagnostics = format_program(
