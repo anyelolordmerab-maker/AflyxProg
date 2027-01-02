@@ -407,6 +407,30 @@ mod tests {
     }
 
     #[test]
+    fn generated_delimiter_streams_preserve_all_lexical_elements() {
+        const ALPHABET: &[u8] = b"()[]{} abc\\n";
+        let mut state = 0x9e37_79b9_u32;
+
+        for _case in 0..512 {
+            let mut source = String::new();
+            for _ in 0..96 {
+                state ^= state << 13;
+                state ^= state >> 17;
+                state ^= state << 5;
+                source.push(ALPHABET[(state as usize) % ALPHABET.len()] as char);
+            }
+
+            let (document, lexical_diagnostics) = SyntaxDocument::parse(&source);
+            assert!(lexical_diagnostics.is_empty(), "{lexical_diagnostics:#?}");
+            let tree = ConcreteSyntaxTree::from_document(&document);
+            assert!(tree.preserves_document(&document), "source={source:?}");
+            assert!(tree.errors.iter().all(|error| {
+                error.span.start <= error.span.end && error.span.end <= source.len()
+            }));
+        }
+    }
+
+    #[test]
     fn empty_source_has_empty_root() {
         let (document, diagnostics) = SyntaxDocument::parse("");
         assert!(diagnostics.is_empty());
