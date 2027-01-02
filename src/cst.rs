@@ -106,7 +106,8 @@ pub struct CstParseError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CstSyntaxKind {
     ModuleDeclaration, Function, Parameter, EffectName, ReturnType, TypeName,
-    RequiresClause, GuaranteesClause, NumericClause, Principal, Block, LetStatement, DeclareStatement, ReturnStatement,
+    RequiresClause, GuaranteesClause, NumericClause, ThenClause, ElseIfClause, ElseClause,
+    Principal, Block, LetStatement, DeclareStatement, ReturnStatement,
     BreakStatement, ContinueStatement, AssignStatement, IfStatement, WhileStatement,
     NumberExpression, StringExpression, BooleanExpression, NameExpression,
     CallExpression, UnaryExpression, BinaryExpression, Error,
@@ -1005,12 +1006,18 @@ impl GrammarBuilder<'_> {
             }
             Statement::If { condition, then_branch, else_branch, else_if_branches, .. } => {
                 self.expression(condition, Some(index));
-                self.block(then_branch, Some(index));
+                let then_clause = self.push(CstSyntaxKind::ThenClause, then_branch.span, Some(index));
+                self.block(then_branch, Some(then_clause));
                 for (condition, block) in else_if_branches {
-                    self.expression(condition, Some(index));
-                    self.block(block, Some(index));
+                    let clause_span = Span::new(condition.span.start, block.span.end);
+                    let clause = self.push(CstSyntaxKind::ElseIfClause, clause_span, Some(index));
+                    self.expression(condition, Some(clause));
+                    self.block(block, Some(clause));
                 }
-                if let Some(block) = else_branch { self.block(block, Some(index)); }
+                if let Some(block) = else_branch {
+                    let clause = self.push(CstSyntaxKind::ElseClause, block.span, Some(index));
+                    self.block(block, Some(clause));
+                }
             }
             Statement::While { condition, body, .. } => {
                 self.expression(condition, Some(index));
