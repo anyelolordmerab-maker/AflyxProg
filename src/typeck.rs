@@ -384,6 +384,8 @@ impl TypeckResultsBuilder {
         let body_id = Self::body_id(owner);
         if self.bodies.contains_key(&body_id) {
             self.diagnostics.push(Diagnostic {
+               code: None,
+
                 code: None,
                 message: format!("TypeckResultsBuilder: BodyId duplicado {body_id:?}"),
                 span,
@@ -397,6 +399,8 @@ impl TypeckResultsBuilder {
         let body_id = Self::body_id(owner);
         if id.owner != owner {
             self.diagnostics.push(Diagnostic {
+               code: None,
+
                 code: None,
                 message: format!(
                     "TypeckResultsBuilder: owner {:?} no coincide con {:?}",
@@ -408,6 +412,8 @@ impl TypeckResultsBuilder {
         }
         let Some(body) = self.bodies.get_mut(&body_id) else {
             self.diagnostics.push(Diagnostic {
+               code: None,
+
                 code: None,
                 message: format!("TypeckResultsBuilder: body no iniciado {body_id:?}"),
                 span,
@@ -416,6 +422,8 @@ impl TypeckResultsBuilder {
         };
         let Ok(index) = usize::try_from(id.local) else {
             self.diagnostics.push(Diagnostic {
+               code: None,
+
                 code: None,
                 message: "TypeckResultsBuilder: índice local fuera de rango".to_owned(),
                 span,
@@ -424,6 +432,8 @@ impl TypeckResultsBuilder {
         };
         let Some(required_len) = index.checked_add(1) else {
             self.diagnostics.push(Diagnostic {
+               code: None,
+
                 code: None,
                 message: "TypeckResultsBuilder: índice local desbordado".to_owned(),
                 span,
@@ -433,6 +443,8 @@ impl TypeckResultsBuilder {
         body.resize_with(required_len, || None);
         if body[index].is_some() {
             self.diagnostics.push(Diagnostic {
+               code: None,
+
                 code: None,
                 message: format!("TypeckResultsBuilder: slot ocupado para {:?}", id),
                 span,
@@ -455,6 +467,8 @@ impl TypeckResultsBuilder {
         let body_id = Self::body_id(owner);
         if expression.id != id {
             self.diagnostics.push(Diagnostic {
+               code: None,
+
                 code: None,
                 message: format!(
                     "TypeckResultsBuilder: HirExprId {:?} no coincide con {:?}",
@@ -466,6 +480,8 @@ impl TypeckResultsBuilder {
         }
         if id.owner != owner {
             self.diagnostics.push(Diagnostic {
+               code: None,
+
                 code: None,
                 message: format!(
                     "TypeckResultsBuilder: owner {:?} no coincide con {:?}",
@@ -477,6 +493,8 @@ impl TypeckResultsBuilder {
         }
         let Ok(index) = usize::try_from(id.local) else {
             self.diagnostics.push(Diagnostic {
+               code: None,
+
                 code: None,
                 message: "TypeckResultsBuilder: índice local fuera de rango".to_owned(),
                 span,
@@ -485,6 +503,8 @@ impl TypeckResultsBuilder {
         };
         let Some(body) = self.bodies.get_mut(&body_id) else {
             self.diagnostics.push(Diagnostic {
+               code: None,
+
                 code: None,
                 message: format!("TypeckResultsBuilder: body no iniciado {body_id:?}"),
                 span,
@@ -493,6 +513,8 @@ impl TypeckResultsBuilder {
         };
         let Some(Some(slot)) = body.get_mut(index) else {
             self.diagnostics.push(Diagnostic {
+               code: None,
+
                 code: None,
                 message: format!("TypeckResultsBuilder: ExprId no reservado {:?}", id),
                 span,
@@ -501,6 +523,8 @@ impl TypeckResultsBuilder {
         };
         if slot.expression.is_some() {
             self.diagnostics.push(Diagnostic {
+               code: None,
+
                 code: None,
                 message: format!("TypeckResultsBuilder: ExprId completado dos veces {:?}", id),
                 span,
@@ -509,6 +533,8 @@ impl TypeckResultsBuilder {
         }
         if slot.span != span {
             self.diagnostics.push(Diagnostic {
+               code: None,
+
                 code: None,
                 message: "TypeckResultsBuilder: el span cambió entre reserva y finalización"
                     .to_owned(),
@@ -538,12 +564,16 @@ impl TypeckResultsBuilder {
                         span,
                         expression: None,
                     }) => diagnostics.push(Diagnostic {
+                       code: None,
+
                         code: None,
                         message: "TypeckResultsBuilder: expresión reservada no completada"
                             .to_owned(),
                         span,
                     }),
                     None => diagnostics.push(Diagnostic {
+                       code: None,
+
                         code: None,
                         message: format!(
                             "TypeckResultsBuilder: hueco en la secuencia de {body_id:?}"
@@ -610,6 +640,8 @@ impl TypeckResults {
             .collect::<BTreeMap<_, _>>();
         if self.symbol_types != semantic_types {
             diagnostics.push(Diagnostic {
+               code: None,
+
                 code: None,
                 message: "TypeckResults: tabla de tipos de símbolos divergente".to_owned(),
                 span: Span::new(0, 0),
@@ -622,6 +654,8 @@ impl TypeckResults {
             .collect::<BTreeMap<_, _>>();
         if self.function_signatures != semantic_signatures {
             diagnostics.push(Diagnostic {
+               code: None,
+
                 code: None,
                 message: "TypeckResults: tabla de firmas divergente".to_owned(),
                 span: Span::new(0, 0),
@@ -633,6 +667,8 @@ impl TypeckResults {
             let body_id = BodyId::Function(function.symbol);
             let Some(expected_body) = self.body(body_id) else {
                 diagnostics.push(Diagnostic {
+                   code: None,
+
                     code: None,
                     message: format!(
                         "TypeckResults: falta el body de resultados para '{}'",
@@ -658,6 +694,8 @@ impl TypeckResults {
             };
             if actual_count != expected_body.expression_count() {
                 diagnostics.push(Diagnostic {
+                   code: None,
+
                     code: None,
                     message: format!(
                         "TypeckResults: el body {:?} contiene {} expresión(es), pero HIR contiene {}",
@@ -681,6 +719,8 @@ impl TypeckResults {
                 };
                 if actual_count != expected_body.expression_count() {
                     diagnostics.push(Diagnostic {
+                       code: None,
+
                         code: None,
                         message: format!(
                             "TypeckResults: el principal contiene {} expresión(es), pero HIR contiene {}",
@@ -692,6 +732,8 @@ impl TypeckResults {
                 }
             } else {
                 diagnostics.push(Diagnostic {
+                   code: None,
+
                     code: None,
                     message: "TypeckResults: falta el body de resultados principal".to_owned(),
                     span: principal.span,
@@ -701,6 +743,8 @@ impl TypeckResults {
 
         if self.body_count() != expected_body_count {
             diagnostics.push(Diagnostic {
+               code: None,
+
                 code: None,
                 message: format!(
                     "TypeckResults: hay {} body(s), HIR requiere {}",
@@ -740,6 +784,8 @@ impl TypeckResults {
             let body_id = BodyId::Function(function.symbol);
             if results.bodies.contains_key(&body_id) {
                 diagnostics.push(Diagnostic {
+                   code: None,
+
                     code: None,
                     message: format!("BodyId duplicado para la función '{}'", function.name),
                     span: function.span,
@@ -787,6 +833,8 @@ impl TypeckResults {
     ) {
         let Some(signature) = semantic.function_signature(function.symbol) else {
             diagnostics.push(Diagnostic {
+               code: None,
+
                 code: None,
                 message: format!(
                     "TypeckResults: falta la firma semántica de '{}'",
@@ -799,6 +847,8 @@ impl TypeckResults {
 
         if signature.parameters.len() != function.parameters.len() {
             diagnostics.push(Diagnostic {
+               code: None,
+
                 code: None,
                 message: format!(
                     "TypeckResults: cantidad de parámetros divergente en '{}'",
@@ -811,6 +861,8 @@ impl TypeckResults {
         for (parameter, expected) in function.parameters.iter().zip(&signature.parameters) {
             if parameter.ty != *expected {
                 diagnostics.push(Diagnostic {
+                   code: None,
+
                     code: None,
                     message: format!(
                         "TypeckResults: parámetro '{}' tiene tipo HIR {}, pero la firma declara {}",
@@ -833,6 +885,8 @@ impl TypeckResults {
 
         if function.return_type != signature.return_type {
             diagnostics.push(Diagnostic {
+               code: None,
+
                 code: None,
                 message: format!(
                     "TypeckResults: retorno HIR {:?} y retorno semántico {:?} no coinciden",
@@ -854,6 +908,8 @@ impl TypeckResults {
         match semantic.type_of_symbol(symbol) {
             Some(semantic_type) if semantic_type == hir_type => {}
             Some(semantic_type) => diagnostics.push(Diagnostic {
+               code: None,
+
                 code: None,
                 message: format!(
                     "TypeckResults: tipo de {context} inconsistente para {symbol:?}: semantic {}, HIR {}",
@@ -863,6 +919,8 @@ impl TypeckResults {
                 span,
             }),
             None => diagnostics.push(Diagnostic {
+               code: None,
+
                 code: None,
                 message: format!(
                     "TypeckResults: falta el tipo semántico de {context} {symbol:?}"
@@ -879,6 +937,8 @@ impl TypeckResults {
     ) {
         if expression.ty != Type::Bool && expression.ty != Type::Unknown {
             diagnostics.push(Diagnostic {
+               code: None,
+
                 code: None,
                 message: format!(
                     "TypeckResults: {context} debe ser Booleano, no {}",
@@ -925,6 +985,8 @@ impl TypeckResults {
             };
             if !valid {
                 diagnostics.push(Diagnostic {
+                   code: None,
+
                     code: None,
                     message: message.to_owned(),
                     span,
@@ -991,6 +1053,8 @@ impl TypeckResults {
                 };
                 if !valid {
                     diagnostics.push(Diagnostic {
+                       code: None,
+
                         code: None,
                         message: "Typeck: operación unaria con tipos incompatibles".to_owned(),
                         span: expression.span,
@@ -1084,6 +1148,8 @@ impl TypeckResults {
                 };
                 if !valid {
                     diagnostics.push(Diagnostic {
+                       code: None,
+
                         code: None,
                         message: "Typeck: operación binaria con tipos incompatibles".to_owned(),
                         span: expression.span,
@@ -1102,6 +1168,8 @@ impl TypeckResults {
         };
         if !owner_matches {
             walk.diagnostics.push(Diagnostic {
+               code: None,
+
                 code: None,
                 message: format!(
                     "TypeckResults: ExprId {:?} pertenece a otro owner; esperado {:?}",
@@ -1113,6 +1181,8 @@ impl TypeckResults {
         let index = expression.id.local;
         if usize::try_from(index).ok() != Some(walk.next_index) {
             walk.diagnostics.push(Diagnostic {
+               code: None,
+
                 code: None,
                 message: format!(
                     "TypeckResults: ExprId local {} no coincide con la posición esperada {}",
@@ -1137,6 +1207,8 @@ impl TypeckResults {
             match results.expression(id) {
                 Some(typed) if typed == &expected => {}
                 Some(_) => walk.diagnostics.push(Diagnostic {
+                   code: None,
+
                     code: None,
                     message: format!(
                         "TypeckResults: resultado divergente para expresión {:?}",
@@ -1145,6 +1217,8 @@ impl TypeckResults {
                     span: expression.span,
                 }),
                 None => walk.diagnostics.push(Diagnostic {
+                   code: None,
+
                     code: None,
                     message: format!("TypeckResults: falta resultado para expresión {:?}", id),
                     span: expression.span,
@@ -1155,6 +1229,8 @@ impl TypeckResults {
             walk.next_index = next;
         } else {
             walk.diagnostics.push(Diagnostic {
+               code: None,
+
                 code: None,
                 message: "TypeckResults: contador de expresiones desbordado".to_owned(),
                 span: expression.span,
@@ -1163,6 +1239,8 @@ impl TypeckResults {
 
         if expression.span.start > expression.span.end {
             walk.diagnostics.push(Diagnostic {
+               code: None,
+
                 code: None,
                 message: "TypeckResults: span de expresión invertido".to_owned(),
                 span: expression.span,
@@ -1170,6 +1248,8 @@ impl TypeckResults {
         }
         if expression.ty == Type::Unknown {
             walk.diagnostics.push(Diagnostic {
+               code: None,
+
                 code: None,
                 message: "TypeckResults: una expresión HIR conserva el tipo Unknown".to_owned(),
                 span: expression.span,
@@ -1193,6 +1273,8 @@ impl TypeckResults {
                 Some(signature) => {
                     if signature.parameters.len() != arguments.len() {
                         walk.diagnostics.push(Diagnostic {
+                           code: None,
+
                             code: None,
                             message: format!(
                                 "TypeckResults: llamada a {function:?} con {} argumentos; la firma requiere {}",
@@ -1205,6 +1287,8 @@ impl TypeckResults {
                     for (argument, expected) in arguments.iter().zip(&signature.parameters) {
                         if argument.ty != *expected && argument.ty != Type::Unknown {
                             walk.diagnostics.push(Diagnostic {
+                               code: None,
+
                                 code: None,
                                 message: format!(
                                     "TypeckResults: argumento de llamada tiene {}, se esperaba {}",
@@ -1219,6 +1303,8 @@ impl TypeckResults {
                         && expression.ty != expected_return
                     {
                         walk.diagnostics.push(Diagnostic {
+                           code: None,
+
                             code: None,
                             message: format!(
                                 "TypeckResults: llamada produce {}, pero la firma devuelve {}",
@@ -1230,6 +1316,8 @@ impl TypeckResults {
                     }
                 }
                 None => walk.diagnostics.push(Diagnostic {
+                   code: None,
+
                     code: None,
                     message: format!(
                         "TypeckResults: llamada a función sin firma semántica {function:?}"
@@ -1306,6 +1394,8 @@ impl TypeckResults {
                     );
                     if value.ty != *ty && value.ty != Type::Unknown {
                         walk.diagnostics.push(Diagnostic {
+                           code: None,
+
                             code: None,
                             message: format!(
                                 "TypeckResults: inicializador {} incompatible con {}",
@@ -1333,6 +1423,8 @@ impl TypeckResults {
                     match walk.semantic.type_of_symbol(*target) {
                         Some(expected) if value.ty != expected && value.ty != Type::Unknown => {
                             walk.diagnostics.push(Diagnostic {
+                               code: None,
+
                                 code: None,
                                 message: format!(
                                     "TypeckResults: asignación de {} a símbolo {} de tipo {}",
@@ -1345,6 +1437,8 @@ impl TypeckResults {
                         }
                         Some(_) => {}
                         None => walk.diagnostics.push(Diagnostic {
+                           code: None,
+
                             code: None,
                             message: format!(
                                 "TypeckResults: falta el tipo semántico del destino de asignación {target:?}"
@@ -1360,6 +1454,8 @@ impl TypeckResults {
                         && value.ty != Type::Unknown
                     {
                         walk.diagnostics.push(Diagnostic {
+                           code: None,
+
                             code: None,
                             message: format!(
                                 "TypeckResults: retorno {} incompatible con {}",
@@ -1373,6 +1469,8 @@ impl TypeckResults {
                         Self::collect_expression(value, walk);
                     } else if expected_return.is_some_and(|ty| ty != Type::Unit) {
                         walk.diagnostics.push(Diagnostic {
+                           code: None,
+
                             code: None,
                             message: "TypeckResults: falta el valor de retorno requerido"
                                 .to_owned(),
