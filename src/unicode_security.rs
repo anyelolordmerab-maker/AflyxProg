@@ -2,11 +2,9 @@
 //!
 //! Findings are advisory by default. Confusable skeletons are comparison keys
 //! only: they must never replace source spelling, identifier identity, or
-//! display text. The upstream security tables currently target Unicode 16.0;
-//! the active Script_Extensions and normalization crates expose their own
-//! independently versioned data. This module reports the security-table
-//! version and skips characters unknown to that profile instead of rejecting
-//! newly assigned characters as if they were known restricted characters.
+//! display text. All frontend Unicode property tables are pinned to Unicode
+//! 18.0.0 and checked by `unicode_data`; characters unknown to the security
+//! profile are not treated as restricted.
 
 use unicode_normalization::UnicodeNormalization;
 use unicode_security::{
