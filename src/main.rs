@@ -237,7 +237,26 @@ fn analyze_or_exit(
             process::exit(1);
         }
         Err(AnalysisError::Semantic(diagnostics)) => {
-            print_diagnostics(source, &diagnostics);
+            let mut bag = aflyx::diagnostics::SourceDiagnosticBag::new();
+            for diagnostic in diagnostics {
+                let code = diagnostic
+                    .code
+                    .clone()
+                    .unwrap_or_else(|| {
+                        aflyx::diagnostics::semantic_diagnostic_code(&diagnostic.message)
+                            .to_owned()
+                    });
+                bag.push(aflyx::diagnostics::SourceDiagnostic::new(
+                    file,
+                    aflyx::diagnostics::StructuredDiagnostic::new(
+                        code,
+                        aflyx::diagnostics::Severity::Error,
+                        diagnostic.message,
+                        diagnostic.span,
+                    ),
+                ));
+            }
+            print_frontend_diagnostics(frontend, sources, &bag.into_sorted());
             process::exit(1);
         }
     }
