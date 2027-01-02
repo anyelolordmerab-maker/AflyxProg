@@ -190,3 +190,8 @@ La configuración actual de CI contiene una comprobación de whitespace que fall
 
 B01 sólo completa el frontend. Un lenguaje que genera ejecutables requiere además tipos/HIR/MIR verificadas, lowering, backend/ABI/relocations, runtime, linker, biblioteca estándar, CLI build/run y pruebas de ejecución en targets declarados. La validación Android por cross-compilation no demuestra que un ejecutable Aflyx corra nativamente en Termux/Bionic.
 
+
+
+## Integración de códigos diagnósticos en el pipeline
+
+La migración se hace de forma incremental y sin romper los spans UTF-8 existentes: `Diagnostic` conserva mensaje/span y lleva un código opcional; lexer, parser y layout asignan códigos en origen; el adaptador CST los convierte a `StructuredDiagnostic` con `FileId`; la CLI convierte los diagnósticos semánticos legacy a categorías estables SEM/TYP/FLOW/EFF/NUM y usa el mismo renderer basado en `SourceMap`. No se mantiene un renderer CLI paralelo. El código de compatibilidad `from_tokens` queda reservado a callers antiguos; entradas no confiables deben usar `from_tokens_checked`, que valida spans y el EOF único/final antes de aceptar el stream.
