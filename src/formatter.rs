@@ -444,6 +444,33 @@ mod tests {
     }
 
     #[test]
+    fn supports_bare_cr_and_optional_final_newline() {
+        let config = FormatterConfig {
+            line_ending: LineEnding::Cr,
+            ensure_final_newline: false,
+            ..FormatterConfig::default()
+        };
+        let formatted = format_program(
+            "principal:\r    retornar 1\r",
+            config,
+            ProgramLimits::default(),
+        )
+        .expect("valid program");
+        assert_eq!(formatted, "principal:\r    retornar 1");
+    }
+
+    #[test]
+    fn preserves_trailing_blank_line_count() {
+        let formatted = format_program(
+            "principal:\n    retornar 1\n\n",
+            FormatterConfig::default(),
+            ProgramLimits::default(),
+        )
+        .expect("valid program");
+        assert!(formatted.ends_with("\n\n"));
+    }
+
+    #[test]
     fn invalid_program_is_not_rewritten() {
         let source = "principal:\n    retornar (1 +\n";
         let diagnostics = format_program(
