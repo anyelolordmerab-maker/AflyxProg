@@ -350,9 +350,11 @@ pub fn parse_program_concrete_syntax_for_file_with_security_config(
                 "Se omitieron advertencias Unicode adicionales por el límite configurado",
             ),
         };
-        let severity = if issue.kind
-            == crate::identifier_security::IdentifierSecurityIssueKind::NonAsciiDisallowed
-        {
+        let severity = if matches!(
+            issue.kind,
+            crate::identifier_security::IdentifierSecurityIssueKind::NonAsciiDisallowed
+                | crate::identifier_security::IdentifierSecurityIssueKind::RestrictionLevel
+        ) {
             Severity::Error
         } else {
             Severity::Warning
@@ -1005,7 +1007,7 @@ mod tests {
         assert!(!diagnostics.is_empty());
         assert!(diagnostics.iter().all(|diagnostic| diagnostic.file == file));
         assert!(diagnostics.iter().all(|diagnostic| {
-            matches!(diagnostic.diagnostic.code.as_str(), "LEX0001" | "LAY0001" | "PAR0001" | "E0101" | "E0102" | "E0103" | "E0104" | "E0105")
+            matches!(diagnostic.diagnostic.code.as_str(), "LEX0001" | "LAY0001" | "PAR0001" | "E0101" | "E0102" | "E0103" | "E0104" | "E0105" | "SEC0006")
         }));
     }
 
