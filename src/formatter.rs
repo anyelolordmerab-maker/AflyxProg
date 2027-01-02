@@ -248,6 +248,9 @@ fn format_line(
     let original_indent = " ".repeat(leading_width(prefix, config.tab_width));
     let canonical_indent = " ".repeat(indent_depth.saturating_mul(config.indent_width.max(1)));
     let line_end = line_offset + line.len();
+    if body.is_empty() {
+        return String::new();
+    }
     if body.contains("/*") || body.contains("*/") {
         return format!("{}{}", original_indent, body.trim_end_matches(|ch| ch == ' ' || ch == '\t'));
     }
