@@ -332,13 +332,15 @@ impl SyntaxDocument {
 
             let span = token.span;
             if span.start < cursor
-                || span.start > span.end
+                || span.start >= span.end
                 || span.end > source.len()
                 || !source.is_char_boundary(span.start)
                 || !source.is_char_boundary(span.end)
             {
                 let reason = if span.start < cursor {
                     "Los spans de tokens están desordenados o se solapan"
+                } else if span.start == span.end {
+                    "Un token significativo no puede tener un span vacío"
                 } else {
                     "El span del token está fuera de la fuente o corta un escalar UTF-8"
                 };
