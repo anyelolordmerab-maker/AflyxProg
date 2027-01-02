@@ -122,7 +122,7 @@ La proyección gramatical refleja únicamente las producciones que el AST actual
 
 ### Pendiente para cerrar B01.7
 - Fuzzing continuo con cargo-fuzz/libFuzzer y corpus persistente minimizado.
-- Corpus determinista del parser/AST (512 entradas adversarias), límites de profundidad, recuperación y spans UTF-8; siguen pendientes property/fuzzing dedicado y snapshots golden.
+- Corpus determinista del parser/AST (512 entradas adversarias), límites de profundidad, recuperación y spans UTF-8; se añadió un target cargo-fuzz aislado con corpus semilla; siguen pendientes campañas ejecutadas/reproducibles, property testing dedicado y snapshots golden.
 - Corpus golden multiversión para Unicode, literales, comentarios, CR/LF y errores combinados.
 
 ### Estado del parser y AST
