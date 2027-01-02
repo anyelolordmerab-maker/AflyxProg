@@ -1795,7 +1795,7 @@ struct HirLowerer<'a> {
 impl HirLowerer<'_> {
     fn error(&mut self, message: impl Into<String>, span: Span) {
         self.diagnostics.push(Diagnostic {
-           code: None,
+            code: None,
             message: message.into(),
             span,
         });
@@ -3048,7 +3048,7 @@ pub fn lower_program_with_semantic_model_and_typeck(
     for function in &hir.functions {
         let Some(signature) = semantic.function_signature(function.symbol) else {
             diagnostics.push(Diagnostic {
-               code: None,
+                code: None,
                 message: format!(
                     "SemanticModel no contiene la firma del símbolo {:?}",
                     function.symbol
@@ -3060,7 +3060,7 @@ pub fn lower_program_with_semantic_model_and_typeck(
 
         if signature.parameters.len() != function.parameters.len() {
             diagnostics.push(Diagnostic {
-               code: None,
+                code: None,
                 message: format!(
                     "La firma semántica y HIR discrepan en el número de parámetros de {}",
                     function.name
@@ -3078,7 +3078,7 @@ pub fn lower_program_with_semantic_model_and_typeck(
             );
             if parameter.ty != *expected {
                 diagnostics.push(Diagnostic {
-                   code: None,
+                    code: None,
                     message: format!(
                         "Tipo de parámetro inconsistente para {}: semantic {}, HIR {}",
                         parameter.name,
@@ -3091,7 +3091,7 @@ pub fn lower_program_with_semantic_model_and_typeck(
         }
         if signature.return_type != function.return_type {
             diagnostics.push(Diagnostic {
-               code: None,
+                code: None,
                 message: format!(
                     "Tipo de retorno inconsistente para {}: semantic {:?}, HIR {:?}",
                     function.name, signature.return_type, function.return_type
@@ -3111,7 +3111,7 @@ pub fn lower_program_with_semantic_model_and_typeck(
     }
     let Some(typeck_results) = typeck_results else {
         return Err(vec![Diagnostic {
-           code: None,
+            code: None,
             message: "No se produjeron TypeckResults durante el lowering".to_owned(),
             span: Span::new(0, 0),
         }]);
@@ -3167,7 +3167,7 @@ fn verify_symbol_type(
     match semantic.type_of_symbol(symbol) {
         Some(semantic_type) if semantic_type == hir_type => {}
         Some(semantic_type) => diagnostics.push(Diagnostic {
-           code: None,
+            code: None,
             message: format!(
                 "Tipo inconsistente para símbolo {:?}: semantic {}, HIR {}",
                 symbol,
@@ -3177,7 +3177,7 @@ fn verify_symbol_type(
             span,
         }),
         None => diagnostics.push(Diagnostic {
-           code: None,
+            code: None,
             message: format!("SemanticModel no contiene el tipo del símbolo {:?}", symbol),
             span,
         }),
@@ -3292,7 +3292,7 @@ fn lower_program_internal(
         errors
             .into_iter()
             .map(|error| Diagnostic {
-               code: None,
+                code: None,
                 message: error.message,
                 span: error.span,
             })
