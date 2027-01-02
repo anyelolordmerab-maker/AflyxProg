@@ -772,7 +772,11 @@ impl ConcreteSyntaxTree {
                     let parent = builder.push(CstSyntaxKind::Function, function.span, None);
                     let header_span = Span::new(
                         function.span.start,
-                        function.body.span.start.min(function.span.end),
+                        function.body
+                            .span
+                            .start
+                            .max(function.span.start)
+                            .min(function.span.end),
                     );
                     if let Some(name_span) =
                         builder.identifier_after_keyword(header_span, "funcion")
