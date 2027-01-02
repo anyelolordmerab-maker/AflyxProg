@@ -1577,6 +1577,22 @@ mod parser_recovery_tests {
     }
 
     #[test]
+    fn statement_recovery_keeps_later_valid_lines_after_a_malformed_statement() {
+        let source = "principal:\n    let =\n    let valido = 7\n";
+        let (program, diagnostics) = parse_program(source);
+        assert!(!diagnostics.is_empty());
+        let Some(Item::Principal(block)) = program.items.first() else {
+            panic!("principal block must survive statement recovery");
+        };
+        assert!(block.statements.iter().any(|statement| {
+            matches!(
+                statement,
+                super::Statement::Let { name, .. } if name == "valido"
+            )
+        }));
+    }
+
+    #[test]
     fn truncated_program_prefixes_never_panic() {
         let source = r#"modulo demo
 
