@@ -173,7 +173,9 @@ impl FrontendService {
                     Some("El perfil configurado no permite identificadores no ASCII")
                 }
                 crate::identifier_security::IdentifierSecurityIssueKind::RestrictionLevel => {
-                    Some("El identificador no alcanza el nivel mínimo de restricción UTS #39 configurado")
+                    Some(
+                        "El identificador no alcanza el nivel mínimo de restricción UTS #39 configurado",
+                    )
                 }
                 _ => None,
             };
@@ -210,7 +212,9 @@ impl FrontendService {
         file: FileId,
         parsed: &ProgramFrontendResult,
     ) -> Option<Result<String, Vec<SourceDiagnostic>>> {
-        use crate::diagnostics::{Severity, SourceDiagnostic, SourceDiagnosticBag, StructuredDiagnostic};
+        use crate::diagnostics::{
+            Severity, SourceDiagnostic, SourceDiagnosticBag, StructuredDiagnostic,
+        };
 
         let source = sources.file(file)?.text();
         if parsed.file != file || parsed.document.reconstruct(source).is_none() {
