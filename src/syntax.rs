@@ -295,7 +295,7 @@ impl SyntaxDocument {
         limits: LexerLimits,
         security_config: crate::identifier_security::IdentifierSecurityConfig,
     ) -> (Self, Vec<Diagnostic>) {
-        let (raw_tokens, diagnostics, security_warnings) =
+        let (raw_tokens, mut diagnostics, security_warnings) =
             Lexer::with_security_config(source, limits, security_config).tokenize_with_security();
         let (mut document, mut construction_diagnostics) =
             Self::from_tokens_checked(source, raw_tokens);
