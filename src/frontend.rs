@@ -329,9 +329,17 @@ mod tests {
             .add_source(&mut sources, "parser-error.aflyx", "principal:\n    let x =\n")
             .expect("file id");
         let parsed = service.parse_program_file(&sources, file).expect("parsed");
-        assert!(parsed.diagnostics.iter().any(|diagnostic| {
-            diagnostic.file == file && diagnostic.diagnostic.code == "PAR0004"
-        }));
+        let diagnostic = parsed
+            .diagnostics
+            .iter()
+            .find(|diagnostic| diagnostic.diagnostic.code == "PAR0004")
+            .expect("parser diagnostic");
+        assert_eq!(diagnostic.file, file);
+        assert!(diagnostic
+            .diagnostic
+            .helps
+            .iter()
+            .any(|help| help.contains("expresión válida")));
     }
 
     #[test]
@@ -347,9 +355,15 @@ mod tests {
             .expect_err("invalid program must not be formatted");
         assert!(!diagnostics.is_empty());
         assert!(diagnostics.iter().all(|diagnostic| diagnostic.file == file));
-        assert!(diagnostics.iter().any(|diagnostic| {
-            diagnostic.diagnostic.code == "LEX0031"
-        }));
+        let diagnostic = diagnostics
+            .iter()
+            .find(|diagnostic| diagnostic.diagnostic.code == "LEX0031")
+            .expect("newline-in-string diagnostic");
+        assert!(diagnostic
+            .diagnostic
+            .helps
+            .iter()
+            .any(|help| help.contains("\\n")));
     }
 
     #[test]
