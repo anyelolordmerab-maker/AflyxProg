@@ -589,6 +589,20 @@ mod tests {
     }
 
     #[test]
+    fn structured_to_legacy_conversion_preserves_stable_code() {
+        let diagnostic = super::StructuredDiagnostic::new(
+            "LEX0030",
+            super::Severity::Error,
+            "Cadena sin cerrar",
+            crate::Span::new(4, 9),
+        );
+        let legacy = diagnostic.to_legacy();
+        assert_eq!(legacy.code.as_deref(), Some("LEX0030"));
+        assert_eq!(legacy.message, "error: Cadena sin cerrar");
+        assert_eq!(legacy.span, crate::Span::new(4, 9));
+    }
+
+    #[test]
     fn diagnostic_clamps_invalid_utf8_spans_before_rendering() {
         let source = SourceFile::new("unicode.aflyx", "áx");
         let diagnostic =
