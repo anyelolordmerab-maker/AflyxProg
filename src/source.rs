@@ -316,6 +316,21 @@ mod tests {
     }
 
     #[test]
+    fn source_map_exposes_configurable_terminal_tab_stops() {
+        let mut sources = SourceMap::new();
+        let file = sources.add_source("tabs.aflyx", "a\tb").expect("source");
+        let span = FileSpan::new(file, Span::new(2, 3));
+        assert_eq!(
+            sources.location_with_tab_width(span, 4).unwrap().display_column,
+            5
+        );
+        assert_eq!(
+            sources.location_with_tab_width(span, 8).unwrap().display_column,
+            9
+        );
+    }
+
+    #[test]
     fn maps_lf_crlf_and_bare_cr_as_logical_line_endings() {
         let file = SourceFile::new("mixed-lines.aflyx", "uno\rdos\r\ntres\n");
         assert_eq!(file.line_count(), 4);
