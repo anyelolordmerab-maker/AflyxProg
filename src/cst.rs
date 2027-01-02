@@ -1123,6 +1123,8 @@ funcion calcular(x: Entero64) -> Entero64 necesita Fs falla IoError:
     garantiza resultado >= 0
     si x > 0:
         retornar x * 2
+    sino si x == 0:
+        retornar 1
     sino:
         retornar 0
 
@@ -1142,6 +1144,9 @@ principal:
             super::CstSyntaxKind::EffectName,
             super::CstSyntaxKind::RequiresClause,
             super::CstSyntaxKind::GuaranteesClause,
+            super::CstSyntaxKind::ThenClause,
+            super::CstSyntaxKind::ElseIfClause,
+            super::CstSyntaxKind::ElseClause,
             super::CstSyntaxKind::Principal,
         ] {
             assert!(kinds.contains(&kind), "missing {kind:?}");
