@@ -71,7 +71,7 @@ pub(crate) fn layout_diagnostic_code(message: &str) -> &'static str {
     }
 }
 
-pub(crate) fn semantic_diagnostic_code(message: &str) -> &'static str {
+pub fn semantic_diagnostic_code(message: &str) -> &'static str {
     if message.contains("Nombre no definido") || message.contains("Función no definida") {
         "SEM0001"
     } else if message.contains("se utiliza antes de estar inicializada")
