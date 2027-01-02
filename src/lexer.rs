@@ -1,4 +1,5 @@
 use crate::{Diagnostic, Span};
+use crate::identifier_security::IdentifierSecurityIssueKind;
 use unicode_normalization::UnicodeNormalization;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -365,8 +366,7 @@ impl<'a> Lexer<'a> {
                 } else if !self.security_warnings_truncated && self.limits.max_diagnostics > 0 {
                     if let Some(last) = self.security_warnings.last_mut() {
                         *last = crate::identifier_security::IdentifierSecurityIssue {
-                            kind:
-                                crate::identifier_security::IdentifierSecurityIssueKind::TooManyWarnings,
+                            kind: IdentifierSecurityIssueKind::TooManyWarnings,
                             span: Span::new(start, self.position),
                             character: None,
                         };
