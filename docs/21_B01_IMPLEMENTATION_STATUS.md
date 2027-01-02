@@ -61,7 +61,7 @@
 
 ### Pendiente para cerrar B01.3
 - UTS #39 ya integrado como advertencias contextuales; quedan por ampliar fixtures oficiales de confusables, bidi y mixed-script para toda la tabla Unicode 18.
-- Fijar y exponer la versión Unicode exacta de las tablas XID/NFC/seguridad.
+- La matriz XID/NFC/segmentación/anchura/Script_Extensions/UTS #39 está fijada en Unicode 18.0.0 y comprobada mediante aserciones de compilación.
 - Cada token expone su spelling raw a través del span original; identificadores NFC y strings cocinados conservan acceso al texto exacto de entrada.
 - Siguen pendientes los subspans de escapes y el mapa de origen detallado para cada transformación.
 - Auditar todas las clases de formato/default-ignorable y comentarios multilínea cuando se definan.
