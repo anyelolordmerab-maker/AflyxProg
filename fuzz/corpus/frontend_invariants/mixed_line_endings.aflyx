@@ -1,0 +1,3 @@
+principal:
+    let uno = 1    let dos = 2
+    retornar uno + dos
