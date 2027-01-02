@@ -353,6 +353,31 @@ mod tests {
     }
 
     #[test]
+    fn unicode18_extended_grapheme_goldens_cover_more_script_and_emoji_classes() {
+        for text in [
+            "e\u{301}",
+            "🇫🇷",
+            "🇬🇧",
+            "👍🏽",
+            "👨‍👩‍👧‍👦",
+            "🏳️‍🌈",
+            "1️⃣",
+            "क्‍ष",
+            "क्ष",
+            "한",
+            "שָׁלוֹם",
+        ] {
+            let file = SourceFile::new("unicode-golden.aflyx", text);
+            let location = file.location(text.len()).expect("end boundary");
+            assert_eq!(
+                location.grapheme_column - 1,
+                1,
+                "expected one extended grapheme for {text:?}"
+            );
+        }
+    }
+
+    #[test]
     fn expands_tabs_from_the_current_display_column() {
         let source = SourceFile::new("tabs.aflyx", "a\tb");
         let location = source.location(2).expect("after tab");
