@@ -372,6 +372,24 @@ mod tests {
     }
 
     #[test]
+    fn formatter_rejects_a_parse_document_from_a_different_same_id_buffer() {
+        let service = FrontendService::new();
+        let mut sources = service.new_source_map();
+        let file = service
+            .add_source(&mut sources, "source.aflyx", "principal:\n    retornar 1\n")
+            .expect("file id");
+        let parsed = service.parse_program(
+            "principal:\n    retornar 2\n",
+            file,
+        );
+        let diagnostics = service
+            .format_parsed_file(&sources, file, &parsed)
+            .expect("source exists")
+            .expect_err("same FileId with a different buffer must be rejected");
+        assert_eq!(diagnostics[0].diagnostic.code, "FMT0002");
+    }
+
+    #[test]
     fn project_can_enforce_ascii_and_expression_file_identity() {
         let service = FrontendService::with_config(FrontendConfig {
             identifier_security: IdentifierSecurityConfig {
