@@ -449,6 +449,26 @@ mod tests {
     }
 
     #[test]
+    fn diagnostic_renderer_uses_requested_tab_stop() {
+        let mut sources = SourceMap::new();
+        let file = sources.add_source("tabs.aflyx", "a\tb").expect("source");
+        let diagnostic = SourceDiagnostic::new(
+            file,
+            StructuredDiagnostic::new(
+                "T0001",
+                Severity::Error,
+                "tab position",
+                Span::new(2, 3),
+            ),
+        );
+        let narrow = diagnostic.render_with_tab_width(&sources, 4).unwrap();
+        let wide = diagnostic.render_with_tab_width(&sources, 8).unwrap();
+        assert_ne!(narrow, wide);
+        assert!(narrow.contains("    ^"));
+        assert!(wide.contains("        ^"));
+    }
+
+    #[test]
     fn diagnostic_clamps_invalid_utf8_spans_before_rendering() {
         let source = SourceFile::new("unicode.aflyx", "áx");
         let diagnostic =
