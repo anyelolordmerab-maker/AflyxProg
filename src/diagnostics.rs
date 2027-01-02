@@ -71,6 +71,32 @@ pub(crate) fn layout_diagnostic_code(message: &str) -> &'static str {
     }
 }
 
+pub(crate) fn semantic_diagnostic_code(message: &str) -> &'static str {
+    if message.contains("Nombre no definido") || message.contains("Función no definida") {
+        "SEM0001"
+    } else if message.contains("se utiliza antes de estar inicializada")
+        || message.contains("no está inicializada")
+    {
+        "FLOW0001"
+    } else if message.contains("falta la capacidad") || message.contains("efecto") {
+        "EFF0001"
+    } else if message.contains("No se pudo inferir") || message.contains("tipo de retorno") {
+        "TYP0002"
+    } else if message.contains("Tipo incompatible")
+        || message.contains("tipos incompatibles")
+        || message.contains("se esperaba el tipo")
+    {
+        "TYP0001"
+    } else if message.contains("overflow")
+        || message.contains("desbordamiento")
+        || message.contains("División por cero")
+    {
+        "NUM0001"
+    } else {
+        "SEM0099"
+    }
+}
+
 pub(crate) fn parser_diagnostic_code(message: &str) -> &'static str {
     if message.contains("profundidad máxima") {
         "PAR0002"
