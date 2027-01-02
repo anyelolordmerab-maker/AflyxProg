@@ -1419,6 +1419,21 @@ principal:
             assert!(kinds.contains(&kind), "missing {kind:?}");
         }
         assert!(tree.grammar_spans_are_valid(&document));
+        for (kind, keyword) in [
+            (super::CstSyntaxKind::ThenClause, "si"),
+            (super::CstSyntaxKind::ElseIfClause, "sino"),
+            (super::CstSyntaxKind::ElseClause, "sino"),
+            (super::CstSyntaxKind::WhileClause, "mientras"),
+        ] {
+            let node = tree
+                .grammar_nodes()
+                .iter()
+                .find(|node| node.kind == kind)
+                .expect("grammar clause");
+            let first = node.first_token.expect("clause keyword token");
+            let token = &document.tokens()[first];
+            assert_eq!(&source[token.span.start..token.span.end], keyword);
+        }
         assert!(tree.grammar_nodes().iter().all(|node| {
             node.kind == super::CstSyntaxKind::Error || node.token_range().is_some()
         }));
