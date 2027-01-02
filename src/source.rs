@@ -337,6 +337,22 @@ mod tests {
     }
 
     #[test]
+    fn unicode18_grapheme_and_terminal_width_cases_cover_emoji_flags_and_zwj() {
+        for (text, expected_graphemes, expected_width) in [
+            ("e\u{301}", 1, 1),
+            ("🇫🇷", 1, 2),
+            ("❤️", 1, 2),
+            ("👨‍👩‍👧‍👦", 1, 2),
+            ("漢", 1, 2),
+        ] {
+            let file = SourceFile::new("grapheme.aflyx", text);
+            let location = file.location(text.len()).expect("end boundary");
+            assert_eq!(location.grapheme_column, expected_graphemes + 1, "{text:?}");
+            assert_eq!(location.display_column, expected_width + 1, "{text:?}");
+        }
+    }
+
+    #[test]
     fn expands_tabs_from_the_current_display_column() {
         let source = SourceFile::new("tabs.aflyx", "a\tb");
         let location = source.location(2).expect("after tab");
