@@ -302,11 +302,9 @@ impl SyntaxDocument {
         (document, diagnostics)
     }
 
-    /// Build a lossless document from an existing lexer stream. Invalid,
-    /// overlapping, out-of-bounds, or non-UTF-8-boundary spans are ignored
-    /// rather than being allowed to corrupt source reconstruction.
-    /// Compatibility constructor. Callers handling untrusted token streams
-    /// should use `from_tokens_checked` and inspect its diagnostics.
+    /// Compatibility constructor for trusted lexer output.
+    /// Callers handling untrusted token streams should use
+    /// `from_tokens_checked` and inspect its diagnostics.
     pub fn from_tokens(source: &str, raw_tokens: Vec<Token>) -> Self {
         Self::from_tokens_checked(source, raw_tokens).0
     }
