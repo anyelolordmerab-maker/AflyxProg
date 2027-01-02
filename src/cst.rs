@@ -35,6 +35,14 @@ impl Delimiter {
             _ => None,
         }
     }
+
+    fn closing_spelling(self) -> &'static str {
+        match self {
+            Self::Parenthesis => ")",
+            Self::Bracket => "]",
+            Self::Brace => "}",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -367,6 +375,14 @@ impl ConcreteSyntaxTree {
                     message,
                     error.span,
                 );
+                let diagnostic = if let Some(expected) = error.expected {
+                    diagnostic.help(format!(
+                        "Se esperaba el delimitador `{}`.",
+                        expected.closing_spelling()
+                    ))
+                } else {
+                    diagnostic
+                };
                 if let Some(related) = error.related_span {
                     diagnostic.label(related, "delimitador de apertura relacionado")
                 } else {
