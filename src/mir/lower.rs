@@ -1101,6 +1101,8 @@ pub fn lower_with_typeck(
         errors
             .into_iter()
             .map(|error| crate::Diagnostic {
+               code: None,
+
                 code: None,
                 message: format!("MIR inválida en '{}': {}", error.function, error.message),
                 span: error.span,
