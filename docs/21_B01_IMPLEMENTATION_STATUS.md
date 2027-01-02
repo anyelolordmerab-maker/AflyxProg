@@ -142,7 +142,7 @@ La proyección gramatical refleja únicamente las producciones que el AST actual
 
 ## B01.5 — Diagnósticos
 
-**Estado:** IMPLEMENTACIÓN INTEGRADA; aceptación pendiente de la validación consolidada. El lexer, parser y layout emiten códigos estables en origen; el CST conserva los códigos al asociar errores con FileId. Los diagnósticos semánticos heredados se convierten en categorías SEM/TYP/FLOW/EFF/NUM al cruzar el límite CLI y se renderizan mediante SourceMap, al igual que los errores léxicos/sintácticos. El renderer conserva severidad, span, labels, notas, ayudas y sugerencias del modelo estructurado. La CLI ya no mantiene un segundo renderer de coordenadas. Se añadieron pruebas de catálogo y conversión legacy. La cobertura de labels secundarios entre archivos y snapshots completos de cada clase de diagnóstico debe quedar incluida en la aceptación del frontend multiarchivo.
+**Estado:** IMPLEMENTACIÓN INTEGRADA; aceptación pendiente de la validación consolidada. El lexer, parser y layout emiten códigos estables en origen; el CST conserva los códigos al asociar errores con FileId. Los diagnósticos semánticos heredados se convierten en categorías SEM/TYP/FLOW/EFF/NUM al cruzar el límite CLI, reciben ayudas contextuales y se renderizan mediante SourceMap, al igual que los errores léxicos/sintácticos. El renderer conserva severidad, span, labels, notas, ayudas y sugerencias del modelo estructurado. La CLI ya no mantiene un segundo renderer de coordenadas. Se añadieron pruebas de catálogo y conversión legacy. La cobertura de labels secundarios entre archivos y snapshots completos de cada clase de diagnóstico debe quedar incluida en la aceptación del frontend multiarchivo.
 
 ## B01.8 — Integración y aceptación
 
