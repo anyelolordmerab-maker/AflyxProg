@@ -199,15 +199,17 @@ fn analyze_or_exit(
                         aflyx::diagnostics::semantic_diagnostic_code(&diagnostic.message)
                             .to_owned()
                     });
-                bag.push(aflyx::diagnostics::SourceDiagnostic::new(
-                    file,
-                    aflyx::diagnostics::StructuredDiagnostic::new(
-                        code,
-                        aflyx::diagnostics::Severity::Error,
-                        diagnostic.message,
-                        diagnostic.span,
-                    ),
-                ));
+                let structured = aflyx::diagnostics::StructuredDiagnostic::new(
+                    code.clone(),
+                    aflyx::diagnostics::Severity::Error,
+                    diagnostic.message,
+                    diagnostic.span,
+                );
+                let structured = match aflyx::diagnostics::diagnostic_help(&code) {
+                    Some(help) => structured.help(help),
+                    None => structured,
+                };
+                bag.push(aflyx::diagnostics::SourceDiagnostic::new(file, structured));
             }
             print_frontend_diagnostics(frontend, sources, &bag.into_sorted());
             process::exit(1);
