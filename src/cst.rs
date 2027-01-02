@@ -913,6 +913,7 @@ impl ConcreteSyntaxTree {
             node: &CstNode,
             token_counts: &mut [usize],
             trivia_counts: &mut [usize],
+            flattened: &mut Vec<SyntaxElement>,
         ) {
             for element in &node.elements {
                 match element {
@@ -920,14 +921,16 @@ impl ConcreteSyntaxTree {
                         if let Some(count) = token_counts.get_mut(*index) {
                             *count += 1;
                         }
+                        flattened.push(SyntaxElement::Token(*index));
                     }
                     CstElement::Trivia(index) => {
                         if let Some(count) = trivia_counts.get_mut(*index) {
                             *count += 1;
                         }
+                        flattened.push(SyntaxElement::Trivia(*index));
                     }
                     CstElement::Node(child) => {
-                        visit(child, token_counts, trivia_counts);
+                        visit(child, token_counts, trivia_counts, flattened);
                     }
                     CstElement::GrammarNode(_) => {}
                 }
@@ -936,8 +939,15 @@ impl ConcreteSyntaxTree {
 
         let mut token_counts = vec![0usize; document.tokens().len()];
         let mut trivia_counts = vec![0usize; document.trivia().len()];
-        visit(&self.root, &mut token_counts, &mut trivia_counts);
-        token_counts.iter().all(|count| *count == 1)
+        let mut flattened = Vec::with_capacity(document.elements().len());
+        visit(
+            &self.root,
+            &mut token_counts,
+            &mut trivia_counts,
+            &mut flattened,
+        );
+        flattened == document.elements()
+            && token_counts.iter().all(|count| *count == 1)
             && trivia_counts.iter().all(|count| *count == 1)
     }
 
