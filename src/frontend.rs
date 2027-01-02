@@ -170,20 +170,21 @@ impl FrontendService {
         for issue in document.security_warnings() {
             let message = match issue.kind {
                 crate::identifier_security::IdentifierSecurityIssueKind::NonAsciiDisallowed => {
-                    Some("El perfil configurado no permite identificadores no ASCII")
+                    Some((
+                        "SEC0001",
+                        "El perfil configurado no permite identificadores no ASCII",
+                    ))
                 }
                 crate::identifier_security::IdentifierSecurityIssueKind::RestrictionLevel => {
-                    Some(
+                    Some((
+                        "SEC0006",
                         "El identificador no alcanza el nivel mínimo de restricción UTS #39 configurado",
-                    )
+                    ))
                 }
                 _ => None,
             };
-            if let Some(message) = message {
-                diagnostics.push(Diagnostic {
-                    message: message.to_owned(),
-                    span: issue.span,
-                });
+            if let Some((code, message)) = message {
+                diagnostics.push(Diagnostic::with_code(code, message, issue.span));
             }
         }
         diagnostics.sort_by(|left, right| {
