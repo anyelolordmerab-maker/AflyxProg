@@ -541,6 +541,10 @@ mod tests {
         assert!(diagnostics.iter().any(|diagnostic| {
             diagnostic.diagnostic.code == "E0101"
         }));
+        assert!(diagnostics.windows(2).all(|pair| {
+            pair[0].diagnostic.primary_span().start
+                <= pair[1].diagnostic.primary_span().start
+        }));
     }
 
     #[test]
