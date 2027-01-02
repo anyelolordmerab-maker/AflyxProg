@@ -54,6 +54,7 @@ pub enum IdentifierSecurityIssueKind {
     RestrictedCharacter,
     MixedScript,
     ConfusableSkeleton,
+    TooManyWarnings,
 }
 
 /// UTS #39 analysis result for one source identifier.
