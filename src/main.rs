@@ -346,7 +346,7 @@ fn main() {
             }
         },
         Command::Run => {
-            let analyzed = match analyze_source(&source) {
+            let analyzed = match analyze_source(&frontend, &sources, file) {
                 Ok(analyzed) => analyzed,
                 Err(diagnostics) => {
                     print_diagnostics(&source, &diagnostics);
@@ -377,7 +377,7 @@ fn main() {
             }
         }
         Command::Vc => {
-            let analyzed = match analyze_source(&source) {
+            let analyzed = match analyze_source(&frontend, &sources, file) {
                 Ok(analyzed) => analyzed,
                 Err(diagnostics) => {
                     print_diagnostics(&source, &diagnostics);
@@ -414,7 +414,7 @@ fn main() {
             println!("Generación completa; ninguna obligación ha sido demostrada.");
         }
         Command::Obj => {
-            let analyzed = match analyze_source(&source) {
+            let analyzed = match analyze_source(&frontend, &sources, file) {
                 Ok(analyzed) => analyzed,
                 Err(diagnostics) => {
                     print_diagnostics(&source, &diagnostics);
@@ -459,7 +459,7 @@ fn main() {
             );
         }
         Command::Build => {
-            let analyzed = match analyze_source(&source) {
+            let analyzed = match analyze_source(&frontend, &sources, file) {
                 Ok(analyzed) => analyzed,
                 Err(diagnostics) => {
                     print_diagnostics(&source, &diagnostics);
@@ -498,7 +498,7 @@ fn main() {
             );
         }
         Command::Verify => {
-            let analyzed = match analyze_source(&source) {
+            let analyzed = match analyze_source(&frontend, &sources, file) {
                 Ok(analyzed) => analyzed,
                 Err(diagnostics) => {
                     print_diagnostics(&source, &diagnostics);
