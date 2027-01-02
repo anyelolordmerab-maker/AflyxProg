@@ -185,7 +185,55 @@ pub fn parse_program_concrete_syntax(
     let (program, diagnostics) = crate::program::parse_program_with_limits(source, limits);
     let mut tree = ConcreteSyntaxTree::from_program(&document, &program);
     tree.parser_diagnostics = diagnostics.clone();
+    diagnostics.extend(
+        tree.diagnostics()
+            .iter()
+            .map(crate::diagnostics::StructuredDiagnostic::to_legacy),
+    );
+    diagnostics.sort_by(|left, right| {
+        left.span.start.cmp(&right.span.start)
+            .then(left.span.end.cmp(&right.span.end))
+            .then(left.message.cmp(&right.message))
+    });
     (document, program, tree, diagnostics)
+}
+
+pub fn parse_program_concrete_syntax_for_file(
+    source: &str,
+    file: crate::source::FileId,
+    limits: crate::program::ProgramLimits,
+) -> (
+    SyntaxDocument,
+    crate::program::Program,
+    ConcreteSyntaxTree,
+    Vec<crate::diagnostics::SourceDiagnostic>,
+) {
+    use crate::diagnostics::{Severity, SourceDiagnostic, SourceDiagnosticBag, StructuredDiagnostic};
+
+    let (document, program, tree, _) = parse_program_concrete_syntax(source, limits);
+    let ( _, lexical_diagnostics) = SyntaxDocument::parse_with_limits(source, limits.lexer);
+    let mut bag = SourceDiagnosticBag::new();
+
+    for diagnostic in tree.parser_diagnostics() {
+        let code = if lexical_diagnostics.iter().any(|lexical| lexical == diagnostic) {
+            "LEX0001"
+        } else if diagnostic.message.to_lowercase().contains("indent")
+            || diagnostic.message.to_lowercase().contains("dedent")
+        {
+            "LAY0001"
+        } else {
+            "PAR0001"
+        };
+        bag.push(SourceDiagnostic::new(
+            file,
+            StructuredDiagnostic::new(code, Severity::Error, diagnostic.message.clone(), diagnostic.span),
+        ));
+    }
+    for diagnostic in tree.source_diagnostics(file) {
+        bag.push(diagnostic);
+    }
+
+    (document, program, tree, bag.into_sorted())
 }
 
 pub fn parse_expression_concrete_syntax(
@@ -203,6 +251,16 @@ pub fn parse_expression_concrete_syntax(
         crate::parser::parse_expression_with_limits(source, lexer_limits, parser_limits);
     let mut tree = ConcreteSyntaxTree::from_expression(&document, expression.as_ref());
     tree.parser_diagnostics = diagnostics.clone();
+    diagnostics.extend(
+        tree.diagnostics()
+            .iter()
+            .map(crate::diagnostics::StructuredDiagnostic::to_legacy),
+    );
+    diagnostics.sort_by(|left, right| {
+        left.span.start.cmp(&right.span.start)
+            .then(left.span.end.cmp(&right.span.end))
+            .then(left.message.cmp(&right.message))
+    });
     (document, expression, tree, diagnostics)
 }
 
@@ -789,6 +847,24 @@ mod tests {
         assert!(diagnostics.windows(2).all(|pair| {
             pair[0].diagnostic.primary_span().start
                 <= pair[1].diagnostic.primary_span().start
+        }));
+    }
+
+    #[test]
+    fn program_frontend_file_api_unifies_lexer_parser_layout_and_cst_errors() {
+        let source = "principal:\n    retornar (1 +\n";
+        let mut sources = crate::source::SourceMap::new();
+        let file = sources.add_source("bad.aflyx", source).expect("source");
+        let (_, _, tree, diagnostics) = super::parse_program_concrete_syntax_for_file(
+            source,
+            file,
+            crate::program::ProgramLimits::default(),
+        );
+        assert!(!tree.parser_diagnostics().is_empty());
+        assert!(!diagnostics.is_empty());
+        assert!(diagnostics.iter().all(|diagnostic| diagnostic.file == file));
+        assert!(diagnostics.iter().all(|diagnostic| {
+            matches!(diagnostic.diagnostic.code.as_str(), "LEX0001" | "LAY0001" | "PAR0001" | "E0101" | "E0102" | "E0103" | "E0104" | "E0105")
         }));
     }
 
