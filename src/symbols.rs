@@ -92,6 +92,7 @@ impl Resolver {
 
     fn error(&mut self, message: impl Into<String>, span: Span) {
         self.result.diagnostics.push(Diagnostic {
+            code: None,
             message: message.into(),
             span,
         });
