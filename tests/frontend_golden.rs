@@ -1,8 +1,12 @@
 use aflyx::{
-    cst::{ConcreteSyntaxTree, CstSyntaxKind, parse_program_concrete_syntax},
+    cst::{
+        ConcreteSyntaxTree, CstSyntaxKind, parse_program_concrete_syntax,
+        parse_program_concrete_syntax_for_file,
+    },
     formatter::{FormatterConfig, format_program},
     lexer::LexerLimits,
     program::ProgramLimits,
+    source::SourceMap,
     syntax::SyntaxDocument,
 };
 
@@ -81,6 +85,22 @@ fn malformed_fixtures_recover_without_invalid_spans() {
         assert!(tree.preserves_document(&document));
         assert!(tree.grammar_spans_are_valid(&document));
     }
+}
+
+#[test]
+fn file_aware_diagnostic_golden_keeps_file_identity_and_stable_codes() {
+    let source = "principal:\n    let texto = \"sin cierre\n";
+    let mut sources = SourceMap::new();
+    let file = sources.add_source("broken.aflyx", source).expect("file id");
+    let (_, _, _, diagnostics) =
+        parse_program_concrete_syntax_for_file(source, file, ProgramLimits::default());
+    assert!(diagnostics.iter().any(|diagnostic| {
+        diagnostic.file == file && diagnostic.diagnostic.code == "LEX0031"
+    }));
+    assert!(diagnostics.iter().all(|diagnostic| diagnostic.file == file));
+    assert!(diagnostics.iter().any(|diagnostic| {
+        diagnostic.render(&sources).unwrap().contains("broken.aflyx")
+    }));
 }
 
 #[test]
