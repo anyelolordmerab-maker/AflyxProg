@@ -338,6 +338,14 @@ impl SyntaxDocument {
                 eof_seen = true;
                 continue;
             }
+            if eof_seen {
+                diagnostics.push(Diagnostic::with_code(
+                    "SYN0002",
+                    "Se encontró un token significativo después del EOF",
+                    Span::new(cursor, cursor),
+                ));
+                continue;
+            }
 
             let span = token.span;
             if span.start < cursor
