@@ -7,6 +7,7 @@ pub mod source;
 pub mod syntax;
 pub mod cst;
 pub mod formatter;
+pub mod unicode_security;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Span {
