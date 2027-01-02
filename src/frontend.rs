@@ -1,0 +1,240 @@
+//! Unified frontend service.
+//!
+//! The service owns one project-level configuration and routes source mapping,
+//! lexing, parsing, CST construction, diagnostics, Unicode policy and formatting
+//! through the same set of limits and policies.
+
+use crate::{
+    Diagnostic,
+    cst::{
+        ConcreteSyntaxTree, parse_expression_concrete_syntax_for_file_with_security_config,
+        parse_program_concrete_syntax_for_file_with_security_config,
+    },
+    diagnostics::SourceDiagnostic,
+    formatter::{FormatterConfig, format_program},
+    identifier_security::IdentifierSecurityConfig,
+    lexer::LexerLimits,
+    parser::{Expr, ParserLimits},
+    program::{Program, ProgramLimits},
+    source::{FileId, SourceMap, SourceMapConfig},
+    syntax::SyntaxDocument,
+};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FrontendConfig {
+    pub source_map: SourceMapConfig,
+    pub program: ProgramLimits,
+    pub expression_lexer: LexerLimits,
+    pub expression_parser: ParserLimits,
+    pub formatter: FormatterConfig,
+    pub identifier_security: IdentifierSecurityConfig,
+}
+
+impl Default for FrontendConfig {
+    fn default() -> Self {
+        let program = ProgramLimits::default();
+        Self {
+            source_map: SourceMapConfig::default(),
+            program,
+            expression_lexer: program.lexer,
+            expression_parser: ParserLimits::default(),
+            formatter: FormatterConfig::default(),
+            identifier_security: IdentifierSecurityConfig::default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct ProgramFrontendResult {
+    pub document: SyntaxDocument,
+    pub program: Program,
+    pub cst: ConcreteSyntaxTree,
+    pub diagnostics: Vec<SourceDiagnostic>,
+}
+
+#[derive(Debug, Clone)]
+pub struct ExpressionFrontendResult {
+    pub document: SyntaxDocument,
+    pub expression: Option<Expr>,
+    pub cst: ConcreteSyntaxTree,
+    pub diagnostics: Vec<SourceDiagnostic>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct FrontendService {
+    config: FrontendConfig,
+}
+
+impl FrontendService {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn with_config(config: FrontendConfig) -> Self {
+        Self { config }
+    }
+
+    pub fn config(&self) -> FrontendConfig {
+        self.config
+    }
+
+    pub fn new_source_map(&self) -> SourceMap {
+        SourceMap::new_with_config(self.config.source_map)
+    }
+
+    pub fn add_source(
+        &self,
+        sources: &mut SourceMap,
+        name: impl Into<std::sync::Arc<str>>,
+        text: impl Into<std::sync::Arc<str>>,
+    ) -> Option<FileId> {
+        sources.add_source(name, text)
+    }
+
+    pub fn parse_program(
+        &self,
+        source: &str,
+        file: FileId,
+    ) -> ProgramFrontendResult {
+        let (document, program, cst, diagnostics) =
+            parse_program_concrete_syntax_for_file_with_security_config(
+                source,
+                file,
+                self.config.program,
+                self.config.identifier_security,
+            );
+        ProgramFrontendResult {
+            document,
+            program,
+            cst,
+            diagnostics,
+        }
+    }
+
+    pub fn parse_program_file(
+        &self,
+        sources: &SourceMap,
+        file: FileId,
+    ) -> Option<ProgramFrontendResult> {
+        let source = sources.file(file)?.text();
+        Some(self.parse_program(source, file))
+    }
+
+    pub fn parse_expression(
+        &self,
+        source: &str,
+        file: FileId,
+    ) -> ExpressionFrontendResult {
+        let (document, expression, cst, diagnostics) =
+            parse_expression_concrete_syntax_for_file_with_security_config(
+                source,
+                file,
+                self.config.expression_lexer,
+                self.config.expression_parser,
+                self.config.identifier_security,
+            );
+        ExpressionFrontendResult {
+            document,
+            expression,
+            cst,
+            diagnostics,
+        }
+    }
+
+    pub fn parse_expression_file(
+        &self,
+        sources: &SourceMap,
+        file: FileId,
+    ) -> Option<ExpressionFrontendResult> {
+        let source = sources.file(file)?.text();
+        Some(self.parse_expression(source, file))
+    }
+
+    pub fn format_program(&self, source: &str) -> Result<String, Vec<Diagnostic>> {
+        format_program(source, self.config.formatter, self.config.program)
+    }
+
+    pub fn format_file(
+        &self,
+        sources: &SourceMap,
+        file: FileId,
+    ) -> Option<Result<String, Vec<Diagnostic>>> {
+        Some(self.format_program(sources.file(file)?.text()))
+    }
+
+    pub fn render_diagnostic(
+        &self,
+        diagnostic: &SourceDiagnostic,
+        sources: &SourceMap,
+    ) -> Option<String> {
+        diagnostic.render_with_tab_width(sources, self.config.source_map.tab_width)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{FrontendConfig, FrontendService};
+    use crate::{
+        formatter::LineEnding,
+        identifier_security::IdentifierSecurityConfig,
+        source::SourceMapConfig,
+    };
+
+    #[test]
+    fn one_project_config_drives_sources_parse_diagnostics_and_formatting() {
+        let service = FrontendService::with_config(FrontendConfig {
+            source_map: SourceMapConfig { tab_width: 8 },
+            formatter: crate::formatter::FormatterConfig {
+                indent_width: 2,
+                line_ending: LineEnding::Lf,
+                ..crate::formatter::FormatterConfig::default()
+            },
+            ..FrontendConfig::default()
+        });
+        let mut sources = service.new_source_map();
+        let file = service
+            .add_source(
+                &mut sources,
+                "project.aflyx",
+                "principal:\n    let pаypal=1\n    retornar pаypal\n",
+            )
+            .expect("file id");
+        let location = sources.location(crate::source::FileSpan::new(
+            file,
+            crate::Span::new(4, 5),
+        )).expect("source location");
+        assert_eq!(location.display_column, 9);
+
+        let parsed = service.parse_program_file(&sources, file).expect("parsed file");
+        assert!(parsed.cst.preserves_document(&parsed.document));
+        assert!(parsed.diagnostics.iter().any(|diagnostic| {
+            diagnostic.diagnostic.code == "SEC0003"
+        }));
+
+        let formatted = service.format_file(&sources, file).expect("file").unwrap();
+        assert!(formatted.contains("  let pаypal = 1"));
+        assert!(formatted.ends_with('\n'));
+    }
+
+    #[test]
+    fn project_can_enforce_ascii_and_expression_file_identity() {
+        let service = FrontendService::with_config(FrontendConfig {
+            identifier_security: IdentifierSecurityConfig {
+                ascii_only: true,
+                ..IdentifierSecurityConfig::default()
+            },
+            ..FrontendConfig::default()
+        });
+        let mut sources = service.new_source_map();
+        let file = service
+            .add_source(&mut sources, "expr.aflyx", "café + 1")
+            .expect("file id");
+        let parsed = service.parse_expression_file(&sources, file).expect("expression");
+        assert!(parsed.expression.is_some());
+        assert!(parsed.diagnostics.iter().any(|diagnostic| {
+            diagnostic.file == file
+                && diagnostic.diagnostic.code == "SEC0001"
+                && diagnostic.diagnostic.severity == crate::diagnostics::Severity::Error
+        }));
+    }
+}
