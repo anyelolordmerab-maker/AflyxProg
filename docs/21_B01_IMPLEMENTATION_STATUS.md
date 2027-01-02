@@ -28,7 +28,7 @@
 - Acceso seguro a líneas, slices y clamp de spans.
 
 ### Pendiente para cerrar B01.2
-- Exponer la política de tabulación/anchura como configuración de proyecto y de cliente LSP, no sólo como parámetro de API.
+- `SourceMapConfig` expone el tab stop como configuración de proyecto y los renderers de `SourceDiagnostic` lo consumen por defecto; queda propagar la configuración de cliente LSP cuando exista ese frontend.
 - Pruebas golden multilingües adicionales y validación del comportamiento de secuencias emoji complejas y terminales con distintas políticas de anchura.
 - La versión Unicode de todas las tablas activas está fijada y comprobada en compilación como 18.0.0.
 - Pruebas golden multilingües para combining marks, emoji ZWJ, flags, CJK, tabs y CR/LF.
