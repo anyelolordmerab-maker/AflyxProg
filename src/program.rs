@@ -1374,7 +1374,7 @@ pub fn parse_program_with_limits(
 
 /// Parse tokens produced by the shared lossless source model without lexing the
 /// source a second time.
-pub fn parse_program_with_tokens(
+pub(crate) fn parse_program_with_tokens(
     source: &str,
     tokens: Vec<Token>,
     mut diagnostics: Vec<Diagnostic>,
