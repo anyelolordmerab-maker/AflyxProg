@@ -135,6 +135,11 @@ impl StructuredDiagnostic {
     /// Render a stable, plain-text diagnostic. Coordinates are computed from
     /// the canonical source map; malformed spans are clamped at UTF-8 boundaries.
     pub fn render(&self, source: &SourceFile) -> String {
+        self.render_with_tab_width(source, 4)
+    }
+
+    /// Render using the same configurable tab-stop policy as SourceFile.
+    pub fn render_with_tab_width(&self, source: &SourceFile, tab_width: usize) -> String {
         use std::fmt::Write as _;
 
         let mut output = String::new();
@@ -149,7 +154,7 @@ impl StructuredDiagnostic {
         labels.sort_by_key(|label| (!label.primary, label.span.start, label.span.end));
         for label in labels {
             let span = source.clamp_span(label.span);
-            let Some(location) = source.location(span.start) else {
+            let Some(location) = source.location_with_tab_width(span.start, tab_width) else {
                 continue;
             };
             let line_text = source.line_text(location.line).unwrap_or("");
@@ -161,7 +166,7 @@ impl StructuredDiagnostic {
                 location.display_column
             );
             let _ = writeln!(output, "   |");
-            let rendered_line = SourceFile::expand_tabs(line_text, 4);
+            let rendered_line = SourceFile::expand_tabs(line_text, tab_width);
             let _ = writeln!(output, "{:>3} | {}", location.line, rendered_line);
             let marked = source
                 .slice(span)
@@ -172,7 +177,7 @@ impl StructuredDiagnostic {
             let width = SourceFile::display_width(
                 marked,
                 location.display_column.saturating_sub(1),
-                4,
+                tab_width,
             )
             .max(1);
             let _ = write!(
@@ -232,7 +237,18 @@ impl SourceDiagnostic {
 
     /// Render using the canonical source registered for this diagnostic's FileId.
     pub fn render(&self, sources: &SourceMap) -> Option<String> {
-        Some(self.diagnostic.render(sources.file(self.file)?))
+        self.render_with_tab_width(sources, 4)
+    }
+
+    pub fn render_with_tab_width(
+        &self,
+        sources: &SourceMap,
+        tab_width: usize,
+    ) -> Option<String> {
+        Some(
+            self.diagnostic
+                .render_with_tab_width(sources.file(self.file)?, tab_width),
+        )
     }
 }
 
