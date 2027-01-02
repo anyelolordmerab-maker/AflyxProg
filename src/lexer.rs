@@ -1150,7 +1150,6 @@ mod block_comment_tests {
         assert!(warnings.iter().all(|issue| issue.span.end <= "pаypal".len()));
     }
 
-
     use super::{Lexer, TokenKind};
 
     #[test]
