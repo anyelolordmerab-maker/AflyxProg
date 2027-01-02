@@ -106,7 +106,8 @@ pub struct CstParseError {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CstSyntaxKind {
-    ModuleDeclaration, Function, Parameter, EffectName, ReturnType, TypeName,
+    ModuleDeclaration, QualifiedName, Function, FunctionName, Parameter, ParameterName,
+    VariableName, EffectName, ReturnType, TypeName,
     RequiresClause, GuaranteesClause, NumericClause, NumericSetting, ThenClause, ElseIfClause, ElseClause,
     Principal, Block, LetStatement, DeclareStatement, ReturnStatement,
     BreakStatement, ContinueStatement, AssignStatement, IfStatement, WhileStatement,
@@ -741,16 +742,22 @@ impl ConcreteSyntaxTree {
             match item {
                 crate::program::Item::Function(function) => {
                     let parent = builder.push(CstSyntaxKind::Function, function.span, None);
-                    for parameter in &function.parameters {
-                        let parameter_node = builder.push(CstSyntaxKind::Parameter, parameter.span, Some(parent));
-                        if let Some(type_span) = builder.type_span_after_colon(parameter.span) {
-                            builder.push(CstSyntaxKind::TypeName, type_span, Some(parameter_node));
-                        }
-                    }
                     let header_span = Span::new(
                         function.span.start,
                         function.body.span.start.min(function.span.end),
                     );
+                    if let Some(name_span) = builder.identifier_after_keyword(header_span, "funcion") {
+                        builder.push(CstSyntaxKind::FunctionName, name_span, Some(parent));
+                    }
+                    for parameter in &function.parameters {
+                        let parameter_node = builder.push(CstSyntaxKind::Parameter, parameter.span, Some(parent));
+                        if let Some(name_span) = builder.first_identifier(parameter.span) {
+                            builder.push(CstSyntaxKind::ParameterName, name_span, Some(parameter_node));
+                        }
+                        if let Some(type_span) = builder.type_span_after_colon(parameter.span) {
+                            builder.push(CstSyntaxKind::TypeName, type_span, Some(parameter_node));
+                        }
+                    }
                     if function.return_type.is_some() {
                         if let Some(return_span) = builder.span_after_token(header_span, |kind| {
                             matches!(kind, TokenKind::Arrow)
@@ -973,11 +980,40 @@ impl GrammarBuilder<'_> {
             .take_while(|token| !matches!(token.kind, TokenKind::Newline))
             .last()
             .map_or(self.tokens[start].span.end, |token| token.span.end);
-        self.push(
+        let declaration = self.push(
             CstSyntaxKind::ModuleDeclaration,
             Span::new(self.tokens[start].span.start, end),
             None,
         );
+        if let Some(name_start) = self.tokens.get(start + 1).map(|token| token.span.start) {
+            self.push(
+                CstSyntaxKind::QualifiedName,
+                Span::new(name_start, end),
+                Some(declaration),
+            );
+        }
+    }
+
+
+    fn identifier_after_keyword(&self, within: Span, keyword: &str) -> Option<Span> {
+        let marker = self.tokens.iter().find(|token| {
+            token.span.start >= within.start
+                && token.span.end <= within.end
+                && matches!(&token.kind, TokenKind::Identifier(name) if name == keyword)
+        })?;
+        self.tokens.iter().find(|token| {
+            token.span.start >= marker.span.end
+                && token.span.end <= within.end
+                && matches!(token.kind, TokenKind::Identifier(_))
+        }).map(|token| token.span)
+    }
+
+    fn first_identifier(&self, within: Span) -> Option<Span> {
+        self.tokens.iter().find(|token| {
+            token.span.start >= within.start
+                && token.span.end <= within.end
+                && matches!(token.kind, TokenKind::Identifier(_))
+        }).map(|token| token.span)
     }
 
     fn type_span_after_colon(&self, within: Span) -> Option<Span> {
@@ -1100,6 +1136,11 @@ impl GrammarBuilder<'_> {
         let index = self.push(kind, span, parent);
         match statement {
             Statement::Let { value, type_name, .. } => {
+                if let Some(name_span) = self.identifier_after_keyword(statement_span(statement), "let")
+                    .or_else(|| self.identifier_after_keyword(statement_span(statement), "var"))
+                {
+                    self.push(CstSyntaxKind::VariableName, name_span, Some(index));
+                }
                 if type_name.is_some() {
                     if let Some(type_span) = self.type_span_after_colon(statement_span(statement)) {
                         self.push(CstSyntaxKind::TypeName, type_span, Some(index));
@@ -1108,11 +1149,19 @@ impl GrammarBuilder<'_> {
                 self.expression(value, Some(index));
             }
             Statement::Declare { type_name: _, .. } => {
+                if let Some(name_span) = self.identifier_after_keyword(statement_span(statement), "declarar") {
+                    self.push(CstSyntaxKind::VariableName, name_span, Some(index));
+                }
                 if let Some(type_span) = self.type_span_after_colon(statement_span(statement)) {
                     self.push(CstSyntaxKind::TypeName, type_span, Some(index));
                 }
             }
-            Statement::Assign { value, .. } => self.expression(value, Some(index)),
+            Statement::Assign { value, .. } => {
+                if let Some(name_span) = self.first_identifier(statement_span(statement)) {
+                    self.push(CstSyntaxKind::VariableName, name_span, Some(index));
+                }
+                self.expression(value, Some(index));
+            }
             Statement::Return { value, .. } => {
                 if let Some(value) = value { self.expression(value, Some(index)); }
             }
