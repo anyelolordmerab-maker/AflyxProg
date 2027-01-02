@@ -11,7 +11,7 @@ use crate::{
         parse_program_concrete_syntax_for_file_with_security_config,
     },
     diagnostics::SourceDiagnostic,
-    formatter::{FormatterConfig, format_program},
+    formatter::{FormatterConfig, format_program_with_document},
     identifier_security::IdentifierSecurityConfig,
     lexer::LexerLimits,
     parser::{Expr, ParserLimits},
@@ -152,12 +152,16 @@ impl FrontendService {
     }
 
     pub fn format_program(&self, source: &str) -> Result<String, Vec<Diagnostic>> {
-        let (_, mut diagnostics) =
-            crate::program::parse_program_with_limits(source, self.config.program);
-        let (document, _) = SyntaxDocument::parse_with_security_config(
+        let (document, lexical_diagnostics) = SyntaxDocument::parse_with_security_config(
             source,
             self.config.program.lexer,
             self.config.identifier_security,
+        );
+        let (_, mut diagnostics) = crate::program::parse_program_with_tokens(
+            source,
+            document.parser_tokens(),
+            lexical_diagnostics,
+            self.config.program,
         );
         for issue in document.security_warnings() {
             let message = match issue.kind {
@@ -184,7 +188,7 @@ impl FrontendService {
         if !diagnostics.is_empty() {
             return Err(diagnostics);
         }
-        format_program(source, self.config.formatter, self.config.program)
+        format_program_with_document(source, &document, self.config.formatter, self.config.program)
     }
 
     pub fn format_file(
