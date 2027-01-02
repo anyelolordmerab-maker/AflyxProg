@@ -1,0 +1,3 @@
+principal:
+    let café = "e\u{301}"
+    retornar café
