@@ -83,10 +83,6 @@ impl SourceFile {
         &self.text
     }
 
-    pub fn text(&self) -> &str {
-        &self.text
-    }
-
     pub fn len(&self) -> usize {
         self.text.len()
     }
