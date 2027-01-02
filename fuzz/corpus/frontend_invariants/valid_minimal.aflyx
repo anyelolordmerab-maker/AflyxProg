@@ -1,0 +1,3 @@
+principal:
+    let resultado = 40 + 2
+    retornar resultado
