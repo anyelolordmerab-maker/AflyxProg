@@ -1208,6 +1208,7 @@ principal:
             assert!(kinds.contains(&kind), "missing {kind:?}");
         }
         assert!(tree.grammar_spans_are_valid(&document));
+        assert!(tree.root.elements.iter().any(|element| matches!(element, super::CstElement::GrammarNode(_))));
         assert!(tree.preserves_document(&document));
     }
 
